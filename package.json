@@ -33,6 +33,7 @@
     "readme:shots": "node scripts/readme-shots.mjs",
     "lint:design": "node scripts/ci/design-lint.mjs",
     "test": "vp test run",
+    "mutation": "node scripts/mutation.mjs",
     "coverage": "vp test run --coverage",
     "lint": "vp lint",
     "check": "vp check"
@@ -73,6 +74,8 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.9",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/postcss": "^4.1.18",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
