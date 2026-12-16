@@ -1,4 +1,23 @@
 
+# v102.10.0 (2026-12-16)
+
+## Features
+- **providers**: Add a control key field to the OpenDesign Go connection forms (#207)
+- **backup**: Back up and restore the data folder and credentials key, drop cloud sync leftovers (#211)
+- **customer**: Key holders rotate their own key (#212)
+
+## Fixes
+- **keys**: Drop OpenRouter models, route and plugins from restricted keys' requests (#206)
+- **kiro**: Send one stable machine id per connection to AWS (#208)
+- **auth**: Generate API keys with crypto.randomInt, a longer key id and a per-install secret file (#214)
+- **translator**: Send strict: false on Claude-format tools bound for Responses upstreams (#216)
+
+## Docs
+- Remove internal design notes from the repo (#205)
+- Add a security page and a public roadmap (#209)
+- Add a 5-minute quick start, client pages and a seeded demo mode (#210)
+- Add launch assets (demo clip, sharing tutorial, comparison) (#213)
+
 # v102.9.0 (2026-12-08)
 
 ## Features
