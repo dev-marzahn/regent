@@ -8,7 +8,8 @@ import { buildChunk } from "../concerns/chunk.js";
 import { buildUsage } from "../concerns/usage.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
-import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK } from "../schema/index.js";
+import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
+import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT } from "../schema/index.js";
 
 /**
  * Translate OpenAI chunk to Responses API events
@@ -690,8 +691,8 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
   }
 
   // Reasoning summary delta → emit as reasoning_content for client thinking display
-  if (eventType === "response.reasoning_summary_text.delta") {
-    const delta = data.delta || "";
+  if (eventType === RESPONSES_EVENT.REASONING_SUMMARY_TEXT_DELTA) {
+    const delta = formatReasoningSummaryDelta(data, state);
     if (!delta) return null;
     return buildChunk(
       { id: state.chatId, created: state.created, model: state.model || MODEL_FALLBACK },
