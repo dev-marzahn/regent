@@ -5,6 +5,21 @@ import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
 
+function toOpenAIFunctionTool(tool, opts) {
+  const fn = {
+    name: tool.name,
+    description: String(tool.description || ""),
+    parameters: tool.input_schema || { type: "object", properties: {} }
+  };
+  if (opts.emitToolStrict) {
+    fn.strict = typeof tool.strict === "boolean" ? tool.strict : false;
+  }
+  return {
+    type: OPENAI_BLOCK.FUNCTION,
+    function: fn
+  };
+}
+
 // Convert Claude request to OpenAI format
 export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {}) {
   const result = {
@@ -76,15 +91,12 @@ export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {
   fixMissingToolResponsesOpenAI(result.messages);
 
   // Tools
-  if (body.tools && Array.isArray(body.tools)) {
-    result.tools = body.tools.map(tool => ({
-      type: OPENAI_BLOCK.FUNCTION,
-      function: {
-        name: tool.name,
-        description: String(tool.description || ""),
-        parameters: tool.input_schema || { type: "object", properties: {} }
-      }
-    }));
+  if (Array.isArray(body.tools)) {
+    result.tools = body.tools.flatMap(tool =>
+      tool && typeof tool === "object" && !Array.isArray(tool)
+        ? [toOpenAIFunctionTool(tool, opts)]
+        : []
+    );
   }
 
   // Tool choice

@@ -331,6 +331,7 @@ export default defineConfig({
       "!/tests/unit/customer-view-ui.test.js",
       "!/tests/unit/api-key.test.js",
       "!/tests/unit/mutation-script.test.js",
+      "!/tests/unit/claude-tools-responses-strict.test.js",
       "!/tests/translator",
       "/tests/translator/*",
       "!/tests/translator/openrouter-extra-fields.test.js",
