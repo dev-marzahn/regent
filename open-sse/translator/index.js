@@ -102,6 +102,7 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
   const translationOptions = {
     preserveCacheControl: targetFormat === FORMATS.OPENAI && !!providerQuirks?.preserveCacheControl,
     preserveTopLevelCacheControl: targetFormat === FORMATS.OPENAI && !!providerQuirks?.topLevelCacheControl,
+    emitToolStrict: targetFormat === FORMATS.OPENAI_RESPONSES,
   };
 
   // If same format, skip translation steps
