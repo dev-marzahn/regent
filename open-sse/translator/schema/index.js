@@ -11,4 +11,5 @@ export {
   REASONING_SUMMARY,
   OMIT_REASONING_SUMMARY,
   CLAUDE_THINKING_DISPLAY,
+  applyDefaultReasoningSummary,
 } from "./thinking.js";

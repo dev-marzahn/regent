@@ -13,7 +13,7 @@ import { DEFAULT_RETRY_CONFIG, HTTP_STATUS, resolveRetryEntry } from "../config/
 import { dbg } from "../utils/debugLog.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { stripCodexUnsupportedPatterns } from "../utils/codexToolSchema.js";
-import { REASONING_SUMMARY, OMIT_REASONING_SUMMARY } from "../translator/schema/index.js";
+import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
 // SSE error patterns inside 200-OK bodies. Some retry same account first; capacity rotates accounts.
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
@@ -424,8 +424,6 @@ export class CodexExecutor extends BaseExecutor {
     // Register hosted search before choosing transport; Lite cannot execute it.
     const autoWebSearch = body._autoCodexWebSearch === true;
     delete body._autoCodexWebSearch;
-    const omitReasoningSummary = body[OMIT_REASONING_SUMMARY] === true;
-    delete body[OMIT_REASONING_SUMMARY];
     if (autoWebSearch && !body.tools?.some?.(tool => tool?.type === "web_search")) {
       body.tools = [...(Array.isArray(body.tools) ? body.tools : []), { type: "web_search" }];
     }
@@ -519,12 +517,12 @@ export class CodexExecutor extends BaseExecutor {
 
     if (!body.reasoning) {
       const effort = normalizeReasoningEffort(body.model, body.reasoning_effort || modelEffort || (responsesLite ? 'medium' : 'low'));
-      body.reasoning = responsesLite ? { effort } : { effort, summary: REASONING_SUMMARY.AUTO };
+      body.reasoning = { effort };
     } else {
       body.reasoning.effort = normalizeReasoningEffort(body.model, body.reasoning.effort);
-      if (!responsesLite && !omitReasoningSummary && !body.reasoning.summary) {
-        body.reasoning.summary = REASONING_SUMMARY.AUTO;
-      }
+    }
+    if (!responsesLite) {
+      applyDefaultReasoningSummary(body, REASONING_SUMMARY.AUTO);
     }
     if (responsesLite) body.reasoning.context = "all_turns";
     delete body.reasoning_effort;

@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import "../translator/registerAll.js";
+
+const { opencodeTlsFetchMock } = vi.hoisted(() => ({
+  opencodeTlsFetchMock: vi.fn(),
+}));
+
+vi.mock("../../open-sse/services/opencodeTlsClient.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  opencodeTlsFetch: opencodeTlsFetchMock,
+}));
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import {
@@ -7,11 +16,19 @@ import {
   applyThinking,
 } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { openaiToOpenAIResponsesRequest } from "../../open-sse/translator/request/openai-responses.js";
+import { BaseExecutor } from "../../open-sse/executors/base.js";
 import { CodexExecutor } from "../../open-sse/executors/codex.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
+import { GrokCliExecutor } from "../../open-sse/executors/grok-cli.js";
+import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
+import { OpenCodeZenExecutor } from "../../open-sse/executors/opencode-zen.js";
+import { OpenCodeGoExecutor } from "../../open-sse/executors/opencode-go.js";
 
 const CODEX_MODEL = "gpt-5.3-codex";
 const CLAUDE_MODEL = "claude-opus-5";
+const GROK_CLI_MODEL = "grok-4.5";
+const OPENCODE_MUSE_MODEL = "muse-spark-1.3-contributor-free";
+const OPENCODE_GO_MUSE_MODEL = "muse-spark-1.3-contributor";
 const COMPAT_RESPONSES_PROVIDER = "openai-compatible-responses-test";
 
 function runCodexPipeline(sourceFormat, body, model = CODEX_MODEL) {
@@ -25,7 +42,7 @@ function runCodexPipeline(sourceFormat, body, model = CODEX_MODEL) {
     "codex",
   );
   const executor = new CodexExecutor();
-  return executor.transformRequest(model, translated, true, {});
+  return executor.prepareRequestBody(model, translated, true, {});
 }
 
 function runCompatResponsesPipeline(sourceFormat, body, model = CODEX_MODEL) {
@@ -38,7 +55,7 @@ function runCompatResponsesPipeline(sourceFormat, body, model = CODEX_MODEL) {
     null,
     COMPAT_RESPONSES_PROVIDER,
   );
-  return new DefaultExecutor(COMPAT_RESPONSES_PROVIDER).transformRequest(
+  return new DefaultExecutor(COMPAT_RESPONSES_PROVIDER).prepareRequestBody(
     model,
     translated,
     true,
@@ -153,7 +170,7 @@ describe("D3: Claude thinking.display omitted drops reasoning.summary while keep
       null,
       "codex",
     );
-    const clonedOut = new CodexExecutor().transformRequest(
+    const clonedOut = new CodexExecutor().prepareRequestBody(
       CODEX_MODEL,
       structuredClone(translated),
       true,
@@ -390,5 +407,250 @@ describe("fail-open handling for odd summary and display values", () => {
       "codex",
     );
     expect(aliasOut.reasoning).toEqual({ effort: "high", summary: "concise" });
+  });
+});
+
+describe("omitted reasoning summary marker never reaches any upstream", () => {
+  const claudeOmittedBody = (model) => ({
+    model,
+    max_tokens: 4096,
+    thinking: { type: "adaptive", display: "omitted" },
+    output_config: { effort: "high" },
+    messages: [{ role: "user", content: "Explain why" }],
+  });
+
+  it("strips _omitReasoningSummary and omits reasoning.summary for grok-cli through translator and executor", async () => {
+    const translated = translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.OPENAI_RESPONSES,
+      GROK_CLI_MODEL,
+      claudeOmittedBody(GROK_CLI_MODEL),
+      true,
+      null,
+      "grok-cli",
+    );
+
+    let capturedBody = null;
+    const executor = new GrokCliExecutor();
+    await executor.execute({
+      model: GROK_CLI_MODEL,
+      body: translated,
+      stream: true,
+      credentials: { accessToken: "tok_test", providerSpecificData: { deviceId: "dev-1" } },
+      directFetch: async (_url, init) => {
+        capturedBody = JSON.parse(init.body);
+        return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+      },
+    });
+
+    expect(capturedBody).not.toBeNull();
+    expect("_omitReasoningSummary" in capturedBody).toBe(false);
+    expect(capturedBody.reasoning).toEqual({ effort: "high" });
+    expect("summary" in capturedBody.reasoning).toBe(false);
+  });
+
+  it("keeps grok-cli default concise summary when display is not omitted and omits it even when body.reasoning is absent", () => {
+    const out = new GrokCliExecutor().prepareRequestBody(
+      GROK_CLI_MODEL,
+      {
+        model: GROK_CLI_MODEL,
+        input: [{ role: "user", content: "Explain why" }],
+        reasoning: { effort: "high" },
+      },
+      true,
+      {},
+    );
+    expect(out.reasoning).toEqual({ effort: "high", summary: "concise" });
+
+    const omittedWithoutReasoning = new GrokCliExecutor().prepareRequestBody(
+      GROK_CLI_MODEL,
+      {
+        model: GROK_CLI_MODEL,
+        input: [{ role: "user", content: "Explain why" }],
+        _omitReasoningSummary: true,
+      },
+      true,
+      {},
+    );
+    expect("_omitReasoningSummary" in omittedWithoutReasoning).toBe(false);
+    expect("summary" in omittedWithoutReasoning.reasoning).toBe(false);
+  });
+
+  it("strips _omitReasoningSummary and omits reasoning.summary for opencode Muse Spark through translator and executor", async () => {
+    const translated = translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.OPENAI_RESPONSES,
+      OPENCODE_MUSE_MODEL,
+      claudeOmittedBody(OPENCODE_MUSE_MODEL),
+      true,
+      null,
+      "opencode",
+    );
+
+    let capturedBody = null;
+    opencodeTlsFetchMock.mockImplementationOnce(async (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+
+    await new OpenCodeExecutor().execute({
+      model: OPENCODE_MUSE_MODEL,
+      body: translated,
+      stream: true,
+      credentials: {},
+    });
+
+    expect(opencodeTlsFetchMock).toHaveBeenCalledTimes(1);
+    expect(capturedBody).not.toBeNull();
+    expect("_omitReasoningSummary" in capturedBody).toBe(false);
+    expect(capturedBody.reasoning).toEqual({ effort: "high" });
+    expect("summary" in capturedBody.reasoning).toBe(false);
+  });
+
+  it("keeps opencode Muse Spark default auto summary when display is not omitted", () => {
+    const out = new OpenCodeExecutor().prepareRequestBody(
+      OPENCODE_MUSE_MODEL,
+      {
+        model: OPENCODE_MUSE_MODEL,
+        input: [{ role: "user", content: "Explain why" }],
+        reasoning: { effort: "high" },
+      },
+      true,
+      {},
+    );
+    expect(out.reasoning).toEqual({ effort: "high", summary: "auto" });
+  });
+
+  it("strips _omitReasoningSummary and omits reasoning.summary for opencode-zen and opencode-go Responses models", () => {
+    const zenTranslated = translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.OPENAI_RESPONSES,
+      OPENCODE_MUSE_MODEL,
+      claudeOmittedBody(OPENCODE_MUSE_MODEL),
+      true,
+      null,
+      "opencode-zen",
+    );
+    const zenOut = new OpenCodeZenExecutor("opencode-zen", {
+      baseUrl: "https://opencode.ai/zen/v1/responses",
+    }).prepareRequestBody(OPENCODE_MUSE_MODEL, zenTranslated, true, {});
+    expect("_omitReasoningSummary" in zenOut).toBe(false);
+    expect(zenOut.reasoning).toEqual({ effort: "high" });
+    expect("summary" in zenOut.reasoning).toBe(false);
+
+    const zenDefault = new OpenCodeZenExecutor("opencode-zen", {
+      baseUrl: "https://opencode.ai/zen/v1/responses",
+    }).prepareRequestBody(
+      OPENCODE_MUSE_MODEL,
+      {
+        model: OPENCODE_MUSE_MODEL,
+        input: [{ role: "user", content: "hi" }],
+        reasoning: { effort: "high" },
+      },
+      true,
+      {},
+    );
+    expect(zenDefault.reasoning).toEqual({ effort: "high", summary: "auto" });
+
+    const zenOmittedFromEffort = new OpenCodeZenExecutor("opencode-zen", {
+      baseUrl: "https://opencode.ai/zen/v1/responses",
+    }).prepareRequestBody(
+      OPENCODE_MUSE_MODEL,
+      {
+        model: OPENCODE_MUSE_MODEL,
+        input: [{ role: "user", content: "hi" }],
+        reasoning_effort: "high",
+        _omitReasoningSummary: true,
+      },
+      true,
+      {},
+    );
+    expect(zenOmittedFromEffort.reasoning).toEqual({ effort: "high" });
+
+    const goTranslated = translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.OPENAI_RESPONSES,
+      OPENCODE_GO_MUSE_MODEL,
+      claudeOmittedBody(OPENCODE_GO_MUSE_MODEL),
+      true,
+      null,
+      "opencode-go",
+    );
+    const goOut = new OpenCodeGoExecutor("opencode-go", {
+      baseUrl: "https://opencode.ai/inference/go/openai/v1/responses",
+    }).prepareRequestBody(OPENCODE_GO_MUSE_MODEL, goTranslated, true, {});
+    expect("_omitReasoningSummary" in goOut).toBe(false);
+    expect(goOut.reasoning).toEqual({ effort: "high" });
+    expect("summary" in goOut.reasoning).toBe(false);
+
+    const goDefault = new OpenCodeGoExecutor("opencode-go", {
+      baseUrl: "https://opencode.ai/inference/go/openai/v1/responses",
+    }).prepareRequestBody(
+      OPENCODE_GO_MUSE_MODEL,
+      {
+        model: OPENCODE_GO_MUSE_MODEL,
+        input: [{ role: "user", content: "hi" }],
+        reasoning: { effort: "high" },
+      },
+      true,
+      {},
+    );
+    expect(goDefault.reasoning).toEqual({ effort: "high", summary: "auto" });
+
+    const goOmittedFromEffort = new OpenCodeGoExecutor("opencode-go", {
+      baseUrl: "https://opencode.ai/inference/go/openai/v1/responses",
+    }).prepareRequestBody(
+      OPENCODE_GO_MUSE_MODEL,
+      {
+        model: OPENCODE_GO_MUSE_MODEL,
+        input: [{ role: "user", content: "hi" }],
+        reasoning_effort: "high",
+        _omitReasoningSummary: true,
+      },
+      true,
+      {},
+    );
+    expect(goOmittedFromEffort.reasoning).toEqual({ effort: "high" });
+  });
+
+  it("strips _omitReasoningSummary in BaseExecutor even when a subclass overrides transformRequest without deleting it", async () => {
+    class NaiveResponsesExecutor extends BaseExecutor {
+      transformRequest(_model, body) {
+        return body;
+      }
+    }
+
+    const executor = new NaiveResponsesExecutor("naive", {
+      baseUrls: ["https://first.invalid/v1/responses", "https://second.invalid/v1/responses"],
+    });
+    const body = {
+      model: CODEX_MODEL,
+      input: [{ role: "user", content: "hi" }],
+      reasoning: { effort: "high" },
+      _omitReasoningSummary: true,
+    };
+
+    const sentBodies = [];
+    let attempt = 0;
+    await executor.execute({
+      model: CODEX_MODEL,
+      body,
+      stream: true,
+      credentials: {},
+      directFetch: async (_url, init) => {
+        sentBodies.push(JSON.parse(init.body));
+        attempt += 1;
+        return new Response("", { status: attempt === 1 ? 429 : 200 });
+      },
+    });
+
+    expect(sentBodies).toHaveLength(2);
+    for (const sent of sentBodies) {
+      expect("_omitReasoningSummary" in sent).toBe(false);
+      expect(sent.reasoning).toEqual({ effort: "high" });
+    }
+    expect(body._omitReasoningSummary).toBe(true);
+    const plain = { model: CODEX_MODEL, input: [] };
+    expect(executor.prepareRequestBody(CODEX_MODEL, plain, true, {})).toBe(plain);
   });
 });

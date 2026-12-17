@@ -15,6 +15,7 @@ import {
 import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { getConsistentMachineId } from "../shared/machineId.js";
+import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
 // Server-generated item id prefixes that /responses cannot resolve when store=false
 const SERVER_ID_PATTERN = /^(rs|fc|resp|msg)_/;
@@ -476,20 +477,18 @@ export class GrokCliExecutor extends BaseExecutor {
     // grok-build and Composer reject reasoningEffort but still accept summary/encrypted continuity.
     const supportsReasoningEffort = supportsGrokCliReasoningEffort(resolvedModel);
     if (!body.reasoning || typeof body.reasoning !== "object") {
-      body.reasoning = { summary: "concise" };
+      body.reasoning = {};
       if (supportsReasoningEffort) {
         body.reasoning.effort = normalizeGrokCliEffort(body.reasoning_effort || modelEffort);
       }
+    } else if (supportsReasoningEffort) {
+      body.reasoning.effort = normalizeGrokCliEffort(
+        body.reasoning.effort || body.reasoning_effort || modelEffort,
+      );
     } else {
-      if (supportsReasoningEffort) {
-        body.reasoning.effort = normalizeGrokCliEffort(
-          body.reasoning.effort || body.reasoning_effort || modelEffort,
-        );
-      } else {
-        delete body.reasoning.effort;
-      }
-      if (!body.reasoning.summary) body.reasoning.summary = "concise";
+      delete body.reasoning.effort;
     }
+    applyDefaultReasoningSummary(body, REASONING_SUMMARY.CONCISE);
     delete body.reasoning_effort;
 
     // Encrypted reasoning for multi-turn continuity (CLI always requests this)

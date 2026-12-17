@@ -15,6 +15,7 @@ import {
   coerceResponsesArguments,
   coerceResponsesOutput,
 } from "../translator/formats/responsesApi.js";
+import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
 // OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
 // the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
@@ -389,7 +390,7 @@ function normalizeOpencodeReasoning(model, body) {
   }
 
   body.reasoning = { ...currentReasoning, effort };
-  if (!body.reasoning.summary) body.reasoning.summary = "auto";
+  applyDefaultReasoningSummary(body, REASONING_SUMMARY.AUTO);
   delete body.reasoning_effort;
 }
 
