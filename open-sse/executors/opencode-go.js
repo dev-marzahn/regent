@@ -9,6 +9,7 @@ import {
   coerceResponsesArguments,
   coerceResponsesOutput,
 } from "../translator/formats/responsesApi.js";
+import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
 const SESSION_HEADER = "x-opencode-session";
 const SESSION_FIELD = "_opencodeGoSession";
@@ -171,11 +172,9 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
     delete out.max_tokens;
     delete out.max_completion_tokens;
     if (out.reasoning_effort !== undefined && out.reasoning === undefined) {
-      out.reasoning = { effort: out.reasoning_effort, summary: "auto" };
+      out.reasoning = { effort: out.reasoning_effort };
     }
-    if (out.reasoning && typeof out.reasoning === "object" && !Array.isArray(out.reasoning)) {
-      if (!out.reasoning.summary) out.reasoning.summary = "auto";
-    }
+    applyDefaultReasoningSummary(out, REASONING_SUMMARY.AUTO);
     delete out.reasoning_effort;
     out.stream = true;
     out.store = false;

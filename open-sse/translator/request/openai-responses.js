@@ -12,7 +12,7 @@ import {
   coerceResponsesArguments,
   coerceResponsesOutput,
 } from "../formats/responsesApi.js";
-import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
+import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
 
 const MAX_TOOL_NAME_LEN = 128;
 
@@ -455,8 +455,23 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
     result.max_output_tokens = body.max_tokens;
   }
   if (body.top_p !== undefined) result.top_p = body.top_p;
-  if (body.reasoning !== undefined) result.reasoning = body.reasoning;
-  if (body.reasoning_effort !== undefined) result.reasoning = { effort: body.reasoning_effort, summary: "auto" };
+  if (body.reasoning && typeof body.reasoning === "object" && !Array.isArray(body.reasoning)) {
+    result.reasoning = { ...body.reasoning };
+  }
+  if (body.reasoning_effort !== undefined) {
+    const existing = result.reasoning || {};
+    const summary =
+      typeof existing.summary === "string" && existing.summary
+        ? existing.summary
+        : typeof body.reasoning_summary === "string" && body.reasoning_summary
+          ? body.reasoning_summary
+          : REASONING_SUMMARY.AUTO;
+    result.reasoning = {
+      ...existing,
+      effort: body.reasoning_effort,
+      summary,
+    };
+  }
   if (body.service_tier !== undefined) result.service_tier = body.service_tier;
   if (body.prompt_cache_key !== undefined) result.prompt_cache_key = body.prompt_cache_key;
 

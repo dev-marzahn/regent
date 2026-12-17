@@ -6,13 +6,17 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { getThinkingLevels } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { LEVEL_TO_BUDGET, budgetToLevel, effortToBudget, effortToThinkingLevel } from "./thinking.js";
+import {
+  REASONING_SUMMARY,
+  OMIT_REASONING_SUMMARY,
+  CLAUDE_THINKING_DISPLAY,
+} from "../schema/index.js";
 
-// Map a target wire-format to its native thinking format (when capability has none).
 const FORMAT_TO_NATIVE = {
   openai: "openai",
-  "openai-responses": "openai",
-  "openai-response": "openai",
-  codex: "openai",
+  "openai-responses": "openai-responses",
+  "openai-response": "openai-responses",
+  codex: "openai-responses",
   claude: "claude-budget",
   gemini: "gemini-budget",
   "gemini-cli": "gemini-budget",
@@ -102,32 +106,49 @@ export function extractThinking(body) {
   return null;
 }
 
-// Capture thinking intent from a body before format translation strips it.
-// Besides the effort, records whether an OpenAI-shaped client wants the thinking
-// text itself: Claude returns it only with thinking.display "summarized", a field
-// OpenAI has no equivalent for, so the intent cannot survive translation on its own.
-export function captureThinking(body) {
-  const cfg = extractThinking(body);
-  if (!cfg || cfg.mode === "none") return cfg;
-  const display = openAIThinkingDisplay(body);
-  return display ? { ...cfg, display } : cfg;
+function readNonEmptyString(value) {
+  return typeof value === "string" && value ? value : undefined;
 }
 
-function openAIThinkingDisplay(body) {
-  // Responses API: reasoning.summary is the explicit request for reasoning text.
-  if (body.reasoning && typeof body.reasoning === "object") {
-    const summary = body.reasoning.summary;
-    return typeof summary === "string" && summary && summary !== "none" ? "summarized" : undefined;
+function extractReasoningSummary(body) {
+  return readNonEmptyString(body.reasoning?.summary) ?? readNonEmptyString(body.reasoning_summary);
+}
+
+function resolveResponsesSummary(body) {
+  const summary = extractReasoningSummary(body);
+  if (summary) return summary;
+  const claudeDisplay = readNonEmptyString(body.thinking?.display);
+  if (claudeDisplay === CLAUDE_THINKING_DISPLAY.SUMMARIZED) return REASONING_SUMMARY.DETAILED;
+  if (claudeDisplay === CLAUDE_THINKING_DISPLAY.OMITTED) return OMIT_REASONING_SUMMARY;
+  return REASONING_SUMMARY.AUTO;
+}
+
+function resolveClaudeDisplay(body) {
+  const explicit = readNonEmptyString(body.thinking?.display);
+  if (explicit) return explicit;
+  const summary = extractReasoningSummary(body);
+  if (summary) {
+    return summary !== REASONING_SUMMARY.NONE ? CLAUDE_THINKING_DISPLAY.SUMMARIZED : undefined;
   }
-  // Chat Completions has no summary knob. A client setting reasoning_effort is
-  // asking for reasoning, and reasoning_content is how it would receive it.
-  if (typeof body.reasoning_effort === "string") return "summarized";
+  if (typeof body.reasoning_effort === "string") return CLAUDE_THINKING_DISPLAY.SUMMARIZED;
   return undefined;
+}
+
+export function captureThinking(body) {
+  const cfg = extractThinking(body);
+  if (!cfg) return null;
+  if (cfg.mode === "none") return cfg;
+  return {
+    ...cfg,
+    display: resolveClaudeDisplay(body),
+    responsesSummary: resolveResponsesSummary(body),
+  };
 }
 
 const CLAUDE_MIN_BUDGET = 1024;
 
 const NATIVE_ONLY_FORMATS = new Set(["gemini-level", "gemini-budget", "claude-budget", "claude-adaptive", "kiro"]);
+const RESPONSES_TARGETS = new Set(["openai-responses", "openai-response"]);
 
 // Self-hosted gateways (vLLM/SGLang) validate thinking.budget_tokens; first-party
 // DeepSeek ignores it. Only dynamic compat nodes opt into the passthrough.
@@ -151,18 +172,7 @@ function compatNodeWire(provider) {
   return null;
 }
 
-function resolveFormat(targetFormat, model, provider) {
-  if (targetFormat === "commandcode") return "commandcode";
-  // A multi-endpoint provider can declare, per transports[] entry, the thinking shape that
-  // endpoint accepts. It wins over the model's thinkingFormat, which describes the Chat wire:
-  // strict /responses upstreams (Meta, OpenCode Go) reject Chat-shaped reasoning_effort /
-  // thinking:{type} and need reasoning:{effort,summary} instead.
-  const transportFmt = provider
-    ? PROVIDERS[provider]?.transports?.find((t) => t.format === targetFormat)?.thinkingFormat
-    : null;
-  if (transportFmt) return transportFmt;
-  const providerFmt = provider ? PROVIDERS[provider]?.thinkingFormat : null;
-  if (providerFmt) return providerFmt;
+function resolveBaseFormat(targetFormat, model, provider) {
   const caps = getCapabilitiesForModel(provider, model);
   const nodeWire = compatNodeWire(provider);
   if (nodeWire) {
@@ -173,11 +183,23 @@ function resolveFormat(targetFormat, model, provider) {
     if (caps.thinkingFormat === "claude-adaptive") return "gemini-level";
     if (caps.thinkingFormat === "claude-budget") return "gemini-budget";
   }
-  const isOpenAIWire = targetFormat === "openai" || targetFormat === "openai-responses";
+  const isOpenAIWire = targetFormat === "openai" || RESPONSES_TARGETS.has(targetFormat);
   if (caps.thinkingFormat && !(isOpenAIWire && NATIVE_ONLY_FORMATS.has(caps.thinkingFormat))) {
     return caps.thinkingFormat;
   }
   return FORMAT_TO_NATIVE[targetFormat] || "openai";
+}
+
+function resolveFormat(targetFormat, model, provider) {
+  if (targetFormat === "commandcode") return "commandcode";
+  const transportFmt = provider
+    ? PROVIDERS[provider]?.transports?.find((t) => t.format === targetFormat)?.thinkingFormat
+    : null;
+  if (transportFmt) return transportFmt;
+  const providerFmt = provider ? PROVIDERS[provider]?.thinkingFormat : null;
+  if (providerFmt) return providerFmt;
+  const resolved = resolveBaseFormat(targetFormat, model, provider);
+  return RESPONSES_TARGETS.has(targetFormat) && resolved === "openai" ? "openai-responses" : resolved;
 }
 
 // Convert unified config to a budget number (for budget-based formats).
@@ -285,6 +307,7 @@ function stripAll(body) {
   delete body.thinking;
   delete body.reasoning_effort;
   delete body.reasoning;
+  delete body[OMIT_REASONING_SUMMARY];
   delete body.thinkingConfig;
   delete body.enable_thinking;
   delete body.thinking_budget;
@@ -297,11 +320,29 @@ function stripAll(body) {
   }
 }
 
-// Apply unified thinking config to body in the resolved provider-native format.
-function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "", budgetPassthrough = false) {
+function buildResponsesReasoning(level, supportedLevels, responsesSummary) {
+  const effort = normalizeOpenAILevel(level, supportedLevels);
+  if (responsesSummary === OMIT_REASONING_SUMMARY) {
+    return { reasoning: { effort }, [OMIT_REASONING_SUMMARY]: true };
+  }
+  return { reasoning: { effort, summary: responsesSummary } };
+}
+
+function applyFormat(
+  fmt,
+  body,
+  cfg,
+  {
+    caps,
+    supportedLevels,
+    display,
+    responsesSummary = REASONING_SUMMARY.AUTO,
+    model,
+    budgetPassthrough,
+  },
+) {
   const none = cfg.mode === "none";
   const canDisable = caps.thinkingCanDisable !== false;
-  // Model cannot disable thinking → clamp "none" to minimal effort instead.
   const eff = none && !canDisable ? { mode: "level", level: "minimal" } : cfg;
 
   switch (fmt) {
@@ -312,18 +353,9 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "",
       break;
     }
     case "openai-responses": {
-      // The Responses API nests effort: reasoning:{effort,summary}. A top-level
-      // reasoning_effort is rejected by strict upstreams (Meta: "unknown
-      // parameter `reasoning_effort`"). "none" is expressed by omitting reasoning.
       if (none && canDisable) { delete body.reasoning; break; }
       const level = toLevel(eff);
-      if (level) {
-        const current = body.reasoning && typeof body.reasoning === "object" && !Array.isArray(body.reasoning)
-          ? body.reasoning
-          : {};
-        body.reasoning = { ...current, effort: normalizeOpenAILevel(level, supportedLevels) };
-        if (!body.reasoning.summary) body.reasoning.summary = "auto";
-      }
+      if (level) Object.assign(body, buildResponsesReasoning(level, supportedLevels, responsesSummary));
       delete body.reasoning_effort;
       break;
     }
@@ -504,11 +536,16 @@ export function applyThinking(targetFormat, model, body, provider = null, intent
 
   const fmt = resolveFormat(targetFormat, cleanModel, provider);
   const supportedLevels = getThinkingLevels(provider, cleanModel);
-  // Anthropic's `display` (summarized | omitted) decides whether thinking text
-  // comes back at all; keep what the client asked for instead of resetting it.
-  // An OpenAI-shaped client's ask arrives via the captured intent instead.
-  const display = typeof body.thinking?.display === "string" ? body.thinking.display : intent?.display;
+  const display = intent ? intent.display : readNonEmptyString(body.thinking?.display);
+  const responsesSummary = intent ? intent.responsesSummary : resolveResponsesSummary(body);
   stripAll(body);
-  applyFormat(fmt, body, cfg, caps, supportedLevels, display, cleanModel, isOpenAICompatibleNode(provider));
+  applyFormat(fmt, body, cfg, {
+    caps,
+    supportedLevels,
+    display,
+    responsesSummary,
+    model: cleanModel,
+    budgetPassthrough: isOpenAICompatibleNode(provider),
+  });
   return body;
 }

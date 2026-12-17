@@ -7,3 +7,9 @@ export {
 export { OPENAI_FINISH, CLAUDE_STOP, GEMINI_FINISH, RESPONSES_STATUS, RESPONSES_INCOMPLETE_REASON } from "./finishReasons.js";
 export { CLAUDE_EVENT, CLAUDE_DELTA, RESPONSES_EVENT, RESPONSES_EVENT_PREFIX } from "./streamEvents.js";
 export { MODEL_FALLBACK, DEFAULT_IMAGE_MIME } from "./defaults.js";
+export {
+  REASONING_SUMMARY,
+  OMIT_REASONING_SUMMARY,
+  CLAUDE_THINKING_DISPLAY,
+  applyDefaultReasoningSummary,
+} from "./thinking.js";
