@@ -13,6 +13,7 @@ import { DEFAULT_RETRY_CONFIG, HTTP_STATUS, resolveRetryEntry } from "../config/
 import { dbg } from "../utils/debugLog.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { stripCodexUnsupportedPatterns } from "../utils/codexToolSchema.js";
+import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
 // SSE error patterns inside 200-OK bodies. Some retry same account first; capacity rotates accounts.
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
@@ -514,13 +515,14 @@ export class CodexExecutor extends BaseExecutor {
       }
     }
 
-    // Priority: explicit reasoning.effort > reasoning_effort param > model suffix > default (medium)
     if (!body.reasoning) {
       const effort = normalizeReasoningEffort(body.model, body.reasoning_effort || modelEffort || (responsesLite ? 'medium' : 'low'));
-      body.reasoning = responsesLite ? { effort } : { effort, summary: "auto" };
+      body.reasoning = { effort };
     } else {
       body.reasoning.effort = normalizeReasoningEffort(body.model, body.reasoning.effort);
-      if (!responsesLite && !body.reasoning.summary) body.reasoning.summary = "auto";
+    }
+    if (!responsesLite) {
+      applyDefaultReasoningSummary(body, REASONING_SUMMARY.AUTO);
     }
     if (responsesLite) body.reasoning.context = "all_turns";
     delete body.reasoning_effort;

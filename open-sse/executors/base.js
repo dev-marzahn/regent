@@ -4,6 +4,7 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { dbg } from "../utils/debugLog.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
+import { OMIT_REASONING_SUMMARY } from "../translator/schema/index.js";
 
 /**
  * BaseExecutor - Base class for provider executors
@@ -80,6 +81,15 @@ export class BaseExecutor {
     return body;
   }
 
+  prepareRequestBody(model, body, stream, credentials) {
+    const transformed = this.transformRequest(model, body, stream, credentials);
+    if (!(OMIT_REASONING_SUMMARY in transformed)) {
+      return transformed;
+    }
+    const { [OMIT_REASONING_SUMMARY]: _omit, ...clean } = transformed;
+    return clean;
+  }
+
   shouldRetry(status, urlIndex) {
     return status === HTTP_STATUS.RATE_LIMITED && urlIndex + 1 < this.getFallbackCount();
   }
@@ -127,7 +137,7 @@ export class BaseExecutor {
 
     for (let urlIndex = 0; urlIndex < fallbackCount; urlIndex++) {
       const url = this.buildUrl(model, stream, urlIndex, credentials);
-      const transformedBody = this.transformRequest(model, body, stream, credentials);
+      const transformedBody = this.prepareRequestBody(model, body, stream, credentials);
       const headers = this.buildHeaders(credentials, stream, url, model, transformedBody);
       // User per-provider override wins over registry headers (blocked names filtered at the API)
       if (providerOverrides?.headers) Object.assign(headers, providerOverrides.headers);
