@@ -25,8 +25,7 @@ const ARGS = {
   credentials: {},
 };
 
-// The proxied case runs through the executor's retry backoff (~9s).
-describe("opencode executor without wreq-js", { timeout: 30_000 }, () => {
+describe("opencode executor without wreq-js", () => {
   beforeEach(() => {
     tlsFetchMock.mockReset().mockRejectedValue(new Unavailable("wreq-js unavailable"));
     nativeFetch.mockReset().mockImplementation(async () => new Response(JSON.stringify({ choices: [] }), { status: 200 }));
@@ -47,14 +46,19 @@ describe("opencode executor without wreq-js", { timeout: 30_000 }, () => {
   it("does not leave the proxy when one is selected", async () => {
     const { OpenCodeExecutor } = await import("../../open-sse/executors/opencode.js");
     const exec = new OpenCodeExecutor("opencode", { baseUrl: "https://opencode.ai" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let outcome;
     try {
-      outcome = await exec.execute({
-        ...ARGS,
-        proxyOptions: { connectionProxyEnabled: true, connectionProxyUrl: "socks5://127.0.0.1:9050" },
-      });
-    } catch (e) {
-      outcome = e;
+      const pending = exec
+        .execute({
+          ...ARGS,
+          proxyOptions: { connectionProxyEnabled: true, connectionProxyUrl: "socks5://127.0.0.1:9050" },
+        })
+        .catch((e) => e);
+      await vi.runAllTimersAsync();
+      outcome = await pending;
+    } finally {
+      vi.useRealTimers();
     }
 
     expect(tlsFetchMock.mock.calls[0][2].proxyUrl).toBe("socks5://127.0.0.1:9050");

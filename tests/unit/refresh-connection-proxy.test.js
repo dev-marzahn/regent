@@ -11,6 +11,7 @@
 // rejected. Proxied == CONNECT logged; leaked == direct logged.
 import http from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
 const realFetch = globalThis.fetch;
 const direct = vi.hoisted(() => []);
@@ -373,7 +374,9 @@ describe("scope isolation", () => {
         const tag = p === a ? "a" : "b";
         jobs.push(
           runWithProxyOptions(opts(p), async () => {
-            await new Promise((r) => setTimeout(r, Math.random() * 20));
+            for (let step = 0; step <= i % 3; step++) {
+              await new Promise((r) => setImmediate(r));
+            }
             return fetch(`https://${tag}-${i}.example.invalid/`).catch(() => null);
           }),
         );
@@ -392,8 +395,11 @@ describe("scope isolation", () => {
 
 describe("side effects run outside the scope", () => {
   it("handler callbacks, and work they start later, never use the connection's proxy", async () => {
-    /** @type {Promise<unknown> | undefined} */
-    let later;
+    let later = Promise.resolve();
+    let releaseLater;
+    const gate = new Promise((r) => {
+      releaseLater = r;
+    });
     await runCoreInProxyScope(
       {
         credentials: {
@@ -404,17 +410,17 @@ describe("side effects run outside the scope", () => {
           },
         },
         onUsage: () => {
-          // e.g. saveRequestUsage -> budgets -> notify: fire-and-forget, after a delay
-          later = new Promise((r) => setTimeout(r, 20)).then(() =>
+          later = gate.then(() =>
             fetch("https://notify.example.invalid/").catch(() => null),
           );
         },
       },
       async (args) => {
-        await fetch("https://upstream.example.invalid/").catch(() => null); // the core's own call
+        await fetch("https://upstream.example.invalid/").catch(() => null);
         args.onUsage();
       },
     );
+    releaseLater();
     await later;
     expect(connects).toEqual(["upstream.example.invalid:443"]);
     expect(direct).toEqual(["notify.example.invalid"]);
@@ -616,22 +622,24 @@ describe("other connection calls", () => {
     process.env.ENABLE_TRANSLATOR = "true";
     try {
       const { POST } = await import("../../src/app/api/translator/send/route.js");
-      await POST(
-        new Request("http://localhost/api/translator/send", {
-          method: "POST",
-          body: JSON.stringify({
-            provider: "openai",
-            model: "gpt-4o-mini",
-            body: { messages: [{ role: "user", content: "hi" }], stream: false },
+      await settleUnderFakeClock(() =>
+        POST(
+          new Request("http://localhost/api/translator/send", {
+            method: "POST",
+            body: JSON.stringify({
+              provider: "openai",
+              model: "gpt-4o-mini",
+              body: { messages: [{ role: "user", content: "hi" }], stream: false },
+            }),
           }),
-        }),
+        ),
       );
       expect(connects).toContain("api.openai.com:443");
     } finally {
       delete process.env.ENABLE_TRANSLATOR;
       getProviderConnections.mockImplementation(async () => []);
     }
-  }, 30_000);
+  });
 
   it("systemone runs in the connection's scope", async () => {
     const { handleSystemoneCore } = await import("../../open-sse/handlers/systemoneCore.js");
@@ -668,7 +676,8 @@ async function startDroppingTokenEndpoint() {
   let hits = 0;
   const endpoint = http.createServer((req) => {
     hits++;
-    setTimeout(() => req.socket.destroy(), 50);
+    req.resume();
+    req.once("end", () => req.socket.destroy());
   });
   await new Promise((r) => endpoint.listen(0, "127.0.0.1", r));
   const net = await import("node:net");
