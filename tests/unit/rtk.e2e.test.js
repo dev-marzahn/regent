@@ -1,7 +1,7 @@
 // End-to-end integration test: hit live local proxy and verify [RTK] behavior.
 // Run with: RUN_E2E=1 RTK_E2E_PORT=... RTK_E2E_KEY=... RTK_E2E_LOG=<absolute path to server stdout file> npm test rtk.e2e.test.js
 // Requires: dev server running, rtkEnabled=true, API key present.
-import { describe, it, expect } from "vite-plus/test";
+import { describe, it, expect, vi } from "vite-plus/test";
 import fs from "node:fs";
 
 const PORT = process.env.RTK_E2E_PORT || "20128";
@@ -95,12 +95,16 @@ maybe("RTK end-to-end", () => {
     expect([200, 400, 401, 402, 500]).toContain(res.status);
 
     if (!LOG_FILE) return;
-    await new Promise(r => setTimeout(r, 500));
-    const { text } = readLogSince(offset);
-    const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \([\d.]+%\) via \[([\w,-]+)\] hits=(\d+)/g)];
-    // Find the log line that corresponds to OUR request (total ≥ diff.length and contains git-diff)
-    const mine = matches.find(m => Number(m[2]) >= diff.length && m[3].includes("git-diff"));
-    expect(mine, `no matching [RTK] line for our request (diff=${diff.length}B) in ${matches.length} log entries`).toBeTruthy();
+    const mine = await vi.waitFor(
+      () => {
+        const { text } = readLogSince(offset);
+        const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \([\d.]+%\) via \[([\w,-]+)\] hits=(\d+)/g)];
+        const found = matches.find(m => Number(m[2]) >= diff.length && m[3].includes("git-diff"));
+        expect(found, `no matching [RTK] line for our request (diff=${diff.length}B) in ${matches.length} log entries`).toBeTruthy();
+        return found;
+      },
+      { timeout: 2000, interval: 50 },
+    );
     expect(Number(mine[1])).toBeGreaterThan(500);
     expect(mine[3]).toContain("git-diff");
     expect(Number(mine[4])).toBeGreaterThanOrEqual(1);
@@ -127,10 +131,14 @@ maybe("RTK end-to-end", () => {
     expect([200, 400, 401, 402, 500]).toContain(res.status);
 
     if (!LOG_FILE) return;
-    await new Promise(r => setTimeout(r, 500));
-    const { text } = readLogSince(offset);
-    const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \([\d.]+%\) via \[([\w,-]+)\] hits=(\d+)/g)];
-    const mine = matches.find(m => Number(m[2]) >= grepOut.length && m[3].includes("grep"));
-    expect(mine, `no matching [RTK] line for grep payload`).toBeTruthy();
+    await vi.waitFor(
+      () => {
+        const { text } = readLogSince(offset);
+        const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \([\d.]+%\) via \[([\w,-]+)\] hits=(\d+)/g)];
+        const mine = matches.find(m => Number(m[2]) >= grepOut.length && m[3].includes("grep"));
+        expect(mine, `no matching [RTK] line for grep payload`).toBeTruthy();
+      },
+      { timeout: 2000, interval: 50 },
+    );
   });
 });

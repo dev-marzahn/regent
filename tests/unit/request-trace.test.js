@@ -153,15 +153,12 @@ describe("fallback trace recording", () => {
   it("never breaks a request when tracing throws", async () => {
     handleChatCore.mockResolvedValueOnce(ok());
     const request = req(chatBody("openai/gpt-4o"));
-    // startTrace registers the trace in a Map; make that throw.
-    const spy = vi.spyOn(Map.prototype, "set").mockImplementation(() => { throw new Error("boom"); });
-    let res;
-    try {
-      res = await handleChat(request);
-    } finally {
-      spy.mockRestore();
-    }
+    const res = await __test__.withStoreFailure(async () => {
+      expect(startTrace({})).toBeNull();
+      return handleChat(request);
+    });
     expect(res.status).toBe(200);
+    expect(startTrace({})).not.toBeNull();
   });
 });
 

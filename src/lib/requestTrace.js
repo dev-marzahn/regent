@@ -417,4 +417,15 @@ export const __test__ = {
   latestId() {
     return [...store.traces.keys()].pop();
   },
+  async withStoreFailure(fn) {
+    const originalSet = store.traces.set;
+    store.traces.set = () => {
+      throw new Error();
+    };
+    try {
+      return await fn();
+    } finally {
+      store.traces.set = originalSet;
+    }
+  },
 };

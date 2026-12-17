@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it, vi, beforeEach } from "vite-plus/test";
 import { compareVersions, isEligibleUpdate, pickUpdate } from "../../src/lib/updates/version.js";
 import { shouldFire, validateWebhookUrl, sendWebhook } from "../../src/lib/updates/webhook.js";
@@ -11,16 +12,48 @@ import {
 vi.mock("@/lib/db/index.js", () => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
 const { runUpdateCheck } = await import("../../src/lib/updates/service.js");
 
+const semverArb = fc
+  .record({
+    major: fc.integer({ min: 99, max: 103 }),
+    minor: fc.integer({ min: 0, max: 15 }),
+    patch: fc.integer({ min: 0, max: 15 }),
+    rc: fc.option(fc.integer({ min: 1, max: 12 }), { nil: null }),
+  })
+  .map((v) => ({
+    ...v,
+    str: `${v.major}.${v.minor}.${v.patch}${v.rc == null ? "" : `-rc.${v.rc}`}`,
+  }));
+
 describe("version comparison", () => {
-  it("orders semver including prereleases", () => {
+  it("orders semver including prereleases as a total order", async () => {
     expect(compareVersions("100.1.0", "100.0.9")).toBe(1);
     expect(compareVersions("v100.0.0", "100.0.0")).toBe(0);
     expect(compareVersions("100.0.0-rc.1", "100.0.0")).toBe(-1);
     expect(compareVersions("100.0.0-rc.10", "100.0.0-rc.2")).toBe(1);
     expect(compareVersions("101.0.0", "100.99.99")).toBe(1);
+    expect(compareVersions("100.0.0", "garbage")).toBe(1);
+    expect(compareVersions("garbage", "100.0.0")).toBe(-1);
+    expect(compareVersions("garbage", "nope")).toBe(0);
+
+    await fc.assert(
+      fc.property(semverArb, semverArb, semverArb, (a, b, c) => {
+        expect(compareVersions(`v${a.str}`, a.str)).toBe(0);
+        const ab = compareVersions(a.str, b.str);
+        const ba = compareVersions(b.str, a.str);
+        expect(ab).toBe(-ba || 0);
+        if (ab <= 0 && compareVersions(b.str, c.str) <= 0) {
+          expect(compareVersions(a.str, c.str)).toBeLessThanOrEqual(0);
+        }
+        const base = `${a.major}.${a.minor}.${a.patch}`;
+        expect(compareVersions(`${base}-rc.1`, base)).toBe(-1);
+        expect(compareVersions(`${a.major + 1}.${a.minor}.${a.patch}`, base)).toBe(1);
+        expect(compareVersions(`${a.major}.${a.minor + 1}.${a.patch}`, base)).toBe(1);
+        expect(compareVersions(`${a.major}.${a.minor}.${a.patch + 1}`, base)).toBe(1);
+      }),
+    );
   });
 
-  it("only newer counts; prereleases only for prerelease builds; channel keeps the major", () => {
+  it("only newer counts; prereleases only for prerelease builds; channel keeps the major", async () => {
     expect(isEligibleUpdate("100.1.0", "100.1.0")).toBe(false);
     expect(isEligibleUpdate("100.1.0", "100.0.5")).toBe(false);
     expect(isEligibleUpdate("100.1.0", "100.2.0-rc.1")).toBe(false);
@@ -29,13 +62,56 @@ describe("version comparison", () => {
     expect(isEligibleUpdate("100.1.0", "101.0.0", { channel: "major" })).toBe(false);
     expect(isEligibleUpdate("100.1.0", "101.0.0", { channel: "any" })).toBe(true);
     expect(isEligibleUpdate("100.1.0", "garbage")).toBe(false);
+    expect(isEligibleUpdate("garbage", "100.1.0")).toBe(false);
+
+    await fc.assert(
+      fc.property(semverArb, semverArb, fc.constantFrom("major", "any"), (cur, cand, channel) => {
+        expect(isEligibleUpdate(cur.str, cur.str, { channel })).toBe(false);
+        const eligible = isEligibleUpdate(cur.str, cand.str, { channel });
+        if (eligible) {
+          expect(isEligibleUpdate(cand.str, cur.str, { channel })).toBe(false);
+          if (cur.rc == null) expect(cand.rc).toBeNull();
+          if (channel === "major") expect(cand.major).toBe(cur.major);
+        }
+        const stableCur = `${cur.major}.${cur.minor}.${cur.patch}`;
+        expect(isEligibleUpdate(stableCur, `${cur.major}.${cur.minor}.${cur.patch + 1}`, { channel })).toBe(true);
+        expect(isEligibleUpdate(stableCur, `${cur.major}.${cur.minor + 1}.0-rc.1`, { channel })).toBe(false);
+        expect(isEligibleUpdate(stableCur, `${cur.major + 1}.0.0`, { channel })).toBe(channel === "any");
+      }),
+    );
   });
 
-  it("picks the highest eligible tag per channel", () => {
-    const tags = ["v101.0.0", "v100.3.0", "v100.4.0-rc.1", "v100.2.1"];
-    expect(pickUpdate("100.2.0", tags, { channel: "any" })).toBe("101.0.0");
-    expect(pickUpdate("100.2.0", tags, { channel: "major" })).toBe("100.3.0");
-    expect(pickUpdate("101.0.0", tags, { channel: "any" })).toBeNull();
+  it("picks the highest eligible tag per channel", async () => {
+    const sampleTags = ["v101.0.0", "v100.3.0", "v100.4.0-rc.1", "v100.2.1"];
+    expect(pickUpdate("100.2.0", sampleTags, { channel: "any" })).toBe("101.0.0");
+    expect(pickUpdate("100.2.0", sampleTags, { channel: "major" })).toBe("100.3.0");
+    expect(pickUpdate("101.0.0", sampleTags, { channel: "any" })).toBeNull();
+    expect(pickUpdate("100.2.0", null, { channel: "any" })).toBeNull();
+
+    await fc.assert(
+      fc.property(
+        semverArb,
+        fc.array(semverArb, { maxLength: 10 }),
+        fc.constantFrom("major", "any"),
+        (cur, list, channel) => {
+          const tags = list.map((v) => `v${v.str}`);
+          const picked = pickUpdate(cur.str, tags, { channel });
+          if (picked !== null) {
+            expect(list.map((v) => v.str)).toContain(picked);
+            expect(picked).not.toBe(cur.str);
+          }
+          expect(pickUpdate(cur.str, [...tags].reverse(), { channel })).toBe(picked);
+          expect(pickUpdate(cur.str, [...tags, "v0.0.1", `v${cur.str}`], { channel })).toBe(picked);
+          const higherMajor = `${cur.major + 10}.0.0`;
+          const withHigherMajor = pickUpdate(cur.str, [...tags, `v${higherMajor}`], { channel });
+          if (channel === "major") {
+            expect(withHigherMajor).toBe(picked);
+          } else {
+            expect(withHigherMajor).toBe(higherMajor);
+          }
+        },
+      ),
+    );
   });
 
   it("findUpdate returns the release notes URL", () => {
