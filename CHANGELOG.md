@@ -1,4 +1,10 @@
 
+# v102.10.1 (2026-12-17)
+
+## Fixes
+- **translator**: Separate Responses reasoning summary parts with a blank line (#218)
+- **translator**: Keep the caller's reasoning summary choice on Responses upstreams (#219)
+
 # v102.10.0 (2026-12-16)
 
 ## Features
