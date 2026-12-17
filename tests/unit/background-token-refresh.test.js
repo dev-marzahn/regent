@@ -5,6 +5,7 @@
  * exercises checkAndRefreshToken dispatch + fail-open per connection.
  */
 
+import * as fc from "fast-check";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 
 const NOW = Date.parse("2026-08-01T12:00:00.000Z");
@@ -32,63 +33,83 @@ describe("selectConnectionsNeedingRefresh", () => {
     vi.resetModules();
   });
 
-  it("selects oauth grok-cli connection expiring in 10 minutes", async () => {
-    const { selectConnectionsNeedingRefresh } = await import(
+  it("selects oauth connections strictly inside the 30-minute lead window and skips at the boundary", async () => {
+    const { selectConnectionsNeedingRefresh, BACKGROUND_REFRESH_LEAD_MS } = await import(
       "../../src/sse/services/backgroundTokenRefresh.js"
     );
-    const list = selectConnectionsNeedingRefresh(
-      [conn({ expiresAt: new Date(NOW + 10 * 60 * 1000).toISOString() })],
-      NOW
-    );
-    expect(list).toHaveLength(1);
-    expect(list[0].id).toBe("c1");
+
+    expect(
+      selectConnectionsNeedingRefresh(
+        [conn({ id: "expired", expiresAt: new Date(NOW - 60_000).toISOString() })],
+        NOW,
+      ).map((c) => c.id),
+    ).toEqual(["expired"]);
+
+    expect(
+      selectConnectionsNeedingRefresh(
+        [conn({ id: "just-inside", expiresAt: new Date(NOW + BACKGROUND_REFRESH_LEAD_MS - 1).toISOString() })],
+        NOW,
+      ).map((c) => c.id),
+    ).toEqual(["just-inside"]);
+
+    expect(
+      selectConnectionsNeedingRefresh(
+        [conn({ id: "exact-boundary", expiresAt: new Date(NOW + BACKGROUND_REFRESH_LEAD_MS).toISOString() })],
+        NOW,
+      ),
+    ).toEqual([]);
+
+    expect(
+      selectConnectionsNeedingRefresh(
+        [conn({ id: "two-hours", expiresAt: new Date(NOW + 2 * 60 * 60 * 1000).toISOString() })],
+        NOW,
+      ),
+    ).toEqual([]);
   });
 
-  it("skips connection expiring in 2 hours", async () => {
+  it("never selects non-oauth or refreshToken-less connections, and selection is monotone in expiry", async () => {
     const { selectConnectionsNeedingRefresh } = await import(
       "../../src/sse/services/backgroundTokenRefresh.js"
     );
-    const list = selectConnectionsNeedingRefresh(
-      [conn({ expiresAt: new Date(NOW + 2 * 60 * 60 * 1000).toISOString() })],
-      NOW
-    );
-    expect(list).toHaveLength(0);
-  });
 
-  it("never selects apikey connections", async () => {
-    const { selectConnectionsNeedingRefresh } = await import(
-      "../../src/sse/services/backgroundTokenRefresh.js"
+    await fc.assert(
+      fc.property(
+        fc.constantFrom("apikey", "api_key", "bearer", ""),
+        fc.integer({ min: -2 * 60 * 60 * 1000, max: 3 * 60 * 60 * 1000 }),
+        (authType, offsetMs) => {
+          const item = conn({ authType, expiresAt: new Date(NOW + offsetMs).toISOString() });
+          expect(selectConnectionsNeedingRefresh([item], NOW)).toEqual([]);
+        },
+      ),
     );
-    const list = selectConnectionsNeedingRefresh(
-      [
-        conn({ authType: "apikey", refreshToken: "rt" }),
-        conn({ id: "c2", authType: "api_key", refreshToken: "rt" }),
-      ],
-      NOW
-    );
-    expect(list).toHaveLength(0);
-  });
 
-  it("skips oauth connection without refreshToken", async () => {
-    const { selectConnectionsNeedingRefresh } = await import(
-      "../../src/sse/services/backgroundTokenRefresh.js"
+    await fc.assert(
+      fc.property(
+        fc.constantFrom(null, undefined, ""),
+        fc.integer({ min: -2 * 60 * 60 * 1000, max: 3 * 60 * 60 * 1000 }),
+        (refreshToken, offsetMs) => {
+          const item = conn({ refreshToken, expiresAt: new Date(NOW + offsetMs).toISOString() });
+          expect(selectConnectionsNeedingRefresh([item], NOW)).toEqual([]);
+        },
+      ),
     );
-    const list = selectConnectionsNeedingRefresh(
-      [conn({ refreshToken: null }), conn({ id: "c2", refreshToken: undefined })],
-      NOW
-    );
-    expect(list).toHaveLength(0);
-  });
 
-  it("selects already-expired oauth connection", async () => {
-    const { selectConnectionsNeedingRefresh } = await import(
-      "../../src/sse/services/backgroundTokenRefresh.js"
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: -2 * 60 * 60 * 1000, max: 3 * 60 * 60 * 1000 }),
+        fc.integer({ min: 1, max: 60 * 60 * 1000 }),
+        (offsetMs, earlierByMs) => {
+          const later = conn({ id: "later", expiresAt: new Date(NOW + offsetMs).toISOString() });
+          const earlier = conn({
+            id: "earlier",
+            expiresAt: new Date(NOW + offsetMs - earlierByMs).toISOString(),
+          });
+          if (selectConnectionsNeedingRefresh([later], NOW).length === 1) {
+            expect(selectConnectionsNeedingRefresh([earlier], NOW).map((c) => c.id)).toEqual(["earlier"]);
+          }
+        },
+      ),
     );
-    const list = selectConnectionsNeedingRefresh(
-      [conn({ expiresAt: new Date(NOW - 60 * 1000).toISOString() })],
-      NOW
-    );
-    expect(list).toHaveLength(1);
   });
 });
 

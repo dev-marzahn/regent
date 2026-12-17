@@ -92,14 +92,12 @@ describe("persistence", () => {
   });
 
   it("never throws when the DB write fails", async () => {
-    const spy = vi.spyOn(repo, "saveRequestTraces");
     record();
     adapter.run("ALTER TABLE requestTraces RENAME TO requestTraces_off");
     try {
       await expect(trace.flushTraces()).resolves.toBeUndefined();
     } finally {
       adapter.run("ALTER TABLE requestTraces_off RENAME TO requestTraces");
-      spy.mockRestore();
     }
   });
 });

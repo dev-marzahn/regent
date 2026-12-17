@@ -1,24 +1,16 @@
 import { execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
-const require = createRequire(import.meta.url);
-const backupCmd = require("../../cli/src/cli/commands/backup.js");
-const cliTokenMod = require("../../cli/src/cli/utils/cliToken.js");
-const apiClient = require("../../cli/src/cli/api/client.js");
+import backupCmd from "../../cli/src/cli/commands/backup.js";
+import cliTokenMod from "../../cli/src/cli/utils/cliToken.js";
+import apiClient from "../../cli/src/cli/api/client.js";
 
 const MACHINE_ID = "test-machine-id-secret-value";
 const CLI_SECRET = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
-const EXPECTED_TOKEN = crypto
-  .createHash("sha256")
-  .update(`${MACHINE_ID}9r-cli-auth${CLI_SECRET}`)
-  .digest("hex")
-  .substring(0, 16);
+const EXPECTED_TOKEN = "4fd314b046a63dc9";
 
 function startMockServer(handler) {
   return new Promise((resolve) => {

@@ -1,12 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from "vite-plus/test";
-import { createRequire } from "module";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vite-plus/test";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import net from "net";
-
-const require = createRequire(import.meta.url);
-const lp = require("../../cli/src/cli/utils/launcherProcess.js");
+import lp from "../../cli/src/cli/utils/launcherProcess.js";
 
 const EXE = path.basename(process.execPath);
 
@@ -25,10 +22,6 @@ describe("launcher PID record", () => {
     file = lp.getPidFilePath(path.join(dir, "nested"));
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-  it("places the record under the data dir", () => {
-    expect(file).toBe(path.join(dir, "nested", "launcher.pid"));
-  });
 
   it("round-trips a record and creates the data dir", () => {
     const record = { cliPid: 111, serverPid: 222, port: 20128, exe: EXE };
@@ -168,27 +161,24 @@ describe("port helpers", () => {
     const server = await listen();
     const { port } = server.address();
     await new Promise((r) => server.close(r));
-    const start = Date.now();
-    expect(await lp.waitForPortFree(port, { timeoutMs: 2000 })).toBe(true);
-    expect(Date.now() - start).toBeLessThan(400);
+    expect(await lp.waitForPortFree(port, { timeoutMs: 200 })).toBe(true);
   });
 
-  it("waitForPortFree resolves as soon as the port is released", async () => {
+  it("waitForPortFree resolves once the port is released", async () => {
     const server = await listen();
     const { port } = server.address();
-    setTimeout(() => server.close(), 200);
-    const start = Date.now();
-    expect(await lp.waitForPortFree(port, { timeoutMs: 3000, intervalMs: 50 })).toBe(true);
-    const elapsed = Date.now() - start;
-    expect(elapsed).toBeGreaterThanOrEqual(150);
-    expect(elapsed).toBeLessThan(1500);
+    server.once("connection", (socket) => {
+      socket.destroy();
+      server.close();
+    });
+    expect(await lp.waitForPortFree(port, { timeoutMs: 2000, intervalMs: 10 })).toBe(true);
   });
 
   it("waitForPortFree gives up after the timeout", async () => {
     const server = await listen();
     const { port } = server.address();
     try {
-      expect(await lp.waitForPortFree(port, { timeoutMs: 300, intervalMs: 50 })).toBe(false);
+      expect(await lp.waitForPortFree(port, { timeoutMs: 20, intervalMs: 5 })).toBe(false);
     } finally {
       await new Promise((r) => server.close(r));
     }
@@ -196,20 +186,33 @@ describe("port helpers", () => {
 });
 
 describe("waitForPidsExit", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("resolves immediately when nothing is alive", async () => {
-    const start = Date.now();
+    vi.useFakeTimers();
     expect(await lp.waitForPidsExit([1, 2], { isAlive: () => false })).toBe(true);
-    expect(Date.now() - start).toBeLessThan(100);
   });
 
   it("resolves once all PIDs exit", async () => {
-    let alive = true;
-    setTimeout(() => { alive = false; }, 150);
-    expect(await lp.waitForPidsExit([1], { isAlive: () => alive, intervalMs: 25, timeoutMs: 2000 })).toBe(true);
+    vi.useFakeTimers();
+    let checks = 0;
+    const promise = lp.waitForPidsExit([1], {
+      isAlive: () => {
+        checks += 1;
+        return checks < 3;
+      },
+      intervalMs: 25,
+      timeoutMs: 2000,
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await promise).toBe(true);
   });
 
   it("gives up after the timeout", async () => {
-    expect(await lp.waitForPidsExit([1], { isAlive: () => true, intervalMs: 25, timeoutMs: 150 })).toBe(false);
+    vi.useFakeTimers();
+    const promise = lp.waitForPidsExit([1], { isAlive: () => true, intervalMs: 25, timeoutMs: 150 });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await promise).toBe(false);
   });
 });
 

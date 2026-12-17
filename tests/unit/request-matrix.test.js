@@ -268,10 +268,15 @@ async function send({ format, model, stream, accept, includeUsage }) {
   if (accept) headers.accept = accept;
   const before = { ...(counter() || { requests: 0, charge: 0 }) };
   const res = await routes[format](new Request(`http://localhost${f.path}`, { method: "POST", headers, body: JSON.stringify(body) }));
-  const text = await res.text(); // drain: stream finalizers write usage
-  // Usage and budget writes run off the request path; let them land.
-  for (let i = 0; i < 50 && !adapter.get("SELECT 1 AS x FROM usageHistory"); i++) await new Promise((r) => setTimeout(r, 2));
-  await new Promise((r) => setTimeout(r, 5));
+  const text = await res.text();
+  if (res.ok) {
+    await vi.waitFor(
+      () => {
+        expect(adapter.get("SELECT 1 AS x FROM usageHistory")).toBeTruthy();
+      },
+      { timeout: 500, interval: 2 },
+    );
+  }
   const rows = adapter.all("SELECT provider, model, apiKey, promptTokens, completionTokens, cost, charge FROM usageHistory");
   return { res, text, rows, sent, before, after: counter() };
 }

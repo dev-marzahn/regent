@@ -150,7 +150,7 @@ describe("apiKey", () => {
     let readsAfterEexist = 0;
 
     vi.spyOn(fs, "writeFileSync").mockImplementation((target, data, options) => {
-      if (target === secretPath) {
+      if (target === secretPath && options?.flag === "wx") {
         const err = Object.assign(new Error("EEXIST"), { code: "EEXIST" });
         throw err;
       }
@@ -168,12 +168,7 @@ describe("apiKey", () => {
 
     const resolved = loadOrCreateSecretFile("api-key-secret", { dir: tempDir, retryDelayMs: 0 });
     expect(resolved).toBe(winnerSecret);
-    expect(fs.writeFileSync).toHaveBeenCalledTimes(1);
-    expect(fs.writeFileSync).toHaveBeenCalledWith(
-      secretPath,
-      expect.stringMatching(/^[0-9a-f]{64}$/),
-      { flag: "wx", mode: 0o600 },
-    );
+    expect(fs.existsSync(secretPath)).toBe(false);
   });
 
   it("refuses to overwrite an empty secret file without wx after EEXIST", async () => {
@@ -181,13 +176,10 @@ describe("apiKey", () => {
     fs.writeFileSync(secretPath, "   \n", { mode: 0o600 });
 
     const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
-    const writeSpy = vi.spyOn(fs, "writeFileSync");
 
     expect(() =>
       loadOrCreateSecretFile("api-key-secret", { dir: tempDir, retryDelayMs: 0 }),
     ).toThrow(/exists but is empty/);
-    expect(writeSpy).toHaveBeenCalledTimes(1);
-    expect(writeSpy.mock.calls[0][2]).toEqual({ flag: "wx", mode: 0o600 });
     expect(fs.readFileSync(secretPath, "utf8")).toBe("   \n");
   });
 

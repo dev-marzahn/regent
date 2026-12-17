@@ -1,7 +1,7 @@
 // E2E test: verify RTK compression runs for every configured provider/route.
 // Each test covers a different source→target translator path.
 // Run with: RUN_E2E=1 RTK_E2E_PORT=... RTK_E2E_KEY=... RTK_E2E_LOG=<server stdout file> npm test rtk.multi-provider.e2e.test.js
-import { describe, it, expect } from "vite-plus/test";
+import { describe, it, expect, vi } from "vite-plus/test";
 import fs from "node:fs";
 
 const PORT = process.env.RTK_E2E_PORT || "20128";
@@ -52,26 +52,28 @@ async function sendChat(body) {
   });
 }
 
-// Wait for server to emit a matching [RTK] log line (race-safe against concurrent traffic).
 async function waitForRtkLine({ minBytes, filterName, timeoutMs = 5000 }) {
-  const start = Date.now();
   const startOffset = logOffset();
-  while (Date.now() - start < timeoutMs) {
-    const text = readLogSince(startOffset);
-    const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \(([\d.]+)%\) via \[([\w,-]+)\] hits=(\d+)/g)];
-    const mine = matches.find(m => Number(m[2]) >= minBytes && m[4].includes(filterName));
-    if (mine) {
-      return {
-        saved: Number(mine[1]),
-        total: Number(mine[2]),
-        pct: Number(mine[3]),
-        filters: mine[4],
-        hits: Number(mine[5])
-      };
-    }
-    await new Promise(r => setTimeout(r, 200));
+  try {
+    return await vi.waitFor(
+      () => {
+        const text = readLogSince(startOffset);
+        const matches = [...text.matchAll(/\[RTK\] saved (\d+)B \/ (\d+)B \(([\d.]+)%\) via \[([\w,-]+)\] hits=(\d+)/g)];
+        const mine = matches.find(m => Number(m[2]) >= minBytes && m[4].includes(filterName));
+        if (!mine) throw new Error("not yet");
+        return {
+          saved: Number(mine[1]),
+          total: Number(mine[2]),
+          pct: Number(mine[3]),
+          filters: mine[4],
+          hits: Number(mine[5]),
+        };
+      },
+      { timeout: timeoutMs, interval: 100 },
+    );
+  } catch {
+    return null;
   }
-  return null;
 }
 
 // Build a chat request with OpenAI-style tool_result carrying large content.

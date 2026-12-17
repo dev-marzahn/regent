@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import {
   isMaskedUrl,
@@ -145,6 +146,43 @@ describe("restoreRedacted (update without resending the secret)", () => {
     expect(restoreRedacted({ urls: ["http://u:***@h", "x"] }, { urls: ["http://u:p@h"] })).toEqual({
       urls: ["http://u:p@h", "x"],
     });
+  });
+
+  it("round-trips arbitrary nested secret objects and credentialed URLs without leaking secrets", async () => {
+    const safeToken = fc.stringMatching(/^[a-zA-Z0-9_-]{6,20}$/);
+    await fc.assert(
+      fc.property(
+        fc.record({
+          apiKey: safeToken,
+          refreshToken: safeToken,
+          region: fc.constantFrom("us-east-1", "eu-west-1", "ap-south-1"),
+          nested: fc.record({ clientSecret: safeToken, maxTokens: fc.integer({ min: 1, max: 1000 }) }),
+        }),
+        (obj) => {
+          const redacted = redactSecrets(obj);
+          const serialized = JSON.stringify(redacted);
+          expect(serialized).not.toContain(obj.apiKey);
+          expect(serialized).not.toContain(obj.refreshToken);
+          expect(serialized).not.toContain(obj.nested.clientSecret);
+          expect({ ...obj, ...restoreRedacted(redacted, obj) }).toEqual(obj);
+        },
+      ),
+    );
+    await fc.assert(
+      fc.property(
+        fc.constantFrom("http", "https", "socks5"),
+        fc.stringMatching(/^[a-z]{3,8}$/),
+        fc.stringMatching(/^[a-zA-Z0-9]{4,12}$/),
+        fc.stringMatching(/^[a-z]{3,8}\.example$/),
+        (scheme, user, pass, host) => {
+          const url = `${scheme}://${user}:${pass}@${host}:8080/p`;
+          const masked = maskUrlCredentials(url);
+          expect(masked).toBe(`${scheme}://${user}:***@${host}:8080/p`);
+          expect(isMaskedUrl(masked)).toBe(true);
+          expect(restoreMaskedUrl(masked, url)).toBe(url);
+        },
+      ),
+    );
   });
 });
 

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
 const CLIENT_KEY = "sk-client-SEEDED-7f3a9c1e5b";
 const PROVIDER_KEY = "sk-provider-SEEDED-2d8e4b6a0c";
@@ -64,7 +65,7 @@ function allFiles(dir) {
 }
 
 describe("request logs", () => {
-  it("never contain the client or provider key, streaming or not", { timeout: 30_000 }, async () => {
+  it("never contain the client or provider key, streaming or not", async () => {
     const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
     const clientHeaders = [{ authorization: `Bearer ${CLIENT_KEY}` }, { "x-api-key": CLIENT_KEY }, { "x-goog-api-key": CLIENT_KEY }, {}];
     for (const stream of [false, true]) {
@@ -82,17 +83,18 @@ describe("request logs", () => {
         await result.response.text();
       }
     }
-    // Upstream echoes the provider key (and the client key, via the body) in a 401.
     for (const stream of [false, true]) {
       const body = { model: "echo", stream, user: CLIENT_KEY, messages: [{ role: "user", content: "hi" }] };
-      const result = await handleChatCore({
-        body,
-        modelInfo: { provider: "openai-compatible-test", model: "echo" },
-        credentials: { apiKey: PROVIDER_KEY, providerSpecificData: { baseUrl } },
-        clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: { authorization: `Bearer ${CLIENT_KEY}` } },
-        apiKey: CLIENT_KEY,
-        connectionId: "conn-test",
-      });
+      const result = await settleUnderFakeClock(() =>
+        handleChatCore({
+          body,
+          modelInfo: { provider: "openai-compatible-test", model: "echo" },
+          credentials: { apiKey: PROVIDER_KEY, providerSpecificData: { baseUrl } },
+          clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: { authorization: `Bearer ${CLIENT_KEY}` } },
+          apiKey: CLIENT_KEY,
+          connectionId: "conn-test",
+        }),
+      );
       expect(result.success).toBe(false);
       expect(String(result.error)).toContain("bad key");
       expect(String(result.error)).not.toContain(PROVIDER_KEY);
@@ -101,7 +103,6 @@ describe("request logs", () => {
       expect(clientBody).not.toContain(PROVIDER_KEY);
       expect(clientBody).not.toContain(CLIENT_KEY);
     }
-    await new Promise((r) => setTimeout(r, 50));
     const files = allFiles(LOGS);
     expect(files.some((f) => f.endsWith("4_req_target.json"))).toBe(true);
     expect(files.some((f) => f.endsWith("1_req_client.json"))).toBe(true);

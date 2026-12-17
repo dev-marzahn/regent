@@ -77,9 +77,7 @@ function applyAntigravityIdeVersionOverride(bodyBuffer, headers, requestUrl) {
   }
 }
 
-module.exports = {
-  ANTIGRAVITY_IDE_VERSION,
-  applyAntigravityIdeVersionOverride,
-  buildAntigravityUserAgent,
-  rewriteAntigravityUserAgent,
-};
+exports.ANTIGRAVITY_IDE_VERSION = ANTIGRAVITY_IDE_VERSION;
+exports.applyAntigravityIdeVersionOverride = applyAntigravityIdeVersionOverride;
+exports.buildAntigravityUserAgent = buildAntigravityUserAgent;
+exports.rewriteAntigravityUserAgent = rewriteAntigravityUserAgent;
