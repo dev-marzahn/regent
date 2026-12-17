@@ -9,6 +9,7 @@ import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
+import { OMIT_REASONING_SUMMARY } from "../translator/schema/index.js";
 import { extractClaudeSessionIdFromUserId } from "../utils/claudeCloaking.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
 import { anchorOpenAICache, matchesModelPrefix } from "../translator/formats/openai.js";
@@ -142,6 +143,7 @@ export class DefaultExecutor extends BaseExecutor {
         if (transformed === body) transformed = { ...transformed };
         transformed.cache_control = { ...defaultCacheControl };
       }
+      delete transformed[OMIT_REASONING_SUMMARY];
       stripUnsupportedParams(this.provider, model, transformed);
     }
 

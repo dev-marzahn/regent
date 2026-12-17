@@ -155,7 +155,10 @@ describe("chatCore provider session forwarding", () => {
       fileURLToPath(new URL("../../open-sse/handlers/chatCore.js", import.meta.url)),
       "utf8",
     );
-    const calls = [...source.matchAll(/executor\.execute\(\{([\s\S]*?)\}\)/g)].map((match) => match[1]);
+    const calls = source
+      .split("executor.execute(")
+      .slice(1)
+      .map((part) => part.slice(0, part.indexOf(");")));
 
     // initial, token-refresh retry, retry without a rejected stream_options
     expect(calls).toHaveLength(3);
