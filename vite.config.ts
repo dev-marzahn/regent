@@ -392,6 +392,7 @@ export default defineConfig({
       "!/tests/unit/mitm-port-owner.test.js",
       "!/tests/unit/dockerfile-mitm-copy.test.js",
       "!/tests/unit/docker-compose-config.test.js",
+      "!/tests/unit/prerelease.test.js",
       "!/tests/unit/release.test.js",
       "!/tests/unit/release-nightly-gate.test.js",
       "!/tests/unit/release-notes.test.js",

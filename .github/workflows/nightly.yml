@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: nightly-${{ github.repository }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   check:
@@ -149,23 +149,23 @@ jobs:
             --heavy-outcome "$HEAVY_OUTCOME" \
             --smoke-outcome "$SMOKE_OUTCOME"
 
-  publish:
-    name: Publish nightly
-    needs:
-      - check
-      - heavy-tests
-      - ui-smoke
+  image:
+    needs: [check, heavy-tests, ui-smoke]
     if: needs.check.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.commit }}
-          fetch-depth: 1
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a stale nightly before moving the image tag
+        run: bash scripts/ci/check-channel.sh nightly "$GITHUB_SHA"
 
       - uses: actions/setup-node@v5
         with:
@@ -182,7 +182,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Retag matching canary image as nightly
-        id: image
         env:
           COMMIT: ${{ needs.check.outputs.commit }}
           REPOSITORY: ${{ github.repository }}
@@ -201,49 +200,21 @@ jobs:
           else
             echo "::notice title=Nightly image not retagged::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
           fi
-          echo "status=${image_status}" >> "$GITHUB_OUTPUT"
+          echo "Image: ${image_status}." | tee "$RUNNER_TEMP/nightly.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Move nightly git tag
-        env:
-          COMMIT: ${{ needs.check.outputs.commit }}
-        run: |
-          set -euo pipefail
-          git tag -f nightly "$COMMIT"
-          git push --force origin refs/tags/nightly
+      - uses: actions/upload-artifact@v5
+        with:
+          name: nightly-notes-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nightly.md
+          if-no-files-found: error
 
-      - name: Update nightly GitHub prerelease
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMIT: ${{ needs.check.outputs.commit }}
-        run: |
-          set -euo pipefail
-          if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit nightly \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$COMMIT" \
-              --prerelease \
-              --latest=false \
-              --title "Nightly (${COMMIT:0:8})" \
-              --notes "Green nightly build for commit \`${COMMIT}\`."
-          else
-            gh release create nightly \
-              --repo "$GITHUB_REPOSITORY" \
-              --verify-tag \
-              --prerelease \
-              --latest=false \
-              --title "Nightly (${COMMIT:0:8})" \
-              --notes "Green nightly build for commit \`${COMMIT}\`."
-          fi
-
-      - name: Write publish summary
-        env:
-          COMMIT: ${{ needs.check.outputs.commit }}
-          IMAGE_STATUS: ${{ steps.image.outputs.status }}
-        run: |
-          {
-            echo "## Nightly published (${COMMIT:0:8})"
-            echo ""
-            echo "- Git tag: \`nightly\` -> \`${COMMIT}\`"
-            echo "- Prerelease: \`nightly\`"
-            echo "- Image: ${IMAGE_STATUS}"
-          } >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: image
+    permissions:
+      contents: write
+    uses: dev-marzahn/release-workflows/.github/workflows/publish-prerelease.yml@v1.0.0
+    with:
+      channel: nightly
+      app-name: Elizabeth's Proxy
+      assets-artifact: nightly-notes-${{ github.run_attempt }}
+      extra-notes: nightly.md
