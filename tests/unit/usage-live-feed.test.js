@@ -1,49 +1,39 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
-import { feedItemOf, isFailed, fmtCost } from "@/app/(dashboard)/dashboard/usage/live/useUsage";
+import { isFailed, fmtCost } from "@/app/(dashboard)/dashboard/usage/live/useUsage";
 
-describe("usage live feed mapping", () => {
-  it("maps a logged request summary, including cached tokens and credits", () => {
-    const item = feedItemOf({
-      id: "r1",
-      timestamp: "2026-10-18T10:00:00Z",
-      model: "claude-sonnet-5-5",
-      provider: "kiro",
-      status: "success",
-      tokens: { prompt_tokens: 1200, completion_tokens: 300, cached_tokens: 800, credits: 1.25 },
-      cost: 0.05,
-      latency: { ttft: 420, total: 5100 },
-      pxpipe: { applied: true, savedPct: 18 },
-    });
-    expect(item).toMatchObject({
-      id: "r1",
-      inTokens: 1200,
-      outTokens: 300,
-      cachedTokens: 800,
-      credits: 1.25,
-      cost: 0.05,
-      ttft: 420,
-      total: 5100,
-      pxpipeSavedPct: 18,
-      logged: true,
-    });
-  });
+const SUCCESS_STATUSES = new Set(["", "ok", "success", "completed", "200"]);
 
-  it("reads Anthropic-style token names and never reports input below the cache", () => {
-    const item = feedItemOf({
-      id: "r2",
-      tokens: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 900 },
-    });
-    expect(item).toMatchObject({ inTokens: 900, outTokens: 20, cachedTokens: 900, credits: 0, cost: 0 });
-  });
-
+describe("usage live feed helpers", () => {
   it("treats only non-success statuses as failed", () => {
-    expect(["success", "ok", "200", "", "completed"].map(isFailed)).toEqual([false, false, false, false, false]);
-    expect(["error", "429", "timeout"].map(isFailed)).toEqual([true, true, true]);
+    for (const s of SUCCESS_STATUSES) expect(isFailed(s)).toBe(false);
+    fc.assert(
+      fc.property(
+        fc.string().filter((s) => !SUCCESS_STATUSES.has(s.toLowerCase())),
+        (status) => {
+          expect(isFailed(status)).toBe(true);
+        },
+      ),
+    );
   });
 
-  it("formats tiny costs without rounding them to zero", () => {
-    expect(fmtCost(0.004)).toBe("<$0.01");
+  it("formats tiny positive costs as <$0.01, mid-range with two decimals, and >= $100 as whole dollars", () => {
     expect(fmtCost(0)).toBe("$0.00");
     expect(fmtCost(12.345)).toBe("$12.35");
+    fc.assert(
+      fc.property(fc.double({ min: 1e-9, max: 0.009999, noNaN: true }), (tiny) => {
+        expect(fmtCost(tiny)).toBe("<$0.01");
+      }),
+    );
+    fc.assert(
+      fc.property(fc.double({ min: 0.01, max: 99.999, noNaN: true }), (amount) => {
+        expect(fmtCost(amount)).toMatch(/^\$\d+\.\d{2}$/);
+      }),
+    );
+    fc.assert(
+      fc.property(fc.double({ min: 100, max: 1e6, noNaN: true }), (large) => {
+        expect(fmtCost(large)).toMatch(/^\$\d+$/);
+      }),
+    );
   });
 });

@@ -1,6 +1,3 @@
-// CommandCode executor: auth/session headers, NDJSON → OpenAI SSE through execute(),
-// early error-event detection (split chunks, data: prefix, trailing line), retry on 5xx
-// error events and error-message → status mapping.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 
 const fetchMock = vi.fn();
@@ -108,6 +105,23 @@ describe("inspectAndWrapCommandCodeResponse", () => {
   it("stops inspecting at [DONE]", async () => {
     const out = await inspectAndWrapCommandCodeResponse(ndjsonRes(["data: [DONE]\n", line({ type: "error", error: "late" })]), "m");
     expect(out.status).toBe(200);
+  });
+
+  it("preserves tool-input-start and tool-input-delta across a multi-line packet", async () => {
+    const packet = [
+      JSON.stringify({ type: "start" }),
+      JSON.stringify({ type: "start-step" }),
+      JSON.stringify({ type: "tool-input-start", id: "call_1", toolName: "terminal" }),
+      JSON.stringify({ type: "tool-input-delta", id: "call_1", delta: '{"command": "ls"}' }),
+      JSON.stringify({ type: "finish-step", finishReason: "tool-calls" }),
+      JSON.stringify({ type: "finish", finishReason: "tool-calls" }),
+    ].join("\n") + "\n";
+
+    const out = await inspectAndWrapCommandCodeResponse(ndjsonRes([packet]), "cmc/deepseek/deepseek-v4.1-flash");
+    expect(out.ok).toBe(true);
+    const text = await out.text();
+    expect(text).toContain('"name":"terminal"');
+    expect(text).toContain('"arguments":"{\\"command\\": \\"ls\\"}"');
   });
 });
 

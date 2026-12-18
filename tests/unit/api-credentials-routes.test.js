@@ -161,7 +161,7 @@ describe("/api/provider-nodes", () => {
     expect((await db.getProviderConnectionById(conn.id)).providerSpecificData.streamUsage).toBe(false);
     const providers = await import("@/app/api/providers/route.js");
     const added = await (await providers.POST(json("POST", { provider: oai.node.id, apiKey: "k2", name: "c2" }))).json();
-    expect(added.connection?.providerSpecificData?.streamUsage ?? (await db.getProviderConnectionById(added.connection.id)).providerSpecificData.streamUsage).toBe(false);
+    expect((await db.getProviderConnectionById(added.connection.id)).providerSpecificData.streamUsage).toBe(false);
 
     const anthUpd = await (await one.PUT(json("PUT", { name: "A", prefix: "a", baseUrl: "https://y.example/messages" }), ctx(anth.node.id))).json();
     expect(anthUpd.node.baseUrl).toBe("https://y.example");

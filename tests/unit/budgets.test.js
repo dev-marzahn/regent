@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { usageKeyRef } from "@/lib/db/helpers/usageKeyRef.js";
 
@@ -163,7 +164,7 @@ describe("enforcement", () => {
 
   it("fails closed for a hard-stopped budget when the check breaks", async () => {
     await setBudget(repo.keyScope(keyA.id), { spendLimit: 100, hardStop: true });
-    expect(await budgets.checkBudget(keyA.key, { now: NOW })).toBeNull(); // caches config + key id
+    expect(await budgets.checkBudget(keyA.key, { now: NOW })).toBeNull();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     budgets.invalidateBudgetCache({ counters: true });
     adapter.exec("ALTER TABLE usageHistory RENAME TO usageHistory_off");
@@ -172,19 +173,15 @@ describe("enforcement", () => {
     } finally {
       adapter.exec("ALTER TABLE usageHistory_off RENAME TO usageHistory");
     }
-    // Config itself unreadable: the last loaded config decides.
-    global._regentBudgetState.config = new Proxy(
-      {},
-      {
-        ownKeys() {
-          throw new Error("db exploded");
-        },
-      },
-    );
-    global._regentBudgetState.configAt = Date.now();
-    expect(await budgets.checkBudget(keyA.key, { now: NOW })).not.toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/refusing/));
-    warn.mockRestore();
+    budgets.invalidateBudgetCache({ counters: true });
+    adapter.exec("ALTER TABLE budgets RENAME TO budgets_off");
+    try {
+      expect(await budgets.checkBudget(keyA.key, { now: NOW })).not.toBeNull();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/refusing/));
+    } finally {
+      adapter.exec("ALTER TABLE budgets_off RENAME TO budgets");
+      warn.mockRestore();
+    }
   });
 
   it("fails open when the check breaks and no hard stop applies", async () => {
@@ -199,35 +196,63 @@ describe("enforcement", () => {
     } finally {
       adapter.exec("ALTER TABLE usageHistory_off RENAME TO usageHistory");
     }
-    // Nothing ever loaded: nothing is known to be hard-stopped.
-    global._regentBudgetState.lastGood = null;
-    global._regentBudgetState.config = new Proxy(
-      {},
-      {
-        ownKeys() {
-          throw new Error("db exploded");
-        },
-      },
-    );
-    global._regentBudgetState.configAt = Date.now();
-    expect(await budgets.checkBudget(keyB.key, { now: NOW })).toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/letting the request through/));
-    warn.mockRestore();
+    await repo.deleteBudget(repo.keyScope(keyB.id));
+    budgets.invalidateBudgetCache({ counters: true });
+    expect(await budgets.checkBudget(keyA.key, { now: NOW })).toBeNull();
+    budgets.invalidateBudgetCache({ counters: true });
+    adapter.exec("ALTER TABLE budgets RENAME TO budgets_off");
+    try {
+      expect(await budgets.checkBudget(keyB.key, { now: NOW })).toBeNull();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/letting the request through/));
+
+      delete global._regentBudgetState;
+      vi.resetModules();
+      const coldBudgets = await import("@/lib/budgets/index.js");
+      expect(await coldBudgets.checkBudget(keyB.key, { now: NOW })).toBeNull();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/letting the request through/));
+    } finally {
+      adapter.exec("ALTER TABLE budgets_off RENAME TO budgets");
+      delete global._regentBudgetState;
+      vi.resetModules();
+      budgets = await import("@/lib/budgets/index.js");
+      warn.mockRestore();
+    }
   });
 });
 
 describe("UTC periods", () => {
-  it("day and month follow UTC, not the server zone", () => {
-    expect(new Date().getTimezoneOffset()).toBe(600); // really running in UTC-10
-    const late = new Date("2026-10-31T23:30:00.000Z"); // still Oct 31 13:30 in Honolulu
+  it("day and month bounds always follow UTC regardless of local timezone", () => {
+    expect(new Date().getTimezoneOffset()).toBe(600);
     expect(budgets.periodBounds("day", new Date("2026-10-19T03:00:00.000Z"))).toMatchObject({
       key: "d:2026-10-19",
     });
-    const m = budgets.periodBounds("month", late);
-    expect(m.key).toBe("m:2026-10");
-    expect(m.end.toISOString()).toBe("2026-11-01T00:00:00.000Z");
+    const octEnd = budgets.periodBounds("month", new Date("2026-10-31T23:30:00.000Z"));
+    expect(octEnd.key).toBe("m:2026-10");
+    expect(octEnd.end.toISOString()).toBe("2026-11-01T00:00:00.000Z");
     expect(budgets.periodBounds("month", new Date("2026-11-01T00:00:00.000Z")).key).toBe(
       "m:2026-11",
+    );
+
+    fc.assert(
+      fc.property(fc.integer({ min: Date.UTC(2020, 0, 1), max: Date.UTC(2035, 11, 31) }), (ts) => {
+        const d = new Date(ts);
+        const day = budgets.periodBounds("day", d);
+        expect(day.key).toMatch(/^d:\d{4}-\d{2}-\d{2}$/);
+        expect(day.start.getUTCHours()).toBe(0);
+        expect(day.start.getUTCMinutes()).toBe(0);
+        expect(day.start.getUTCSeconds()).toBe(0);
+        expect(day.start.getTime()).toBeLessThanOrEqual(ts);
+        expect(ts).toBeLessThan(day.end.getTime());
+        expect(day.end.getTime() - day.start.getTime()).toBe(86_400_000);
+
+        const month = budgets.periodBounds("month", d);
+        expect(month.key).toMatch(/^m:\d{4}-\d{2}$/);
+        expect(month.start.getUTCDate()).toBe(1);
+        expect(month.start.getUTCHours()).toBe(0);
+        expect(month.start.getTime()).toBeLessThanOrEqual(ts);
+        expect(ts).toBeLessThan(month.end.getTime());
+        expect(month.end.getUTCDate()).toBe(1);
+      }),
     );
   });
 

@@ -2,7 +2,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  checkProviderRoutingWrite,
+  validateProviderRouting,
+} from "open-sse/config/providerRouting.js";
 
 const originalDataDir = process.env.DATA_DIR;
 let tempDir;
@@ -152,35 +157,13 @@ describe("per-connection upstream routing setting", () => {
     return { status: res.status, body: await res.json() };
   }
 
-  it("lowercases and deduplicates valid slugs", async () => {
-    const id = await createOpenRouter();
-    expect(
-      (
-        await put(id, {
-          providerRouting: { only: ["Anthropic", "anthropic", "Google-Vertex/Global"] },
-        })
-      ).providerRouting,
-    ).toEqual({ only: ["anthropic", "google-vertex/global"] });
-  });
-
-  it("rejects invalid input with a 400 and keeps the stored policy", async () => {
+  it("rejects invalid routing on update with 400 and keeps the stored policy", async () => {
     const id = await createOpenRouter();
     const policy = { only: ["google-vertex/global"], allow_fallbacks: false };
     await put(id, { providerRouting: policy });
-    const hostile = [
-      { providerRouting: "anthropic, google-vertex" },
-      { providerRouting: { only: ["google-vertex/global", "bad slug"] } },
-      { providerRouting: { only: ["google-vertex/global/x"] } },
-      { providerRouting: { only: ["anthropic"], allow_fallbacks: "false" } },
-      { providerRouting: { only: ["anthropic"], sort: "price" } },
-      { providerRouting: { ignore: Array.from({ length: 33 }, (_, i) => `p${i}`) } },
-      { providerSpecificData: { providerRouting: { order: ["x/y/z"] } } },
-    ];
-    for (const body of hostile) {
-      const res = await putStatus(id, body);
-      expect(res.status, JSON.stringify(body)).toBe(400);
-      expect(res.body.error).toBeTruthy();
-    }
+    const res = await putStatus(id, { providerRouting: { only: ["bad slug"] } });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBeTruthy();
     expect((await getStoredConnection(id)).providerSpecificData.providerRouting).toEqual(policy);
   });
 
@@ -213,27 +196,15 @@ describe("per-connection upstream routing setting", () => {
       (await getStoredConnection(nested.body.connection.id)).providerSpecificData.providerRouting,
     ).toEqual({ order: ["anthropic"] });
 
-    const bad = [
-      [
-        "openrouter",
-        {
-          providerSpecificData: {
-            providerRouting: {
-              only: ["bad slug", "x/y/z"],
-              allow_fallbacks: "false",
-              sort: "price",
-            },
-          },
-        },
-      ],
-      ["openrouter", { providerRouting: "anthropic" }],
-      ["groq", { providerSpecificData: { providerRouting: { only: ["anthropic"] } } }],
-    ];
-    for (const [provider, extra] of bad) {
-      const res = await create(provider, extra);
-      expect(res.status, JSON.stringify(extra)).toBe(400);
-      expect(res.body.error).toBeTruthy();
-    }
+    const bad = await create("openrouter", { providerRouting: "anthropic" });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBeTruthy();
+
+    const unsupported = await create("groq", {
+      providerSpecificData: { providerRouting: { only: ["anthropic"] } },
+    });
+    expect(unsupported.status).toBe(400);
+    expect(unsupported.body.error).toBeTruthy();
   });
 
   it("refuses routing for providers without the quirk and never keeps one there", async () => {
@@ -248,5 +219,58 @@ describe("per-connection upstream routing setting", () => {
     const res = await putStatus(id, { providerRouting: { only: ["anthropic"] } });
     expect(res.status).toBe(400);
     expect((await put(id, { providerRouting: null })).providerRouting).toBeUndefined();
+  });
+});
+
+describe("providerRouting validation", () => {
+  it("lowercases and deduplicates valid slugs", () => {
+    const slugArb = fc.stringMatching(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,12}$/);
+    fc.assert(
+      fc.property(fc.array(slugArb, { minLength: 1, maxLength: 8 }), (slugs) => {
+        const res = validateProviderRouting({
+          only: [...slugs, ...slugs.map((s) => s.toUpperCase())],
+        });
+        expect(res.errors).toEqual([]);
+        const expected = [...new Set(slugs.map((s) => s.toLowerCase()))];
+        expect(res.routing.only).toEqual(expected);
+      }),
+      { numRuns: 30 },
+    );
+  });
+
+  it("rejects non-object shapes, bad slugs, extra keys, bad allow_fallbacks, and over-limit lists", () => {
+    const hostile = [
+      "anthropic, google-vertex",
+      { only: ["google-vertex/global", "bad slug"] },
+      { only: ["google-vertex/global/x"] },
+      { only: ["anthropic"], allow_fallbacks: "false" },
+      { only: ["anthropic"], sort: "price" },
+      { ignore: Array.from({ length: 33 }, (_, i) => `p${i}`) },
+    ];
+    for (const value of hostile) {
+      expect(validateProviderRouting(value).errors.length, JSON.stringify(value)).toBeGreaterThan(
+        0,
+      );
+    }
+    expect(
+      checkProviderRoutingWrite("openrouter", {
+        providerSpecificData: { providerRouting: { order: ["x/y/z"] } },
+      }).error,
+    ).toBeTruthy();
+    const slugWord = fc.stringMatching(/^[a-z0-9]{1,8}$/);
+    const badSlugArb = fc.oneof(
+      fc.constantFrom("", " ", "\t"),
+      fc.tuple(slugWord, fc.constantFrom(" ", "\t", "\n"), slugWord).map(([a, ws, b]) => `${a}${ws}${b}`),
+      fc.tuple(fc.constantFrom(".", "-", "/"), slugWord).map(([prefix, w]) => `${prefix}${w}`),
+      fc.tuple(slugWord, slugWord, slugWord).map(([a, b, c]) => `${a}/${b}/${c}`),
+      slugWord.map((a) => `${a}/`),
+      fc.tuple(slugWord, fc.constantFrom("@", "!", ":", "?", "#", "$", ";"), slugWord).map(([a, ch, b]) => `${a}${ch}${b}`),
+    );
+    fc.assert(
+      fc.property(badSlugArb, (badSlug) => {
+        expect(validateProviderRouting({ only: [badSlug] }).errors.length).toBeGreaterThan(0);
+      }),
+      { numRuns: 40 },
+    );
   });
 });

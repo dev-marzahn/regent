@@ -310,10 +310,8 @@ describe("DefaultExecutor.refreshCredentials", () => {
   it("kimi: form refresh with X-Msh device headers", async () => {
     fetchMock.mockResolvedValueOnce(jsonRes(200, { access_token: "ka" }));
     const out = await new DefaultExecutor("kimi").refreshCredentials({ refreshToken: "r", providerSpecificData: { deviceId: "dev1" } });
-    if (out) {
-      expect(out.accessToken).toBe("ka");
-      expect(Object.fromEntries(fetchMock.mock.calls[0][1].body).grant_type).toBe("refresh_token");
-    }
+    expect(out?.accessToken).toBe("ka");
+    expect(Object.fromEntries(fetchMock.mock.calls[0][1].body).grant_type).toBe("refresh_token");
   });
 
   it("gemini OAuth refresh sends a refresh_token grant with Google client credentials", async () => {

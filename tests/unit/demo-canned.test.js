@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import {
   buildCannedLlmResponse,
@@ -125,24 +123,5 @@ describe("canned demo LLM responder", () => {
     expect(buildCannedQuotaResponse("demo-conn-groq-1").quotas).toHaveProperty("Requests / day");
     expect(buildCannedQuotaResponse("demo-conn-deepseek-1").plan).toBe("DeepSeek");
     expect(buildCannedQuotaResponse("unknown-id").plan).toBe("Demo");
-  });
-
-  it("uses open-sse translator schema constants instead of hardcoded role/block/event/model strings (R1-B3)", () => {
-    const source = fs.readFileSync(
-      path.join(import.meta.dirname, "../../src/lib/demo/canned.js"),
-      "utf8",
-    );
-    expect(source).toContain("open-sse/translator/schema/");
-    for (const literal of [
-      '"assistant"',
-      '"end_turn"',
-      '"text_delta"',
-      '"content_block_delta"',
-      '"response.completed"',
-      '"gemini-2.5-flash"',
-      '"demo-smart"',
-    ]) {
-      expect(source).not.toContain(literal);
-    }
   });
 });

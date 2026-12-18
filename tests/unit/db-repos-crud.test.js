@@ -1,30 +1,18 @@
-// CRUD round-trips for the SQLite repos (src/lib/db/repos/*) on a fresh, empty DB.
-// Each file gets its own DATA_DIR so the adapter singleton starts from zero.
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { describe, it, expect, beforeAll, afterAll, vi } from "vite-plus/test";
+import { describe, it, expect, beforeAll, afterAll } from "vite-plus/test";
+import { openIsolatedDb, saveAndFlushRequestDetailAssumingSyncSqlite } from "./helpers/libSharedDb.js";
 
-let tempDir;
-const originalDataDir = process.env.DATA_DIR;
+let handle;
 let db;
 let adapter;
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-db-repos-"));
-  process.env.DATA_DIR = tempDir;
-  delete global._dbAdapter;
-  vi.resetModules();
-  db = await import("@/lib/db/index.js");
-  adapter = await (await import("@/lib/db/driver.js")).getAdapter();
+  handle = await openIsolatedDb("regent-db-repos-");
+  db = handle.db;
+  adapter = handle.adapter;
 });
 
 afterAll(() => {
-  try { global._dbAdapter?.instance?.close?.(); } catch {}
-  delete global._dbAdapter;
-  fs.rmSync(tempDir, { recursive: true, force: true });
-  if (originalDataDir === undefined) delete process.env.DATA_DIR;
-  else process.env.DATA_DIR = originalDataDir;
+  handle?.close();
 });
 
 describe("apiKeysRepo", () => {
@@ -193,7 +181,7 @@ describe("kv-backed repos", () => {
 describe("settingsRepo", () => {
   it("merges updates atomically, strips legacy cloud keys, and keeps webhook secrets out of exports", async () => {
     const before = await db.getSettings();
-    expect(before.requireLogin).toBeDefined();
+    expect(before.requireLogin).toBe(true);
     adapter.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [JSON.stringify({ cloudEnabled: true, cloudUrl: "https://cloud.example", stickyRoundRobinLimit: 6, customKeep: "yes", updateWebhookToken: "secret-tok" })],
@@ -233,11 +221,37 @@ describe("settingsRepo", () => {
 });
 
 describe("requestDetailsRepo", () => {
-  it("redacts credential headers", async () => {
-    const { __test__ } = await import("@/lib/db/repos/requestDetailsRepo.js");
-    const out = __test__.sanitizeHeaders({ Authorization: "Bearer sk-live", "x-api-key": "k", Cookie: "s=1", accept: "json" });
-    expect(JSON.stringify(out)).not.toMatch(/sk-live|s=1/);
-    expect(out.accept).toBe("json");
+  it("redacts credential and peer token headers while keeping non-sensitive headers", async () => {
+    await db.updateSettings({ enableObservability: true });
+    await saveAndFlushRequestDetailAssumingSyncSqlite(db, {
+      id: "crud-redaction-1",
+      provider: "openai",
+      model: "gpt-4",
+      status: "ok",
+      request: {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer sk-live",
+          "x-api-key": "k",
+          Cookie: "s=1",
+          "x-9r-peer-token": "secret",
+          "x-9r-cli-token": "secret",
+          "x-9r-real-ip": "127.0.0.1",
+          accept: "json",
+        },
+      },
+      response: { status: 200 },
+    });
+    const saved = await db.getRequestDetailById("crud-redaction-1");
+    expect(saved).not.toBeNull();
+    expect(JSON.stringify(saved.request.headers)).not.toMatch(/sk-live|s=1|secret/);
+    expect(saved.request.headers.Authorization).toBeUndefined();
+    expect(saved.request.headers["x-api-key"]).toBeUndefined();
+    expect(saved.request.headers.Cookie).toBeUndefined();
+    expect(saved.request.headers["x-9r-peer-token"]).toBeUndefined();
+    expect(saved.request.headers["x-9r-cli-token"]).toBeUndefined();
+    expect(saved.request.headers["x-9r-real-ip"]).toBe("127.0.0.1");
+    expect(saved.request.headers.accept).toBe("json");
   });
 });
 

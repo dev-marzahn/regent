@@ -1,10 +1,12 @@
 // Email notifications (src/lib/notify): message validation (header injection),
 // SSRF guard on the SMTP host, dedupe + rate limit, fail-safe notify(), a real SMTP
 // round trip against an in-process catcher, and the settings routes never leaking secrets.
+import dns from "node:dns";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import nodemailer from "nodemailer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 let tempDir;
@@ -92,21 +94,31 @@ function startSmtpCatcher() {
 }
 
 describe("message validation", () => {
-  it("rejects CR/LF in subject and recipients", () => {
+  it("rejects CR/LF in subject and recipients", async () => {
+    const fetchImpl = okFetch();
     const base = { to: "a@example.com", subject: "Hi", text: "body" };
-    expect(() => notifyMod.validateMessage(base)).not.toThrow();
-    expect(() =>
-      notifyMod.validateMessage({ ...base, subject: "Hi\r\nBcc: x@evil.com" }),
-    ).toThrow();
-    expect(() =>
-      notifyMod.validateMessage({ ...base, to: "a@example.com\nBcc: x@evil.com" }),
-    ).toThrow();
-    expect(() => notifyMod.validateMessage({ ...base, to: "not-an-email" })).toThrow();
+    await expect(notifyMod.sendEmail(RESEND, base, { fetchImpl })).resolves.toEqual({
+      id: "msg_1",
+    });
+    await expect(
+      notifyMod.sendEmail(RESEND, { ...base, subject: "Hi\r\nBcc: x@evil.com" }, { fetchImpl }),
+    ).rejects.toThrow();
+    await expect(
+      notifyMod.sendEmail(RESEND, { ...base, to: "a@example.com\nBcc: x@evil.com" }, { fetchImpl }),
+    ).rejects.toThrow();
+    await expect(
+      notifyMod.sendEmail(RESEND, { ...base, to: "not-an-email" }, { fetchImpl }),
+    ).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("rejects CR/LF and junk in the sender and settings", () => {
-    expect(config.parseFrom("Alerts <a@example.com>")).toBe("Alerts <a@example.com>");
-    expect(config.parseFrom("a@example.com\r\nBcc: x@evil.com")).toBeNull();
+    expect(config.validateNotifyPatch({ from: "Alerts <a@example.com>" })).toEqual({
+      patch: { notifyFrom: "Alerts <a@example.com>" },
+    });
+    expect(
+      config.validateNotifyPatch({ from: "a@example.com\r\nBcc: x@evil.com" }).error,
+    ).toBeTruthy();
     expect(config.validateNotifyPatch({ from: "a@b.co\nX: y" }).error).toBeTruthy();
     expect(config.validateNotifyPatch({ adminEmail: "x\r\n@y.z" }).error).toBeTruthy();
     expect(config.validateNotifyPatch({ smtpHost: "smtp://evil/x" }).error).toBeTruthy();
@@ -116,19 +128,43 @@ describe("message validation", () => {
 });
 
 describe("SMTP host SSRF guard", () => {
-  it("blocks private and metadata addresses unless explicitly allowed", async () => {
+  it("blocks private and metadata addresses unless explicitly allowed and connects to public hosts", async () => {
     delete process.env.NOTIFY_SMTP_ALLOW_PRIVATE;
-    await expect(notifyMod.resolveSmtpHost("127.0.0.1")).rejects.toThrow(/private/);
-    await expect(notifyMod.resolveSmtpHost("169.254.169.254")).rejects.toThrow(/private/);
-    const lookup = vi.fn(async () => ({ address: "10.0.0.5", family: 4 }));
-    await expect(notifyMod.resolveSmtpHost("rebind.example.com", { lookup })).rejects.toThrow();
-    const pub = vi.fn(async () => ({ address: "93.184.216.34", family: 4 }));
-    expect(await notifyMod.resolveSmtpHost("smtp.example.com", { lookup: pub })).toBe(
-      "93.184.216.34",
-    );
-    process.env.NOTIFY_SMTP_ALLOW_PRIVATE = "true";
-    expect(await notifyMod.resolveSmtpHost("127.0.0.1")).toBe("127.0.0.1");
-    delete process.env.NOTIFY_SMTP_ALLOW_PRIVATE;
+    const smtp = (host) => ({
+      notifyProvider: "smtp",
+      notifyFrom: "alerts@example.com",
+      notifySmtpHost: host,
+      notifySmtpPort: 587,
+    });
+    const msg = { to: "a@example.com", subject: "S", text: "T" };
+    await expect(notifyMod.sendEmail(smtp("127.0.0.1"), msg)).rejects.toThrow(/private/);
+    await expect(notifyMod.sendEmail(smtp("169.254.169.254"), msg)).rejects.toThrow(/private/);
+    const lookupSpy = vi.spyOn(dns.promises, "lookup");
+    const sendMail = vi.fn(async () => ({ messageId: "m-public" }));
+    const close = vi.fn();
+    const transportSpy = vi
+      .spyOn(nodemailer, "createTransport")
+      .mockReturnValue({ sendMail, close });
+    try {
+      lookupSpy.mockResolvedValueOnce({ address: "10.0.0.5", family: 4 });
+      await expect(notifyMod.sendEmail(smtp("rebind.example.com"), msg)).rejects.toThrow(/private/);
+      expect(transportSpy).not.toHaveBeenCalled();
+
+      lookupSpy.mockResolvedValueOnce({ address: "93.184.216.34", family: 4 });
+      const sent = await notifyMod.sendEmail(smtp("smtp.example.com"), msg);
+      expect(sent).toEqual({ id: "m-public" });
+      expect(transportSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "93.184.216.34",
+          tls: expect.objectContaining({ servername: "smtp.example.com" }),
+        }),
+      );
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    } finally {
+      lookupSpy.mockRestore();
+      transportSpy.mockRestore();
+      delete process.env.NOTIFY_SMTP_ALLOW_PRIVATE;
+    }
   });
 });
 

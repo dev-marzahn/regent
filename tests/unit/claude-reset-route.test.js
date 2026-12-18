@@ -42,12 +42,15 @@ describe("POST /api/usage/:id/claude-reset", () => {
   });
 
   it("honours a client grant id only if it is a usable grant on the account", async () => {
-    await call({ grantId: "g_other" });
+    const okRes = await call({ grantId: "g_other" });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ ok: true, status: 200, result: "reset" });
     expect(consumeClaudeResetGrant).toHaveBeenCalledWith("tok", "g_other", expect.anything());
 
     for (const bad of ["g_paused", "g_someone_else"]) {
       consumeClaudeResetGrant.mockClear();
-      expect((await call({ grantId: bad })).status).toBe(409);
+      const badRes = await call({ grantId: bad });
+      expect(badRes.status).toBe(409);
       expect(consumeClaudeResetGrant).not.toHaveBeenCalled();
     }
   });

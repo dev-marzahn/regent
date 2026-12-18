@@ -76,12 +76,14 @@ describe("CLI tool settings GET never returns the API key", () => {
       expect(text).not.toContain(FAKE_KEY);
       expect(text).not.toContain("FAKE0123456789");
       const data = JSON.parse(text);
-      // Raw config blobs are gone from every tool.
       expect(data).not.toHaveProperty("config");
       if (toolId !== "cline" && toolId !== "kilo") expect(data).not.toHaveProperty("settings");
-      // The config really holds the key (otherwise this test proves nothing) — unless
-      // the tool isn't detectable in this sandbox (Claude Desktop for cowork).
-      if (data.installed) expect(data.current?.hasKey).toBe(true);
+      if (toolId !== "cowork") {
+        expect(data.installed).toBe(true);
+        expect(data.current?.hasKey).toBe(true);
+      } else if (data.installed) {
+        expect(data.current?.hasKey).toBe(true);
+      }
     });
   }
 

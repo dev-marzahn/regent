@@ -35,6 +35,7 @@ describe("/api/settings secrets", () => {
     const r = await import("@/app/api/settings/route.js");
     await db.updateSettings({
       password: "$2a$10$FAKEHASHFAKEHASHFAKEHASHFAKEHASHFAKEHASHFAKEHASHFAKE",
+      mitmSudoEncrypted: "aa:bb:FAKE-cipher",
       oidcIssuerUrl: "https://idp.example",
       oidcClientId: "cid",
       oidcClientSecret: "oidc-FAKE-secret",
@@ -45,17 +46,23 @@ describe("/api/settings secrets", () => {
     const getRes = await r.GET();
     expect(getRes.headers.get("cache-control")).toBe("no-store");
     const text = await getRes.text();
-    for (const s of ["FAKEHASH", "oidc-FAKE-secret", "FAKE-token"]) expect(text).not.toContain(s);
+    for (const s of ["FAKEHASH", "FAKE-cipher", "oidc-FAKE-secret", "FAKE-token"]) {
+      expect(text).not.toContain(s);
+    }
     const body = JSON.parse(text);
     expect(body).toMatchObject({ hasPassword: true, oidcConfigured: true, updateWebhookSet: true, updateWebhookHost: "hooks.example" });
 
     const patchText = await (await r.PATCH(req("PATCH", { comboStrategy: "round-robin" }))).text();
-    for (const s of ["FAKEHASH", "oidc-FAKE-secret", "FAKE-token"]) expect(patchText).not.toContain(s);
+    for (const s of ["FAKEHASH", "FAKE-cipher", "oidc-FAKE-secret", "FAKE-token"]) {
+      expect(patchText).not.toContain(s);
+    }
   });
 
   it("PATCH cannot mass-assign protected keys", async () => {
     const r = await import("@/app/api/settings/route.js");
+    await db.updateSettings({ mitmSudoEncrypted: "aa:bb:SEEDED-cipher" });
     const before = await db.getSettings();
+    expect(before.mitmSudoEncrypted).toBe("aa:bb:SEEDED-cipher");
     const res = await r.PATCH(req("PATCH", {
       password: "attacker-hash",
       mitmSudoEncrypted: "attacker-cipher",
@@ -83,14 +90,6 @@ describe("/api/settings secrets", () => {
     expect(await bcrypt.compare("new-pass", s.password)).toBe(true);
     expect(s).not.toHaveProperty("newPassword");
     expect(s).not.toHaveProperty("currentPassword");
-  });
-
-  // The host sudo password (AES-GCM, key from machine id + constant salt) must never leave the server.
-  it("GET does not return the encrypted MITM sudo password", async () => {
-    const r = await import("@/app/api/settings/route.js");
-    await db.updateSettings({ mitmSudoEncrypted: "aa:bb:FAKE-cipher" });
-    const text = await (await r.GET()).text();
-    expect(text).not.toContain("FAKE-cipher");
   });
 });
 

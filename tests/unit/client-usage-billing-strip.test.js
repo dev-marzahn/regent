@@ -110,7 +110,7 @@ async function run({ client, stream, provider = "openrouter", model = MODEL }) {
   });
   expect(result.success).toBe(true);
   const text = await result.response.text();
-  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setImmediate(r));
   return text;
 }
 

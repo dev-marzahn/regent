@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
@@ -47,14 +48,18 @@ beforeEach(() => {
 });
 
 describe("settings/database CLI token", () => {
-  it.each([
-    ["wrong", { "x-9r-cli-token": "x" }],
-    ["prefix of the real token", { "x-9r-cli-token": "real-cli" }],
-    ["missing", {}],
-    ["empty", { "x-9r-cli-token": "" }],
-  ])("denies export with a %s token and no password", async (_name, headers) => {
-    const res = await get(headers);
-    expect(res.status).toBe(401);
+  it("denies export when the CLI token is missing, empty, or wrong and no password is given", async () => {
+    expect((await get({})).status).toBe(401);
+    expect((await get({ "x-9r-cli-token": "" })).status).toBe(401);
+    expect((await get({ "x-9r-cli-token": "real-cli" })).status).toBe(401);
+    await fc.assert(
+      fc.asyncProperty(fc.stringMatching(/^[\x21-\x7e]{1,32}$/), async (badToken) => {
+        fc.pre(badToken !== "real-cli-token");
+        const res = await get({ "x-9r-cli-token": badToken });
+        expect(res.status).toBe(401);
+      }),
+      { numRuns: 20 },
+    );
     expect(mocks.exportDb).not.toHaveBeenCalled();
   });
 
@@ -82,10 +87,27 @@ describe("settings/database CLI token", () => {
     expect(mocks.importDb).toHaveBeenCalledTimes(2);
   });
 
-  it("cliTokenMatches rejects non-strings and different lengths", () => {
-    expect(cliTokenMatches("abc", "abc")).toBe(true);
-    expect(cliTokenMatches("abcd", "abc")).toBe(false);
-    expect(cliTokenMatches(undefined, "abc")).toBe(false);
-    expect(cliTokenMatches("abc", "")).toBe(false);
+  it("cliTokenMatches accepts only identical non-empty strings", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1, maxLength: 64 }), (token) => {
+        expect(cliTokenMatches(token, token)).toBe(true);
+        expect(cliTokenMatches(token, "")).toBe(false);
+        expect(cliTokenMatches("", token)).toBe(false);
+      }),
+    );
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 64 }),
+        fc.string({ minLength: 1, maxLength: 64 }),
+        (a, b) => {
+          fc.pre(a !== b);
+          expect(cliTokenMatches(a, b)).toBe(false);
+        },
+      ),
+    );
+    for (const nonString of [undefined, null, 123, {}]) {
+      expect(cliTokenMatches(nonString, "abc")).toBe(false);
+      expect(cliTokenMatches("abc", nonString)).toBe(false);
+    }
   });
 });

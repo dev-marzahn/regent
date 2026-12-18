@@ -1,19 +1,9 @@
-// Auth header / URL / body building for small executors with custom auth:
-// Azure (api-key header), Gemini CLI (Cloud Code Assist envelope), iFlow (HMAC signature).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import crypto from "node:crypto";
-
-const fetchMock = vi.fn();
-vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
-  proxyAwareFetch: (...args) => fetchMock(...args),
-}));
-
-const { AzureExecutor } = await import("../../open-sse/executors/azure.js");
-const { GeminiCLIExecutor } = await import("../../open-sse/executors/gemini-cli.js");
-const { IFlowExecutor } = await import("../../open-sse/executors/iflow.js");
-const { PROVIDERS } = await import("../../open-sse/config/providers.js");
-
-beforeEach(() => fetchMock.mockReset());
+import { AzureExecutor } from "../../open-sse/executors/azure.js";
+import { GeminiCLIExecutor } from "../../open-sse/executors/gemini-cli.js";
+import { IFlowExecutor } from "../../open-sse/executors/iflow.js";
+import { PROVIDERS } from "../../open-sse/config/providers.js";
 
 describe("AzureExecutor", () => {
   const envKeys = ["AZURE_ENDPOINT", "AZURE_API_VERSION", "AZURE_DEPLOYMENT", "OPENAI_API_KEY", "AZURE_ORGANIZATION"];

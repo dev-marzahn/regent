@@ -98,20 +98,6 @@ describe("GET /api/settings/backup", () => {
     expect(res.status).toBe(200);
     expect(mocks.createBackupArchive).toHaveBeenCalledOnce();
   });
-
-  it("never logs or returns the password, key, or archive on failure", async () => {
-    mocks.createBackupArchive.mockRejectedValue(
-      new Error(`boom ${SECRET_PASS} ${SECRET_KEY} ${FAKE_ARCHIVE.toString()}`),
-    );
-    const res = await GET(new Request(URL, { headers: { "x-9r-password": SECRET_PASS } }));
-    expect(res.status).toBe(500);
-    const bodyText = await res.text();
-    const logs = allLoggedText();
-    for (const secret of [SECRET_PASS, SECRET_KEY, FAKE_ARCHIVE.toString()]) {
-      expect(bodyText).not.toContain(secret);
-      expect(logs).not.toContain(secret);
-    }
-  });
 });
 
 describe("POST /api/settings/backup", () => {
@@ -241,14 +227,7 @@ describe("POST /api/settings/backup", () => {
     expect(await corrupt.json()).toEqual({ error: "Invalid or corrupt backup archive" });
   });
 
-  it("never logs or returns the password, key, or archive on restore failure", async () => {
-    mocks.restoreBackupArchive.mockRejectedValue(
-      new Error(`unexpected ${SECRET_PASS} ${SECRET_KEY} ${FAKE_ARCHIVE.toString()}`),
-    );
-    const form = new FormData();
-    form.set("password", SECRET_PASS);
-    form.set("file", new Blob([FAKE_ARCHIVE]), "backup.tar.gz");
-    const res = await POST(new Request(URL, { method: "POST", body: form }));
+  async function expectNoLeakedSecretsOn500(res) {
     expect(res.status).toBe(500);
     const bodyText = await res.text();
     const logs = allLoggedText();
@@ -256,5 +235,24 @@ describe("POST /api/settings/backup", () => {
       expect(bodyText).not.toContain(secret);
       expect(logs).not.toContain(secret);
     }
+  }
+
+  it("never logs or returns secrets on GET failure", async () => {
+    mocks.createBackupArchive.mockRejectedValue(
+      new Error(`boom ${SECRET_PASS} ${SECRET_KEY} ${FAKE_ARCHIVE.toString()}`),
+    );
+    const res = await GET(new Request(URL, { headers: { "x-9r-password": SECRET_PASS } }));
+    await expectNoLeakedSecretsOn500(res);
+  });
+
+  it("never logs or returns secrets on POST failure", async () => {
+    mocks.restoreBackupArchive.mockRejectedValue(
+      new Error(`boom ${SECRET_PASS} ${SECRET_KEY} ${FAKE_ARCHIVE.toString()}`),
+    );
+    const form = new FormData();
+    form.set("password", SECRET_PASS);
+    form.set("file", new Blob([FAKE_ARCHIVE]), "backup.tar.gz");
+    const res = await POST(new Request(URL, { method: "POST", body: form }));
+    await expectNoLeakedSecretsOn500(res);
   });
 });

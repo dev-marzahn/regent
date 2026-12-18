@@ -4,10 +4,21 @@
 // chunk, and hides the trailer from clients that did not ask for it.
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { fetchMock, saveRequestUsage } = vi.hoisted(() => ({
-  fetchMock: vi.fn(),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+const { fetchMock, saveRequestUsage, nextUsageSaved } = vi.hoisted(() => {
+  let resolveSaved = null;
+  const saveRequestUsage = vi.fn(async () => {
+    resolveSaved?.();
+    resolveSaved = null;
+  });
+  return {
+    fetchMock: vi.fn(),
+    saveRequestUsage,
+    nextUsageSaved: () =>
+      new Promise((resolve) => {
+        resolveSaved = resolve;
+      }),
+  };
+});
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -23,7 +34,6 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 const { requestStreamUsage } = await import("../../open-sse/translator/concerns/streamUsage.js");
-const { estimateUsage } = await import("../../open-sse/utils/usageTracking.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 
 const USAGE = { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 };
@@ -44,6 +54,7 @@ function openAIStyleUpstream(_url, init) {
 
 async function run({ body, provider = "openai-compatible-chat-fake", sourceFormatOverride }) {
   const fullBody = { model: "fake-model", messages: [{ role: "user", content: "hi" }], stream: true, ...body };
+  const usageSaved = nextUsageSaved();
   const result = await handleChatCore({
     body: fullBody,
     modelInfo: { provider, model: "fake-model" },
@@ -55,7 +66,7 @@ async function run({ body, provider = "openai-compatible-chat-fake", sourceForma
   });
   expect(result.success).toBe(true);
   const text = await result.response.text();
-  await new Promise((r) => setTimeout(r, 0));
+  await usageSaved;
   const events = text.split("\n").filter((l) => l.startsWith("data: ") && l !== "data: [DONE]").map((l) => JSON.parse(l.slice(6)));
   return { text, events };
 }
@@ -175,12 +186,11 @@ describe("estimates are recorded without the context buffer", () => {
   it("records a plain estimate when the provider opts out and sends no usage", async () => {
     const { events } = await run({ provider: "mistral" });
     expect(upstreamBody().stream_options).toBeUndefined();
-    const fullBody = { model: "fake-model", messages: [{ role: "user", content: "hi" }], stream: true };
-    const expected = estimateUsage(fullBody, "Hello there".length, FORMATS.OPENAI);
-    expect(recorded().prompt_tokens).toBe(expected.prompt_tokens);
-    expect(recorded().prompt_tokens).toBeLessThan(2000);
+    expect(recorded().prompt_tokens).toBe(20);
+    expect(recorded().completion_tokens).toBe(2);
     const finish = events.find((e) => e.choices?.[0]?.finish_reason);
-    expect(finish.usage.prompt_tokens).toBe(expected.prompt_tokens);
+    expect(finish.usage.prompt_tokens).toBe(20);
+    expect(finish.usage.completion_tokens).toBe(2);
   });
 });
 

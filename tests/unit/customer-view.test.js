@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { usageKeyRef } from "@/lib/db/helpers/usageKeyRef.js";
 
@@ -75,14 +76,22 @@ function get(key, { ip = `10.0.0.${++ipSeq}`, header } = {}) {
 }
 
 describe("matchKey", () => {
-  it("finds only an exact key", () => {
+  it("matches only an exact key and rejects mutated, truncated, suffixed, or empty inputs", () => {
     const keys = [keyA, keyB];
     expect(cv.matchKey(keyA.key, keys)?.id).toBe(keyA.id);
     expect(cv.matchKey(keyB.key, keys)?.id).toBe(keyB.id);
-    expect(cv.matchKey(keyA.key.slice(0, -1), keys)).toBeNull();
-    expect(cv.matchKey(`${keyA.key}x`, keys)).toBeNull();
     expect(cv.matchKey("", keys)).toBeNull();
     expect(cv.matchKey(null, keys)).toBeNull();
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 64 }).filter((s) => s !== keyA.key && s !== keyB.key),
+        (other) => {
+          expect(cv.matchKey(other, keys)).toBeNull();
+        },
+      ),
+    );
+    expect(cv.matchKey(keyA.key.slice(0, -1), keys)).toBeNull();
+    expect(cv.matchKey(`${keyA.key}x`, keys)).toBeNull();
   });
 
   it("reads the key from a Bearer header only", () => {
@@ -137,12 +146,17 @@ describe("GET /api/customer/usage", () => {
     expect(Date.parse(body.period.resetsAt)).toBeGreaterThan(Date.now());
   });
 
-  it("maps stored status text to ok / error / an HTTP code, never free text", async () => {
+  it("maps arbitrary status text to ok, error, or a 3-digit HTTP code without leaking input", async () => {
     expect(cv.publicStatus("ok")).toBe("ok");
     expect(cv.publicStatus("success")).toBe("ok");
     expect(cv.publicStatus("429")).toBe("429");
-    expect(cv.publicStatus("error: upstream 401 https://secret.host")).toBe("401");
     expect(cv.publicStatus("connection reset by https://secret.host")).toBe("error");
+    fc.assert(
+      fc.property(fc.string({ maxLength: 80 }), (raw) => {
+        const out = cv.publicStatus(raw);
+        expect(out).toMatch(/^(ok|error|[1-5]\d{2})$/);
+      }),
+    );
     usage(keyA.key, { status: "error: upstream 401 https://secret.host/v1" });
     const text = await (await get(keyA.key)).text();
     expect(text).not.toContain("secret.host");

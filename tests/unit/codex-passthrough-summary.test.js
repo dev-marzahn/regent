@@ -1,40 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { CodexExecutor } from "../../open-sse/executors/codex.js";
 
-const { executeMock, forcedSSEToJsonMock } = vi.hoisted(() => ({
-  executeMock: vi.fn(),
-  forcedSSEToJsonMock: vi.fn(),
-}));
-
-vi.mock("../../open-sse/executors/index.js", () => ({
-  getExecutor: () => ({
-    noAuth: true,
-    execute: executeMock,
-  }),
-}));
-
-vi.mock("../../open-sse/utils/requestLogger.js", () => ({
-  createRequestLogger: async () => ({
-    logClientRawRequest: vi.fn(),
-    logRawRequest: vi.fn(),
-    logTargetRequest: vi.fn(),
-    logProviderResponse: vi.fn(),
-    logConvertedResponse: vi.fn(),
-    logError: vi.fn(),
-  }),
-}));
-
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-}));
-
-vi.mock("../../open-sse/handlers/chatCore/sseToJsonHandler.js", () => ({
-  handleForcedSSEToJson: forcedSSEToJsonMock,
+const fetchMock = vi.fn();
+vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
+  proxyAwareFetch: (...args) => fetchMock(...args),
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+
+function completedSse() {
+  return new Response(
+    'event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}\n\n',
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  );
+}
 
 async function runPassthroughToCodex(model, reasoning) {
   const body = {
@@ -66,23 +44,14 @@ async function runPassthroughToCodex(model, reasoning) {
     },
   });
 
-  const forwarded = executeMock.mock.calls.at(-1)[0];
-  return new CodexExecutor().transformRequest(forwarded.model, forwarded.body, true, {});
+  const [, init] = fetchMock.mock.calls.at(-1);
+  return JSON.parse(init.body);
 }
 
 describe("Codex native passthrough reasoning summary defaults", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    executeMock.mockResolvedValue({
-      response: new Response("", { status: 200 }),
-      url: "https://chatgpt.com/backend-api/codex/responses",
-      headers: {},
-      transformedBody: null,
-    });
-    forcedSSEToJsonMock.mockResolvedValue({
-      success: true,
-      response: new Response("{}", { status: 200 }),
-    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(completedSse());
   });
 
   it("defaults summary to auto on passthrough reasoning without summary", async () => {

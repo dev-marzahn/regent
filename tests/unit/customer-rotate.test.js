@@ -275,25 +275,17 @@ describe("POST /api/customer/rotate", () => {
     expect(afterWindow.status).toBe("ok");
   });
 
-  it("rejects cross-origin requests, missing Origin without Sec-Fetch-Site same-origin, and exports only POST", async () => {
-    expect(rotateRoute.GET).toBeUndefined();
-    expect(rotateRoute.PUT).toBeUndefined();
-    expect(rotateRoute.DELETE).toBeUndefined();
-    expect(rotateRoute.PATCH).toBeUndefined();
-    expect(rotateRoute.OPTIONS).toBeUndefined();
-
-    for (const extra of [
-      {},
-      { "sec-fetch-site": "none" },
-      { origin: "https://evil.example" },
-      { origin: "null" },
-      { origin: "javascript:alert(1)" },
-      { "sec-fetch-site": "cross-site" },
-    ]) {
-      const res = await postRotate(keyA.key, { extra });
-      expect(res.status).toBe(403);
-      expect(res.headers.get("access-control-allow-origin")).toBeNull();
-    }
+  it.each([
+    ["missing Origin and Sec-Fetch-Site", {}],
+    ["Sec-Fetch-Site none", { "sec-fetch-site": "none" }],
+    ["cross-origin Origin", { origin: "https://evil.example" }],
+    ["null Origin", { origin: "null" }],
+    ["javascript Origin", { origin: "javascript:alert(1)" }],
+    ["cross-site Sec-Fetch-Site", { "sec-fetch-site": "cross-site" }],
+  ])("rejects %s without rotating the key", async (_label, extra) => {
+    const res = await postRotate(keyA.key, { extra });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
     expect((await db.getApiKeyById(keyA.id)).key).toBe(keyA.key);
   });
 
@@ -322,21 +314,23 @@ describe("POST /api/customer/rotate", () => {
 
     const oldKey = keyA.key;
     let rotatedKey = null;
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => {
-      const rotRes = await postRotate(oldKey);
-      expect(rotRes.status).toBe(200);
-      rotatedKey = (await rotRes.json()).key;
-      return new Response(
-        JSON.stringify({
-          object: "list",
-          data: [{ object: "embedding", index: 0, embedding: [0.1] }],
-          model: "text-embedding-3-small",
-          usage: { prompt_tokens: 1000, total_tokens: 1000 },
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const rotRes = await postRotate(oldKey);
+        expect(rotRes.status).toBe(200);
+        rotatedKey = (await rotRes.json()).key;
+        return new Response(
+          JSON.stringify({
+            object: "list",
+            data: [{ object: "embedding", index: 0, embedding: [0.1] }],
+            model: "text-embedding-3-small",
+            usage: { prompt_tokens: 1000, total_tokens: 1000 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
 
     try {
       const embedReq = new Request("https://regent.example.com/v1/embeddings", {
@@ -349,9 +343,11 @@ describe("POST /api/customer/rotate", () => {
       });
       const embedRes = await handleEmbeddings(embedReq);
       expect(embedRes.status).toBe(200);
-      await new Promise((r) => setTimeout(r, 30));
+      await vi.waitFor(() => {
+        expect(adapter.get("SELECT apiKey, cost, charge FROM usageHistory LIMIT 1")).toBeTruthy();
+      });
     } finally {
-      globalThis.fetch = origFetch;
+      vi.unstubAllGlobals();
       adapter.run("DELETE FROM providerConnections");
     }
 

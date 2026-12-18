@@ -1,9 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { fetchMock, saveRequestUsage } = vi.hoisted(() => ({
-  fetchMock: vi.fn(),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+const { fetchMock, saveRequestUsage, nextUsageSaved } = vi.hoisted(() => {
+  let resolveSaved = null;
+  const saveRequestUsage = vi.fn(async () => {
+    resolveSaved?.();
+    resolveSaved = null;
+  });
+  return {
+    fetchMock: vi.fn(),
+    saveRequestUsage,
+    nextUsageSaved: () =>
+      new Promise((resolve) => {
+        resolveSaved = resolve;
+      }),
+  };
+});
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -18,8 +29,9 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
-const { extractUsage, canonicalizeUsage, estimateInputTokens, estimateOutputTokens } =
-  await import("../../open-sse/utils/usageTracking.js");
+const { DefaultExecutor } = await import("../../open-sse/executors/default.js");
+const { translateRequest } = await import("../../open-sse/translator/index.js");
+const { extractUsage, canonicalizeUsage } = await import("../../open-sse/utils/usageTracking.js");
 const { formatDoneLine } = await import("../../open-sse/handlers/chatCore/requestDetail.js");
 const { claudeUsageFromOpenAI, mergeClaudeUsage, mergeOpenAIUsageAsClaude } =
   await import("../../open-sse/translator/concerns/usage.js");
@@ -68,6 +80,7 @@ async function runChat({
         messages: [{ role: "user", content: "Hello" }],
         ...extraBody,
       };
+  const usageSaved = nextUsageSaved();
   const result = await handleChatCore({
     body,
     modelInfo: { provider, model },
@@ -83,86 +96,84 @@ async function runChat({
   });
   expect(result.success).toBe(true);
   const text = await result.response.text();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await usageSaved;
   return { text, body };
 }
 
-const lastUpstreamBody = () => JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
 const lastRecordedTokens = () => saveRequestUsage.mock.calls.at(-1)?.[0]?.tokens;
+
+function prepareVolinkBody({ client, provider = "volink", model = VOLINK_MODEL, extraBody = {} }) {
+  const isClaude = client === "claude";
+  const body = isClaude
+    ? {
+        model,
+        stream: true,
+        max_tokens: 128,
+        system: "Be concise.",
+        messages: [{ role: "user", content: "Hello" }],
+        ...extraBody,
+      }
+    : {
+        model,
+        stream: true,
+        messages: [{ role: "user", content: "Hello" }],
+        ...extraBody,
+      };
+  const translated = translateRequest(
+    isClaude ? "claude" : "openai",
+    "openai",
+    model,
+    body,
+    true,
+    null,
+    provider,
+  );
+  return new DefaultExecutor(provider).transformRequest(model, translated, true, {
+    apiKey: "sk-volink-test",
+  });
+}
 
 beforeEach(() => {
   fetchMock.mockReset();
-  saveRequestUsage.mockReset();
+  saveRequestUsage.mockClear();
 });
 
 describe("Volink top-level cache_control", () => {
-  it("adds default ephemeral cache_control for OpenAI and Claude clients when absent or null", async () => {
-    fetchMock.mockImplementation(() =>
-      sseResponse([
-        {
-          ...BASE_CHUNK,
-          choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }],
-        },
-        { ...BASE_CHUNK, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-        { ...BASE_CHUNK, choices: [], usage: { prompt_tokens: 20, completion_tokens: 2 } },
-      ]),
-    );
-
-    await runChat({ client: "openai" });
-    expect(lastUpstreamBody().cache_control).toEqual({ type: "ephemeral" });
-
-    await runChat({ client: "openai", extraBody: { cache_control: null } });
-    expect(lastUpstreamBody().cache_control).toEqual({ type: "ephemeral" });
-
-    await runChat({ client: "claude" });
-    expect(lastUpstreamBody().cache_control).toEqual({ type: "ephemeral" });
-
-    await runChat({ client: "claude", extraBody: { cache_control: null } });
-    expect(lastUpstreamBody().cache_control).toEqual({ type: "ephemeral" });
+  it("adds default ephemeral cache_control for OpenAI and Claude clients when absent or null", () => {
+    expect(prepareVolinkBody({ client: "openai" }).cache_control).toEqual({ type: "ephemeral" });
+    expect(
+      prepareVolinkBody({ client: "openai", extraBody: { cache_control: null } }).cache_control,
+    ).toEqual({ type: "ephemeral" });
+    expect(prepareVolinkBody({ client: "claude" }).cache_control).toEqual({ type: "ephemeral" });
+    expect(
+      prepareVolinkBody({ client: "claude", extraBody: { cache_control: null } }).cache_control,
+    ).toEqual({ type: "ephemeral" });
   });
 
-  it("preserves a client's own top-level cache_control for OpenAI and Claude clients", async () => {
+  it("preserves a client's own top-level cache_control for OpenAI and Claude clients", () => {
     const customCacheControl = { type: "ephemeral", ttl: "1h" };
-    fetchMock.mockImplementation(() =>
-      sseResponse([
-        {
-          ...BASE_CHUNK,
-          choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }],
-        },
-        { ...BASE_CHUNK, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-        { ...BASE_CHUNK, choices: [], usage: { prompt_tokens: 20, completion_tokens: 2 } },
-      ]),
-    );
-
-    await runChat({ client: "openai", extraBody: { cache_control: customCacheControl } });
-    expect(lastUpstreamBody().cache_control).toEqual(customCacheControl);
-
-    await runChat({ client: "claude", extraBody: { cache_control: customCacheControl } });
-    expect(lastUpstreamBody().cache_control).toEqual(customCacheControl);
+    expect(
+      prepareVolinkBody({ client: "openai", extraBody: { cache_control: customCacheControl } })
+        .cache_control,
+    ).toEqual(customCacheControl);
+    expect(
+      prepareVolinkBody({ client: "claude", extraBody: { cache_control: customCacheControl } })
+        .cache_control,
+    ).toEqual(customCacheControl);
   });
 
-  it("leaves non-Volink providers unchanged", async () => {
-    fetchMock.mockImplementation(() =>
-      sseResponse([
-        {
-          ...BASE_CHUNK,
-          choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }],
-        },
-        { ...BASE_CHUNK, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-        { ...BASE_CHUNK, choices: [], usage: { prompt_tokens: 20, completion_tokens: 2 } },
-      ]),
-    );
-
-    await runChat({ client: "openai", provider: "openai", model: "gpt-4o" });
-    expect(lastUpstreamBody().cache_control).toBeUndefined();
-
-    await runChat({
-      client: "claude",
-      provider: "openai",
-      model: "gpt-4o",
-      extraBody: { cache_control: { type: "ephemeral", ttl: "1h" } },
-    });
-    expect(lastUpstreamBody().cache_control).toBeUndefined();
+  it("leaves non-Volink providers unchanged", () => {
+    expect(
+      prepareVolinkBody({ client: "openai", provider: "openai", model: "gpt-4o" }).cache_control,
+    ).toBeUndefined();
+    expect(
+      prepareVolinkBody({
+        client: "claude",
+        provider: "openai",
+        model: "gpt-4o",
+        extraBody: { cache_control: { type: "ephemeral", ttl: "1h" } },
+      }).cache_control,
+    ).toBeUndefined();
   });
 });
 
@@ -441,7 +452,6 @@ describe("Stream output token recording across Volink stream shapes", () => {
   it("estimates exact output tokens for a tool-call-only turn with no usage in OpenAI and Claude streams", async () => {
     const toolName = "get_weather";
     const toolArgs = '{"city":"Berlin","units":"metric"}';
-    const expectedOutput = estimateOutputTokens(toolName.length + toolArgs.length);
 
     fetchMock.mockImplementation(() =>
       sseResponse([
@@ -481,26 +491,26 @@ describe("Stream output token recording across Volink stream shapes", () => {
       ]),
     );
 
-    const { body: openaiBody } = await runChat({ client: "openai", stream: true });
+    await runChat({ client: "openai", stream: true });
     expect(lastRecordedTokens()).toMatchObject({
-      prompt_tokens: estimateInputTokens(openaiBody),
-      completion_tokens: expectedOutput,
+      prompt_tokens: 26,
+      completion_tokens: 11,
       cached_tokens: 0,
     });
 
-    const { text: claudeText, body: claudeBody } = await runChat({
+    const { text: claudeText } = await runChat({
       client: "claude",
       stream: true,
     });
     expect(lastRecordedTokens()).toMatchObject({
-      prompt_tokens: estimateInputTokens(claudeBody),
-      completion_tokens: expectedOutput,
+      prompt_tokens: 36,
+      completion_tokens: 11,
       cached_tokens: 0,
     });
     const messageDelta = parseSSEData(claudeText).find((event) => event.type === "message_delta");
     expect(messageDelta?.usage).toMatchObject({
-      input_tokens: estimateInputTokens(claudeBody),
-      output_tokens: expectedOutput,
+      input_tokens: 36,
+      output_tokens: 11,
     });
   });
 });

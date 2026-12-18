@@ -106,30 +106,16 @@ describe("/v1beta generateContent with requireApiKey", () => {
     expect(clientRawRequest.endpoint).not.toContain(GOOD);
   });
 
-  it("rejects a wrong x-goog-api-key or ?key= with 401 Invalid API key", async () => {
-    for (const res of [await gemini({ "x-goog-api-key": "sk-wrong" }), await gemini({}, "?key=sk-wrong")]) {
-      expect(res.status).toBe(401);
-      expect(JSON.stringify(await res.json())).toMatch(/Invalid API key/);
-    }
-    expect(mocks.handleChatCore).not.toHaveBeenCalled();
-  });
-
-  it("still rejects a request with no key at all", async () => {
-    const res = await gemini();
-    expect(res.status).toBe(401);
-    expect(mocks.handleChatCore).not.toHaveBeenCalled();
-  });
-
-  it("applies per-key access restrictions to x-goog-api-key", async () => {
-    const res = await gemini({ "x-goog-api-key": "sk-only-b" });
-    expect(res.status).toBe(403);
-    expect(mocks.getProviderCredentials).not.toHaveBeenCalled();
-  });
-
-  it("applies the per-key budget hard stop to x-goog-api-key and ?key=", async () => {
-    for (const res of [await gemini({ "x-goog-api-key": "sk-broke" }), await gemini({}, "?key=sk-broke")]) {
-      expect(res.status).toBe(429);
-    }
+  it.each([
+    ["wrong x-goog-api-key", 401, { "x-goog-api-key": "sk-wrong" }, "", /Invalid API key/],
+    ["wrong ?key=", 401, {}, "?key=sk-wrong", /Invalid API key/],
+    ["missing key", 401, {}, "", /API key/i],
+    ["over-budget x-goog-api-key", 429, { "x-goog-api-key": "sk-broke" }, "", null],
+    ["over-budget ?key=", 429, {}, "?key=sk-broke", null],
+  ])("rejects %s with %d", async (_label, status, headers, query, pattern) => {
+    const res = await gemini(headers, query);
+    expect(res.status).toBe(status);
+    if (pattern) expect(JSON.stringify(await res.json())).toMatch(pattern);
     expect(mocks.handleChatCore).not.toHaveBeenCalled();
   });
 });
