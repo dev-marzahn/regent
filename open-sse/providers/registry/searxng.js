@@ -1,4 +1,4 @@
-import { SEARXNG_URL } from "../../config/runtimeConfig.js";
+import { CONFIGURED_SEARXNG_URL, SEARXNG_URL } from "../../config/runtimeConfig.js";
 
 export default {
   id: "searxng",
@@ -18,6 +18,7 @@ export default {
   noAuth: true,
   searchConfig: {
     baseUrl: SEARXNG_URL,
+    trustBaseUrl: Boolean(CONFIGURED_SEARXNG_URL),
     method: "GET",
     authType: "none",
     authHeader: "none",

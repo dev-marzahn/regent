@@ -28,6 +28,7 @@ Provider-agnostic SSE engine: one OpenAI-style request → any provider (LLM cha
 ## How to add
 
 - **Provider**: copy `providers/REGISTRY_TEMPLATE.js` → `providers/registry/{id}.js`; add models to `config/providerModels.js`. Generic providers need no executor (DefaultExecutor handles OpenAI-compatible APIs).
+- **Search provider**: omitting `searchConfig.trustBaseUrl` or setting it to `true` exempts the registry's `searchConfig.baseUrl` origin from SSRF checks on the initial request. Set it to `false` for a loopback or private fallback unless the operator explicitly configured the endpoint.
 - **Executor** (only for non-standard upstream): subclass `BaseExecutor` (override `getBaseUrls`/`buildHeaders`/`buildUrl`/`execute`), register in `executors/index.js` map. `getExecutor` falls back to `DefaultExecutor` when absent.
 - **Translator**: add `request|response/<from>-to-<to>.js` calling `register(...)`, then import it in `translator/index.js`. Reuse `schema/` + `concerns/` — don't re-implement parsing.
 

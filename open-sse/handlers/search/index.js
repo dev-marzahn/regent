@@ -59,9 +59,10 @@ function successResult(data) {
   return { success: true, data, response: jsonResponse(data, 200) };
 }
 
-function configuredOrigin(providerConfig) {
+function configuredOrigin(baseUrl) {
+  if (!baseUrl) return [];
   try {
-    return [new URL(providerConfig.baseUrl).origin];
+    return [new URL(baseUrl).origin];
   } catch {
     return [];
   }
@@ -111,7 +112,7 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
 
   try {
     const resp = await fetchPublic(url, { ...init, headers: sanitizeHeaders(init.headers), signal: controller.signal }, {
-      trustedOrigins: configuredOrigin(providerConfig),
+      trustedOrigins: providerConfig.trustBaseUrl === false ? [] : configuredOrigin(providerConfig.baseUrl),
       maxRedirects: providerConfig.maxRedirects,
     });
     clearTimeout(timer);
