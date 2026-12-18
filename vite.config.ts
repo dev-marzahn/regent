@@ -380,6 +380,7 @@ export default defineConfig({
       "!/tests/unit/cli-backup.test.js",
       "!/tests/unit/settings-backup-ui.test.js",
       "!/tests/unit/credentials-encryption.test.js",
+      "!/tests/unit/secret-files.test.js",
       "!/tests/unit/mitm-port-owner.test.js",
       "!/tests/unit/dockerfile-mitm-copy.test.js",
       "!/tests/unit/docker-compose-config.test.js",

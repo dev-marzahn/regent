@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR } from "@/lib/dataDir.js";
+import { loadOrCreateSecretFile, readSecretFile } from "@/lib/secretFile.js";
 
 export const KEY_FILE = path.join(DATA_DIR, "credentials.key");
 export const PREVIOUS_KEY_FILE = path.join(DATA_DIR, "credentials.key.previous");
@@ -62,10 +63,8 @@ export function generateKeyText() {
   return crypto.randomBytes(32).toString("base64");
 }
 
-function readFileKeys(file) {
-  if (!fs.existsSync(file)) return [];
-  return fs
-    .readFileSync(file, "utf8")
+function parseFileKeys(text, file) {
+  return text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#"))
@@ -88,11 +87,14 @@ export function readKeyring() {
   if (process.env.CREDENTIALS_KEY) {
     current = parseKey(process.env.CREDENTIALS_KEY, "CREDENTIALS_KEY");
     source = "CREDENTIALS_KEY";
-  } else if (fs.existsSync(KEY_FILE)) {
-    [current] = readFileKeys(KEY_FILE);
-    if (!current) throw new CredentialsKeyError(`${KEY_FILE} is empty`);
-    warnLoosePerms(KEY_FILE);
-    source = KEY_FILE;
+  } else {
+    const text = readSecretFile(KEY_FILE);
+    if (text !== null) {
+      [current] = parseFileKeys(text, KEY_FILE);
+      if (!current) throw new CredentialsKeyError(`${KEY_FILE} is empty`);
+      warnLoosePerms(KEY_FILE);
+      source = KEY_FILE;
+    }
   }
   const previous = [
     ...String(process.env.CREDENTIALS_KEY_PREVIOUS || "")
@@ -100,7 +102,7 @@ export function readKeyring() {
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => parseKey(s, "CREDENTIALS_KEY_PREVIOUS")),
-    ...readFileKeys(PREVIOUS_KEY_FILE),
+    ...readPreviousKeys(),
   ];
   const keys = new Map();
   for (const k of previous) keys.set(keyIdOf(k), k);
@@ -108,25 +110,13 @@ export function readKeyring() {
   return { current, currentId: current ? keyIdOf(current) : null, keys, source };
 }
 
-// The other process may not have written its key yet when we see the file: retry briefly.
-function readWinnerKeyring() {
-  for (let i = 0; ; i++) {
-    try {
-      return readKeyring();
-    } catch (e) {
-      if (i >= 20) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-  }
-}
-
-/** Writes a new key file (0600, exclusive create). */
-export function writeKeyFile(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${text}\n`, { mode: 0o600, flag: "wx" });
+function readPreviousKeys() {
   try {
-    fs.chmodSync(file, 0o600);
-  } catch {}
+    return parseFileKeys(fs.readFileSync(PREVIOUS_KEY_FILE, "utf8"), PREVIOUS_KEY_FILE);
+  } catch (err) {
+    if (err?.code === "ENOENT") return [];
+    throw err;
+  }
 }
 
 /**
@@ -144,24 +134,21 @@ export function ensureCredentialsKey(storedKeyIds = new Set()) {
           `from your backup. Nothing was changed.`,
       );
     }
-    let created = true;
-    try {
-      writeKeyFile(KEY_FILE, generateKeyText());
-    } catch (e) {
-      // Another process (e.g. a second Next worker) created it first: use the winner's key.
-      if (e?.code !== "EEXIST") throw e;
-      created = false;
-    }
-    ring = created ? readKeyring() : readWinnerKeyring();
-    if (created)
-      console.warn(
-        `[Credentials] ==================================================================\n` +
-          `[Credentials] Generated a new credentials encryption key: ${KEY_FILE}\n` +
-          `[Credentials] Provider credentials in the database are encrypted with it.\n` +
-          `[Credentials] BACK IT UP TOGETHER WITH THE DATABASE: without it the stored\n` +
-          `[Credentials] credentials can't be read. (Or set CREDENTIALS_KEY instead.)\n` +
-          `[Credentials] ==================================================================`,
-      );
+    loadOrCreateSecretFile(path.basename(KEY_FILE), {
+      dir: DATA_DIR,
+      generate: () => `${generateKeyText()}\n`,
+      onCreate: () =>
+        console.warn(
+          `[Credentials] ==================================================================\n` +
+            `[Credentials] Generated a new credentials encryption key: ${KEY_FILE}\n` +
+            `[Credentials] Provider credentials in the database are encrypted with it.\n` +
+            `[Credentials] BACK IT UP TOGETHER WITH THE DATABASE: without it the stored\n` +
+            `[Credentials] credentials can't be read. (Or set CREDENTIALS_KEY instead.)\n` +
+            `[Credentials] ==================================================================`,
+        ),
+    });
+    ring = readKeyring();
+    if (!ring.current) throw new CredentialsKeyError(`${KEY_FILE} disappeared during startup`);
   }
   const missing = [...storedKeyIds].filter((id) => !ring.keys.has(id));
   if (missing.length) {

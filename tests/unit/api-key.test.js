@@ -15,6 +15,16 @@ function computeCrc(secret, machineId, keyId) {
     .slice(0, 8);
 }
 
+function pauseAfterFirstByte(candidate, whilePaused) {
+  const write = fs.writeFileSync;
+  vi.spyOn(fs, "writeFileSync").mockImplementation((target, data, options) => {
+    if (data !== candidate) return write(target, data, options);
+    write(target, data.slice(0, 1), options);
+    whilePaused();
+    write(target, data.slice(1), options);
+  });
+}
+
 describe("apiKey", () => {
   let tempDir;
   let originalDataDir;
@@ -140,38 +150,37 @@ describe("apiKey", () => {
     expect(fromBlank.key.split("-")[3]).toBe(computeCrc(persisted, MACHINE_ID, fromBlank.keyId));
   });
 
-  it("retries reading the winner secret after EEXIST when an empty file is populated concurrently", async () => {
-    const secretPath = path.join(tempDir, "api-key-secret");
-    const winnerSecret = "b".repeat(64);
+  it("a paused writer exposes no prefix and adopts the other writer's secret on EEXIST", async () => {
     const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
-
-    const realReadFileSync = fs.readFileSync;
-    const realWriteFileSync = fs.writeFileSync;
-    let readsAfterEexist = 0;
-
-    vi.spyOn(fs, "writeFileSync").mockImplementation((target, data, options) => {
-      if (target === secretPath && options?.flag === "wx") {
-        const err = Object.assign(new Error("EEXIST"), { code: "EEXIST" });
-        throw err;
-      }
-      return realWriteFileSync.call(fs, target, data, options);
+    const name = "api-key-secret";
+    let winner;
+    pauseAfterFirstByte("loser", () => {
+      winner = loadOrCreateSecretFile(name, { dir: tempDir, generate: () => "winner" });
     });
 
-    vi.spyOn(fs, "readFileSync").mockImplementation((target, encoding) => {
-      if (target === secretPath) {
-        readsAfterEexist += 1;
-        if (readsAfterEexist <= 2) return "";
-        return `${winnerSecret}\n`;
-      }
-      return realReadFileSync.call(fs, target, encoding);
-    });
-
-    const resolved = loadOrCreateSecretFile("api-key-secret", { dir: tempDir, retryDelayMs: 0 });
-    expect(resolved).toBe(winnerSecret);
-    expect(fs.existsSync(secretPath)).toBe(false);
+    const loser = loadOrCreateSecretFile(name, { dir: tempDir, generate: () => "loser" });
+    expect(winner).toBe("winner");
+    expect(loser).toBe("winner");
+    expect(fs.readFileSync(path.join(tempDir, name), "utf8")).toBe("winner");
+    expect(fs.readdirSync(tempDir)).toEqual([name]);
   });
 
-  it("refuses to overwrite an empty secret file without wx after EEXIST", async () => {
+  it("keeps the published secret and original failure when cleanup fails", async () => {
+    const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(fs, "unlinkSync").mockImplementation(() => {
+      throw Object.assign(new Error("cleanup failed"), { code: "EPERM" });
+    });
+    const create = (name) => loadOrCreateSecretFile(name, { dir: tempDir });
+    expect(create("first")).toBe(fs.readFileSync(path.join(tempDir, "first"), "utf8"));
+    expect(warn).toHaveBeenCalledWith("Could not remove temporary secret file", "EPERM");
+    vi.spyOn(fs, "linkSync").mockImplementation(() => {
+      throw new Error("publication failed");
+    });
+    expect(() => create("second")).toThrow("publication failed");
+  });
+
+  it("refuses to overwrite an empty secret file", async () => {
     const secretPath = path.join(tempDir, "api-key-secret");
     fs.writeFileSync(secretPath, "   \n", { mode: 0o600 });
 
