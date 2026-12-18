@@ -98,7 +98,6 @@ export default defineConfig({
     ignorePatterns: [
       "/*",
       "!/vite.config.ts",
-      "!/stryker.config.mjs",
       "!/cli",
       "/cli/*",
       "!/cli/src",
@@ -122,7 +121,6 @@ export default defineConfig({
       "!/scripts",
       "/scripts/*",
       "!/scripts/release.mjs",
-      "!/scripts/mutation.mjs",
       "!/scripts/backport.mjs",
       "!/scripts/rotate-credentials-key.mjs",
       "!/scripts/purge-plaintext-backups.mjs",
@@ -364,7 +362,6 @@ export default defineConfig({
       "!/tests/unit/customer-rotate.test.js",
       "!/tests/unit/customer-view-ui.test.js",
       "!/tests/unit/api-key.test.js",
-      "!/tests/unit/mutation-script.test.js",
       "!/tests/unit/claude-tools-responses-strict.test.js",
       "!/tests/unit/responses-reasoning-summary-parts.test.js",
       "!/tests/translator",
