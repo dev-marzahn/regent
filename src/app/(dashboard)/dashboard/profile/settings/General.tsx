@@ -637,7 +637,7 @@ export function About() {
           icon="open_in_new"
           onClick={() =>
             window.open(
-              "https://github.com/leon-marzahn/regent/releases",
+              "https://github.com/dev-marzahn/regent/releases",
               "_blank",
               "noopener,noreferrer",
             )

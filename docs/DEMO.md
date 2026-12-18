@@ -11,7 +11,7 @@ docker run --rm \
   -p 20128:20128 \
   -e REGENT_DEMO=1 \
   --name regent-demo \
-  ghcr.io/leon-marzahn/regent:latest
+  ghcr.io/dev-marzahn/regent:latest
 ```
 
 Open [http://localhost:20128](http://localhost:20128). No sign-in is required in demo mode.

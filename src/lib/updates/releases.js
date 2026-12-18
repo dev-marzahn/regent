@@ -3,7 +3,7 @@
 import pkg from "../../../package.json" with { type: "json" };
 import { pickUpdate } from "./version.js";
 
-export const RELEASES_REPO = "leon-marzahn/regent";
+export const RELEASES_REPO = "dev-marzahn/regent";
 const RELEASES_API = `https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=30`;
 export const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`;
 const TTL_MS = 24 * 60 * 60 * 1000;

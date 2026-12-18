@@ -79,7 +79,7 @@ describe("release-nightly-gate", () => {
         {
           id: 11,
           conclusion: "success",
-          html_url: "https://github.com/leon-marzahn/regent/actions/runs/11",
+          html_url: "https://github.com/dev-marzahn/regent/actions/runs/11",
         },
       ],
     });
@@ -88,8 +88,8 @@ describe("release-nightly-gate", () => {
       ok: true,
       commit: COMMIT,
       runId: 11,
-      runUrl: "https://github.com/leon-marzahn/regent/actions/runs/11",
-      message: `Green nightly.yml run verified for a1b2c3d4 (https://github.com/leon-marzahn/regent/actions/runs/11).`,
+      runUrl: "https://github.com/dev-marzahn/regent/actions/runs/11",
+      message: `Green nightly.yml run verified for a1b2c3d4 (https://github.com/dev-marzahn/regent/actions/runs/11).`,
     });
   });
 
@@ -117,7 +117,7 @@ describe("release-nightly-gate", () => {
 
     const supportResult = await checkNightlyGate({
       commit: supportCommit,
-      repository: "leon-marzahn/regent",
+      repository: "dev-marzahn/regent",
       cwd: dir,
       fetchImpl,
     });
@@ -127,7 +127,7 @@ describe("release-nightly-gate", () => {
 
     const featureResult = await checkNightlyGate({
       commit: featureCommit,
-      repository: "leon-marzahn/regent",
+      repository: "dev-marzahn/regent",
       cwd: dir,
       fetchImpl,
     });
@@ -137,7 +137,7 @@ describe("release-nightly-gate", () => {
 
     const masterResult = await checkNightlyGate({
       commit: masterCommit,
-      repository: "leon-marzahn/regent",
+      repository: "dev-marzahn/regent",
       cwd: dir,
       fetchImpl,
     });
@@ -160,7 +160,7 @@ describe("release-nightly-gate", () => {
           {
             id: 42,
             conclusion: "success",
-            html_url: "https://github.com/leon-marzahn/regent/actions/runs/42",
+            html_url: "https://github.com/dev-marzahn/regent/actions/runs/42",
           },
         ],
       }),
@@ -168,7 +168,7 @@ describe("release-nightly-gate", () => {
 
     const result = await checkNightlyGate({
       commit: COMMIT.toUpperCase(),
-      repository: "leon-marzahn/regent",
+      repository: "dev-marzahn/regent",
       token,
       isOnMaster: () => true,
       fetchImpl,
@@ -178,7 +178,7 @@ describe("release-nightly-gate", () => {
     expect(result.runId).toBe(42);
     expect(result.message).not.toContain(token);
     expect(fetchImpl).toHaveBeenCalledWith(
-      `https://api.github.com/repos/leon-marzahn/regent/actions/workflows/nightly.yml/runs?head_sha=${COMMIT}&status=completed&per_page=100`,
+      `https://api.github.com/repos/dev-marzahn/regent/actions/workflows/nightly.yml/runs?head_sha=${COMMIT}&status=completed&per_page=100`,
       expect.any(Object),
     );
   });
@@ -190,7 +190,7 @@ describe("release-nightly-gate", () => {
     await expect(
       checkNightlyGate({
         commit: COMMIT,
-        repository: "leon-marzahn/regent",
+        repository: "dev-marzahn/regent",
         token,
         isOnMaster: () => true,
         fetchImpl: errorFetch,
@@ -200,7 +200,7 @@ describe("release-nightly-gate", () => {
     await expect(
       checkNightlyGate({
         commit: COMMIT,
-        repository: "leon-marzahn/regent",
+        repository: "dev-marzahn/regent",
         token,
         isOnMaster: () => true,
         fetchImpl: errorFetch,
@@ -211,7 +211,7 @@ describe("release-nightly-gate", () => {
     await expect(
       checkNightlyGate({
         commit: COMMIT,
-        repository: "leon-marzahn/regent",
+        repository: "dev-marzahn/regent",
         isOnMaster: () => true,
         fetchImpl: malformedFetch,
       }),
@@ -224,7 +224,7 @@ describe("release-nightly-gate", () => {
     await expect(
       checkNightlyGate({
         commit: "not-a-sha",
-        repository: "leon-marzahn/regent",
+        repository: "dev-marzahn/regent",
         isOnMaster: () => true,
         fetchImpl,
       }),

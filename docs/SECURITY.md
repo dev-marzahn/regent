@@ -62,7 +62,7 @@ Where SSRF checks apply:
 Outbound network calls Regent makes by default:
 
 - Requests and OAuth token refreshes to the upstream AI providers you configure.
-- A release check at most once every 24 hours (polled every 6 hours against a 24-hour cache) against `https://api.github.com/repos/leon-marzahn/regent/releases?per_page=30` (sending only `User-Agent: regent/<version>`) to show update notices. Disable with `REGENT_UPDATE_CHECK=false`.
+- A release check at most once every 24 hours (polled every 6 hours against a 24-hour cache) against `https://api.github.com/repos/dev-marzahn/regent/releases?per_page=30` (sending only `User-Agent: regent/<version>`) to show update notices. Disable with `REGENT_UPDATE_CHECK=false`.
 - A model capability catalog sync every 24 hours from `https://models.dev/api.json`. Disable with `MODEL_CATALOG_SYNC=off`.
 - When sending requests with Claude CLI headers, a lookup (cached 6 hours) to `https://registry.npmjs.org/@anthropic-ai/claude-code/latest` for the current CLI version. Disable by pinning `CLAUDE_CLI_VERSION=<x.y.z>`.
 

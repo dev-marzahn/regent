@@ -1,4 +1,9 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as fc from "fast-check";
+import trayRuntime from "../../cli/hooks/trayRuntime.js";
+import { getSkillRawUrl, getSkillBlobUrl } from "../../src/shared/constants/skills.js";
 import { describe, expect, it, vi, beforeEach } from "vite-plus/test";
 import { compareVersions, isEligibleUpdate, pickUpdate } from "../../src/lib/updates/version.js";
 import { shouldFire, validateWebhookUrl, sendWebhook } from "../../src/lib/updates/webhook.js";
@@ -121,12 +126,70 @@ describe("version comparison", () => {
   });
 });
 
+describe("repository downloads", () => {
+  it("requests the pinned Apple Silicon tray and keeps the Intel binary on checksum mismatch", () => {
+    const root = mkdtempSync(join(tmpdir(), "tray-"));
+    const tray = join(root, "runtime/node_modules/systray2/traybin");
+    const binary = join(tray, "tray_darwin_release");
+    const platform = Object.getOwnPropertyDescriptor(process, "platform");
+    const arch = Object.getOwnPropertyDescriptor(process, "arch");
+    try {
+      mkdirSync(tray, { recursive: true });
+      writeFileSync(binary, "Intel tray");
+      writeFileSync(
+        join(root, "curl"),
+        `#!/bin/sh
+while [ "$1" != "-o" ]; do shift || exit 1; done
+printf 'invalid download' > "$2"
+printf '%s' "$3" > "$DATA_DIR/request"
+`,
+        { mode: 0o755 },
+      );
+      vi.stubEnv("DATA_DIR", root);
+      vi.stubEnv("PATH", root);
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      Object.defineProperty(process, "arch", { value: "arm64" });
+
+      const result = trayRuntime.ensureArm64TrayBin();
+      expect(readFileSync(join(root, "request"), "utf8")).toBe(
+        "https://github.com/dev-marzahn/regent/releases/download/tray-binaries/tray_darwin_arm64",
+      );
+      expect(result.error).toMatch(/checksum mismatch/);
+      expect(readFileSync(binary, "utf8")).toBe("Intel tray");
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+      Object.defineProperty(process, "arch", arch);
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("links agents and readers to the same setup skill on master", () => {
+    expect(getSkillRawUrl("regent")).toBe(
+      "https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md",
+    );
+    expect(getSkillBlobUrl("regent")).toBe(
+      "https://github.com/dev-marzahn/regent/blob/master/skills/regent/SKILL.md",
+    );
+  });
+});
+
 describe("release fetch", () => {
   beforeEach(() => _resetReleaseCache());
 
   it("can be turned off by env", () => {
     expect(updateCheckEnabled({ REGENT_UPDATE_CHECK: "false" })).toBe(false);
     expect(updateCheckEnabled({})).toBe(true);
+  });
+
+  it("checks the organisation repo and links to its releases when a tag has no URL", async () => {
+    const fetchImpl = vi.fn(async () => Response.json([{ tag_name: "v102.1.0" }]));
+    const releases = await getReleases({ fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.github.com/repos/dev-marzahn/regent/releases?per_page=30",
+      expect.any(Object),
+    );
+    expect(releases).toEqual([{ tag: "v102.1.0", url: "https://github.com/dev-marzahn/regent/releases" }]);
   });
 
   it("caches, skips drafts, and fails silent", async () => {
