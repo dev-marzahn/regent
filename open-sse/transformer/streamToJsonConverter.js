@@ -1,8 +1,6 @@
-/**
- * Stream-to-JSON Converter
- * Converts Responses API SSE stream to single JSON response
- * Used when client requests non-streaming but provider forces streaming (e.g., Codex)
- */
+import { RESPONSES_EVENT, RESPONSES_EVENT_PREFIX, RESPONSES_STATUS } from "../translator/schema/index.js";
+
+const terminalEvents = new Set([RESPONSES_EVENT.COMPLETED, RESPONSES_EVENT.INCOMPLETE, RESPONSES_EVENT_PREFIX + RESPONSES_STATUS.DONE]);
 
 /**
  * Process a single SSE message and update state accordingly.
@@ -27,8 +25,10 @@ function processSSEMessage(msg, state) {
     state.created = parsed.response?.created_at || state.created;
   } else if (eventType === "response.output_item.done") {
     state.items.set(parsed.output_index ?? 0, parsed.item);
-  } else if (eventType === "response.completed" || eventType === "response.done") {
-    state.status = "completed";
+  } else if (terminalEvents.has(eventType)) {
+    const incomplete = eventType === RESPONSES_EVENT.INCOMPLETE || parsed.response?.status === RESPONSES_STATUS.INCOMPLETE;
+    state.status = incomplete ? RESPONSES_STATUS.INCOMPLETE : RESPONSES_STATUS.COMPLETED;
+    if (incomplete) state.incompleteDetails = parsed.response?.incomplete_details;
     if (parsed.response?.usage) {
       state.usage.input_tokens = parsed.response.usage.input_tokens || 0;
       state.usage.output_tokens = parsed.response.usage.output_tokens || 0;
@@ -102,7 +102,8 @@ export async function convertResponsesStreamToJson(stream) {
     id: state.responseId || `resp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     object: "response",
     created_at: state.created,
-    status: state.status || "completed",
+    status: state.status || RESPONSES_STATUS.COMPLETED,
+    ...(state.incompleteDetails && { incomplete_details: state.incompleteDetails }),
     output,
     usage: state.usage
   };

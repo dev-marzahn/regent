@@ -22,6 +22,7 @@ export const CLAUDE_STOP = {
 // OpenAI Responses API terminal statuses and response.incomplete_details.reason values.
 export const RESPONSES_STATUS = {
   COMPLETED: "completed",
+  DONE: "done",
   INCOMPLETE: "incomplete",
   FAILED: "failed",
 };
