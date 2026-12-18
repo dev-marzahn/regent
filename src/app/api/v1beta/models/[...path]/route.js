@@ -10,6 +10,8 @@ import { getSettings } from "@/lib/localDb";
 import { PROVIDER_MODELS } from "@/shared/constants/models";
 import { GEMINI_NATIVE_TTS_FETCH_TIMEOUT_MS } from "open-sse/config/runtimeConfig.js";
 import { initTranslators } from "open-sse/translator/index.js";
+import { parseGeminiChatRequest } from "../chatRequest.js";
+import { geminiToOpenAIRequest } from "open-sse/translator/request/gemini-to-openai.js";
 import { toGeminiUsageMetadata } from "open-sse/translator/concerns/usage.js";
 import { getKeyAccessContext, enforceKeyAccessResolved } from "@/sse/services/keyAccess.js";
 import { enforceBudget } from "@/sse/services/budget.js";
@@ -86,10 +88,14 @@ export async function POST(request, { params }) {
         .replace(":generateContent", "");
     }
 
-    const body = await request.json();
-
-    if (isGeminiNativeTtsRequest(model, body)) {
+    const body = await request.json().catch(() => null);
+    if (body && isGeminiNativeTtsRequest(model, body)) {
       return await forwardGeminiNativeRequest(request, body, model, action);
+    }
+
+    const chatRequest = parseGeminiChatRequest(body);
+    if (!chatRequest) {
+      return Response.json({ error: { code: 400, status: "INVALID_ARGUMENT", message: "Invalid Gemini request" } }, { status: 400 });
     }
 
     // Streaming is determined by URL action suffix:
@@ -97,8 +103,8 @@ export async function POST(request, { params }) {
     //   :generateContent       => stream: false (plain JSON)
     const stream = action === ":streamGenerateContent";
 
-    // Convert Gemini request format to OpenAI/internal format
-    const convertedBody = convertGeminiToInternal(body, model, stream);
+    const convertedBody = geminiToOpenAIRequest(model, chatRequest, stream);
+    convertedBody.max_tokens = chatRequest.generationConfig?.maxOutputTokens;
 
     // Create new request with converted body
     const newRequest = new Request(request.url, {
@@ -363,45 +369,6 @@ async function forwardGeminiNativeRequest(request, body, model, action) {
       headers: corsHeadersFrom(upstreamResponse),
     });
   }
-}
-
-/**
- * Convert Gemini request format to OpenAI/internal format.
- *
- * @param {object} geminiBody  - parsed Gemini request body
- * @param {string} model       - resolved model string (e.g. "gemini-pro-high")
- * @param {boolean} stream     - whether to stream (from URL action)
- */
-function convertGeminiToInternal(geminiBody, model, stream) {
-  const messages = [];
-
-  // Convert system instruction
-  if (geminiBody.systemInstruction) {
-    const systemText = geminiBody.systemInstruction.parts
-      ?.map(p => p.text)
-      .join("\n") || "";
-    if (systemText) {
-      messages.push({ role: "system", content: systemText });
-    }
-  }
-
-  // Convert contents to messages
-  if (geminiBody.contents) {
-    for (const content of geminiBody.contents) {
-      const role = content.role === "model" ? "assistant" : "user";
-      const text = content.parts?.map(p => p.text).join("\n") || "";
-      messages.push({ role, content: text });
-    }
-  }
-
-  return {
-    model,
-    messages,
-    stream,
-    max_tokens: geminiBody.generationConfig?.maxOutputTokens,
-    temperature: geminiBody.generationConfig?.temperature,
-    top_p: geminiBody.generationConfig?.topP,
-  };
 }
 
 /** Map OpenAI finish_reason => Gemini finishReason */

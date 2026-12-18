@@ -95,6 +95,167 @@ describe("Gemini native v1beta endpoint", () => {
     mocks.handleChat.mockImplementation(async () => openAIChatResponse());
   });
 
+  it.each([
+    ["generateContent", "user"],
+    ["streamGenerateContent", "user"],
+    ["generateContent", "function"],
+  ])("%s keeps declarations and pairs %s results with calls", async (action, role) => {
+    const parameters = { type: "object", properties: { city: { type: "string" } } };
+    await post(`demo:${action}`, {
+      tools: [{ functionDeclarations: [{ name: "weather", description: "Forecast", parameters }] }],
+      contents: [
+        { parts: [{ text: "Weather?" }] },
+        { role: "model", parts: [{ functionCall: { name: "weather", args: { city: "Rome" } } }] },
+        {
+          role,
+          parts: [{ functionResponse: { name: "weather", response: { temp: 20 } } }],
+        },
+      ],
+    });
+    const body = await mocks.handleChat.mock.lastCall[0].json();
+    expect(body.tools).toEqual([
+      { type: "function", function: { name: "weather", description: "Forecast", parameters } },
+    ]);
+    expect(body.stream).toBe(action === "streamGenerateContent");
+    const id = body.messages[1].tool_calls[0].id;
+    expect(id).toMatch(/\S/);
+    expect(body.messages).toEqual([
+      { role: "user", content: "Weather?" },
+      {
+        role: "assistant",
+        tool_calls: [
+          { id, type: "function", function: { name: "weather", arguments: '{"city":"Rome"}' } },
+        ],
+      },
+      { role: "tool", tool_call_id: id, content: '{"temp":20}' },
+    ]);
+  });
+
+  it("pairs parallel same-name calls in order while preserving explicit IDs", async () => {
+    await post("demo:generateContent", {
+      contents: [
+        {
+          role: "model",
+          parts: [
+            { functionCall: { name: "weather", args: { city: "Rome" } } },
+            { functionCall: { name: "weather", args: { city: "Paris" } } },
+            { functionCall: { name: "weather", id: "call_weather", args: { city: "Oslo" } } },
+          ],
+        },
+        {
+          parts: [
+            { functionResponse: { name: "weather", id: "call_weather", response: { temp: 1 } } },
+            { functionResponse: { name: "weather", response: { temp: 20 } } },
+            { functionResponse: { name: "weather", response: { temp: 12 } } },
+          ],
+        },
+      ],
+    });
+    const {
+      messages: [assistant, ...results],
+    } = await mocks.handleChat.mock.lastCall[0].json();
+    const ids = assistant.tool_calls.map((call) => call.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[2]).toBe("call_weather");
+    expect(results.map((result) => result.tool_call_id)).toEqual(["call_weather", ids[0], ids[1]]);
+  });
+
+  it("normalizes Gemini types without rewriting JSON Schema or literal values", async () => {
+    const parameters = {
+      type: "OBJECT",
+      properties: { type: { type: "ARRAY", items: { type: "STRING", enum: ["NUMBER"] } } },
+    };
+    const parametersJsonSchema = {
+      type: "object",
+      properties: { n: { type: ["number", "null"] } },
+      additionalProperties: false,
+    };
+    await post("demo:generateContent", {
+      tools: [
+        {
+          functionDeclarations: [
+            { name: "list", parameters },
+            { name: "count", parametersJsonSchema },
+          ],
+        },
+      ],
+      contents: [{ parts: [{ text: "List and count" }] }],
+    });
+    const { tools } = await mocks.handleChat.mock.lastCall[0].json();
+    expect(tools.map((tool) => tool.function.parameters)).toEqual([
+      {
+        type: "object",
+        properties: { type: { type: "array", items: { type: "string", enum: ["NUMBER"] } } },
+      },
+      parametersJsonSchema,
+    ]);
+  });
+
+  it.each([
+    [{ result: 12, unit: "C" }, '{"result":12,"unit":"C"}'],
+    [{ result: 0 }, "0"],
+  ])("keeps result metadata and falsy values: %j", async (response, expected) => {
+    await post("demo:generateContent", {
+      contents: [
+        { role: "model", parts: [{ functionCall: { name: "weather" } }] },
+        { parts: [{ functionResponse: { name: "weather", response } }] },
+      ],
+    });
+    const { messages } = await mocks.handleChat.mock.lastCall[0].json();
+    expect(messages[1].content).toBe(expected);
+  });
+
+  it.each([
+    { tools: {} },
+    { tools: [null] },
+    { tools: [{ functionDeclarations: {} }] },
+    { tools: [{ functionDeclarations: [{ name: "" }] }] },
+    {
+      tools: [
+        { functionDeclarations: [{ name: "weather", parameters: { properties: { city: null } } }] },
+      ],
+    },
+    { contents: {} },
+    { contents: [null] },
+    { contents: [{ parts: {} }] },
+    { contents: [{ parts: [null] }] },
+    { contents: [{ parts: [{ text: 3 }] }] },
+    { contents: [{ parts: [{ functionCall: { name: "weather", args: [] } }] }] },
+    { contents: [{ parts: [{ functionResponse: { name: "weather" } }] }] },
+  ])("rejects malformed Gemini input before routing: %j", async (invalid) => {
+    const response = await post("demo:generateContent", {
+      contents: [{ parts: [{ text: "Hi" }] }],
+      ...invalid,
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.handleChat).not.toHaveBeenCalled();
+  });
+
+  it("preserves text boundaries, default user role and generation settings", async () => {
+    await post("demo:generateContent", {
+      systemInstruction: { parts: [{ text: "Brief." }, { text: "English." }] },
+      contents: [
+        { parts: [{ text: "One" }, { text: "Two" }] },
+        { role: "model", parts: [{ text: "Three" }] },
+        { role: "user", parts: [{ text: "Next?" }] },
+      ],
+      generationConfig: { maxOutputTokens: 32, temperature: 0, topP: 0.9 },
+    });
+    expect(await mocks.handleChat.mock.lastCall[0].json()).toEqual({
+      model: "demo",
+      stream: false,
+      max_tokens: 32,
+      temperature: 0,
+      top_p: 0.9,
+      messages: [
+        { role: "system", content: "Brief.\nEnglish." },
+        { role: "user", content: "One\nTwo" },
+        { role: "assistant", content: "Three" },
+        { role: "user", content: "Next?" },
+      ],
+    });
+  });
+
   it("lists every gemini model under both its provider-prefixed and bare Google name", async () => {
     const response = await GET();
     const { models } = await response.json();
