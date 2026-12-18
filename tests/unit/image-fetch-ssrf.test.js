@@ -1,11 +1,3 @@
-// fetchImageAsBase64 (chat image prefetch, client image URLs for cloudflare-ai /
-// huggingface) resolves the host, refuses private targets and pins the
-// connection to the checked IP. Two holes:
-//  1. its own IPv6 check called any colon address without a dot public, so a
-//     name with AAAA "::" or "::ffff:7f00:1" reached the gateway's loopback;
-//  2. with HTTPS_PROXY set, proxyFetch replaced the pinned dispatcher with the
-//     proxy's, which resolves the name itself and skips the IP check.
-// DNS is faked and the native fetch is a stub: nothing leaves the process.
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const records = new Map();
@@ -18,12 +10,17 @@ vi.mock("node:dns/promises", async (importOriginal) => {
   return { ...real, default: { ...real, lookup }, lookup };
 });
 
-// proxyFetch sends through the undici package's fetch: stub that one.
 const sent = vi.hoisted(() => []);
+const nextResponse = vi.hoisted(() => ({ current: null }));
 vi.mock("undici", async (importOriginal) => ({
   ...(await importOriginal()),
   fetch: async (url, options = {}) => {
     sent.push({ url: String(url), dispatcher: options.dispatcher });
+    if (nextResponse.current) {
+      const factory = nextResponse.current;
+      nextResponse.current = null;
+      return factory();
+    }
     return new Response(PNG, { headers: { "content-type": "image/png" } });
   },
 }));
@@ -31,7 +28,7 @@ vi.mock("undici", async (importOriginal) => ({
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 const realFetch = globalThis.fetch;
 const { isBlockedIpAddress } = await import("../../src/shared/utils/ssrfGuard.js");
-await import("../../open-sse/utils/proxyFetch.js"); // patches global fetch
+await import("../../open-sse/utils/proxyFetch.js");
 const { fetchImageAsBase64 } = await import("../../open-sse/translator/concerns/image.js");
 const { ProxyAgent } = await import("undici");
 
@@ -42,6 +39,7 @@ afterAll(() => {
 beforeEach(() => {
   sent.length = 0;
   records.clear();
+  nextResponse.current = null;
   vi.unstubAllEnvs();
 });
 
@@ -50,9 +48,9 @@ const BLOCKED_V6 = [
   "::1",
   "::ffff:7f00:1",
   "::ffff:127.0.0.1",
-  "::ffff:a9fe:a9fe", // 169.254.169.254
+  "::ffff:a9fe:a9fe",
   "64:ff9b::7f00:1",
-  "::7f00:1", // IPv4-compatible 127.0.0.1
+  "::7f00:1",
   "fe80::",
   "fe80::1%en0",
   "fc00::",
@@ -61,40 +59,72 @@ const BLOCKED_V6 = [
 const PUBLIC_V6 = "2606:4700:4700::1111";
 
 describe("isBlockedIpAddress", () => {
-  it.each(BLOCKED_V6)("blocks %s", (ip) => expect(isBlockedIpAddress(ip)).toBe(true));
-  it.each(["127.0.0.1", "10.1.2.3", "169.254.169.254", "100.64.0.1", "0.0.0.0", "", "not-an-ip"])(
-    "blocks %s",
-    (ip) => expect(isBlockedIpAddress(ip)).toBe(true),
-  );
+  it.each([
+    ...BLOCKED_V6,
+    "127.0.0.1",
+    "10.1.2.3",
+    "169.254.169.254",
+    "100.64.0.1",
+    "0.0.0.0",
+    "",
+    "not-an-ip",
+  ])("blocks %s", (ip) => expect(isBlockedIpAddress(ip)).toBe(true));
+
   it.each([PUBLIC_V6, "93.184.216.34", "[2606:4700:4700::1111]"])("allows %s", (ip) =>
     expect(isBlockedIpAddress(ip)).toBe(false),
   );
 });
 
-describe("fetchImageAsBase64 refuses names that resolve to internal IPv6", () => {
-  it.each(BLOCKED_V6)("AAAA %s", async (address) => {
-    records.set("img.example.test", [{ address, family: 6 }]);
-    expect(await fetchImageAsBase64("http://img.example.test:18971/x.png")).toBeNull();
-    expect(sent).toEqual([]);
-  });
+describe("fetchImageAsBase64 SSRF and payload hardening", () => {
+  it.each(["ftp://x/y.png", "data:image/png;base64,xx", "http://localhost/x.png"])(
+    "rejects disallowed URL %s before fetching",
+    async (url) => {
+      expect(await fetchImageAsBase64(url)).toBeNull();
+      expect(sent).toEqual([]);
+    },
+  );
 
-  it("refuses when any record is internal", async () => {
-    records.set("img.example.test", [{ address: PUBLIC_V6, family: 6 }, { address: "::", family: 6 }]);
+  it.each([...BLOCKED_V6.map((ip) => [ip, 6]), ["10.0.0.5", 4], ["169.254.169.254", 4]])(
+    "refuses host resolving to private address %s",
+    async (address, family) => {
+      records.set("img.example.test", [{ address, family }]);
+      expect(await fetchImageAsBase64("http://img.example.test:18971/x.png")).toBeNull();
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it("refuses when any DNS record is internal", async () => {
+    records.set("img.example.test", [
+      { address: PUBLIC_V6, family: 6 },
+      { address: "::", family: 6 },
+    ]);
     expect(await fetchImageAsBase64("http://img.example.test/x.png")).toBeNull();
     expect(sent).toEqual([]);
   });
 
-  it("still fetches a public IPv6 host, pinned", async () => {
+  it("fetches a public IPv6 host using a pinned dispatcher", async () => {
     records.set("img.example.test", [{ address: PUBLIC_V6, family: 6 }]);
     const out = await fetchImageAsBase64("http://img.example.test/x.png");
     expect(out?.mimeType).toBe("image/png");
+    expect(out?.url.startsWith("data:image/png;base64,")).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0].dispatcher).toBeDefined();
   });
-});
 
-describe("the pinned dispatcher is never replaced by a proxy", () => {
-  it("keeps the pin with HTTPS_PROXY / HTTP_PROXY set", async () => {
+  it("rejects non-image magic bytes, oversized payloads, and non-ok HTTP responses", async () => {
+    records.set("example.com", [{ address: "93.184.216.34", family: 4 }]);
+
+    nextResponse.current = () => new Response(Buffer.from("<?php system($_GET[c]); ?>"), { status: 200 });
+    expect(await fetchImageAsBase64("https://example.com/evil.png")).toBeNull();
+
+    nextResponse.current = () => new Response(Buffer.concat([PNG, Buffer.alloc(1024)]), { status: 200 });
+    expect(await fetchImageAsBase64("https://example.com/big.png", { maxBytes: 100 })).toBeNull();
+
+    nextResponse.current = () => new Response(PNG, { status: 404 });
+    expect(await fetchImageAsBase64("https://example.com/404.png")).toBeNull();
+  });
+
+  it("keeps the pinned dispatcher even when HTTPS_PROXY / HTTP_PROXY are set", async () => {
     vi.stubEnv("HTTPS_PROXY", "http://127.0.0.1:1");
     vi.stubEnv("HTTP_PROXY", "http://127.0.0.1:1");
     records.set("img.example.test", [{ address: "93.184.216.34", family: 4 }]);

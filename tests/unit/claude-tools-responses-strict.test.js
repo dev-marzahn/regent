@@ -20,62 +20,109 @@ const claudeRequest = (tools) => ({
 });
 
 describe("Claude-format tools bound for Responses upstreams", () => {
-  it("sets strict: false on a Claude-format tool with optional properties and no strict when targeting Responses and Codex", () => {
-    const translated = translateRequest(
+  it.each([
+    [
+      "Claude -> Responses/Codex defaults omitted strict to false and keeps explicit strict",
       FORMATS.CLAUDE,
-      FORMATS.OPENAI_RESPONSES,
-      "gpt-5.3-codex",
       claudeRequest([
+        { name: "omitted_tool", description: "No strict", input_schema: OPTIONAL_PARAM_SCHEMA },
         {
-          name: "orchestrator_capabilities",
-          description: "List capabilities",
-          input_schema: OPTIONAL_PARAM_SCHEMA,
-        },
-      ]),
-      true,
-      null,
-      "codex",
-    );
-
-    expect(translated.tools).toHaveLength(1);
-    expect(translated.tools[0].strict).toBe(false);
-
-    const codexBody = new CodexExecutor().transformRequest(
-      "gpt-5.3-codex",
-      structuredClone(translated),
-      true,
-      {},
-    );
-    expect(codexBody.tools).toHaveLength(1);
-    expect(codexBody.tools[0].strict).toBe(false);
-  });
-
-  it("keeps explicit strict: true and strict: false set on Claude-format tools", () => {
-    const translated = translateRequest(
-      FORMATS.CLAUDE,
-      FORMATS.OPENAI_RESPONSES,
-      "gpt-5.3-codex",
-      claudeRequest([
-        {
-          name: "strict_tool",
-          description: "Strict tool",
+          name: "strict_true",
+          description: "Strict true",
           input_schema: OPTIONAL_PARAM_SCHEMA,
           strict: true,
         },
         {
-          name: "loose_tool",
-          description: "Loose tool",
+          name: "strict_false",
+          description: "Strict false",
           input_schema: OPTIONAL_PARAM_SCHEMA,
           strict: false,
         },
       ]),
+      [false, true, false],
+      [true, true, true],
+    ],
+    [
+      "OpenAI Chat -> Responses/Codex keeps omitted strict absent and preserves explicit strict",
+      FORMATS.OPENAI,
+      {
+        model: "gpt-5.3-codex",
+        messages: [{ role: "user", content: "Hi" }],
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "omitted_tool",
+              description: "No strict",
+              parameters: OPTIONAL_PARAM_SCHEMA,
+            },
+          },
+          {
+            type: "function",
+            function: {
+              name: "strict_true",
+              description: "Strict true",
+              parameters: OPTIONAL_PARAM_SCHEMA,
+              strict: true,
+            },
+          },
+          {
+            type: "function",
+            function: {
+              name: "strict_false",
+              description: "Strict false",
+              parameters: OPTIONAL_PARAM_SCHEMA,
+              strict: false,
+            },
+          },
+        ],
+      },
+      [undefined, true, false],
+      [false, true, true],
+    ],
+    [
+      "OpenAI Responses -> Responses/Codex keeps omitted strict absent and preserves explicit strict",
+      FORMATS.OPENAI_RESPONSES,
+      {
+        model: "gpt-5.3-codex",
+        input: [{ role: "user", content: [{ type: "input_text", text: "Hi" }] }],
+        tools: [
+          {
+            type: "function",
+            name: "omitted_tool",
+            description: "No strict",
+            parameters: OPTIONAL_PARAM_SCHEMA,
+          },
+          {
+            type: "function",
+            name: "strict_true",
+            description: "Strict true",
+            parameters: OPTIONAL_PARAM_SCHEMA,
+            strict: true,
+          },
+          {
+            type: "function",
+            name: "strict_false",
+            description: "Strict false",
+            parameters: OPTIONAL_PARAM_SCHEMA,
+            strict: false,
+          },
+        ],
+      },
+      [undefined, true, false],
+      [false, true, true],
+    ],
+  ])("%s", (_label, sourceFormat, body, expectedStricts, expectedHasStrict) => {
+    const translated = translateRequest(
+      sourceFormat,
+      FORMATS.OPENAI_RESPONSES,
+      "gpt-5.3-codex",
+      body,
       true,
       null,
       "codex",
     );
-
-    expect(translated.tools[0].strict).toBe(true);
-    expect(translated.tools[1].strict).toBe(false);
+    expect(translated.tools.map((t) => t.strict)).toEqual(expectedStricts);
 
     const codexBody = new CodexExecutor().transformRequest(
       "gpt-5.3-codex",
@@ -83,21 +130,17 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       true,
       {},
     );
-    expect(codexBody.tools[0].strict).toBe(true);
-    expect(codexBody.tools[1].strict).toBe(false);
+    expect(codexBody.tools.map((t) => t.strict)).toEqual(expectedStricts);
+    expect(codexBody.tools.map((t) => Object.hasOwn(t, "strict"))).toEqual(expectedHasStrict);
   });
 
-  it("does not add strict on Claude-format tools routed to Chat Completions upstreams", () => {
+  it("Claude -> Chat Completions omits strict on all tools", () => {
     const translated = translateRequest(
       FORMATS.CLAUDE,
       FORMATS.OPENAI,
       "gpt-4o",
       claudeRequest([
-        {
-          name: "omitted_strict",
-          description: "No strict",
-          input_schema: OPTIONAL_PARAM_SCHEMA,
-        },
+        { name: "omitted_strict", description: "No strict", input_schema: OPTIONAL_PARAM_SCHEMA },
         {
           name: "explicit_strict_true",
           description: "Explicit strict true",
@@ -115,119 +158,15 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       null,
       "openai",
     );
-
-    expect(Object.hasOwn(translated.tools[0].function, "strict")).toBe(false);
-    expect(Object.hasOwn(translated.tools[1].function, "strict")).toBe(false);
-    expect(Object.hasOwn(translated.tools[2].function, "strict")).toBe(false);
+    expect(translated.tools.map((t) => Object.hasOwn(t.function, "strict"))).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
-  it("keeps OpenAI Chat client tools' strict unchanged when routed to Responses and Codex", () => {
-    const translated = translateRequest(
-      FORMATS.OPENAI,
-      FORMATS.OPENAI_RESPONSES,
-      "gpt-5.3-codex",
-      {
-        model: "gpt-5.3-codex",
-        messages: [{ role: "user", content: "Hi" }],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "omitted_tool",
-              description: "No strict",
-              parameters: OPTIONAL_PARAM_SCHEMA,
-            },
-          },
-          {
-            type: "function",
-            function: {
-              name: "strict_true_tool",
-              description: "Strict true",
-              parameters: OPTIONAL_PARAM_SCHEMA,
-              strict: true,
-            },
-          },
-          {
-            type: "function",
-            function: {
-              name: "strict_false_tool",
-              description: "Strict false",
-              parameters: OPTIONAL_PARAM_SCHEMA,
-              strict: false,
-            },
-          },
-        ],
-      },
-      true,
-      null,
-      "codex",
-    );
-
-    expect(translated.tools[0].strict).toBeUndefined();
-    expect(Object.hasOwn(JSON.parse(JSON.stringify(translated.tools[0])), "strict")).toBe(false);
-    expect(translated.tools[1].strict).toBe(true);
-    expect(translated.tools[2].strict).toBe(false);
-
-    const codexBody = new CodexExecutor().transformRequest(
-      "gpt-5.3-codex",
-      structuredClone(translated),
-      true,
-      {},
-    );
-    expect(Object.hasOwn(codexBody.tools[0], "strict")).toBe(false);
-    expect(codexBody.tools[1].strict).toBe(true);
-    expect(codexBody.tools[2].strict).toBe(false);
-  });
-
-  it("keeps OpenAI Responses client tools' strict unchanged when routed to Responses and Codex", () => {
-    const translated = translateRequest(
-      FORMATS.OPENAI_RESPONSES,
-      FORMATS.OPENAI_RESPONSES,
-      "gpt-5.3-codex",
-      {
-        model: "gpt-5.3-codex",
-        input: [{ role: "user", content: [{ type: "input_text", text: "Hi" }] }],
-        tools: [
-          {
-            type: "function",
-            name: "omitted_tool",
-            description: "No strict",
-            parameters: OPTIONAL_PARAM_SCHEMA,
-          },
-          {
-            type: "function",
-            name: "strict_true_tool",
-            description: "Strict true",
-            parameters: OPTIONAL_PARAM_SCHEMA,
-            strict: true,
-          },
-          {
-            type: "function",
-            name: "strict_false_tool",
-            description: "Strict false",
-            parameters: OPTIONAL_PARAM_SCHEMA,
-            strict: false,
-          },
-        ],
-      },
-      true,
-      null,
-      "codex",
-    );
-
-    const codexBody = new CodexExecutor().transformRequest(
-      "gpt-5.3-codex",
-      structuredClone(translated),
-      true,
-      {},
-    );
-    expect(Object.hasOwn(codexBody.tools[0], "strict")).toBe(false);
-    expect(codexBody.tools[1].strict).toBe(true);
-    expect(codexBody.tools[2].strict).toBe(false);
-  });
-
-  it("fails open without throwing on odd tool shapes", () => {
-    const claudeTranslated = translateRequest(
+  it("fails open on malformed Claude tools bound for Responses and Chat", () => {
+    const toResponses = translateRequest(
       FORMATS.CLAUDE,
       FORMATS.OPENAI_RESPONSES,
       "gpt-5.3-codex",
@@ -245,18 +184,12 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       null,
       "codex",
     );
+    expect(toResponses.tools).toEqual([
+      expect.objectContaining({ name: "non_boolean_strict", strict: false }),
+      expect.objectContaining({ name: "null_strict", strict: false }),
+    ]);
 
-    expect(claudeTranslated.tools).toHaveLength(2);
-    expect(claudeTranslated.tools[0]).toMatchObject({
-      name: "non_boolean_strict",
-      strict: false,
-    });
-    expect(claudeTranslated.tools[1]).toMatchObject({
-      name: "null_strict",
-      strict: false,
-    });
-
-    const claudeChatTranslated = translateRequest(
+    const toChat = translateRequest(
       FORMATS.CLAUDE,
       FORMATS.OPENAI,
       "gpt-4o",
@@ -272,11 +205,12 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       null,
       "openai",
     );
+    expect(toChat.tools).toHaveLength(1);
+    expect(toChat.tools[0].function.name).toBe("valid_chat_tool");
+  });
 
-    expect(claudeChatTranslated.tools).toHaveLength(1);
-    expect(claudeChatTranslated.tools[0].function.name).toBe("valid_chat_tool");
-
-    const openaiTranslated = translateRequest(
+  it("fails open on malformed OpenAI Chat tools bound for Responses", () => {
+    const translated = translateRequest(
       FORMATS.OPENAI,
       FORMATS.OPENAI_RESPONSES,
       "gpt-5.3-codex",
@@ -294,10 +228,9 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       null,
       "codex",
     );
-
-    expect(openaiTranslated.tools).toHaveLength(1);
-    expect(openaiTranslated.tools[0].name).toBe("valid_tool");
-    expect(openaiTranslated.tools[0].strict).toBeUndefined();
+    expect(translated.tools).toHaveLength(1);
+    expect(translated.tools[0].name).toBe("valid_tool");
+    expect(translated.tools[0].strict).toBeUndefined();
   });
 
   it("defaults omitted description and input_schema while preserving provided values", () => {
@@ -307,17 +240,12 @@ describe("Claude-format tools bound for Responses upstreams", () => {
       "gpt-4o",
       claudeRequest([
         { name: "minimal_tool" },
-        {
-          name: "full_tool",
-          description: "Has description",
-          input_schema: OPTIONAL_PARAM_SCHEMA,
-        },
+        { name: "full_tool", description: "Has description", input_schema: OPTIONAL_PARAM_SCHEMA },
       ]),
       true,
       null,
       "openai",
     );
-
     expect(translated.tools).toEqual([
       {
         type: "function",

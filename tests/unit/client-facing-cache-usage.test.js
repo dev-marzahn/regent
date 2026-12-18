@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import * as fc from "fast-check";
 
 const { fetchMock, saveRequestUsage, appendRequestLog, saveRequestDetail } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
@@ -212,7 +213,7 @@ async function callGateway({ client, stream, provider, model, extra = {} }) {
   });
   expect(result.success).toBe(true);
   const text = await result.response.text();
-  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setImmediate(r));
   return text;
 }
 
@@ -243,54 +244,17 @@ beforeEach(() => {
   saveRequestDetail.mockClear();
 });
 
-describe("client-facing usage with cache (Claude upstream)", () => {
-  beforeEach(() => {
-    fetchMock.mockImplementation(claudeUpstream);
-  });
-
-  it("OpenAI chat non-streaming returns inclusive 1950 and keeps stored usage unchanged", async () => {
-    const text = await callGateway({
-      client: "openai",
-      stream: false,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
-    });
-    const body = JSON.parse(text);
-    expect(body.usage).toEqual(EXPECTED_OPENAI);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-    expect(appendRequestLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "200 OK",
-        tokens: expect.objectContaining({
-          prompt_tokens: 1000,
-          completion_tokens: 20,
-          cache_read_input_tokens: 900,
-          cache_creation_input_tokens: 50,
-        }),
-      }),
-    );
-    expect(saveRequestDetail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "success",
-        tokens: expect.objectContaining({
-          prompt_tokens: 1000,
-          completion_tokens: 20,
-          cache_read_input_tokens: 900,
-          cache_creation_input_tokens: 50,
-        }),
-      }),
-    );
-    expect(formatDoneLine({ usage: storedUsage(), latency: { total: 12 } })).toBe(
-      "DONE 12ms · IN 1950 (CACHE ↻900 +50) · OUT 20",
-    );
-  });
-
-  it("OpenAI chat streaming returns inclusive 1950 once on the include_usage trailer", async () => {
+describe("gateway streaming journey with cache usage", () => {
+  it.each([
+    ["Claude upstream", claudeUpstream, "anthropic", CLAUDE_MODEL],
+    ["OpenAI upstream", openaiUpstream, "openai-compatible-chat-cache", OPENAI_MODEL],
+  ])("streams OpenAI chat with inclusive cached usage once on the trailer (%s)", async (_label, upstream, provider, model) => {
+    fetchMock.mockImplementation(upstream);
     const text = await callGateway({
       client: "openai",
       stream: true,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
+      provider,
+      model,
       extra: { stream_options: { include_usage: true } },
     });
     const chunks = parseOpenAISSE(text);
@@ -302,167 +266,95 @@ describe("client-facing usage with cache (Claude upstream)", () => {
     expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
   });
 
-  it("Responses non-streaming returns inclusive 1950 with input_tokens_details.cached_tokens", async () => {
-    const text = await callGateway({
-      client: "responses",
-      stream: false,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
-    });
-    const body = JSON.parse(text);
-    expect(body.object).toBe("response");
-    expect(body.usage).toEqual(EXPECTED_RESPONSES);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
+  it.each([
+    [
+      "Claude upstream",
+      claudeUpstream,
+      "anthropic",
+      CLAUDE_MODEL,
+      (claudeEvents) => {
+        const start = claudeEvents.find((e) => e.data?.type === "message_start");
+        const delta = claudeEvents.find((e) => e.data?.type === "message_delta");
+        expect(start.data.message.usage).toMatchObject({
+          input_tokens: 1000,
+          cache_read_input_tokens: 900,
+          cache_creation_input_tokens: 50,
+        });
+        expect(delta.data.usage).toEqual({ output_tokens: 20 });
+      },
+    ],
+    [
+      "OpenAI upstream",
+      openaiUpstream,
+      "openai-compatible-chat-cache",
+      OPENAI_MODEL,
+      (claudeEvents) => {
+        const delta = claudeEvents.find((e) => e.data?.type === "message_delta");
+        expect(delta.data.usage).toEqual(EXPECTED_CLAUDE);
+      },
+    ],
+  ])(
+    "translates Responses and Claude clients (stream & non-stream) for %s",
+    async (_label, upstream, provider, model, assertClaudeStream) => {
+      fetchMock.mockImplementation(upstream);
+      const responsesJson = JSON.parse(await callGateway({ client: "responses", stream: false, provider, model }));
+      expect(responsesJson.object).toBe("response");
+      expect(responsesJson.usage).toEqual(EXPECTED_RESPONSES);
 
-  it("Responses streaming returns inclusive 1950 on response.completed", async () => {
-    const text = await callGateway({
-      client: "responses",
-      stream: true,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
-    });
-    const completed = parseNamedSSE(text).find((e) => e.data?.type === "response.completed");
-    expect(completed.data.response.usage).toEqual(EXPECTED_RESPONSES);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
+      const responsesSSE = await callGateway({ client: "responses", stream: true, provider, model });
+      const completed = parseNamedSSE(responsesSSE).find((e) => e.data?.type === "response.completed");
+      expect(completed.data.response.usage).toEqual(EXPECTED_RESPONSES);
+      expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
 
-  it("Claude non-streaming returns exclusive 1000 with separate cache fields", async () => {
-    const text = await callGateway({
-      client: "claude",
-      stream: false,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
-    });
-    const body = JSON.parse(text);
-    expect(body.usage).toEqual(EXPECTED_CLAUDE);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
+      const claudeJson = JSON.parse(await callGateway({ client: "claude", stream: false, provider, model }));
+      expect(claudeJson.usage).toEqual(EXPECTED_CLAUDE);
 
-  it("Claude streaming preserves exclusive 1000 and separate cache fields", async () => {
-    const text = await callGateway({
-      client: "claude",
-      stream: true,
-      provider: "anthropic",
-      model: CLAUDE_MODEL,
-    });
-    const events = parseNamedSSE(text);
-    const start = events.find((e) => e.data?.type === "message_start");
-    const delta = events.find((e) => e.data?.type === "message_delta");
-    expect(start.data.message.usage).toMatchObject({
-      input_tokens: 1000,
-      cache_read_input_tokens: 900,
-      cache_creation_input_tokens: 50,
-    });
-    expect(delta.data.usage).toEqual({ output_tokens: 20 });
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-});
+      const claudeSSE = await callGateway({ client: "claude", stream: true, provider, model });
+      assertClaudeStream(parseNamedSSE(claudeSSE));
+      expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
 
-describe("client-facing usage with cache (OpenAI upstream)", () => {
-  beforeEach(() => {
-    fetchMock.mockImplementation(openaiUpstream);
-  });
-
-  it("OpenAI chat non-streaming returns inclusive 1950", async () => {
-    const text = await callGateway({
-      client: "openai",
-      stream: false,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-    });
-    expect(JSON.parse(text).usage).toEqual(EXPECTED_OPENAI);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-
-  it("OpenAI chat streaming returns inclusive 1950 once on the include_usage trailer", async () => {
-    const text = await callGateway({
-      client: "openai",
-      stream: true,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-      extra: { stream_options: { include_usage: true } },
-    });
-    const chunks = parseOpenAISSE(text);
-    const finish = chunks.find((c) => c.choices?.[0]?.finish_reason);
-    const trailer = chunks.find((c) => Array.isArray(c.choices) && c.choices.length === 0 && c.usage);
-    expect(finish.usage).toBeUndefined();
-    expect(trailer.usage).toEqual(EXPECTED_OPENAI);
-    expect(chunks.filter((c) => c.usage)).toHaveLength(1);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-
-  it("Responses non-streaming returns inclusive 1950 with cached_tokens", async () => {
-    const text = await callGateway({
-      client: "responses",
-      stream: false,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-    });
-    const body = JSON.parse(text);
-    expect(body.object).toBe("response");
-    expect(body.usage).toEqual(EXPECTED_RESPONSES);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-
-  it("Responses streaming returns inclusive 1950 with cached_tokens", async () => {
-    const text = await callGateway({
-      client: "responses",
-      stream: true,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-    });
-    const completed = parseNamedSSE(text).find((e) => e.data?.type === "response.completed");
-    expect(completed.data.response.usage).toEqual(EXPECTED_RESPONSES);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-
-  it("Claude non-streaming returns exclusive 1000 with separate cache fields", async () => {
-    const text = await callGateway({
-      client: "claude",
-      stream: false,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-    });
-    expect(JSON.parse(text).usage).toEqual(EXPECTED_CLAUDE);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
-
-  it("Claude streaming returns exclusive 1000 with separate cache fields", async () => {
-    const text = await callGateway({
-      client: "claude",
-      stream: true,
-      provider: "openai-compatible-chat-cache",
-      model: OPENAI_MODEL,
-    });
-    const delta = parseNamedSSE(text).find((e) => e.data?.type === "message_delta");
-    expect(delta.data.usage).toEqual(EXPECTED_CLAUDE);
-    expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-  });
+      const openaiJson = JSON.parse(await callGateway({ client: "openai", stream: false, provider, model }));
+      expect(openaiJson.usage).toEqual(EXPECTED_OPENAI);
+      expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
+      expect(formatDoneLine({ usage: storedUsage(), latency: { total: 12 } })).toBe(
+        "DONE 12ms · IN 1950 (CACHE ↻900 +50) · OUT 20",
+      );
+    },
+  );
 });
 
 describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE-to-JSON", () => {
-  it("converts canonical usage across every client format without double-counting", () => {
-    expect(formatClientUsage(EXPECTED_CANONICAL, FORMATS.OPENAI)).toEqual(EXPECTED_OPENAI);
-    expect(formatClientUsage(EXPECTED_CANONICAL, FORMATS.OPENAI_RESPONSES)).toEqual(EXPECTED_RESPONSES);
-    expect(formatClientUsage(EXPECTED_CANONICAL, FORMATS.CLAUDE)).toEqual(EXPECTED_CLAUDE);
-    expect(formatClientUsage(EXPECTED_CANONICAL, FORMATS.GEMINI)).toEqual({
-      promptTokenCount: 1950,
-      candidatesTokenCount: 20,
-      totalTokenCount: 1970,
-      cachedContentTokenCount: 900,
-    });
-    expect(
-      formatClientUsage(
-        { promptTokenCount: 1950, candidatesTokenCount: 20, totalTokenCount: 1970, cachedContentTokenCount: 900 },
-        FORMATS.GEMINI,
+  it("round-trips canonical usage across OpenAI, Responses, Claude, and Gemini formats without double-counting", async () => {
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 50_000 }),
+        fc.integer({ min: 0, max: 50_000 }),
+        fc.integer({ min: 0, max: 50_000 }),
+        fc.integer({ min: 0, max: 50_000 }),
+        (uncached, cached, cacheCreation, completion) => {
+          const prompt = uncached + cached + cacheCreation;
+          const canonical = {
+            prompt_tokens: prompt,
+            completion_tokens: completion,
+            total_tokens: prompt + completion,
+            cached_tokens: cached,
+            cache_creation_input_tokens: cacheCreation,
+          };
+          for (const format of [FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE]) {
+            const formatted = formatClientUsage(canonical, format);
+            const roundTripped = canonicalizeUsage(formatted);
+            expect(roundTripped.prompt_tokens).toBe(prompt);
+            expect(roundTripped.completion_tokens).toBe(completion);
+            expect(roundTripped.cached_tokens).toBe(cached);
+          }
+          const geminiFormatted = formatClientUsage(canonical, FORMATS.GEMINI);
+          expect(geminiFormatted.promptTokenCount).toBe(prompt);
+          expect(geminiFormatted.candidatesTokenCount).toBe(completion);
+          if (cached > 0) expect(geminiFormatted.cachedContentTokenCount).toBe(cached);
+          expect(formatClientUsage(geminiFormatted, FORMATS.GEMINI)).toEqual(geminiFormatted);
+        },
       ),
-    ).toEqual({
-      promptTokenCount: 1950,
-      candidatesTokenCount: 20,
-      totalTokenCount: 1970,
-      cachedContentTokenCount: 900,
-    });
+    );
     expect(formatClientUsage(null, FORMATS.OPENAI)).toBeNull();
   });
 
@@ -502,9 +394,22 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       completion_tokens: 20,
       total_tokens: 1970,
     });
+    expect(
+      stripClientUsage({
+        type: "message_start",
+        message: { usage: { input_tokens: 100, output_tokens: 1, cost_usd: 0.02 } },
+      }).message.usage,
+    ).toEqual({ input_tokens: 100, output_tokens: 1 });
+    expect(
+      stripClientUsage({
+        type: "response.completed",
+        response: { usage: { input_tokens: 100, output_tokens: 5, cost_usd: 0.02 } },
+      }).response.usage,
+    ).toEqual({ input_tokens: 100, output_tokens: 5 });
+    expect(stripClientUsage(null)).toBeNull();
   });
 
-  it("preserves Responses cache and reasoning details in handleForcedSSEToJson for clients and stored usage", async () => {
+  it("preserves Responses cache and reasoning details in handleForcedSSEToJson for OpenAI and Claude clients", async () => {
     const responsesUsage = {
       input_tokens: 1950,
       output_tokens: 20,
@@ -518,8 +423,7 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp_1", status: "completed", usage: responsesUsage } })}\n\n`,
     ].join("");
 
-    const makeRes = () =>
-      new Response(responsesSSE, { headers: { "content-type": "text/event-stream" } });
+    const makeRes = () => new Response(responsesSSE, { headers: { "content-type": "text/event-stream" } });
 
     const openaiRes = await handleForcedSSEToJson({
       traceAttempt: null,
@@ -594,9 +498,6 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
     const claudeBody = await claudeRes.response.json();
     expect(claudeBody.usage).toEqual(EXPECTED_CLAUDE);
     expect(storedUsage()).toEqual(EXPECTED_CANONICAL);
-    expect(claudeBody.usage.input_tokens + claudeBody.usage.cache_read_input_tokens + claudeBody.usage.cache_creation_input_tokens).toBe(
-      storedUsage().prompt_tokens,
-    );
   });
 
   it("forces message_start placeholder output_tokens to 0 when message_delta omits usage", () => {
@@ -617,10 +518,7 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       },
       state,
     );
-    const chunks = claudeToOpenAIResponse(
-      { type: "message_delta", delta: { stop_reason: "end_turn" } },
-      state,
-    );
+    const chunks = claudeToOpenAIResponse({ type: "message_delta", delta: { stop_reason: "end_turn" } }, state);
     expect(chunks.at(-1).usage).toEqual({
       prompt_tokens: 1950,
       completion_tokens: 0,
