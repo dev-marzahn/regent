@@ -306,13 +306,10 @@ describe("credentials key", () => {
     vi.resetModules();
     delete global._credentialsKeyring;
     const k = await import("@/lib/credentials/keyring.js");
-    const real = fs.writeFileSync;
-    const spy = vi.spyOn(fs, "writeFileSync").mockImplementation((file, data, opts) => {
-      if (file === k.KEY_FILE) {
-        real(file, `${KEY_A}\n`, { mode: 0o600 });
-        throw Object.assign(new Error("exists"), { code: "EEXIST" });
-      }
-      return real(file, data, opts);
+    const link = fs.linkSync;
+    const spy = vi.spyOn(fs, "linkSync").mockImplementationOnce((source, destination) => {
+      fs.writeFileSync(k.KEY_FILE, `${KEY_A}\n`, { flag: "wx", mode: 0o600 });
+      link(source, destination);
     });
     try {
       const ring = k.ensureCredentialsKey(new Set());
