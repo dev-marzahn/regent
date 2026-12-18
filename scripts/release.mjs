@@ -142,6 +142,32 @@ export function release(version, { tag: createTag = true, cwd = process.cwd() } 
   return { tag, branch };
 }
 
+export function nextSteps(tag, branch = "master") {
+  const version = tag.slice(1);
+  if (branch !== "master") {
+    return [
+      "",
+      `Prepared ${tag} on ${branch}. Review the CHANGELOG.md diff, then:`,
+      "",
+      `1. Merge the release PR into ${branch}.`,
+      `2. Check the version on ${branch}, then tag it and push the tag on its own (so GitHub starts the Docker and release-notes workflows):`,
+      `   git fetch origin && git show origin/${branch}:package.json | grep '"version"'   # must show ${version}`,
+      `   git tag -a ${tag} -m ${tag} origin/${branch} && git push origin ${tag}`,
+    ].join("\n");
+  }
+  return [
+    "",
+    `Prepared ${tag}. Review the CHANGELOG.md diff, then:`,
+    "",
+    "1. Merge the release PR into master.",
+    "2. Wait for that commit's green nightly, or dispatch it by hand:",
+    "   gh workflow run nightly.yml --ref master",
+    "3. Check the version on master, then tag it and push the tag on its own (so GitHub starts the Docker and release-notes workflows):",
+    `   git fetch origin && git show origin/master:package.json | grep '"version"'   # must show ${version}`,
+    `   git tag -a ${tag} -m ${tag} origin/master && git push origin ${tag}`,
+  ].join("\n");
+}
+
 function main() {
   const version = process.argv[2]?.replace(/^v/, "");
   if (!version || !VERSION_RE.test(version)) {
@@ -149,15 +175,14 @@ function main() {
     process.exit(1);
   }
   let tag;
+  let branch;
   try {
-    ({ tag } = release(version));
+    ({ tag, branch } = release(version, { tag: false }));
   } catch (error) {
     console.error(error.message);
     process.exit(1);
   }
-  console.log(
-    `\nTagged ${tag}. Review the CHANGELOG.md diff, then:\n  git push && git push origin ${tag}\n(push the tag separately so GitHub starts the Docker and release-notes workflows)`,
-  );
+  console.log(nextSteps(tag, branch));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

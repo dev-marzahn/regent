@@ -3,14 +3,9 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { normalizeSha } from "./sha.mjs";
 
-const SHA_PATTERN = /^[0-9a-f]{40}$/i;
 const NIGHTLY_TAG = "nightly";
-
-function normalizeSha(value) {
-  const trimmed = String(value ?? "").trim();
-  return SHA_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
-}
 
 export function parseRemoteTagCommit(lsRemoteOutput) {
   let direct = null;

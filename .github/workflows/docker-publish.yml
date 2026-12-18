@@ -31,11 +31,13 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
 
     outputs:
       version: ${{ steps.release.outputs.version }}
       commit: ${{ steps.release.outputs.commit }}
       floating_tags: ${{ steps.release.outputs.floating_tags }}
+      release_notes: ${{ steps.release.outputs.release_notes }}
 
     steps:
       - name: Check out release tag
@@ -46,16 +48,28 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
-      - name: Check out floating-tag guard
+      - name: Check out release guards
         uses: actions/checkout@v4
         with:
           ref: ${{ github.workflow_sha }}
           path: workflow
           sparse-checkout: |
             scripts/ci/floating-tags.mjs
+            scripts/ci/release-nightly-gate.mjs
+            scripts/ci/sha.mjs
           sparse-checkout-cone-mode: false
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Verify green nightly run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node workflow/scripts/ci/release-nightly-gate.mjs \
+            --commit "$(git rev-parse HEAD)" \
+            --repo "$REPOSITORY"
 
       - name: Validate tag and package versions
         id: release
@@ -126,10 +140,12 @@ jobs:
             console.log(`::warning title=Floating tags held back::${tag} is not the highest stable release for: ${skipped.join(", ")}. Those tags stay where they are.`);
           }
           const output = process.env.GITHUB_OUTPUT;
+          const writeReleaseNotes = /^v[1-9]\d{2,}\./.test(tag) ? "true" : "false";
 
           fs.appendFileSync(output, `version=${version}\n`);
           fs.appendFileSync(output, `commit=${commit}\n`);
           fs.appendFileSync(output, `floating_tags=${floatingTags}\n`);
+          fs.appendFileSync(output, `release_notes=${writeReleaseNotes}\n`);
 
           const summary = process.env.GITHUB_STEP_SUMMARY;
           if (summary) {
@@ -156,3 +172,13 @@ jobs:
       tag: ${{ needs.prepare.outputs.version }}
       version: ${{ needs.prepare.outputs.version }}
       floating_tags: ${{ needs.prepare.outputs.floating_tags }}
+
+  release-notes:
+    name: Write GitHub release notes
+    needs: prepare
+    if: github.event_name == 'push' && needs.prepare.outputs.release_notes == 'true'
+    uses: ./.github/workflows/release-notes.yml
+    permissions:
+      contents: write
+    with:
+      tag: v${{ needs.prepare.outputs.version }}

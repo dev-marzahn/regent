@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { normalizeSha } from "./sha.mjs";
 
-const SHA_PATTERN = /^[0-9a-f]{40}$/i;
 const REVISION_LABEL = "org.opencontainers.image.revision";
 
 function revisionFromConfig(entry) {
@@ -26,10 +26,8 @@ export function extractImageRevisions(imageInfo) {
 }
 
 export function matchesImageRevision(rawJson, expectedCommit) {
-  const expected = String(expectedCommit ?? "")
-    .trim()
-    .toLowerCase();
-  if (!SHA_PATTERN.test(expected)) return false;
+  const expected = normalizeSha(expectedCommit);
+  if (!expected) return false;
 
   let parsed;
   try {
