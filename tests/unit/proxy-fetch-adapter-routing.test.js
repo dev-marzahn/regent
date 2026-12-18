@@ -119,6 +119,22 @@ describe("proxy-capable directFetch adapters", () => {
     expect(err.code).toBe(PROXY_UNAVAILABLE);
     expect(directFetch).not.toHaveBeenCalled();
   });
+
+  it("uses the adapter without a proxy URL when no_proxy excludes the host or no proxy is set", async () => {
+    const directFetch = vi.fn(async () => new Response("ok", { status: 200 }));
+    const excluded = await proxyAwareFetch(
+      "https://intranet.local/api",
+      { directFetch },
+      { connectionProxyEnabled: true, connectionProxyUrl: "socks5://127.0.0.1:9050", connectionNoProxy: "intranet.local" },
+    );
+    expect(excluded.status).toBe(200);
+    expect(directFetch.mock.calls[0][2]).toBeUndefined();
+
+    const plain = await proxyAwareFetch("https://opencode.ai/a", { directFetch });
+    expect(plain.status).toBe(200);
+    expect(directFetch).toHaveBeenCalledTimes(2);
+    expect(directFetch.mock.calls[1][2]).toBeUndefined();
+  });
 });
 
 describe("MITM-bypass hosts", () => {

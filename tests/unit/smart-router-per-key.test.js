@@ -2,6 +2,7 @@
 // per-combo choice (no free default that receives customer prompts), sticky
 // conversations are scoped per API key, and the routing call is billed to the key.
 import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
 const mocks = vi.hoisted(() => ({
   getModelInfo: vi.fn(),
@@ -104,7 +105,10 @@ describe("resolveSmartChoice", () => {
     expect(await resolveSmartChoice({ body, models, routerModel: "ollama/clef-flash", log })).toBeNull();
 
     mocks.handleSystemoneCore.mockReturnValueOnce(new Promise(() => {}));
-    expect(await resolveSmartChoice({ body, models, routerModel: "ollama/clef-flash", log, timeoutMs: 5 })).toBeNull();
+    const timedOut = await settleUnderFakeClock(() =>
+      resolveSmartChoice({ body, models, routerModel: "ollama/clef-flash", log, timeoutMs: 5 }),
+    );
+    expect(timedOut).toBeNull();
     expect(mocks.saveRequestUsage).not.toHaveBeenCalled();
   });
 

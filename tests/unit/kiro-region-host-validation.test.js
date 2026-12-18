@@ -1,68 +1,118 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
+import * as fc from "fast-check";
 
-// The stored Kiro region (and the region segment of profileArn) is credential
-// data that ends up in a hostname receiving a bearer token or client secret.
-// A malformed value must never move that request off *.amazonaws.com.
-const HOSTILE_REGIONS = ["x.attacker.tld#", "evil.example/", "us-east-1.attacker.tld", "a@attacker.tld"];
+const { proxyAwareFetch } = vi.hoisted(() => ({
+  proxyAwareFetch: vi.fn(),
+}));
+
+vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch }));
+
+import { refreshKiroToken } from "../../open-sse/services/tokenRefresh.js";
+import { resolveKiroModels, clearKiroModelCache } from "../../open-sse/services/kiroModels.js";
 
 const originalFetch = global.fetch;
 
 function okJson(body) {
-  return { ok: true, status: 200, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) };
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
+  };
 }
 
-// Each case cold-imports the token-refresh graph after vi.resetModules(), which can
-// exceed the 5s default under full-suite load (it passes in isolation).
-describe("Kiro region host validation", { timeout: 20_000 }, () => {
+const NAMED_HOSTILE_REGIONS = [
+  "x.attacker.tld#",
+  "evil.example/",
+  "us-east-1.attacker.tld",
+  "a@attacker.tld",
+];
+
+const hostileRegionArb = fc
+  .tuple(
+    fc.stringMatching(/^[a-z0-9-]{1,10}$/),
+    fc.constantFrom("#", "/", "@", ".", " ", "?"),
+    fc.stringMatching(/^[a-z0-9.-]{1,12}$/),
+  )
+  .map(([a, sep, b]) => `${a}${sep}${b}`);
+
+const VALID_AWS_REGIONS = ["us-east-1", "us-west-2", "eu-west-1", "ap-northeast-1"];
+let tokenSeq = 0;
+
+describe("Kiro region host validation", () => {
   beforeEach(() => {
-    vi.resetModules();
+    proxyAwareFetch.mockReset();
+    clearKiroModelCache();
   });
 
   afterEach(() => {
-    vi.doUnmock("../../open-sse/utils/proxyFetch.js");
     global.fetch = originalFetch;
   });
 
-  it.each(HOSTILE_REGIONS)("keeps the IDC token refresh on AWS for region %j", async (region) => {
-    const proxyAwareFetch = vi.fn().mockResolvedValue(okJson({ accessToken: "a", refreshToken: "r", expiresIn: 3600 }));
-    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch }));
+  it("keeps IDC token refresh on default AWS host for any malformed region", async () => {
+    await fc.assert(
+      fc.asyncProperty(hostileRegionArb, async (region) => {
+        proxyAwareFetch.mockReset();
+        proxyAwareFetch.mockResolvedValue(
+          okJson({
+            accessToken: "a",
+            refreshToken: "r",
+            expiresIn: 3600,
+            profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/ABC",
+          }),
+        );
 
-    const { refreshKiroToken } = await import("../../open-sse/services/tokenRefresh.js");
-    await refreshKiroToken({
-      refreshToken: `refresh-${region}`,
-      providerSpecificData: { authMethod: "idc", clientId: "cid", clientSecret: "secret", region },
-    });
+        await refreshKiroToken({
+          refreshToken: `refresh-${++tokenSeq}`,
+          providerSpecificData: { authMethod: "idc", clientId: "cid", clientSecret: "secret", region },
+        });
 
-    expect(proxyAwareFetch).toHaveBeenCalledTimes(1);
-    const url = new URL(proxyAwareFetch.mock.calls[0][0]);
-    expect(url.hostname).toBe("oidc.us-east-1.amazonaws.com");
+        expect(proxyAwareFetch).toHaveBeenCalledTimes(1);
+        expect(new URL(proxyAwareFetch.mock.calls[0][0]).hostname).toBe("oidc.us-east-1.amazonaws.com");
+      }),
+      { numRuns: 20, examples: NAMED_HOSTILE_REGIONS.map((region) => [region]) },
+    );
   });
 
-  it("still uses a well-formed IDC region for the token refresh", async () => {
-    const proxyAwareFetch = vi.fn().mockResolvedValue(okJson({ accessToken: "a", refreshToken: "r", expiresIn: 3600 }));
-    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch }));
+  it("uses well-formed AWS regions for IDC token refresh", async () => {
+    for (const region of VALID_AWS_REGIONS) {
+      proxyAwareFetch.mockReset();
+      proxyAwareFetch.mockResolvedValue(
+        okJson({
+          accessToken: "a",
+          refreshToken: "r",
+          expiresIn: 3600,
+          profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/ABC",
+        }),
+      );
 
-    const { refreshKiroToken } = await import("../../open-sse/services/tokenRefresh.js");
-    await refreshKiroToken({
-      refreshToken: "refresh-eu",
-      providerSpecificData: { authMethod: "idc", clientId: "cid", clientSecret: "secret", region: "eu-west-1" },
-    });
+      await refreshKiroToken({
+        refreshToken: `refresh-${++tokenSeq}`,
+        providerSpecificData: { authMethod: "idc", clientId: "cid", clientSecret: "secret", region },
+      });
 
-    expect(new URL(proxyAwareFetch.mock.calls[0][0]).hostname).toBe("oidc.eu-west-1.amazonaws.com");
+      expect(new URL(proxyAwareFetch.mock.calls[0][0]).hostname, region).toBe(
+        `oidc.${region}.amazonaws.com`,
+      );
+    }
   });
 
-  it.each(HOSTILE_REGIONS)("keeps the model catalog fetch on AWS for profileArn region %j", async (region) => {
-    const { resolveKiroModels, clearKiroModelCache } = await import("../../open-sse/services/kiroModels.js");
-    // Assigned after import: the import graph installs the proxy-aware global fetch.
-    const fetchMock = vi.fn().mockResolvedValue(okJson({ models: [] }));
-    global.fetch = fetchMock;
-    clearKiroModelCache();
-    await resolveKiroModels({
-      accessToken: "token",
-      providerSpecificData: { profileArn: `arn:aws:codewhisperer:${region}:123456789012:profile/ABC` },
-    });
+  it("keeps model catalog fetch on default AWS host for any malformed profileArn region", async () => {
+    await fc.assert(
+      fc.asyncProperty(hostileRegionArb, async (region) => {
+        const fetchMock = vi.fn().mockResolvedValue(okJson({ models: [] }));
+        global.fetch = fetchMock;
+        clearKiroModelCache();
 
-    expect(fetchMock).toHaveBeenCalled();
-    expect(new URL(fetchMock.mock.calls[0][0]).hostname).toBe("q.us-east-1.amazonaws.com");
+        await resolveKiroModels({
+          accessToken: "token",
+          providerSpecificData: { profileArn: `arn:aws:codewhisperer:${region}:123456789012:profile/ABC` },
+        });
+
+        expect(fetchMock).toHaveBeenCalled();
+        expect(new URL(fetchMock.mock.calls[0][0]).hostname).toBe("q.us-east-1.amazonaws.com");
+      }),
+      { numRuns: 20, examples: NAMED_HOSTILE_REGIONS.map((region) => [region]) },
+    );
   });
 });

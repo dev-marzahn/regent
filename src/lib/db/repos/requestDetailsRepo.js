@@ -56,7 +56,7 @@ export async function getObservabilityConfig() {
 
 let writeBuffer = [];
 let flushTimer = null;
-let isFlushing = false;
+let flushPromise = null;
 
 function sanitizeHeaders(headers) {
   if (!headers || typeof headers !== "object") return {};
@@ -94,13 +94,27 @@ function truncateRequest(request, maxSize) {
 }
 
 async function flushToDatabase() {
-  if (isFlushing) return;
+  if (flushPromise) return flushPromise;
   if (writeBuffer.length === 0) return;
-  isFlushing = true;
+  flushPromise = runFlush();
+  return flushPromise;
+}
+
+export async function flushRequestDetails() {
+  while (flushPromise || writeBuffer.length > 0) {
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    const ok = await (flushPromise || flushToDatabase());
+    if (!ok) return;
+  }
+}
+
+async function runFlush() {
+  let pendingItems = [];
   try {
     // Drain entire buffer (loop in case more pushed during await)
     while (writeBuffer.length > 0) {
       const items = writeBuffer.splice(0, writeBuffer.length);
+      pendingItems = items;
       const db = await getAdapter();
       const config = await getObservabilityConfig();
       const { creditsToUsd } = await import("open-sse/providers/pricing.js");
@@ -144,11 +158,19 @@ async function flushToDatabase() {
           );
         }
       });
+      pendingItems = [];
     }
+    return true;
   } catch (e) {
+    if (pendingItems.length > 0) {
+      writeBuffer.unshift(...pendingItems);
+      const maxBuffered = cachedConfig?.maxRecords || DEFAULT_MAX_RECORDS;
+      writeBuffer.splice(0, Math.max(0, writeBuffer.length - maxBuffered));
+    }
     console.error("[requestDetailsRepo] Batch write failed:", e);
+    return false;
   } finally {
-    isFlushing = false;
+    flushPromise = null;
   }
 }
 
