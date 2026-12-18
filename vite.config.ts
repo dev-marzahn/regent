@@ -375,6 +375,7 @@ export default defineConfig({
       "!/tests/unit/aws-credentials-behaviour.test.js",
       "!/tests/unit/base-executor-behaviour.test.js",
       "!/tests/unit/bedrock-executor-behaviour.test.js",
+      "!/tests/unit/bypass-handler.test.js",
       "!/tests/unit/cached-token-usage-props.test.js",
       "!/tests/unit/capabilities-behaviour.test.js",
       "!/tests/unit/chatcore-session-forwarding.test.js",
