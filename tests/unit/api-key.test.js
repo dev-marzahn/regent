@@ -1,161 +1,102 @@
-import crypto from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { generateApiKeyWithMachine } from "@/shared/utils/apiKey.js";
+import { loadOrCreateSecretFile } from "@/lib/secretFile.js";
 
-const MACHINE_ID = "abcdef0123456789";
-const LEGACY_CONSTANT_SECRET = "endpoint-proxy-api-key-secret";
+vi.mock("node:crypto", async (importOriginal) => {
+  const crypto = await importOriginal();
+  return { ...crypto, randomInt: vi.fn(crypto.randomInt), randomBytes: vi.fn(crypto.randomBytes) };
+});
 
-function computeCrc(secret, machineId, keyId) {
-  return crypto
-    .createHmac("sha256", secret)
-    .update(machineId + keyId)
-    .digest("hex")
-    .slice(0, 8);
-}
+const machineId = "abcdef0123456789";
+let tempDir;
 
-function pauseAfterFirstByte(candidate, whilePaused) {
-  const write = fs.writeFileSync;
-  vi.spyOn(fs, "writeFileSync").mockImplementation((target, data, options) => {
-    if (data !== candidate) return write(target, data, options);
-    write(target, data.slice(0, 1), options);
-    whilePaused();
-    write(target, data.slice(1), options);
+beforeEach(() => {
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "key-test-"));
+  vi.stubEnv("DATA_DIR", tempDir);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+it("generates distinct keys without reading environment secrets or creating files", () => {
+  const env = process.env;
+  const reads = new Set();
+  process.env = new Proxy(env, {
+    get(target, name) {
+      reads.add(name);
+      return target[name];
+    },
   });
-}
+  let first, second;
+  try {
+    first = generateApiKeyWithMachine(machineId);
+    second = generateApiKeyWithMachine(machineId);
+  } finally {
+    process.env = env;
+  }
+  expect([...reads].filter((name) => /SECRET/.test(name))).toEqual([]);
+  expect(fs.readdirSync(tempDir)).toEqual([]);
+  expect(first.key).toMatch(/^sk-abcdef0123456789-[a-z0-9]{24}-[0-9a-f]{8}$/);
+  expect(second.keyId).not.toBe(first.keyId);
+  expect(second.key).not.toBe(first.key);
+});
 
-describe("apiKey", () => {
-  let tempDir;
-  let originalDataDir;
-  let originalSecret;
+it("uses fresh cryptographic draws for every ID character and each four-byte tail", () => {
+  randomInt.mockClear();
+  randomBytes.mockClear();
+  for (let i = 0; i < 48; i++) randomInt.mockReturnValueOnce(i % 36);
+  randomBytes.mockReturnValueOnce(Buffer.from("0012abcd", "hex"));
+  randomBytes.mockReturnValueOnce(Buffer.from("fedcba98", "hex"));
 
-  beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-api-key-"));
-    originalDataDir = process.env.DATA_DIR;
-    originalSecret = process.env.API_KEY_SECRET;
-    process.env.DATA_DIR = tempDir;
-    delete process.env.API_KEY_SECRET;
-    vi.resetModules();
-  });
+  const first = generateApiKeyWithMachine(machineId);
+  const second = generateApiKeyWithMachine(machineId);
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    if (originalDataDir === undefined) delete process.env.DATA_DIR;
-    else process.env.DATA_DIR = originalDataDir;
-    if (originalSecret === undefined) delete process.env.API_KEY_SECRET;
-    else process.env.API_KEY_SECRET = originalSecret;
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  });
+  expect(randomInt.mock.calls).toEqual(Array(48).fill([36]));
+  expect(randomBytes.mock.calls).toEqual([[4], [4]]);
+  expect(first.key).toBe(`sk-${machineId}-abcdefghijklmnopqrstuvwx-0012abcd`);
+  expect(second.key).toBe(`sk-${machineId}-yz0123456789abcdefghijkl-fedcba98`);
+});
 
-  it("generates keys with crypto.randomInt and a keyId longer than 6 chars that parseApiKey accepts", async () => {
-    const randomIntSpy = vi.spyOn(crypto, "randomInt");
-    const apiKey = await import("@/shared/utils/apiKey.js");
+it("authenticates stored and newly issued keys before validating chat input, but rejects altered keys", async () => {
+  const { createApiKey, updateApiKey } = await import("@/lib/db/index.js");
+  const { POST } = await import("@/app/api/v1/chat/completions/route.js");
+  const existing = await createApiKey("existing", machineId);
+  const oldKey = "sk-abcdef0123456789-abcdefghijklmnopqrstuvwx-deadbeef";
+  await updateApiKey(existing.id, { key: oldKey });
+  const issued = await createApiKey("new", machineId);
+  const chat = (key) =>
+    POST(
+      new Request("http://localhost/v1/chat/completions", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+  for (const key of [oldKey, issued.key]) {
+    const response = await chat(key);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Missing model");
+    expect((await chat(`${key}x`)).status).toBe(401);
+  }
+});
 
-    const first = apiKey.generateApiKeyWithMachine(MACHINE_ID);
-    const second = apiKey.generateApiKeyWithMachine(MACHINE_ID);
-
-    expect(randomIntSpy).toHaveBeenCalled();
-    expect(randomIntSpy.mock.calls.length).toBeGreaterThanOrEqual(48);
-    expect(first.keyId.length).toBe(24);
-    expect(first.keyId.length).toBeGreaterThan(6);
-    expect(first.keyId).toMatch(/^[a-z0-9]{24}$/);
-    expect(first.key).toMatch(new RegExp(`^sk-${MACHINE_ID}-[a-z0-9]{24}-[0-9a-f]{8}$`));
-    expect(first.key).not.toBe(second.key);
-    expect(apiKey.parseApiKey(first.key)).toEqual({
-      machineId: MACHINE_ID,
-      keyId: first.keyId,
-      isNewFormat: true,
-    });
-    expect(apiKey.verifyApiKeyCrc(first.key)).toBe(true);
-    expect(apiKey.isNewFormatKey(first.key)).toBe(true);
-  });
-
-  it("still validates old 6-char keys in 4-part format and legacy 2-part keys", async () => {
-    process.env.API_KEY_SECRET = "explicit-test-secret";
-    const apiKey = await import("@/shared/utils/apiKey.js");
-
-    const oldKeyId = "a1b2c3";
-    const oldCrc = computeCrc("explicit-test-secret", MACHINE_ID, oldKeyId);
-    const oldKey = `sk-${MACHINE_ID}-${oldKeyId}-${oldCrc}`;
-
-    expect(apiKey.parseApiKey(oldKey)).toEqual({
-      machineId: MACHINE_ID,
-      keyId: oldKeyId,
-      isNewFormat: true,
-    });
-    expect(apiKey.verifyApiKeyCrc(oldKey)).toBe(true);
-    expect(apiKey.isNewFormatKey(oldKey)).toBe(true);
-
-    expect(apiKey.parseApiKey("sk-legacy12")).toEqual({
-      machineId: null,
-      keyId: "legacy12",
-      isNewFormat: false,
-    });
-    expect(apiKey.verifyApiKeyCrc("sk-legacy12")).toBe(true);
-    expect(apiKey.isNewFormatKey("sk-legacy12")).toBe(false);
-  });
-
-  it("does not fall back to the legacy constant secret when API_KEY_SECRET is unset", async () => {
-    const apiKey = await import("@/shared/utils/apiKey.js");
-    const { key, keyId } = apiKey.generateApiKeyWithMachine(MACHINE_ID);
-    const actualCrc = key.split("-")[3];
-    const constantCrc = computeCrc(LEGACY_CONSTANT_SECRET, MACHINE_ID, keyId);
-
-    const secretPath = path.join(tempDir, "api-key-secret");
-    expect(fs.existsSync(secretPath)).toBe(true);
-    const persisted = fs.readFileSync(secretPath, "utf8").trim();
-    expect(persisted).toMatch(/^[0-9a-f]{64}$/);
-    expect(persisted).not.toBe(LEGACY_CONSTANT_SECRET);
-    expect(actualCrc).toBe(computeCrc(persisted, MACHINE_ID, keyId));
-    expect(actualCrc).not.toBe(constantCrc);
-
-    if (process.platform !== "win32") {
-      expect(fs.statSync(secretPath).mode & 0o777).toBe(0o600);
-    }
-
-    vi.resetModules();
-    const reloaded = await import("@/shared/utils/apiKey.js");
-    expect(reloaded.parseApiKey(key)).toEqual({
-      machineId: MACHINE_ID,
-      keyId,
-      isNewFormat: true,
-    });
-
-    const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-api-key-other-"));
-    try {
-      process.env.DATA_DIR = otherDir;
-      vi.resetModules();
-      const otherInstance = await import("@/shared/utils/apiKey.js");
-      otherInstance.generateApiKeyWithMachine(MACHINE_ID);
-      const otherPersisted = fs.readFileSync(path.join(otherDir, "api-key-secret"), "utf8").trim();
-      expect(otherPersisted).not.toBe(persisted);
-    } finally {
-      fs.rmSync(otherDir, { recursive: true, force: true });
-    }
-  });
-
-  it("uses API_KEY_SECRET when set without creating a secret file and ignores blank values", async () => {
-    process.env.API_KEY_SECRET = "configured-secret-value";
-    const apiKey = await import("@/shared/utils/apiKey.js");
-    const { key, keyId } = apiKey.generateApiKeyWithMachine(MACHINE_ID);
-
-    expect(key.split("-")[3]).toBe(computeCrc("configured-secret-value", MACHINE_ID, keyId));
-    expect(fs.existsSync(path.join(tempDir, "api-key-secret"))).toBe(false);
-
-    process.env.API_KEY_SECRET = "   ";
-    const fromBlank = apiKey.generateApiKeyWithMachine(MACHINE_ID);
-    expect(fs.existsSync(path.join(tempDir, "api-key-secret"))).toBe(true);
-    const persisted = fs.readFileSync(path.join(tempDir, "api-key-secret"), "utf8").trim();
-    expect(fromBlank.key.split("-")[3]).toBe(computeCrc(persisted, MACHINE_ID, fromBlank.keyId));
-  });
-
-  it("a paused writer exposes no prefix and adopts the other writer's secret on EEXIST", async () => {
-    const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
-    const name = "api-key-secret";
+describe("loadOrCreateSecretFile", () => {
+  it("a paused writer exposes no prefix and adopts the other writer's secret on EEXIST", () => {
+    const name = "test-secret";
+    const write = fs.writeFileSync;
     let winner;
-    pauseAfterFirstByte("loser", () => {
+    vi.spyOn(fs, "writeFileSync").mockImplementation((target, data, options) => {
+      if (data !== "loser") return write(target, data, options);
+      write(target, data.slice(0, 1), options);
       winner = loadOrCreateSecretFile(name, { dir: tempDir, generate: () => "winner" });
+      write(target, data.slice(1), options);
     });
 
     const loser = loadOrCreateSecretFile(name, { dir: tempDir, generate: () => "loser" });
@@ -165,8 +106,7 @@ describe("apiKey", () => {
     expect(fs.readdirSync(tempDir)).toEqual([name]);
   });
 
-  it("keeps the published secret and original failure when cleanup fails", async () => {
-    const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
+  it("keeps the published secret and original failure when cleanup fails", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(fs, "unlinkSync").mockImplementation(() => {
       throw Object.assign(new Error("cleanup failed"), { code: "EPERM" });
@@ -180,43 +120,24 @@ describe("apiKey", () => {
     expect(() => create("second")).toThrow("publication failed");
   });
 
-  it("refuses to overwrite an empty secret file", async () => {
-    const secretPath = path.join(tempDir, "api-key-secret");
+  it("retries reading an empty secret populated concurrently", () => {
+    const secretPath = path.join(tempDir, "test-secret");
+    const read = fs.readFileSync;
+    let attempts = 0;
+    vi.spyOn(fs, "readFileSync").mockImplementation((target, encoding) => {
+      if (target !== secretPath) return read(target, encoding);
+      return ++attempts <= 2 ? "" : "winner\n";
+    });
+    expect(loadOrCreateSecretFile("test-secret", { dir: tempDir, retryDelayMs: 0 })).toBe("winner");
+    expect(fs.existsSync(secretPath)).toBe(false);
+  });
+
+  it("refuses to overwrite an empty secret file", () => {
+    const secretPath = path.join(tempDir, "test-secret");
     fs.writeFileSync(secretPath, "   \n", { mode: 0o600 });
-
-    const { loadOrCreateSecretFile } = await import("@/lib/secretFile.js");
-
-    expect(() =>
-      loadOrCreateSecretFile("api-key-secret", { dir: tempDir, retryDelayMs: 0 }),
-    ).toThrow(/exists but is empty/);
-    expect(fs.readFileSync(secretPath, "utf8")).toBe("   \n");
-  });
-
-  it("rejects keys with empty segments or mismatched CRC", async () => {
-    process.env.API_KEY_SECRET = "explicit-test-secret";
-    const apiKey = await import("@/shared/utils/apiKey.js");
-    const emptyMachineKey = `sk--abcdef-${computeCrc("explicit-test-secret", "", "abcdef")}`;
-    const emptyKeyIdKey = `sk-${MACHINE_ID}--${computeCrc("explicit-test-secret", MACHINE_ID, "")}`;
-
-    for (const bad of [
-      null,
-      "",
-      "sk---12345678",
-      emptyMachineKey,
-      emptyKeyIdKey,
-      `sk-${MACHINE_ID}-abcdef-00000000`,
-    ]) {
-      expect(apiKey.parseApiKey(bad)).toBe(null);
-      expect(apiKey.verifyApiKeyCrc(bad)).toBe(false);
-    }
-  });
-
-  it("does not ship the legacy constant secret as an active default in .env.example", () => {
-    const envExample = fs.readFileSync(
-      path.resolve(import.meta.dirname, "../../.env.example"),
-      "utf8",
+    expect(() => loadOrCreateSecretFile("test-secret", { dir: tempDir, retryDelayMs: 0 })).toThrow(
+      /exists but is empty/,
     );
-    expect(envExample).not.toContain(LEGACY_CONSTANT_SECRET);
-    expect(envExample).toMatch(/^#\s*API_KEY_SECRET=/m);
+    expect(fs.readFileSync(secretPath, "utf8")).toBe("   \n");
   });
 });

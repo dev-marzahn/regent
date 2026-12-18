@@ -23,7 +23,7 @@ See [`README.md`](README.md#quick-start-5-minutes) for the full 5-minute walkthr
 
 ## Docker Compose
 
-Set `INITIAL_PASSWORD` and `JWT_SECRET` in `.env` (or export them in your shell), then start with [`docker-compose.yml`](docker-compose.yml). Any other variables you add to `.env` (such as `CREDENTIALS_KEY`, `API_KEY_SECRET`, or `ALLOWED_HOSTS`) are passed to the container automatically. The Compose file binds `127.0.0.1:20128:20128` by default (drop the `127.0.0.1:` prefix if you expose it on a LAN or to a remote reverse proxy) and maps its `regent-data` volume to `name: 9router-data` so existing Compose installs keep their stored data.
+Set `INITIAL_PASSWORD` and `JWT_SECRET` in `.env` (or export them in your shell), then start with [`docker-compose.yml`](docker-compose.yml). Any other variables you add to `.env` (such as `CREDENTIALS_KEY` or `ALLOWED_HOSTS`) are passed to the container automatically. The Compose file binds `127.0.0.1:20128:20128` by default (drop the `127.0.0.1:` prefix if you expose it on a LAN or to a remote reverse proxy) and maps its `regent-data` volume to `name: 9router-data` so existing Compose installs keep their stored data.
 
 ```bash
 cat <<EOF > .env
@@ -65,7 +65,6 @@ Common production variables (see [`.env.example`](.env.example) and [`docs/SECUR
 docker run -d --name regent -p 20128:20128 \
   -e INITIAL_PASSWORD='pick-a-real-password' \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
-  -e API_KEY_SECRET="$(openssl rand -hex 32)" \
   -e MACHINE_ID_SALT="$(openssl rand -hex 32)" \
   -e ALLOWED_HOSTS='regent.example.com' \
   -v regent-data:/app/data \

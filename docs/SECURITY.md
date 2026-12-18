@@ -78,7 +78,7 @@ Regent's key sharing, price plans, budgets, and `/customer` view are built for *
 
 Before exposing Regent beyond `localhost`:
 
-1. Set a strong `INITIAL_PASSWORD` (do not keep `123456`) and random values for `JWT_SECRET`, `API_KEY_SECRET`, and `MACHINE_ID_SALT`.
+1. Set a strong `INITIAL_PASSWORD` (do not keep `123456`) and random values for `JWT_SECRET` and `MACHINE_ID_SALT`.
 2. Keep **Require login** and **Require API key** turned on.
 3. Back up `DATA_DIR/credentials.key` (or manage `CREDENTIALS_KEY` in your secret store) alongside your database.
 4. Set `ALLOWED_HOSTS` for your reverse-proxy or LAN hostname, and `TRUSTED_PROXIES` for any non-loopback proxy in front of Regent.

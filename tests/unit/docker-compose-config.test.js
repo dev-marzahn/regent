@@ -79,7 +79,6 @@ describe("docker-compose.yml preserves .env forwarding and existing volume data"
             "INITIAL_PASSWORD=test-pass",
             "JWT_SECRET=test-jwt-secret",
             "CREDENTIALS_KEY=test-credentials-key",
-            "API_KEY_SECRET=test-api-key-secret",
           ].join("\n") + "\n",
         );
         const resolvedYaml = execFileSync("docker", ["compose", "config"], {
@@ -89,7 +88,6 @@ describe("docker-compose.yml preserves .env forwarding and existing volume data"
         });
         const resolved = parseYAML(resolvedYaml);
         expect(resolved.services.regent.environment.CREDENTIALS_KEY).toBe("test-credentials-key");
-        expect(resolved.services.regent.environment.API_KEY_SECRET).toBe("test-api-key-secret");
         expect(resolved.volumes["regent-data"]?.name).toBe("9router-data");
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
