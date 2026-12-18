@@ -168,6 +168,13 @@ describe("QoderExecutor billing and first-frame error handling", () => {
     expect(body).not.toHaveProperty("choices");
   });
 
+  it("accepts a first-frame status of 200 even with an error-shaped body", async () => {
+    const next = JSON.stringify({ choices: [{ delta: { content: "still streaming" } }] });
+    const { response } = await runQoder([okEnvelope(duplicateErr), okEnvelope(next)]);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("still streaming");
+  });
+
   it("preserves non-billing HTTP error statuses and maps invalid error statuses to 502", async () => {
     for (const status of [401, 429, 500, 503]) {
       const { response } = await runQoder([frame(status, "upstream failure")]);
@@ -180,7 +187,8 @@ describe("QoderExecutor billing and first-frame error handling", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.oneof(
-          fc.integer({ min: 0, max: 399 }),
+          fc.integer({ min: 0, max: 199 }),
+          fc.integer({ min: 201, max: 399 }),
           fc.integer({ min: 600, max: 999 }),
           fc.double({ min: 400.1, max: 599.9, noInteger: true, noNaN: true }),
         ),
@@ -189,7 +197,7 @@ describe("QoderExecutor billing and first-frame error handling", () => {
           expect(response.status).toBe(502);
         },
       ),
-      { numRuns: 20 },
+      { numRuns: 20, examples: [[201], [299]] },
     );
 
     const { response: nonOk } = await runQoder(["not ok"], { status: 500 });
