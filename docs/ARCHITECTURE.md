@@ -141,7 +141,7 @@ Usage DB:
 
 - Dashboard cookie auth: `src/proxy.js`, `src/app/api/auth/login/route.js`
 - Route guard: `src/dashboardGuard.js`. `requireLogin=false` waives login only for `isLocalRequest` (loopback peer stamped by `custom-server.js`, never `X-Forwarded-For`; loopback Origin; loopback Host; no forwarding headers (`X-Forwarded-*`, `X-Real-IP`, `Forwarded`, `Via`, `CF-Connecting-IP`), so tunnels and reverse proxies count as remote. A same-machine proxy that adds none of them and rewrites Host to loopback is indistinguishable from a local browser). A Host allow-list (loopback names, IP literals, `BASE_URL`/`NEXT_PUBLIC_BASE_URL`, tunnel/Tailscale hosts, `ALLOWED_HOSTS`) answers 421 to any other Host on dashboard and `/api` routes, session or not, to stop DNS rebinding. `/v1` and the other LLM prefixes skip the Host check when keyed; their keyless loopback bypass requires an allowed Host.
-- API key generation/verification: `src/shared/utils/apiKey.js`
+- API key generation: `src/shared/utils/apiKey.js`. Verification: exact lookup in `src/lib/db/repos/apiKeysRepo.js`.
 - Provider secrets persisted in `providerConnections` entries
 - Optional proxy support for upstream calls via env proxy variables (`open-sse/utils/proxyFetch.js`)
 
@@ -483,7 +483,6 @@ Runtime visibility sources:
 
 - JWT secret (`JWT_SECRET`) secures dashboard session cookie verification/signing
 - Initial password fallback (`INITIAL_PASSWORD`, default `123456`) must be overridden in real deployments
-- API key HMAC secret (`API_KEY_SECRET`, or the generated `DATA_DIR/api-key-secret`) secures generated local API key format
 - Provider secrets (API keys, OAuth tokens, cookies, client secrets, proxy URLs, notification/SSO secrets) are encrypted at rest with AES-256-GCM (`src/lib/credentials/`, migration 006), keyed by `CREDENTIALS_KEY` or the generated `DATA_DIR/credentials.key`. Back the key up with the DB; a missing or wrong key stops the boot. Rotate with `vp run rotate-credentials-key`.
   - Backups: everything in `db/pinned-backups/` is a restore point for an older version, which can't read encrypted values, so those backups stay exactly as taken, with credentials in **plaintext** (files 0600, directories 0700, paths logged every boot). An upgrade takes **one** pinned backup of the DB it started from, before every one-way migration that boot runs, named `pre-<step>[+<step>]-schema<N>-<timestamp>` after the schema inside it, with a `backup.json` (`schemaVersion`, `createdBy` app version or `null` if unknown, `precedes`, `heal`, `restoresTo`). The schema decides the release it restores (table `RELEASE_LINES` in `src/lib/db/pinnedBackups.js`): **schema 4 → v100.7.x** (current: v100.7.2), **schema 5 → v101.0.x** (current: v101.0.2), schema 6 → v102.x. `heal: true` marks a backup taken to repair what an older version wrote after a downgrade (`pre-usage-key-heal`, `pre-usage-key-scrub`, or a `pre-encrypt-credentials` taken by the boot heal). So v100 → v102 leaves a single `pre-usage-key-refs+encrypt-credentials-schema4-*`, v101 → v102 a `pre-encrypt-credentials-schema5-*`. Backups from before this naming (`pre-usage-key-refs-<app ver>-*` = schema 4, `pre-encrypt-credentials-<app ver>-*` = schema 5, where the app version is the one that took it, not the one it restores) are still recognised. The unpinned required backups in `db/backups/` (`pre-usage-key-heal`, `pre-usage-key-scrub`, `pre-credentials-rekey`) use the same schema naming and `backup.json`. Unpinned backups are sealed in place and vacuumed after the upgrade. No backup is deleted automatically. `vp run purge-plaintext-backups` lists the pinned ones and what each restores; `--yes` deletes them (only directories it recognises as pinned backups; anything else in `db/pinned-backups/` is reported and left alone) once the upgrade is verified (this removes the way back).
   - Downgrade (one-way door; older versions read `enc:v1:...` as the credential and every provider fails). Stop the server, move `DATA_DIR/db/data.sqlite*` aside, then:
@@ -500,7 +499,7 @@ Environment variables actively used by code:
 
 - App/auth: `JWT_SECRET`, `INITIAL_PASSWORD`
 - Storage: `DATA_DIR`
-- Security hashing: `API_KEY_SECRET`, `MACHINE_ID_SALT`
+- Security hashing: `MACHINE_ID_SALT`
 - Credentials encryption: `CREDENTIALS_KEY`, `CREDENTIALS_KEY_PREVIOUS` (rotation)
 - Logging: `ENABLE_REQUEST_LOGS`
 - Base URL: `NEXT_PUBLIC_BASE_URL`

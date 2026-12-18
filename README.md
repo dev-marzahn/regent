@@ -105,7 +105,6 @@ The full list, with comments, is in [`.env.example`](.env.example). The ones tha
 | `DATA_DIR` | Where the database lives (default `~/.regent`, `/app/data` in Docker). |
 | `CREDENTIALS_KEY` | Encryption key for stored credentials. Unset: `DATA_DIR/credentials.key` is generated and used. |
 | `CREDENTIALS_KEY_PREVIOUS` | Old keys during a rotation (`vp run rotate-credentials-key`). |
-| `API_KEY_SECRET` | HMAC secret for API key checksums. Unset: `DATA_DIR/api-key-secret` is generated and used. |
 | `MACHINE_ID_SALT` | Server-side salt with a placeholder default. Set your own. |
 | `TRUSTED_PROXIES` | Reverse proxies besides loopback whose `X-Forwarded-For` is believed. |
 | `REGENT_UPDATE_CHECK` | `false` turns off the daily release check. |
@@ -183,7 +182,7 @@ Anything else: use base URL `http://localhost:20128/v1` and a key from **Endpoin
 - **Login and keys on by default.** The dashboard requires login and the API requires a key out of the box. Routes that write tool configs, start tunnels or install software are limited to the local machine (or the local CLI's token).
 - **Login off means this machine only.** With "Require login" off, only a browser on the same machine (loopback peer, loopback Origin, no proxy or tunnel in between) skips login; everyone else, including LAN, Docker-by-host-IP, reverse-proxy, tunnel and Tailscale users, still needs to sign in. Login is waived only when the Host is `localhost`, `127.0.0.1` or `[::1]` and no forwarding header (`X-Forwarded-*`, `X-Real-IP`, `Forwarded`, `Via`, `CF-Connecting-IP`) is present. **Don't turn login off behind a reverse proxy on the same machine that adds none of these** (nginx's bare `proxy_pass` sends `Host: 127.0.0.1` and no forwarding headers): its traffic looks local.
 - **Host allow-list.** The dashboard and `/api` answer only to `localhost`, `127.0.0.1`, `[::1]`, IP addresses, the `BASE_URL` / `NEXT_PUBLIC_BASE_URL` host, the active tunnel and Tailscale hosts, and names in `ALLOWED_HOSTS`; any other Host gets 421, which blocks DNS rebinding. Behind a reverse proxy or under a LAN name, add that name to `ALLOWED_HOSTS`. `/v1` with an API key works under any Host.
-- **Change the defaults.** Set `INITIAL_PASSWORD`, a long random `JWT_SECRET`, and your own `API_KEY_SECRET` and `MACHINE_ID_SALT`.
+- **Change the defaults.** Set `INITIAL_PASSWORD`, a long random `JWT_SECRET`, and your own `MACHINE_ID_SALT`.
 - **Credentials encrypted at rest.** Provider API keys and OAuth tokens, proxy passwords and notification and SSO secrets are stored with AES-256-GCM. The key is `CREDENTIALS_KEY` or `DATA_DIR/credentials.key`; without it the server refuses to start rather than fall back to plaintext. Rotate it with `vp run rotate-credentials-key`. Not encrypted: client API keys, the password-protected DB export, and the config files the CLI Tools page writes.
 - **Secrets stay out of responses and logs.** Stored secrets are never sent back by the API (it reports only that one is set) and are left out of backups. Keys, tokens and cookies are redacted in request logs and debug output.
 - **Forwarded headers.** `X-Forwarded-For` is trusted only from a loopback proxy, or from the hosts listed in `TRUSTED_PROXIES`.
