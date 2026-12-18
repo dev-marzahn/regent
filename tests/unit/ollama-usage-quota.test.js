@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
@@ -66,9 +67,7 @@ const SAMPLE_FREE_USAGE = {
   },
 };
 
-const SAMPLE_ME = {
-  Plan: "max",
-};
+const SAMPLE_ME = { Plan: "max" };
 
 describe("ollama registry usage flags", () => {
   it("is listed for apikey quota dashboard", () => {
@@ -107,12 +106,10 @@ describe("getUsageForProvider(ollama)", () => {
       remainingPercentage: 0,
       unlimited: false,
     });
-    // Must not set absolute remaining — UI treats remaining as %
     expect(usage.quotas["Session (5h)"].remaining).toBeUndefined();
     expect(usage.quotas["Weekly (7d)"].remaining).toBeUndefined();
 
     expect(proxyAwareFetch).toHaveBeenCalledTimes(2);
-
     const [usageUrl, usageOpts] = proxyAwareFetch.mock.calls[0];
     expect(usageUrl).toBe(USAGE_URL);
     expect(usageOpts.headers.Authorization).toBe("Bearer k");
@@ -160,7 +157,6 @@ describe("getUsageForProvider(ollama)", () => {
       proxyAwareFetch
         .mockResolvedValueOnce(jsonResponse(SAMPLE_FREE_USAGE))
         .mockResolvedValueOnce(jsonResponse({ Plan: "free", CreatedAt: createdAt }));
-
       const usage = await getUsageForProvider({
         provider: "ollama",
         apiKey: "k",
@@ -169,19 +165,46 @@ describe("getUsageForProvider(ollama)", () => {
       return usage.quotas["Monthly"].resetAt;
     }
 
-    it("uses the signup day of the next month", async () => {
+    it("computes the next monthly reset date strictly after now and within one month, clamped to shorter months", async () => {
+      vi.useFakeTimers();
+      await fc.assert(
+        fc.asyncProperty(
+          fc.date({ min: new Date("2024-01-01T00:00:00Z"), max: new Date("2026-06-30T23:59:59Z"), noInvalidDate: true }),
+          fc.date({ min: new Date("2026-07-01T00:00:00Z"), max: new Date("2027-12-31T23:59:59Z"), noInvalidDate: true }),
+          async (created, now) => {
+            vi.setSystemTime(now);
+            proxyAwareFetch
+              .mockResolvedValueOnce(jsonResponse(SAMPLE_FREE_USAGE))
+              .mockResolvedValueOnce(jsonResponse({ Plan: "free", CreatedAt: created.toISOString() }));
+
+            const usage = await getUsageForProvider({
+              provider: "ollama",
+              apiKey: "k",
+              providerSpecificData: {},
+            });
+            const reset = new Date(usage.quotas["Monthly"].resetAt);
+            expect(reset.getTime()).toBeGreaterThan(now.getTime());
+            const monthDelta =
+              (reset.getUTCFullYear() - now.getUTCFullYear()) * 12 +
+              (reset.getUTCMonth() - now.getUTCMonth());
+            expect(monthDelta).toBeGreaterThanOrEqual(0);
+            expect(monthDelta).toBeLessThanOrEqual(1);
+            const daysInResetMonth = new Date(Date.UTC(reset.getUTCFullYear(), reset.getUTCMonth() + 1, 0)).getUTCDate();
+            expect(reset.getUTCDate()).toBe(Math.min(created.getUTCDate(), daysInResetMonth));
+            expect(reset.getUTCHours()).toBe(created.getUTCHours());
+            expect(reset.getUTCMinutes()).toBe(created.getUTCMinutes());
+            expect(reset.getUTCSeconds()).toBe(created.getUTCSeconds());
+          },
+        ),
+        { numRuns: 30 },
+      );
+
       expect(await monthlyResetAt("2025-09-06T22:15:39.871687Z", "2026-09-18T15:03:00Z"))
         .toBe("2026-10-06T22:15:39.000Z");
-    });
-
-    it("stays in the current month when the signup day is still ahead", async () => {
       expect(await monthlyResetAt("2026-09-18T09:50:49.514335Z", "2026-09-18T15:33:33Z"))
         .toBe("2026-10-18T09:50:49.000Z");
       expect(await monthlyResetAt("2025-09-25T10:00:00Z", "2026-09-18T15:33:33Z"))
         .toBe("2026-09-25T10:00:00.000Z");
-    });
-
-    it("clamps the signup day to shorter months", async () => {
       expect(await monthlyResetAt("2026-01-31T12:00:00Z", "2026-02-10T00:00:00Z"))
         .toBe("2026-02-28T12:00:00.000Z");
     });
@@ -218,9 +241,7 @@ describe("getUsageForProvider(ollama)", () => {
   });
 
   it("surfaces invalid key message on 401", async () => {
-    proxyAwareFetch.mockResolvedValueOnce(
-      jsonResponse({ error: "unauthorized" }, 401),
-    );
+    proxyAwareFetch.mockResolvedValueOnce(jsonResponse({ error: "unauthorized" }, 401));
 
     const usage = await getUsageForProvider({
       provider: "ollama",
@@ -245,18 +266,14 @@ describe("getUsageForProvider(ollama)", () => {
     proxyAwareFetch
       .mockResolvedValueOnce(jsonResponse({ activity: {} }))
       .mockResolvedValueOnce(jsonResponse({ Plan: "pro" }))
-      .mockResolvedValueOnce(jsonResponse({
-        included: {
-          session: {
-            remaining_percent: 85.5,
-            resets_at: "2026-10-19T18:00:00Z",
+      .mockResolvedValueOnce(
+        jsonResponse({
+          included: {
+            session: { remaining_percent: 85.5, resets_at: "2026-10-19T18:00:00Z" },
+            weekly: { remaining_percent: 92, resets_at: "2026-10-25T00:00:00Z" },
           },
-          weekly: {
-            remaining_percent: 92,
-            resets_at: "2026-10-25T00:00:00Z",
-          },
-        },
-      }));
+        }),
+      );
 
     const usage = await getUsageForProvider({
       provider: "ollama",
@@ -280,7 +297,6 @@ describe("getUsageForProvider(ollama)", () => {
       resetAt: "2026-10-25T00:00:00Z",
       unlimited: false,
     });
-
     expect(proxyAwareFetch).toHaveBeenCalledTimes(3);
     expect(proxyAwareFetch.mock.calls[2][0]).toBe(BALANCE_URL);
   });
@@ -289,16 +305,16 @@ describe("getUsageForProvider(ollama)", () => {
     proxyAwareFetch
       .mockResolvedValueOnce(jsonResponse({ activity: {} }))
       .mockResolvedValueOnce(jsonResponse({ Plan: "free" }))
-      .mockResolvedValueOnce(jsonResponse({
-        included: {
-          allowance_usd: "2.50",
-          balance_usd: "1.25",
-          period: { until: "2026-11-01T00:00:00Z" },
-        },
-        purchased: {
-          balance_usd: "10.00",
-        },
-      }));
+      .mockResolvedValueOnce(
+        jsonResponse({
+          included: {
+            allowance_usd: "2.50",
+            balance_usd: "1.25",
+            period: { until: "2026-11-01T00:00:00Z" },
+          },
+          purchased: { balance_usd: "10.00" },
+        }),
+      );
 
     const usage = await getUsageForProvider({
       provider: "ollama",
@@ -327,77 +343,19 @@ describe("getUsageForProvider(ollama)", () => {
 });
 
 describe("parseQuotaData(ollama)", () => {
-  it("forwards remainingPercentage for dashboard bars", () => {
-    const rows = parseQuotaData("ollama", {
-      plan: "Max",
-      quotas: {
-        "Session (5h)": {
-          used: 0,
-          total: 100,
-          remainingPercentage: 100,
-          resetAt: null,
-        },
-        "Weekly (7d)": {
-          used: 100,
-          total: 100,
-          remainingPercentage: 0,
-          resetAt: null,
-        },
-      },
-    });
-
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({
-      name: "Session (5h)",
-      used: 0,
-      total: 100,
-      remainingPercentage: 100,
-    });
-    expect(rows[1]).toMatchObject({
-      name: "Weekly (7d)",
-      used: 100,
-      total: 100,
-      remainingPercentage: 0,
-    });
-  });
-
-  it("forwards isCreditBalance, currency, and unit for dashboard display", () => {
+  it("forwards remainingPercentage, isCreditBalance, currency, and unit for dashboard display", () => {
     const rows = parseQuotaData("ollama", {
       plan: "Free",
       quotas: {
-        "Allowance ($)": {
-          used: 1.25,
-          total: 2.5,
-          remainingPercentage: 50,
-          resetAt: "2026-11-01T00:00:00Z",
-          unlimited: false,
-          unit: "USD",
-        },
-        "Purchased Credits": {
-          used: 0,
-          total: 10,
-          remainingPercentage: 100,
-          isCreditBalance: true,
-          currency: "$",
-        },
+        "Session (5h)": { used: 0, total: 100, remainingPercentage: 100, resetAt: null },
+        "Allowance ($)": { used: 1.25, total: 2.5, remainingPercentage: 50, resetAt: "2026-11-01T00:00:00Z", unlimited: false, unit: "USD" },
+        "Purchased Credits": { used: 0, total: 10, remainingPercentage: 100, isCreditBalance: true, currency: "$" },
       },
     });
 
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({
-      name: "Allowance ($)",
-      used: 1.25,
-      total: 2.5,
-      remainingPercentage: 50,
-      unit: "USD",
-    });
-    expect(rows[1]).toMatchObject({
-      name: "Purchased Credits",
-      used: 0,
-      total: 10,
-      remainingPercentage: 100,
-      isCreditBalance: true,
-      currency: "$",
-    });
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ name: "Session (5h)", remainingPercentage: 100 });
+    expect(rows[1]).toMatchObject({ name: "Allowance ($)", used: 1.25, total: 2.5, remainingPercentage: 50, unit: "USD" });
+    expect(rows[2]).toMatchObject({ name: "Purchased Credits", total: 10, remainingPercentage: 100, isCreditBalance: true, currency: "$" });
   });
 });

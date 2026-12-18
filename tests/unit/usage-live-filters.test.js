@@ -8,7 +8,6 @@ vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }))
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
 
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
-const { assembleUsage } = await import("@/app/(dashboard)/dashboard/usage/live/useUsage");
 const { FrameSlotsProvider } = await import("@/ui/frame/slots");
 const page = () => h(FrameSlotsProvider, null, h(LiveTraffic));
 
@@ -49,6 +48,7 @@ class FakeEventSource {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => routes(url) }));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("EventSource", FakeEventSource);
@@ -60,11 +60,13 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
-const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const buttons = () => [...container.querySelectorAll("button")];
-const button = (text) => buttons().find((b) => b.textContent.includes(text));
+const button = (text) =>
+  buttons().find((b) => !b.hasAttribute("data-req") && b.textContent.includes(text));
 const click = async (el) => {
   await act(async () => el.click());
   await settle();
@@ -146,31 +148,79 @@ describe("Usage page filters", () => {
     expect(older).toContain("model=model-2");
     expect(container.querySelector('[data-req="r2-model-2"]')).not.toBeNull();
   });
-});
 
-describe("assembleUsage", () => {
-  const stats = {
-    recentRequests: [
-      { id: "a", model: "gpt-4", timestamp: "2026-01-01T00:00:00Z" },
-      { id: "b", model: "gpt-mini", timestamp: "2026-01-01T00:00:00Z" },
-    ],
-  };
-
-  it("falls back to recent requests of the chosen model when nothing is logged", () => {
-    const u = assembleUsage({ stats, breakdown: {}, details: {}, anyLogged: {}, model: "gpt-4" });
-    expect(u.logging).toBe(false);
-    expect(u.feed.map((r) => r.model)).toEqual(["gpt-4"]);
+  it("renders Anthropic-style token counts, cache savings, and credits in the live feed", async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const u = new URL(url, "http://localhost");
+      if (u.pathname === "/api/usage/request-details") {
+        return {
+          ok: true,
+          json: async () => ({
+            details: [
+              {
+                id: "r-anth",
+                model: "claude-sonnet-5-5",
+                provider: "kiro",
+                status: "success",
+                timestamp: new Date().toISOString(),
+                tokens: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 900, credits: 1.25 },
+                cost: 0.05,
+                latency: { ttft: 420, total: 5100 },
+                pxpipe: { applied: true, savedPct: 18 },
+              },
+            ],
+            pagination: { hasNext: false },
+          }),
+        };
+      }
+      return { ok: true, json: async () => routes(url) };
+    });
+    await act(async () => root.render(page()));
+    await settle();
+    const row = container.querySelector('[data-req="r-anth"]');
+    expect(row).not.toBeNull();
+    expect(row.textContent).toContain("claude-sonnet-5-5");
+    expect(row.textContent).toContain("900 → 20");
+    expect(row.textContent).toContain("1.25 cr");
+    expect(row.textContent).toContain("5.1s");
   });
 
-  it("shows the logged feed when logging is on, even if the model has no logged requests", () => {
-    const u = assembleUsage({
-      stats,
-      breakdown: {},
-      details: { details: [] },
-      anyLogged: { details: [detail("x", "other")] },
-      model: "gpt-4",
+  it("falls back to recent stats requests when logging is off, and shows empty when logging is on with no model matches", async () => {
+    let anyLoggedDetails = [];
+    fetchMock.mockImplementation(async (url) => {
+      const u = new URL(url, "http://localhost");
+      if (u.pathname === "/api/usage/stats") {
+        return {
+          ok: true,
+          json: async () => ({
+            recentRequests: [
+              { id: "a", model: "model-1", timestamp: "2026-01-01T00:00:00Z" },
+              { id: "b", model: "model-2", timestamp: "2026-01-01T00:00:00Z" },
+            ],
+            activeRequests: [],
+            last10Minutes: [],
+          }),
+        };
+      }
+      if (u.pathname === "/api/usage/request-details") {
+        const isProbe = u.searchParams.get("pageSize") === "1" && !u.searchParams.get("model");
+        return {
+          ok: true,
+          json: async () => ({ details: isProbe ? anyLoggedDetails : [], pagination: { hasNext: false } }),
+        };
+      }
+      return { ok: true, json: async () => routes(url) };
     });
-    expect(u.logging).toBe(true);
-    expect(u.feed).toEqual([]);
+    await act(async () => root.render(page()));
+    await settle();
+    await click(button("model-1"));
+    const rows = [...container.querySelectorAll("[data-req]")];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("model-1");
+    expect(rows[0].textContent).not.toContain("model-2");
+
+    anyLoggedDetails = [detail("x", "other")];
+    await click(button("model-2"));
+    expect(container.querySelectorAll("[data-req]")).toHaveLength(0);
   });
 });

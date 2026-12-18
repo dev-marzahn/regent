@@ -92,9 +92,12 @@ describe("MiniMax Code lease routes", () => {
   });
 
   it("ignores a caller-supplied data dir", async () => {
-    await connect("minimax-code", { dataDir: "/var/run/docker.sock/.." });
+    const connectRes = await connect("minimax-code", { dataDir: "/var/run/docker.sock/.." });
+    expect(connectRes.status).toBe(200);
     expect(mocks.requestLease).toHaveBeenCalledWith(DEFAULT_MCODE_DATA_DIR);
-    await status("?data_dir=/tmp/evil");
+    const statusRes = await status("?data_dir=/tmp/evil");
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body).toMatchObject({ found: true, status: "ready" });
     expect(mocks.requestStatus).toHaveBeenCalledWith(DEFAULT_MCODE_DATA_DIR);
   });
 

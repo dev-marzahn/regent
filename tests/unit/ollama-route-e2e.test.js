@@ -18,15 +18,19 @@ const originalDataDir = process.env.DATA_DIR;
 let POST;
 let clientKey;
 
-/** SSE that sends one content chunk and then loses the connection. */
 function droppingStream() {
   const enc = new TextEncoder();
   const chunk = { id: "c", object: "chat.completion.chunk", created: 1, model: MODEL, choices: [{ index: 0, delta: { role: "assistant", content: "Hel" }, finish_reason: null }] };
+  let sentChunk = false;
   return new Response(
     new ReadableStream({
-      start(controller) {
-        controller.enqueue(enc.encode(`data: ${JSON.stringify(chunk)}\n\n`));
-        setTimeout(() => controller.error(new Error("socket hang up")), 5);
+      pull(controller) {
+        if (!sentChunk) {
+          sentChunk = true;
+          controller.enqueue(enc.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+          return;
+        }
+        controller.error(new Error("socket hang up"));
       },
     }),
     { status: 200, headers: { "content-type": "text/event-stream" } },

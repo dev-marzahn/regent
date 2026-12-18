@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   affectedSections,
-  apiOf,
   CORE_ROUTES,
-  importsOf,
   routeSelected,
-  sectionOf,
 } from "../../scripts/ui-smoke/affected.mjs";
 
 const D = "src/app/(dashboard)/dashboard";
 
-/** A small app: token-saver imports profile's hook relatively, usage via `@/`. */
 const sources = new Map([
   [`${D}/profile/settings/useSettings.js`, `fetch("/api/settings")`],
-  [`${D}/token-saver/page.js`, `import { useSettings } from "../profile/settings/useSettings";`],
+  [`${D}/token-saver/page.js`, `import { useSettings } from "../profile/settings/useSettings";\nimport React from "react";\nconst lazy = import("./lazy");`],
+  [`${D}/token-saver/lazy.js`, `export const x = 1;`],
   [`${D}/endpoint/Gatehouse.tsx`, `import x from "@/app/(dashboard)/dashboard/usage/live/shared";`],
   [`${D}/usage/live/useUsage.ts`, "fetch(`/api/usage/${id}`); fetch('/api/usage-export')"],
   [`${D}/combos/page.js`, `const r = await fetch("/api/combos?x=1");`],
@@ -21,25 +18,6 @@ const sources = new Map([
 ]);
 
 describe("ui-smoke affected routes", () => {
-  it("maps page files to their dashboard section", () => {
-    expect(sectionOf(`${D}/usage/live/RequestDrawer.tsx`)).toBe("/dashboard/usage");
-    expect(sectionOf(`${D}/page.js`)).toBe("/dashboard");
-    expect(sectionOf("src/app/customer/page.tsx")).toBe("/customer");
-    expect(sectionOf("src/app/api/keys/route.js")).toBeNull();
-    expect(sectionOf("open-sse/handlers/chatCore.js")).toBeNull();
-    expect(apiOf("src/app/api/usage/[id]/route.js")).toBe("usage");
-    expect(apiOf(`${D}/usage/page.js`)).toBeNull();
-  });
-
-  it("resolves relative and @/ imports against the importing file", () => {
-    expect(
-      importsOf(
-        `${D}/token-saver/page.js`,
-        `import a from "../profile/settings/useSettings";\nimport b from "@/ui";\nimport c from "react";\nconst d = import("./lazy");`,
-      ),
-    ).toEqual([`${D}/profile/settings/useSettings`, "src/ui", `${D}/token-saver/lazy`]);
-  });
-
   it("runs everything when shared code, config or the smoke itself changes", () => {
     for (const f of [
       "src/ui/Dialog.tsx",
@@ -76,6 +54,10 @@ describe("ui-smoke affected routes", () => {
     expect(affectedSections([`${D}/usage/live/LiveTraffic.tsx`], sources)).toEqual({
       full: false,
       sections: ["/dashboard/endpoint", "/dashboard/usage"],
+    });
+    expect(affectedSections([`${D}/page.js`, "src/app/customer/page.tsx"], sources)).toEqual({
+      full: false,
+      sections: ["/customer", "/dashboard"],
     });
   });
 

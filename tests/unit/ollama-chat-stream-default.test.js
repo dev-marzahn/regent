@@ -20,19 +20,23 @@ beforeEach(() => handleChat.mockClear());
 
 describe("Ollama /api/chat stream default", () => {
   it("adds stream:true when the client omitted it, keeping headers", async () => {
-    await post({ model: "llama3.2", messages: [] });
+    const res = await post({ model: "llama3.2", messages: [] });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("data: [DONE]\n\n");
     const req = await forwarded();
     expect((await req.json()).stream).toBe(true);
     expect(req.headers.get("authorization")).toBe("Bearer sk-x");
   });
 
   it("leaves an explicit stream value alone", async () => {
-    await post({ model: "llama3.2", messages: [], stream: false });
+    const res = await post({ model: "llama3.2", messages: [], stream: false });
+    expect(res.status).toBe(200);
     expect((await (await forwarded()).json()).stream).toBe(false);
   });
 
   it("passes an unparseable body through untouched", async () => {
-    await post("{nope");
+    const res = await post("{nope");
+    expect(res.status).toBe(200);
     expect(await (await forwarded()).text()).toBe("{nope");
   });
 });

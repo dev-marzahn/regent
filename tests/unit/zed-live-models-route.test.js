@@ -1,14 +1,8 @@
-// Route-level acceptance for the Zed live-model wiring:
-//   GET /api/providers/[connectionId]/models  →  resolveZedModels  →  UI rows
-// Self-isolating: DATA_DIR points at a temp dir so seeding never touches ~/.9router.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vite-plus/test";
 
-// Transport stub BELOW resolveZedModels: proxyAwareFetch captures the native
-// fetch at import time, so stubbing globalThis.fetch cannot intercept it.
-// Mock the module instead; untouched hosts pass through to native fetch.
 const stub = vi.hoisted(() => {
   const nativeFetch = globalThis.fetch.bind(globalThis);
   return { mode: "ok", calls: [], nativeFetch };
@@ -73,13 +67,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Imports must be dynamic so DATA_DIR is set before the DB layer loads.
 const originalDataDir = process.env.DATA_DIR;
 let GET;
 let createProviderConnection;
 
 beforeAll(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "9router-zed-live-"));
+  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "regent-zed-live-"));
   vi.resetModules();
   ({ GET } = await import("@/app/api/providers/[id]/models/route.js"));
   ({ createProviderConnection } = await import("@/models/index.js"));
@@ -107,13 +100,14 @@ async function getModels(connectionId) {
   return GET(req, { params: Promise.resolve({ id: connectionId }) });
 }
 
-describe("criterion 1+2 — active connection + live catalog → models with metadata", () => {
-  it("returns enabled models with preserved metadata, no secrets", async () => {
+describe("GET /api/providers/[id]/models for Zed", () => {
+  it("returns enabled models with preserved metadata, excludes disabled entries, and leaks no secrets", async () => {
     const conn = await seedZed("m1");
     const res = await getModels(conn.id);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.models.map((m) => m.id).sort()).toEqual(["claude-opus-4-live", "gpt-live"]);
+    expect(data.models.some((m) => m.id === "retired-model")).toBe(false);
     const opus = data.models.find((m) => m.id === "claude-opus-4-live");
     expect(opus.name).toBe("Claude Opus Live");
     expect(opus.contextLength).toBe(200000);
@@ -121,64 +115,42 @@ describe("criterion 1+2 — active connection + live catalog → models with met
     expect(opus.supportsTools).toBe(true);
     expect(opus.supportsImages).toBe(true);
     expect(opus.supportsThinking).toBe(true);
-    // Credentials must never leak into the client response.
     expect(JSON.stringify(data)).not.toContain(conn.accessToken);
     expect(JSON.stringify(data)).not.toContain("tok-live");
   });
-});
 
-describe("criterion 4 — disabled models excluded", () => {
-  it("is_disabled entries never reach the UI", async () => {
-    const conn = await seedZed("m2");
-    const data = await (await getModels(conn.id)).json();
-    expect(data.models.some((m) => m.id === "retired-model")).toBe(false);
-  });
-});
-
-describe("criterion 4b — empty catalog → explicit warning", () => {
-  it("returns warning instead of silent zero", async () => {
+  it("returns an explicit warning when the live catalog is empty", async () => {
     stub.mode = "empty";
-    const conn = await seedZed("m3");
-    const res = await getModels(conn.id);
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.models).toEqual([]);
-    expect(data.warning).toMatch(/no live models/i);
+    const emptyConn = await seedZed("m3");
+    const emptyRes = await getModels(emptyConn.id);
+    expect(emptyRes.status).toBe(200);
+    const emptyData = await emptyRes.json();
+    expect(emptyData.models).toEqual([]);
+    expect(emptyData.warning).toMatch(/no live models/i);
   });
-});
 
-describe("criterion 5 — resolver failure → useful warning, no crash", () => {
-  it("returns 200 with warning text", async () => {
+  it("returns an explicit warning when the Zed resolver fails", async () => {
     stub.mode = "error";
-    const conn = await seedZed("m4");
-    const res = await getModels(conn.id);
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.models).toEqual([]);
-    expect(data.warning).toMatch(/failed to fetch zed models/i);
+    const errConn = await seedZed("m4");
+    const errRes = await getModels(errConn.id);
+    expect(errRes.status).toBe(200);
+    const errData = await errRes.json();
+    expect(errData.models).toEqual([]);
+    expect(errData.warning).toMatch(/failed to fetch zed models/i);
   });
-});
 
-describe("criterion 6 (route) — unknown connection → 404", () => {
-  it("rejects missing connections", async () => {
-    const res = await getModels("00000000-0000-0000-0000-000000000000");
-    expect(res.status).toBe(404);
+  it("returns 404 for unknown connections", async () => {
+    expect((await getModels("00000000-0000-0000-0000-000000000000")).status).toBe(404);
   });
-});
 
-describe("criterion 5 (guard) — unsupported provider unchanged", () => {
-  it("still 400s for providers without a models config", async () => {
-    const conn = await createProviderConnection({
-      provider: "kimchi-nope",
-      authType: "oauth",
-      accessToken: "x",
-      email: `guard-${Date.now()}@example.com`,
+  it("returns 400 for providers without a models config", async () => {
+    const unsupported = await createProviderConnection({
+      provider: "kimi-coding",
+      authType: "apikey",
+      apiKey: "sk-kimi",
       testStatus: "active",
-    }).catch(() => null);
-    // createProviderConnection may reject unknown providers; either way the
-    // route must not have gained a zed-shaped branch for others.
-    if (!conn) return;
-    const res = await getModels(conn.id);
-    expect(res.status).toBe(400);
+    });
+    expect(unsupported?.id).toBeTruthy();
+    expect((await getModels(unsupported.id)).status).toBe(400);
   });
 });

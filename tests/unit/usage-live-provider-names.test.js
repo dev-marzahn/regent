@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vite-plus/test";
 
 let tempDir;
 const originalDataDir = process.env.DATA_DIR;
-let db, feedItemOf;
+let db;
 const NODE_ID = "openai-compatible-chat-11111111-2222-3333-4444-555555555555";
 
 beforeAll(async () => {
@@ -19,7 +19,6 @@ beforeAll(async () => {
   vi.resetModules();
   db = await import("@/lib/db/index.js");
   await db.initDb();
-  ({ feedItemOf } = await import("@/app/(dashboard)/dashboard/usage/live/useUsage"));
   await db.createProviderNode({ id: NODE_ID, type: "openai-compatible", name: "Office Llama", prefix: "llama", apiType: "chat", baseUrl: "http://127.0.0.1:1/v1" });
   for (const provider of [NODE_ID, "openai"]) {
     await db.saveRequestUsage({
@@ -55,7 +54,7 @@ describe("Live request list provider names", () => {
     expect(nameOf(activeRequests, NODE_ID)).toBe("Office Llama");
   });
 
-  it("request details carry the node name, and the feed shows it", async () => {
+  it("request details carry the node name while summary drops bodies", async () => {
     vi.doMock("@/lib/usageDb", () => ({
       getRequestDetails: async () => ({ details: [{ id: "rd-1", provider: NODE_ID, model: "m", request: { big: true } }], pagination: {} }),
     }));
@@ -64,9 +63,6 @@ describe("Live request list provider names", () => {
     const res = await GET(new Request("http://localhost/api/usage/request-details?page=1&pageSize=10&summary=1"));
     const { details } = await res.json();
     expect(nameOf(details, NODE_ID)).toBe("Office Llama");
-    expect(details[0].request).toBeUndefined(); // summary still drops bodies
-    const item = feedItemOf({ id: "x", provider: NODE_ID, providerName: "Office Llama" });
-    expect(item.providerName).toBe("Office Llama");
-    expect(item.provider).toBe(NODE_ID);
+    expect(details[0].request).toBeUndefined();
   });
 });

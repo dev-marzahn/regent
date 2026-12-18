@@ -2,6 +2,7 @@
 // never count), same-origin + JSON only, whitelisted body, data:-only images, configured
 // models only, rate/concurrency limits, redacted errors, and a fresh request handed to
 // handleChat carrying only the picked key (resolved server-side, never echoed).
+import * as fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const KEY_SECRET = vi.hoisted(() => "sk-pg-secret-1234567890abcdef");
@@ -175,33 +176,56 @@ describe("CSRF / same-origin", () => {
 });
 
 describe("body validation (not an open proxy)", () => {
-  it("rejects unknown fields such as base URLs, headers or keys", async () => {
-    for (const extra of [
-      { baseUrl: "http://169.254.169.254" },
-      { headers: { a: "b" } },
-      { api_key: "x" },
-      { principal: "dashboard" },
-      { n: 5 },
-    ]) {
-      const res = await POST(req(body(extra)));
-      expect(res.status).toBe(400);
-    }
+  it("returns 400 without calling handleChat when body validation rejects a request", async () => {
+    const res = await POST(req(body({ baseUrl: "http://169.254.169.254" })));
+    expect(res.status).toBe(400);
     expect(handleChat).not.toHaveBeenCalled();
   });
 
-  it("rejects non-data image URLs", async () => {
+  it("rejects any unknown top-level field", () => {
+    const allowed = new Set([
+      "model",
+      "keyId",
+      "messages",
+      "stream",
+      "temperature",
+      "top_p",
+      "max_tokens",
+      "stop",
+      "reasoning_effort",
+    ]);
+    fc.assert(
+      fc.property(
+        fc
+          .string({ minLength: 1, maxLength: 24 })
+          .filter((k) => !allowed.has(k) && k !== "__proto__"),
+        (unknownKey) => {
+          expect(validatePlaygroundBody(body({ [unknownKey]: "x" })).error).toBeTruthy();
+        },
+      ),
+      { numRuns: 30 },
+    );
+  });
+
+  it("rejects non-data:image URLs and accepts data:image URLs", () => {
     const msg = (url) => [{ role: "user", content: [{ type: "image_url", image_url: { url } }] }];
-    for (const url of [
-      "https://example.com/a.png",
-      "file:///etc/passwd",
-      "data:text/html;base64,PGI+",
-      "http://127.0.0.1/x",
-    ]) {
-      expect((await POST(req(body({ messages: msg(url) })))).status).toBe(400);
-    }
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.webUrl(),
+          fc.constant("file:///etc/passwd"),
+          fc.constant("data:text/html;base64,PGI+"),
+          fc.constant("http://127.0.0.1/x"),
+        ),
+        (url) => {
+          expect(validatePlaygroundBody(body({ messages: msg(url) })).error).toBeTruthy();
+        },
+      ),
+      { numRuns: 20 },
+    );
     expect(
-      (await POST(req(body({ messages: msg("data:image/png;base64,iVBORw0KGgo=") })))).status,
-    ).toBe(200);
+      validatePlaygroundBody(body({ messages: msg("data:image/png;base64,iVBORw0KGgo=") })).body,
+    ).toBeTruthy();
   });
 
   it("validates message shape", () => {
@@ -235,10 +259,21 @@ describe("body validation (not an open proxy)", () => {
       validatePlaygroundBody(body({ temperature: 0.5, top_p: 1, max_tokens: 100, stop: ["x"] }))
         .body,
     ).toMatchObject({ temperature: 0.5, max_tokens: 100 });
-    expect(validatePlaygroundBody(body({ max_tokens: MAX_OUTPUT_TOKENS + 1 })).error).toMatch(
-      /max_tokens/,
+    fc.assert(
+      fc.property(
+        fc.integer({ min: MAX_OUTPUT_TOKENS + 1, max: MAX_OUTPUT_TOKENS + 50_000 }),
+        (n) => {
+          expect(validatePlaygroundBody(body({ max_tokens: n })).error).toMatch(/max_tokens/);
+        },
+      ),
+      { numRuns: 20 },
     );
-    expect(validatePlaygroundBody(body({ temperature: 9 })).error).toMatch(/temperature/);
+    fc.assert(
+      fc.property(fc.double({ min: 2.01, max: 100, noNaN: true }), (t) => {
+        expect(validatePlaygroundBody(body({ temperature: t })).error).toMatch(/temperature/);
+      }),
+      { numRuns: 20 },
+    );
     expect(validatePlaygroundBody(body({ stream: "yes" })).error).toMatch(/stream/);
     expect(validatePlaygroundBody(body({ model: "a b" })).error).toMatch(/model/);
     expect(validatePlaygroundBody(null).error).toBeTruthy();

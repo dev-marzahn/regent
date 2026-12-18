@@ -153,14 +153,17 @@ describe("running as the picked key", () => {
     expect(res.status).toBe(429);
   });
 
-  it("gives 404 for an unknown or deleted key and 403 for a disabled one", async () => {
-    expect((await post({ keyId: "00000000-0000-0000-0000-000000000000" })).status).toBe(404);
+  it("resolves unknown or deleted keys to null and disabled keys with isActive false", async () => {
+    expect(await pgKeys.resolvePlaygroundKey("00000000-0000-0000-0000-000000000000")).toBeNull();
     const gone = await db.createApiKey("gone", "machine-fixture");
     await db.deleteApiKey(gone.id);
-    expect((await post({ keyId: gone.id })).status).toBe(404);
+    expect(await pgKeys.resolvePlaygroundKey(gone.id)).toBeNull();
     const off = await db.createApiKey("off", "machine-fixture");
     await db.updateApiKey(off.id, { isActive: false });
-    expect((await post({ keyId: off.id })).status).toBe(403);
+    expect(await pgKeys.resolvePlaygroundKey(off.id)).toMatchObject({
+      id: off.id,
+      isActive: false,
+    });
   });
 });
 

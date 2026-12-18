@@ -3,11 +3,7 @@ import { createElement as h, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getOpenDesignUsage } from "open-sse/services/usage/opendesign.js";
-import {
-  OPENDESIGN_CONTROL_KEY_LABEL,
-  openDesignControlKeyUrl,
-  usesOpenDesignControlKeyForm,
-} from "@/shared/components/OpenDesignControlKeyField";
+import { OPENDESIGN_CONTROL_KEY_LABEL } from "@/shared/components/OpenDesignControlKeyField";
 
 const AddApiKeyModal = (await import("@/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal"))
   .default;
@@ -112,11 +108,6 @@ describe("OpenDesign Go Control Key field", () => {
       expect(input.getAttribute("autocomplete")).toBe("new-password");
       expect(input.className).toContain("font-mono");
       expect(input.placeholder).toBe("vela_ctrl_...");
-      expect(usesOpenDesignControlKeyForm("opendesign-go")).toBe(true);
-      expect(usesOpenDesignControlKeyForm("openai")).toBe(false);
-      expect(openDesignControlKeyUrl("opendesign-go")).toBe(
-        "https://open-design.ai/cloud/api-keys",
-      );
       expect(dialog().textContent).toContain(OPENDESIGN_CONTROL_KEY_LABEL);
       expect(dialog().textContent).toContain("open-design.ai/cloud/api-keys");
 

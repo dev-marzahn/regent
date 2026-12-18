@@ -33,7 +33,9 @@ describe("GET /api/usage/breakdown", () => {
   });
 
   it("defaults to 7 days with no filters", async () => {
-    await call("");
+    const res = await call("");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ totals: { requests: 1 } });
     expect(getUsageBreakdown).toHaveBeenCalledWith("7d", { model: null, key: null });
   });
 

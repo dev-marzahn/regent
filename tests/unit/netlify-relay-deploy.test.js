@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vite-plus/test";
 
 vi.mock("@/models", () => ({
@@ -22,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+  vi.useRealTimers();
 });
 
 function postRoute(body) {
@@ -33,29 +36,29 @@ function postRoute(body) {
 }
 
 describe("netlifyRelay helpers", () => {
-  it("relay function speaks the shared x-relay-target/x-relay-path spec", () => {
+  it("relay bundle is Lambda-compatible CJS with string body and speaks x-relay-target/x-relay-path", async () => {
     expect(net.NETLIFY_RELAY_FUNCTION_CODE).toContain("x-relay-target");
     expect(net.NETLIFY_RELAY_FUNCTION_CODE).toContain("x-relay-path");
-  });
-
-  it("relay bundle is Lambda-compatible CJS with string body (digest deploys run no build step)", async () => {
-    // Live-verified failure modes: `export default` -> Runtime.UserCodeSyntaxError
-    // (502); stream object as body -> cannot-unmarshal-object-into-Go-struct
-    // (502). The bundle must use exports.handler and return a string body.
     expect(net.NETLIFY_RELAY_FUNCTION_CODE).not.toMatch(/\bexport\b/);
     expect(net.NETLIFY_RELAY_FUNCTION_CODE).toContain("exports.handler");
 
     const runHandler = (fakeFetch, event) => {
       const sandboxExports = {};
       new Function("exports", "fetch", "Buffer", net.NETLIFY_RELAY_FUNCTION_CODE)(
-        sandboxExports, fakeFetch, Buffer
+        sandboxExports,
+        fakeFetch,
+        Buffer,
       );
       return sandboxExports.handler(event);
     };
-    const missing = await runHandler(async () => { throw new Error("no upstream"); }, { headers: {}, httpMethod: "GET" });
+    const missing = await runHandler(
+      async () => {
+        throw new Error("no upstream");
+      },
+      { headers: {}, httpMethod: "GET" },
+    );
     expect(missing.statusCode).toBe(400);
 
-    // Text (JSON/SSE) returns utf8 string with isBase64Encoded false.
     const textFetch = async () => ({
       status: 200,
       headers: new Headers({ "content-type": "application/json; charset=utf-8" }),
@@ -70,7 +73,6 @@ describe("netlifyRelay helpers", () => {
     expect(text.body).toBe(JSON.stringify({ ok: true }));
     expect(text.isBase64Encoded).toBe(false);
 
-    // SSE stays valid text (buffered, not chunked — Lambda constraint).
     const sseFetch = async () => ({
       status: 200,
       headers: new Headers({ "content-type": "text/event-stream" }),
@@ -84,7 +86,6 @@ describe("netlifyRelay helpers", () => {
     expect(sse.body).toBe("data: hi\n\n");
     expect(sse.isBase64Encoded).toBe(false);
 
-    // Binary returns base64 with the flag set; whole shape stays JSON-serializable.
     const binBytes = Uint8Array.from([137, 80, 78, 71]);
     const binFetch = async () => ({
       status: 200,
@@ -102,68 +103,77 @@ describe("netlifyRelay helpers", () => {
 
   it("builds the relay URL from the site URL", () => {
     expect(net.buildRelayUrl("https://foo.netlify.app/")).toBe(
-      "https://foo.netlify.app/.netlify/functions/relay"
+      "https://foo.netlify.app/.netlify/functions/relay",
     );
   });
 
-  it("builds a structurally valid stored zip with matching digests", () => {
+  it("builds a structurally valid stored zip with matching independent CRC32 and SHA digests", () => {
     const { zip, sha256 } = net.buildRelayFunctionZip();
-    const { sha1 } = net.buildIndexFile();
-    expect(sha256).toHaveLength(64);
-    expect(sha1).toHaveLength(40);
+    const { content: idxContent, sha1 } = net.buildIndexFile();
+    expect(sha256).toBe(crypto.createHash("sha256").update(zip).digest("hex"));
+    expect(sha1).toBe(crypto.createHash("sha1").update(idxContent).digest("hex"));
 
     const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-    expect(view.getUint32(0, true)).toBe(0x04034b50); // local file header
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
     const nameLen = view.getUint16(26, true);
     const size = view.getUint32(18, true);
     const name = Buffer.from(zip.subarray(30, 30 + nameLen)).toString("utf8");
     expect(name).toBe("relay.js");
     const content = zip.subarray(30 + nameLen, 30 + nameLen + size);
     expect(content.length).toBe(size);
-    // CRC32 in header matches recomputation over the stored content.
-    expect(view.getUint32(14, true)).toBe(net.crc32(content));
+    expect(view.getUint32(14, true)).toBe(zlib.crc32(content));
     expect(Buffer.from(content).toString("utf8")).toBe(net.NETLIFY_RELAY_FUNCTION_CODE);
   });
 
-  it("pollDeployReady resolves on ready and throws on error/timeout", async () => {
+  it("pollDeployReady resolves on ready and throws on error or timeout under fake timers", async () => {
+    vi.useFakeTimers();
     const ready = await net.pollDeployReady(
-      "d1", "tok",
+      "d1",
+      "tok",
       async () => ({ json: async () => ({ state: "ready", id: "d1" }) }),
-      5000, 5
+      5000,
+      5,
     );
     expect(ready.id).toBe("d1");
 
     await expect(
       net.pollDeployReady(
-        "d1", "tok",
+        "d1",
+        "tok",
         async () => ({ json: async () => ({ state: "error", error_message: "boom" }) }),
-        5000, 5
-      )
+        5000,
+        5,
+      ),
     ).rejects.toThrow("boom");
 
-    await expect(
-      net.pollDeployReady(
-        "d1", "tok",
-        async () => ({ json: async () => ({ state: "building" }) }),
-        30, 5
-      )
-    ).rejects.toThrow(/timed out/);
+    const timeoutPromise = net.pollDeployReady(
+      "d1",
+      "tok",
+      async () => ({ json: async () => ({ state: "building" }) }),
+      30,
+      5,
+    );
+    const expectation = expect(timeoutPromise).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(50);
+    await expectation;
   });
 });
 
 describe("POST /api/proxy-pools/netlify-deploy", () => {
   it("rejects a missing token with 400 without calling Netlify", async () => {
-    stubFetch(async () => { throw new Error("must not call Netlify"); });
+    stubFetch(async () => {
+      throw new Error("must not call Netlify");
+    });
     const res = await POST(postRoute({ projectName: "x" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/token/i);
     expect(createProxyPool).not.toHaveBeenCalled();
   });
 
-  it("runs the digest-deploy flow and creates a netlify pool", async () => {
-    const { sha256: fnSha } = net.buildRelayFunctionZip();
-    const { sha1: idxSha } = net.buildIndexFile();
+  it("runs the digest-deploy flow and creates a netlify pool with matching uploaded digests", async () => {
     const seen = [];
+    let announcedIdxSha = null;
+    let announcedFnSha = null;
 
     stubFetch(async (url, init = {}) => {
       seen.push({ url, method: init.method });
@@ -173,12 +183,24 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
       }
       if (url === "https://api.netlify.com/api/v1/sites/site_1/deploys") {
         const body = JSON.parse(init.body);
-        expect(body.files).toEqual({ "/index.html": idxSha });
-        expect(body.functions).toEqual({ relay: fnSha });
-        return { ok: true, status: 200, json: async () => ({ id: "deploy_1", required: [idxSha], required_functions: [fnSha] }) };
+        announcedIdxSha = body.files["/index.html"];
+        announcedFnSha = body.functions.relay;
+        expect(announcedIdxSha).toMatch(/^[0-9a-f]{40}$/);
+        expect(announcedFnSha).toMatch(/^[0-9a-f]{64}$/);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: "deploy_1", required: [announcedIdxSha], required_functions: [announcedFnSha] }),
+        };
       }
-      if (url.includes("/files/index.html")) return { ok: true, status: 200, json: async () => ({}) };
-      if (url.includes("/functions/relay?runtime=js")) return { ok: true, status: 200, json: async () => ({}) };
+      if (url.includes("/files/index.html")) {
+        expect(crypto.createHash("sha1").update(init.body).digest("hex")).toBe(announcedIdxSha);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url.includes("/functions/relay?runtime=js")) {
+        expect(crypto.createHash("sha256").update(init.body).digest("hex")).toBe(announcedFnSha);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
       if (url === "https://api.netlify.com/api/v1/deploys/deploy_1") {
         return { ok: true, status: 200, json: async () => ({ state: "ready", id: "deploy_1" }) };
       }
@@ -189,11 +211,13 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
     expect(res.status).toBe(201);
     const data = await res.json();
     expect(data.deployUrl).toBe("https://relay-x.netlify.app/.netlify/functions/relay");
-    expect(createProxyPool).toHaveBeenCalledWith(expect.objectContaining({
-      name: "netlify-relay",
-      proxyUrl: "https://relay-x.netlify.app/.netlify/functions/relay",
-      type: "netlify",
-    }));
+    expect(createProxyPool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "netlify-relay",
+        proxyUrl: "https://relay-x.netlify.app/.netlify/functions/relay",
+        type: "netlify",
+      }),
+    );
     expect(seen.map((s) => `${s.method || "GET"} ${s.url}`)).toEqual([
       "POST https://api.netlify.com/api/v1/sites",
       "POST https://api.netlify.com/api/v1/sites/site_1/deploys",
@@ -234,9 +258,11 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
 describe("netlify pool proxy resolution", () => {
   it("routes a netlify pool through the relay branch", async () => {
     getProxyPoolById.mockResolvedValue({
-      id: "n1", isActive: true,
+      id: "n1",
+      isActive: true,
       proxyUrl: "https://relay-x.netlify.app/.netlify/functions/relay",
-      type: "netlify", strictProxy: false,
+      type: "netlify",
+      strictProxy: false,
     });
     const cfg = await resolveConnectionProxyConfig({ proxyPoolId: "n1" });
     expect(cfg.source).toBe("netlify");
