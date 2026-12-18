@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Decides which floating Docker tags (`latest`, `{major}`, `{major}.{minor}`) a release may move,
-// and which release is the repo's highest / the previous one for release notes.
-//
-// A floating tag only moves when this version is the highest stable version in its scope, so a
-// backport (v100.7.1 after v101.0.0) moves `:100` and `:100.7` but never `latest` or `:101`.
-// Versions compare numerically (100.10 > 100.9); prereleases never count.
-//
-// CLI (reads `git tag -l 'v*'` in the cwd; the checkout needs all tags):
-//   node scripts/ci/floating-tags.mjs floating <version>   -> "latest 100 100.7" (may be empty)
-//   node scripts/ci/floating-tags.mjs highest              -> "v101.0.1" (highest stable tag)
-//   node scripts/ci/floating-tags.mjs previous <version>   -> "v100.7.0" (highest tag below it)
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -81,15 +70,6 @@ export function floatingTags(version, tags) {
   return result;
 }
 
-/** The highest stable tag, as written in `tags`, or null. */
-export function highestStable(tags) {
-  return maxOf(tags.map(parseVersion).filter((v) => v && isStable(v)))?.raw ?? null;
-}
-
-/**
- * The tag release notes for `version` should diff against: the highest tag below it, ignoring
- * prereleases when `version` is stable. Null for the first release.
- */
 export function previousTag(version, tags) {
   const self = parseVersion(version);
   if (!self) return null;
@@ -109,9 +89,8 @@ function gitTags() {
 function main([command, version]) {
   const tags = gitTags();
   if (command === "floating" && version) return floatingTags(version, tags).join(" ");
-  if (command === "highest") return highestStable(tags) ?? "";
   if (command === "previous" && version) return previousTag(version, tags) ?? "";
-  console.error("usage: floating-tags.mjs floating <version> | highest | previous <version>");
+  console.error("usage: floating-tags.mjs floating <version> | previous <version>");
   process.exit(2);
 }
 

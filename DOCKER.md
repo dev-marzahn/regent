@@ -143,9 +143,9 @@ docker build \
 
 Push a Docker-safe semver git tag `vX.Y.Z` (or a prerelease such as `vX.Y.Z-rc.1`) → GitHub Actions builds `linux/amd64` and `linux/arm64` on native runners, health-checks each platform image, verifies the resulting manifest and `/api/health`, then publishes:
 
-- `ghcr.io/leon-marzahn/regent:X.Y.Z`, `:X.Y`, `:X`, and `:latest` (for stable releases on the highest major)
+- `ghcr.io/leon-marzahn/regent:X.Y.Z`, `:X.Y`, `:X`, and `:latest` (for stable releases)
 
-The `v` prefix is used only for the git tag; image tags omit it. A stable tag push on the current major promotes `latest`; support-branch backports move only that major's tags, and prereleases publish only their numbered tag unless `promote_latest` is explicitly enabled. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed.
+The `v` prefix is used only for the git tag; image tags omit it. A stable tag push promotes `latest` and its major/minor floating tags; prereleases publish only their numbered tag unless `promote_latest` is explicitly enabled. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed.
 
 The workflow rejects SemVer build metadata such as `v102.9.0+build.7` because the `+` form is not a valid Docker image tag. The git tag and both `package.json` versions (`package.json` and `cli/package.json`) must match exactly.
 

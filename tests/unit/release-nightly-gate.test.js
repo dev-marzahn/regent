@@ -3,13 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { nextSteps as backportNextSteps } from "../../scripts/backport.mjs";
 import {
   checkNightlyGate,
-  classifyReleaseCommit,
   evaluateNightlyGate,
+  isCommitAncestor,
 } from "../../scripts/ci/release-nightly-gate.mjs";
-import { nextSteps as releaseNextSteps } from "../../scripts/release.mjs";
 
 const COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
@@ -88,7 +86,6 @@ describe("release-nightly-gate", () => {
 
     expect(result).toEqual({
       ok: true,
-      skipped: false,
       commit: COMMIT,
       runId: 11,
       runUrl: "https://github.com/leon-marzahn/regent/actions/runs/11",
@@ -106,16 +103,15 @@ describe("release-nightly-gate", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.skipped).toBe(false);
     expect(result.runId).toBeNull();
     expect(result.message).toMatch(/dispatch/i);
   });
 
-  it("gates master commits, skips remote support/v* commits, and refuses other off-master commits", async () => {
+  it("gates master commits and refuses off-master commits including support/v* branches", async () => {
     const { dir, masterCommit, supportCommit, featureCommit } = createGitFixture();
-    expect(classifyReleaseCommit(masterCommit, { cwd: dir })).toBe("master");
-    expect(classifyReleaseCommit(supportCommit, { cwd: dir })).toBe("support");
-    expect(classifyReleaseCommit(featureCommit, { cwd: dir })).toBe("other");
+    expect(isCommitAncestor(masterCommit, "origin/master", { cwd: dir })).toBe(true);
+    expect(isCommitAncestor(supportCommit, "origin/master", { cwd: dir })).toBe(false);
+    expect(isCommitAncestor(featureCommit, "origin/master", { cwd: dir })).toBe(false);
 
     const fetchImpl = vi.fn().mockResolvedValue(makeJsonResponse({ workflow_runs: [] }));
 
@@ -125,8 +121,8 @@ describe("release-nightly-gate", () => {
       cwd: dir,
       fetchImpl,
     });
-    expect(supportResult.ok).toBe(true);
-    expect(supportResult.skipped).toBe(true);
+    expect(supportResult.ok).toBe(false);
+    expect(supportResult.message).toContain("not on origin/master");
     expect(fetchImpl).not.toHaveBeenCalled();
 
     const featureResult = await checkNightlyGate({
@@ -136,8 +132,7 @@ describe("release-nightly-gate", () => {
       fetchImpl,
     });
     expect(featureResult.ok).toBe(false);
-    expect(featureResult.skipped).toBe(false);
-    expect(featureResult.message).toMatch(/support\/v\*/);
+    expect(featureResult.message).toContain("not on origin/master");
     expect(fetchImpl).not.toHaveBeenCalled();
 
     const masterResult = await checkNightlyGate({
@@ -147,15 +142,14 @@ describe("release-nightly-gate", () => {
       fetchImpl,
     });
     expect(masterResult.ok).toBe(false);
-    expect(masterResult.skipped).toBe(false);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed when origin/master is missing while checking ancestry", () => {
     const { dir, masterCommit } = createGitFixture();
-    expect(() =>
-      classifyReleaseCommit(masterCommit, { masterRef: "origin/does-not-exist", cwd: dir }),
-    ).toThrow(/merge-base/);
+    expect(() => isCommitAncestor(masterCommit, "origin/does-not-exist", { cwd: dir })).toThrow(
+      /merge-base/,
+    );
   });
 
   it("queries the GitHub Actions API by head_sha and does not leak the token in output", async () => {
@@ -176,7 +170,7 @@ describe("release-nightly-gate", () => {
       commit: COMMIT.toUpperCase(),
       repository: "leon-marzahn/regent",
       token,
-      classifyCommit: () => "master",
+      isOnMaster: () => true,
       fetchImpl,
     });
 
@@ -198,7 +192,7 @@ describe("release-nightly-gate", () => {
         commit: COMMIT,
         repository: "leon-marzahn/regent",
         token,
-        classifyCommit: () => "master",
+        isOnMaster: () => true,
         fetchImpl: errorFetch,
       }),
     ).rejects.toThrow(expect.not.stringContaining(token));
@@ -208,7 +202,7 @@ describe("release-nightly-gate", () => {
         commit: COMMIT,
         repository: "leon-marzahn/regent",
         token,
-        classifyCommit: () => "master",
+        isOnMaster: () => true,
         fetchImpl: errorFetch,
       }),
     ).rejects.toThrow(/HTTP 503/);
@@ -218,7 +212,7 @@ describe("release-nightly-gate", () => {
       checkNightlyGate({
         commit: COMMIT,
         repository: "leon-marzahn/regent",
-        classifyCommit: () => "master",
+        isOnMaster: () => true,
         fetchImpl: malformedFetch,
       }),
     ).rejects.toThrow(/workflow_runs/);
@@ -231,7 +225,7 @@ describe("release-nightly-gate", () => {
       checkNightlyGate({
         commit: "not-a-sha",
         repository: "leon-marzahn/regent",
-        classifyCommit: () => "master",
+        isOnMaster: () => true,
         fetchImpl,
       }),
     ).rejects.toThrow(/Invalid commit SHA/);
@@ -239,41 +233,10 @@ describe("release-nightly-gate", () => {
       checkNightlyGate({
         commit: COMMIT,
         repository: "../evil",
-        classifyCommit: () => "master",
+        isOnMaster: () => true,
         fetchImpl,
       }),
     ).rejects.toThrow(/Invalid repository/);
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("prints merge, green nightly, fetch, and tag order for master releases and branch-specific steps for support branches", () => {
-    const masterOut = releaseNextSteps("v102.11.0", "master");
-    expect(masterOut).not.toContain("or push the release commit");
-    expect(masterOut).not.toContain("git tag -f");
-    expect(masterOut).toContain("git fetch origin");
-    expect(masterOut).toContain("origin/master:package.json");
-    expect(masterOut.indexOf("Merge the release PR into master")).toBeLessThan(
-      masterOut.indexOf("green nightly"),
-    );
-    expect(masterOut.indexOf("gh workflow run nightly.yml --ref master")).toBeLessThan(
-      masterOut.indexOf("git fetch origin"),
-    );
-    expect(masterOut.indexOf("git fetch origin")).toBeLessThan(
-      masterOut.indexOf("git tag -a v102.11.0 -m v102.11.0 origin/master"),
-    );
-
-    const supportOut = releaseNextSteps("v100.0.1", "support/v100");
-    expect(supportOut).toContain("support/v100");
-    expect(supportOut).not.toContain("nightly");
-    expect(supportOut).not.toContain("origin/master");
-
-    const backportOut = backportNextSteps({
-      tag: "v100.0.1",
-      branch: "backport/v100.0.1",
-      support: "support/v100",
-      pushNeeded: false,
-    });
-    expect(backportOut).not.toContain("nightly");
-    expect(backportOut).toContain("git tag -a v100.0.1 -m v100.0.1 origin/support/v100");
   });
 });

@@ -8,7 +8,6 @@ import { normalizeSha } from "./sha.mjs";
 const REPO_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const NIGHTLY_WORKFLOW = "nightly.yml";
 const MASTER_REF = "origin/master";
-const SUPPORT_REF_PATTERN = "refs/remotes/origin/support/v*";
 const GITHUB_API_BASE = "https://api.github.com";
 
 export function isCommitAncestor(commit, ref, { cwd = process.cwd() } = {}) {
@@ -28,43 +27,6 @@ export function isCommitAncestor(commit, ref, { cwd = process.cwd() } = {}) {
   );
 }
 
-function listMatchingRefs(pattern, { cwd = process.cwd() } = {}) {
-  const result = spawnSync("git", ["for-each-ref", "--format=%(refname)", pattern], {
-    cwd,
-    encoding: "utf8",
-  });
-
-  if (result.error) {
-    throw new Error(`Failed to list refs matching ${pattern}: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`git for-each-ref failed (exit ${result.status}) for ${pattern}.`);
-  }
-
-  return result.stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-export function classifyReleaseCommit(
-  commit,
-  { masterRef = MASTER_REF, supportRefPattern = SUPPORT_REF_PATTERN, cwd = process.cwd() } = {},
-) {
-  if (isCommitAncestor(commit, masterRef, { cwd })) {
-    return "master";
-  }
-
-  const supportRefs = listMatchingRefs(supportRefPattern, { cwd });
-  for (const ref of supportRefs) {
-    if (isCommitAncestor(commit, ref, { cwd })) {
-      return "support";
-    }
-  }
-
-  return "other";
-}
-
 export function evaluateNightlyGate({ commit, runs }) {
   const greenRun = Array.isArray(runs) ? runs.find((run) => run?.conclusion === "success") : null;
 
@@ -72,7 +34,6 @@ export function evaluateNightlyGate({ commit, runs }) {
     const runUrl = typeof greenRun.html_url === "string" ? greenRun.html_url : null;
     return {
       ok: true,
-      skipped: false,
       commit,
       runId: greenRun.id ?? null,
       runUrl,
@@ -82,7 +43,6 @@ export function evaluateNightlyGate({ commit, runs }) {
 
   return {
     ok: false,
-    skipped: false,
     commit,
     runId: null,
     runUrl: null,
@@ -95,9 +55,8 @@ export async function checkNightlyGate({
   repository,
   token = "",
   masterRef = MASTER_REF,
-  supportRefPattern = SUPPORT_REF_PATTERN,
   cwd = process.cwd(),
-  classifyCommit,
+  isOnMaster,
   fetchImpl = fetch,
 }) {
   const normalized = normalizeSha(commit);
@@ -109,29 +68,17 @@ export async function checkNightlyGate({
     throw new Error(`Invalid repository: ${repo || "<empty>"}`);
   }
 
-  const branchKind = classifyCommit
-    ? classifyCommit(normalized)
-    : classifyReleaseCommit(normalized, { masterRef, supportRefPattern, cwd });
+  const onMaster = isOnMaster
+    ? isOnMaster(normalized)
+    : isCommitAncestor(normalized, masterRef, { cwd });
 
-  if (branchKind === "support") {
-    return {
-      ok: true,
-      skipped: true,
-      commit: normalized,
-      runId: null,
-      runUrl: null,
-      message: `Skipped ${NIGHTLY_WORKFLOW} gate for ${normalized.slice(0, 8)} (commit is on a support/v* branch).`,
-    };
-  }
-
-  if (branchKind !== "master") {
+  if (!onMaster) {
     return {
       ok: false,
-      skipped: false,
       commit: normalized,
       runId: null,
       runUrl: null,
-      message: `Refused release for commit ${normalized}: commit is neither on ${masterRef} nor on an origin/support/v* branch.`,
+      message: `Refused release for commit ${normalized}: commit is not on ${masterRef}.`,
     };
   }
 
@@ -188,9 +135,7 @@ async function main(argv) {
   }
 
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const summaryLine = result.skipped
-      ? `- Nightly gate: skipped for \`${result.commit}\` (support branch).\n`
-      : `- Nightly gate: verified green \`${NIGHTLY_WORKFLOW}\` run for \`${result.commit}\`${result.runUrl ? ` ([run](${result.runUrl}))` : ""}.\n`;
+    const summaryLine = `- Nightly gate: verified green \`${NIGHTLY_WORKFLOW}\` run for \`${result.commit}\`${result.runUrl ? ` ([run](${result.runUrl}))` : ""}.\n`;
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryLine);
   }
   console.log(result.message);
