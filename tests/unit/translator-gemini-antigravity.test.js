@@ -205,13 +205,14 @@ describe("antigravityToOpenAIRequest", () => {
 });
 
 describe("openaiToAntigravityResponse (streaming)", () => {
-  it("returns null for empty chunks and remembers usage-only chunks", () => {
+  it("returns null for empty chunks and carries usage-only chunks to finish", () => {
     const state = {};
     expect(openaiToAntigravityResponse(null, state)).toBeNull();
     expect(openaiToAntigravityResponse({ usage: { prompt_tokens: 3 } }, state)).toBeNull();
-    expect(state._usage).toEqual({ prompt_tokens: 3 });
     expect(openaiToAntigravityResponse({ choices: [] }, state)).toBeNull();
     expect(openaiToAntigravityResponse({ choices: [{ delta: {} }] }, state)).toBeNull();
+    const done = openaiToAntigravityResponse({ choices: [{ delta: {}, finish_reason: OPENAI_FINISH.STOP }] }, state);
+    expect(done.response.usageMetadata).toEqual({ promptTokenCount: 3, candidatesTokenCount: 0, totalTokenCount: 0 });
   });
 
   it("emits thought and text parts with model role", () => {
@@ -250,7 +251,8 @@ describe("openaiToAntigravityResponse (streaming)", () => {
     [OPENAI_FINISH.CONTENT_FILTER, GEMINI_FINISH.SAFETY],
     ["weird", GEMINI_FINISH.STOP],
   ])("maps finish_reason %s -> %s with an empty text part and stored usage", (from, to) => {
-    const state = { _usage: { prompt_tokens: 7 } };
+    const state = {};
+    openaiToAntigravityResponse({ usage: { prompt_tokens: 7 } }, state);
     const out = openaiToAntigravityResponse({ choices: [{ delta: {}, finish_reason: from }] }, state);
     expect(out.response.candidates[0].finishReason).toBe(to);
     expect(out.response.candidates[0].content.parts).toEqual([{ text: "" }]);

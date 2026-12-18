@@ -7,10 +7,21 @@
 // - /v1/responses streams carry the client context buffer on response.completed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { fetchMock, saveRequestUsage } = vi.hoisted(() => ({
-  fetchMock: vi.fn(),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+const { fetchMock, saveRequestUsage, nextUsageSaved } = vi.hoisted(() => {
+  let resolveSaved = null;
+  const saveRequestUsage = vi.fn(async () => {
+    resolveSaved?.();
+    resolveSaved = null;
+  });
+  return {
+    fetchMock: vi.fn(),
+    saveRequestUsage,
+    nextUsageSaved: () =>
+      new Promise((resolve) => {
+        resolveSaved = resolve;
+      }),
+  };
+});
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -56,6 +67,7 @@ const jsonUpstream = () => new Response(JSON.stringify(completionJson()), { head
 
 async function run({ body = {}, provider = "openai-compatible-chat-strict", credentials, sourceFormatOverride } = {}) {
   const fullBody = { model: "fake-model", messages: [{ role: "user", content: "hi" }], stream: true, ...body };
+  const usageSaved = nextUsageSaved();
   const result = await handleChatCore({
     body: fullBody,
     modelInfo: { provider, model: "fake-model" },
@@ -65,7 +77,7 @@ async function run({ body = {}, provider = "openai-compatible-chat-strict", cred
     sourceFormatOverride,
   });
   const text = result.response ? await result.response.text() : "";
-  await new Promise((r) => setTimeout(r, 0));
+  if (result.success) await usageSaved;
   return { result, text };
 }
 

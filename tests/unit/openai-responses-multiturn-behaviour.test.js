@@ -1,17 +1,13 @@
-/**
- * Multi-turn continuity for store=false Responses backends (Grok CLI / Codex).
- * Prior-turn reasoning (+ encrypted_content) must survive Chat Completions ↔ Responses.
- */
 import { describe, it, expect } from "vite-plus/test";
 import {
   openaiToOpenAIResponsesRequest,
   openaiResponsesToOpenAIRequest,
 } from "../../open-sse/translator/request/openai-responses.js";
-import { GrokCliExecutor, _resetGrokCliTurnStore } from "../../open-sse/executors/grok-cli.js";
+import { GrokCliExecutor } from "../../open-sse/executors/grok-cli.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 
-describe("openai ↔ responses multi-turn reasoning", () => {
-  it("openai→responses re-emits reasoning item with summary + encrypted_content", () => {
+describe("openai and responses multi-turn reasoning", () => {
+  it("re-emits reasoning item with summary and encrypted_content on openai to responses", () => {
     const body = {
       model: "grok-4.5",
       messages: [
@@ -34,7 +30,6 @@ describe("openai ↔ responses multi-turn reasoning", () => {
     expect(reasoning[0].encrypted_content).toBe("enc_blob_turn1");
     expect(reasoning[0].summary?.[0]?.text).toMatch(/thinking hard/);
 
-    // Order: user → reasoning → assistant → user
     const types = out.input.map((i) => i.type || i.role);
     expect(types).toEqual(["message", "reasoning", "message", "message"]);
     expect(out.input[0].role).toBe("user");
@@ -55,12 +50,12 @@ describe("openai ↔ responses multi-turn reasoning", () => {
         ],
       },
       true,
-      null
+      null,
     );
     expect(out.input.find((i) => i.type === "reasoning")?.encrypted_content).toBe("alt_enc");
   });
 
-  it("responses→openai attaches reasoning_content + encrypted_content to assistant", () => {
+  it("attaches reasoning_content and encrypted_content to assistant on responses to openai", () => {
     const body = {
       model: "grok-4.5",
       input: [
@@ -85,7 +80,7 @@ describe("openai ↔ responses multi-turn reasoning", () => {
     expect(assistant.encrypted_content).toBe("enc_xyz");
   });
 
-  it("round-trips encrypted_content through openai → responses → openai", () => {
+  it("round-trips encrypted_content through openai, responses, and back", () => {
     const original = {
       model: "grok-4.5",
       messages: [
@@ -104,11 +99,10 @@ describe("openai ↔ responses multi-turn reasoning", () => {
     const back = openaiResponsesToOpenAIRequest("grok-4.5", responses, true, null);
     const again = openaiToOpenAIResponsesRequest("grok-4.5", back, true, null);
 
-    const enc = again.input.find((i) => i.type === "reasoning")?.encrypted_content;
-    expect(enc).toBe("ENC_KEEP_ME");
+    expect(again.input.find((i) => i.type === "reasoning")?.encrypted_content).toBe("ENC_KEEP_ME");
   });
 
-  it("translateRequest openai→openai-responses preserves encrypted blob", () => {
+  it("preserves encrypted blob through translateRequest openai to openai-responses", () => {
     const body = {
       model: "grok-4.5",
       messages: [
@@ -129,17 +123,16 @@ describe("openai ↔ responses multi-turn reasoning", () => {
       structuredClone(body),
       true,
       {},
-      "grok-cli"
+      "grok-cli",
     );
-    expect(out.input.some((i) => i.type === "reasoning" && i.encrypted_content === "blob_via_registry")).toBe(
-      true
-    );
+    expect(
+      out.input.some((i) => i.type === "reasoning" && i.encrypted_content === "blob_via_registry"),
+    ).toBe(true);
   });
 });
 
 describe("GrokCliExecutor multi-turn input", () => {
-  it("keeps native Grok reasoning and item ids", () => {
-    _resetGrokCliTurnStore();
+  it("keeps native Grok reasoning, system role, and native message ids", () => {
     const executor = new GrokCliExecutor();
     const body = {
       model: "grok-4.5",
@@ -159,7 +152,7 @@ describe("GrokCliExecutor multi-turn input", () => {
     };
 
     const out = executor.transformRequest("grok-4.5", structuredClone(body), true, {
-      connectionId: "mt-1",
+      connectionId: "mt-isolated-1",
     });
 
     const reasoning = out.input.filter((i) => i.type === "reasoning");
@@ -167,15 +160,42 @@ describe("GrokCliExecutor multi-turn input", () => {
     expect(reasoning[0].encrypted_content).toBe("enc_from_cli");
     expect(reasoning[0].summary?.[0]?.text).toBe("prior plan");
     expect(reasoning[0].id).toBe("rs_3e3f6187-892a-96db-893b-904eff019e19");
-
-    // system preserved (not developer)
     expect(out.input[0].role).toBe("system");
-    // Native Grok IDs are required for encrypted continuity.
-    for (const item of out.input) {
-      if (item.type === "message" && item.id) expect(item.id).toMatch(/^msg_[0-9a-f-]{36}$/);
+
+    const messageIds = out.input
+      .filter((item) => item.type === "message" && item.id)
+      .map((item) => item.id);
+    expect(messageIds.length).toBeGreaterThanOrEqual(2);
+    for (const id of messageIds) {
+      expect(id).toMatch(/^msg_[0-9a-f-]{36}$/);
     }
     expect(out.include).toContain("reasoning.encrypted_content");
     expect(out.store).toBe(false);
-    expect(executor._currentTurnIdx).toBe(2);
+  });
+
+  it("drops foreign reasoning items and normalizes custom_tool_call items", () => {
+    const executor = new GrokCliExecutor();
+    const out = executor.transformRequest(
+      "grok-4.5",
+      {
+        model: "grok-4.5",
+        input: [
+          { type: "message", role: "user", content: "run" },
+          { type: "reasoning", id: "rs_non_uuid", summary: [{ type: "summary_text", text: "drop" }] },
+          { type: "custom_tool_call", call_id: "call_1", name: "shell", input: "ls" },
+        ],
+      },
+      true,
+      { connectionId: "mt-isolated-2" },
+    );
+
+    expect(out.input.some((i) => i.type === "reasoning")).toBe(false);
+    const call = out.input.find((i) => i.type === "function_call");
+    expect(call).toMatchObject({
+      type: "function_call",
+      call_id: "call_1",
+      name: "shell",
+      arguments: JSON.stringify({ input: "ls" }),
+    });
   });
 });

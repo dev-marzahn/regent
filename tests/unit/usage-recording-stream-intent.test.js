@@ -4,10 +4,21 @@
 // no `data:` lines (no usage, JSON labeled text/event-stream).
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { fetchMock, saveRequestUsage } = vi.hoisted(() => ({
-  fetchMock: vi.fn(),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+const { fetchMock, saveRequestUsage, nextUsageSaved } = vi.hoisted(() => {
+  let resolveSaved = null;
+  const saveRequestUsage = vi.fn(async () => {
+    resolveSaved?.();
+    resolveSaved = null;
+  });
+  return {
+    fetchMock: vi.fn(),
+    saveRequestUsage,
+    nextUsageSaved: () =>
+      new Promise((resolve) => {
+        resolveSaved = resolve;
+      }),
+  };
+});
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -66,6 +77,7 @@ function jsonUpstream() {
 
 async function run({ body, accept, provider = "openai-compatible-chat-fake" }) {
   const headers = accept ? { accept } : {};
+  const usageSaved = nextUsageSaved();
   const result = await handleChatCore({
     body: { model: "fake-model", messages: [{ role: "user", content: "hi" }], ...body },
     modelInfo: { provider, model: "fake-model" },
@@ -75,8 +87,8 @@ async function run({ body, accept, provider = "openai-compatible-chat-fake" }) {
     apiKey: "sk-client-test",
   });
   expect(result.success).toBe(true);
-  const text = await result.response.text(); // drain so stream finalizers run
-  await new Promise((r) => setTimeout(r, 0));
+  const text = await result.response.text();
+  await usageSaved;
   return { response: result.response, text };
 }
 
