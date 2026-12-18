@@ -1,8 +1,10 @@
 # Docker
 
-Run Elizabeth's Proxy (`regent`) in a container. Published image: [`ghcr.io/leon-marzahn/regent`](https://github.com/leon-marzahn/regent/pkgs/container/regent) (built by `.github/workflows/docker-publish.yml`) — multi-platform `linux/amd64` + `linux/arm64`.
+Run Elizabeth's Proxy (`regent`) in a container. Published image: [`ghcr.io/dev-marzahn/regent`](https://github.com/dev-marzahn/regent/pkgs/container/regent) (built by `.github/workflows/docker-publish.yml`) — multi-platform `linux/amd64` + `linux/arm64`.
 
 ---
+
+New images publish only to `ghcr.io/dev-marzahn/regent`. Old tags stay at the previous location. To receive updates, change only the image name.
 
 ## Quick start
 
@@ -11,7 +13,7 @@ docker run -d --name regent -p 127.0.0.1:20128:20128 \
   -e INITIAL_PASSWORD='pick-a-real-password' \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
   -v regent-data:/app/data \
-  ghcr.io/leon-marzahn/regent:102
+  ghcr.io/dev-marzahn/regent:102
 ```
 
 This binds to localhost only (replace `127.0.0.1:20128:20128` with `20128:20128` to expose it on your LAN). Wait a few seconds for startup (`curl http://localhost:20128/api/health` returns `200`). Open <http://localhost:20128/dashboard> and sign in with the `INITIAL_PASSWORD` you set above. The OpenAI-compatible endpoint is at `http://localhost:20128/v1`.
@@ -68,7 +70,7 @@ docker run -d --name regent -p 20128:20128 \
   -e MACHINE_ID_SALT="$(openssl rand -hex 32)" \
   -e ALLOWED_HOSTS='regent.example.com' \
   -v regent-data:/app/data \
-  ghcr.io/leon-marzahn/regent:102
+  ghcr.io/dev-marzahn/regent:102
 ```
 
 ## Optional Headroom sidecar
@@ -78,7 +80,7 @@ The Regent image does not bundle Python or Headroom. To use Headroom in Docker, 
 ```yaml
 services:
   regent:
-    image: ghcr.io/leon-marzahn/regent:102
+    image: ghcr.io/dev-marzahn/regent:102
     ports:
       - "127.0.0.1:20128:20128"
     volumes:
@@ -108,7 +110,7 @@ If Headroom runs on the Docker host instead of as a sidecar, use `http://host.do
 Tags follow [epoch semver](https://antfu.me/posts/epoch-semver): `:102` tracks the latest release in major 102 without breaking changes (recommended), `:102.9` tracks patches of 102.9, `:102.9.0` pins an exact release, and `:latest` tracks the newest stable release across majors. Details and automated update options are in [`docs/UPDATES.md`](docs/UPDATES.md).
 
 ```bash
-docker pull ghcr.io/leon-marzahn/regent:102
+docker pull ghcr.io/dev-marzahn/regent:102
 docker rm -f regent
 # re-run your docker run command (keeping the same volume)
 ```
@@ -142,7 +144,7 @@ docker build \
 
 Push a Docker-safe semver git tag `vX.Y.Z` (or a prerelease such as `vX.Y.Z-rc.1`) → GitHub Actions builds `linux/amd64` and `linux/arm64` on native runners, health-checks each platform image, verifies the resulting manifest and `/api/health`, then publishes:
 
-- `ghcr.io/leon-marzahn/regent:X.Y.Z`, `:X.Y`, `:X`, and `:latest` (for stable releases)
+- `ghcr.io/dev-marzahn/regent:X.Y.Z`, `:X.Y`, `:X`, and `:latest` (for stable releases)
 
 The `v` prefix is used only for the git tag; image tags omit it. A stable tag push promotes `latest` and its major/minor floating tags; prereleases publish only their numbered tag unless `promote_latest` is explicitly enabled. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed.
 
@@ -159,7 +161,7 @@ To republish or roll back an existing tag, run the `Build and Push Docker Image`
 Numbered image tags are mutable because a republish can replace their manifest. For a deployment that must be immutable, pin the image digest instead:
 
 ```bash
-docker pull ghcr.io/leon-marzahn/regent@sha256:<verified-digest>
+docker pull ghcr.io/dev-marzahn/regent@sha256:<verified-digest>
 ```
 
 GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission; no extra secrets are needed. Optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` override the default package mirrors used by the CI Docker build.

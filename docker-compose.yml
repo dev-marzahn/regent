@@ -1,6 +1,6 @@
 services:
   regent:
-    image: ghcr.io/leon-marzahn/regent:102
+    image: ghcr.io/dev-marzahn/regent:102
     container_name: regent
     restart: unless-stopped
     ports:

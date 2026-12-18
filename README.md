@@ -29,7 +29,7 @@ docker run -d --name regent -p 127.0.0.1:20128:20128 \
   -e INITIAL_PASSWORD='pick-a-real-password' \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
   -v regent-data:/app/data \
-  ghcr.io/leon-marzahn/regent:102
+  ghcr.io/dev-marzahn/regent:102
 ```
 
 This binds to localhost only (change `127.0.0.1:20128:20128` to `20128:20128` if you intentionally want LAN access, or use a tunnel from **Endpoint & Key**). Wait a few seconds for startup (`curl http://localhost:20128/api/health` returns `200`).

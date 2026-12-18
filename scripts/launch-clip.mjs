@@ -26,7 +26,7 @@ const DEMO_PROMPT = "Hello from Regent";
 const TITLE_CARD = {
   title: "Elizabeth's Proxy",
   subtitle:
-    "One endpoint for every AI provider.\nSelf-hosted and open source.\ngithub.com/leon-marzahn/regent",
+    "One endpoint for every AI provider.\nSelf-hosted and open source.\ngithub.com/dev-marzahn/regent",
 };
 
 const OVERLAY_FONT = `system-ui, -apple-system, "Segoe UI", sans-serif`;
