@@ -1,0 +1,25 @@
+name: Canary Docker Image
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-docker-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish canary image
+    uses: ./.github/workflows/docker-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit: ${{ github.sha }}
+      tag: canary
+      version: canary-${{ github.sha }}
