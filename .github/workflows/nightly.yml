@@ -1,0 +1,249 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check if master moved
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Refuse non-master refs
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Nightly only runs on refs/heads/master (got ${GITHUB_REF})."
+          exit 1
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Check master against nightly tag
+        id: check
+        run: node scripts/ci/nightly-check.mjs
+
+  heavy-tests:
+    name: Heavy tests
+    needs: check
+    if: needs.check.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          version="$(ffmpeg -hide_banner -version | head -1)"
+          echo "$version"
+          echo "$version" | grep -Eq '^ffmpeg version [6-8]\.' || { echo "::error::unexpected ffmpeg series: $version"; exit 1; }
+
+      - name: Run heavy test suite
+        run: bun run test:heavy --reporter=default --reporter=json --outputFile=nightly-vitest-report.json
+
+      - name: Upload heavy test report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nightly-vitest-report
+          path: nightly-vitest-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui-smoke:
+    name: UI smoke
+    needs: check
+    if: needs.check.outputs.should_run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ui-smoke.yml
+    with:
+      ref: ${{ needs.check.outputs.commit }}
+
+  failure-summary:
+    name: Failure summary
+    needs:
+      - check
+      - heavy-tests
+      - ui-smoke
+    if: always() && needs.check.outputs.should_run == 'true' && (needs.heavy-tests.result != 'success' || needs.ui-smoke.result != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Download heavy test report
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: nightly-vitest-report
+          path: nightly-artifacts/vitest
+
+      - name: Download UI smoke report
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-smoke
+          path: nightly-artifacts/ui-smoke
+
+      - name: Write failure summary
+        env:
+          TESTED_COMMIT: ${{ needs.check.outputs.commit }}
+          HEAVY_OUTCOME: ${{ needs.heavy-tests.result }}
+          SMOKE_OUTCOME: ${{ needs.ui-smoke.result }}
+        run: |
+          set -euo pipefail
+          node scripts/ci/nightly-summary.mjs \
+            --commit "$TESTED_COMMIT" \
+            --vitest nightly-artifacts/vitest/nightly-vitest-report.json \
+            --smoke nightly-artifacts/ui-smoke/report.json \
+            --heavy-outcome "$HEAVY_OUTCOME" \
+            --smoke-outcome "$SMOKE_OUTCOME"
+
+  publish:
+    name: Publish nightly
+    needs:
+      - check
+      - heavy-tests
+      - ui-smoke
+    if: needs.check.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Retag matching canary image as nightly
+        id: image
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ghcr_image="ghcr.io/${REPOSITORY,,}"
+          image_status="skipped (no matching canary image for ${COMMIT:0:8})"
+          canary_digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "${ghcr_image}:canary" 2>/dev/null | jq -r '.digest // empty' || true)"
+          if [[ "$canary_digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
+            && image_json="$(docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${canary_digest}" 2>/dev/null)" \
+            && printf '%s' "$image_json" | node scripts/ci/nightly-image.mjs "$COMMIT"; then
+            docker buildx imagetools create \
+              --tag "${ghcr_image}:nightly" \
+              "${ghcr_image}@${canary_digest}"
+            image_status="retagged \`${ghcr_image}:nightly\` from \`${ghcr_image}@${canary_digest}\`"
+          else
+            echo "::notice title=Nightly image not retagged::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
+          fi
+          echo "status=${image_status}" >> "$GITHUB_OUTPUT"
+
+      - name: Move nightly git tag
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git tag -f nightly "$COMMIT"
+          git push --force origin refs/tags/nightly
+
+      - name: Update nightly GitHub prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit nightly \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$COMMIT" \
+              --prerelease \
+              --latest=false \
+              --title "Nightly (${COMMIT:0:8})" \
+              --notes "Green nightly build for commit \`${COMMIT}\`."
+          else
+            gh release create nightly \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --prerelease \
+              --latest=false \
+              --title "Nightly (${COMMIT:0:8})" \
+              --notes "Green nightly build for commit \`${COMMIT}\`."
+          fi
+
+      - name: Write publish summary
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+          IMAGE_STATUS: ${{ steps.image.outputs.status }}
+        run: |
+          {
+            echo "## Nightly published (${COMMIT:0:8})"
+            echo ""
+            echo "- Git tag: \`nightly\` -> \`${COMMIT}\`"
+            echo "- Prerelease: \`nightly\`"
+            echo "- Image: ${IMAGE_STATUS}"
+          } >> "$GITHUB_STEP_SUMMARY"

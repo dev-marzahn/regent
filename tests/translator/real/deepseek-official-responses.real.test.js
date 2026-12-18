@@ -66,7 +66,7 @@ async function directTurn1() {
   return out;
 }
 
-describe.skipIf(!RUN_REAL)("DIRECT: DeepSeek official /responses endpoint", () => {
+describe.skipIf(!RUN_REAL)("DIRECT: DeepSeek official /responses endpoint", { tags: ["kind/live", "feature/translator"] }, () => {
   it("has a DeepSeek API key in the local DB", () => {
     expect(process.env.DS_KEY && process.env.DS_KEY.startsWith("sk-")).toBe(true);
   });
@@ -189,7 +189,7 @@ async function via9router(body) {
   return { ok: true, status: 200, raw: await drainSSE(result.response) };
 }
 
-describe.skipIf(!RUN_REAL)(`9ROUTER: responses-format → ${PROVIDER} translation`, () => {
+describe.skipIf(!RUN_REAL)(`9ROUTER: responses-format → ${PROVIDER} translation`, { tags: ["kind/live", "feature/translator"] }, () => {
   it("single-turn responses request succeeds via /chat/completions", async () => {
     const out = await via9router({
       stream: true, max_output_tokens: 128, instructions: "You are concise.",

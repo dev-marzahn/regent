@@ -68,7 +68,7 @@ async function runChat(providerId, prep, body) {
   return { raw: await drainSSE(result.response) };
 }
 
-describe.skipIf(!RUN_REAL)("REAL provider behavior cases", () => {
+describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live", "feature/translator"] }, () => {
   // Case #1: Gemini normal prompt -> finish_reason "stop".
   it("gemini: finish_reason stop", async () => {
     const prep = await prepare("gemini");

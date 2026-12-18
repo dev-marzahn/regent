@@ -107,7 +107,7 @@ function targetProviders() {
   }
 }
 
-describe.skipIf(!RUN_REAL)("REAL vision capability survey", () => {
+describe.skipIf(!RUN_REAL)("REAL vision capability survey", { tags: ["kind/live", "feature/translator"] }, () => {
   const providers = RUN_REAL ? targetProviders() : [];
 
   it("has active providers in DB", () => {

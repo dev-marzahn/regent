@@ -266,7 +266,7 @@ function targetProviders() {
   }
 }
 
-describe.skipIf(!RUN_REAL)("REAL all-formats matrix", () => {
+describe.skipIf(!RUN_REAL)("REAL all-formats matrix", { tags: ["kind/live", "feature/translator"] }, () => {
   const providers = RUN_REAL ? targetProviders() : [];
 
   it("has active providers in DB", () => {

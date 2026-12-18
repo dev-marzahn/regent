@@ -102,7 +102,7 @@ function targetProviders() {
 // One model per provider is enough to learn provider-level document support (saves quota).
 const FILE_TYPES = [["pdf", PDF_MIME, PDF_B64], ["docx", DOCX_MIME, DOCX_B64]];
 
-describe.skipIf(!RUN_REAL)("REAL file base64 survey", () => {
+describe.skipIf(!RUN_REAL)("REAL file base64 survey", { tags: ["kind/live", "feature/translator"] }, () => {
   const providers = RUN_REAL ? targetProviders() : [];
 
   it("has active providers in DB", () => {

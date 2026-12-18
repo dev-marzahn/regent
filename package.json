@@ -14,7 +14,6 @@
   },
   "scripts": {
     "release": "node scripts/release.mjs",
-    "backport": "node scripts/backport.mjs",
     "rotate-credentials-key": "node scripts/rotate-credentials-key.mjs",
     "purge-plaintext-backups": "node scripts/purge-plaintext-backups.mjs",
     "dev": "next dev --port 20127",
@@ -33,7 +32,9 @@
     "readme:shots": "node scripts/readme-shots.mjs",
     "lint:design": "node scripts/ci/design-lint.mjs",
     "test": "vp test run",
-    "coverage": "vp test run --coverage",
+    "test:fast": "vp test run --tagsFilter '!kind/*'",
+    "test:heavy": "vp test run --tagsFilter 'kind/*'",
+    "coverage": "bun run test:fast --coverage",
     "lint": "vp lint",
     "check": "vp check"
   },

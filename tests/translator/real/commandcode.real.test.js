@@ -5,7 +5,7 @@ import { join } from "path";
 import { CommandCodeExecutor } from "../../../open-sse/executors/commandcode.js";
 import { openaiToCommandCodeRequest } from "../../../open-sse/translator/request/openai-to-commandcode.js";
 
-describe("Live verification: CommandCode real upstream call", () => {
+describe("Live verification: CommandCode real upstream call", { tags: ["kind/live", "feature/translator"] }, () => {
   it("authenticates and streams SSE response via CommandCodeExecutor", async () => {
     const authPath = join(homedir(), ".commandcode", "auth.json");
     if (!existsSync(authPath)) {

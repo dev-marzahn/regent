@@ -43,18 +43,24 @@ Log in with the default password `123456`; seed what you need through the dashbo
 - Matches the existing patterns: workbench list/detail with `?view=overview` on mobile, secondary "New" + `ListAddRow` for creating, Dialog/ConfirmDialog.
 
 ### 4. Tests and CI
-- Typecheck, `vp lint` on changed files, and `vp test run` pass on the branch.
-- The same gates CI runs, locally:
+- Typecheck, `vp lint` on changed files, `bun run build`, and `bun run test:fast` pass on the branch.
+- The gates PR CI (`Typecheck, lint, test`) runs, locally:
   ```bash
   bun run typecheck
-  scripts/ci/lint-changed.sh origin/master   # Oxlint on changed files, incl. no legacy @/shared/components in new UI
-  bun run lint:design                        # raw controls / raw colors; baseline in scripts/ci/design-lint-baseline.txt
-  bun run coverage                           # then:
+  scripts/ci/lint-changed.sh origin/master          # Oxlint on changed files, incl. no legacy @/shared/components in new UI
+  bun run lint:design                               # raw controls / raw colors; baseline in scripts/ci/design-lint-baseline.txt
+  bun run build                                     # Next production build
+  bun run coverage                                  # fast tier (`bun run test:fast --coverage`), then:
   node scripts/ci/diff-coverage.mjs origin/master   # ≥ 80% of changed executable lines covered (waived only by the coverage-exempt label)
-  node scripts/ci/coverage-ratchet.mjs check # overall coverage not below tests/__baseline__/coverage.json (`update` raises it)
-  bun run smoke                              # browser smoke of every route and UI state: overflow, console/HTTP errors, mobile tap targets, axe
-  bun run smoke --changed origin/master      # only what the branch can affect, as CI does on PRs
+  node scripts/ci/coverage-ratchet.mjs check        # overall coverage not below tests/__baseline__/coverage.json (`update` raises it)
   ```
+- Heavy suites (`bun run test:heavy` and browser smoke) run nightly in CI (`.github/workflows/nightly.yml`), not on PRs. Reviewers run them locally for changes in those areas:
+  ```bash
+  bun run test:heavy                                # all heavy Vitest tests (or `vp test run --tagsFilter 'kind/...'` / `'feature/...'`)
+  bun run smoke                                     # browser smoke of every route and UI state: overflow, console/HTTP errors, mobile tap targets, axe
+  bun run smoke --changed origin/master             # only routes and states the branch can affect
+  ```
+- New heavy tests carry one `kind/*` tag and one `feature/*` tag registered in `vite.config.ts` (`CLAUDE.md`, "CI tiers and test tagging").
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
 - A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
 - Baselines (`known-fails.txt`, `design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer known fails and violations, higher coverage.

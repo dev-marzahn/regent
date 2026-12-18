@@ -223,6 +223,10 @@ const stale = fresh.length
 
 const report = renderReport();
 writeFileSync(join(outDir, "report.md"), report);
+writeFileSync(
+  join(outDir, "report.json"),
+  JSON.stringify({ passed: fresh.length === 0, findings: fresh }, null, 2),
+);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
 console.log(`\n${report}`);
 process.exit(fresh.length ? 1 : 0);

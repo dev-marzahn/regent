@@ -92,7 +92,7 @@ Images are multi-arch (amd64, arm64). Tags follow [epoch semver](https://antfu.m
 | `102` | newest release in major 102, no breaking changes (recommended) |
 | `latest` | newest stable release, including new majors |
 
-Older majors keep getting fixes for a while: backports are released from `support/v<major>` branches and move that major's tags, never `latest`. More in [`docs/UPDATES.md`](docs/UPDATES.md).
+More in [`docs/UPDATES.md`](docs/UPDATES.md).
 
 ### Configuration
 

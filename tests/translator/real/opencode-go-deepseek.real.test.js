@@ -105,7 +105,7 @@ const CELLS = [
   ["minimax-m3", "claude"],
 ];
 
-describe.skipIf(!RUN_REAL)(`REAL opencode-go DeepSeek endpoint matrix`, () => {
+describe.skipIf(!RUN_REAL)(`REAL opencode-go DeepSeek endpoint matrix`, { tags: ["kind/live", "feature/translator"] }, () => {
   it("has an active opencode-go credential", async () => {
     const creds = await getProviderCredentials(PROVIDER, new Set(), "deepseek-v4-flash");
     expect(creds && !creds.allRateLimited).toBe(true);

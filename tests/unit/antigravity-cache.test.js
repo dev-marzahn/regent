@@ -85,7 +85,7 @@ async function callAg({ accessToken, projectId, sessionId, longText, userText })
   };
 }
 
-describe.skipIf(!ENABLE)("Antigravity cache behavior (real API)", () => {
+describe.skipIf(!ENABLE)("Antigravity cache behavior (real API)", { tags: ["kind/live", "feature/providers"] }, () => {
   const conns = loadAgConnections();
 
   it("has at least one active AG connection with refreshToken", () => {

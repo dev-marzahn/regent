@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   compareVersions,
   floatingTags,
-  highestStable,
   parseVersion,
   previousTag,
 } from "../../scripts/ci/floating-tags.mjs";
@@ -17,7 +16,7 @@ const semverTuple = fc.tuple(
 const fmt = ([maj, min, pat]) => `${maj}.${min}.${pat}`;
 
 describe("floatingTags", () => {
-  it("handles backports, new majors, numeric minor order, and missing self tag", () => {
+  it("handles older tags, new majors, numeric minor order, and missing self tag", () => {
     expect(floatingTags("100.7.1", ["v100.7.0", "v101.0.0", "v101.0.1", "v100.7.1"])).toEqual([
       "100",
       "100.7",
@@ -122,15 +121,10 @@ describe("compareVersions", () => {
   });
 });
 
-describe("highestStable / previousTag", () => {
+describe("previousTag", () => {
   const tags = ["v100.7.0", "v101.0.0", "v101.0.1", "v100.7.1", "v102.0.0-rc.1", "v100.10.0"];
 
-  it("finds the highest stable tag", () => {
-    expect(highestStable(tags)).toBe("v101.0.1");
-    expect(highestStable([])).toBeNull();
-  });
-
-  it("diffs a backport against the previous patch, not the newest release", () => {
+  it("diffs against the previous lower tag, not the newest release", () => {
     expect(previousTag("v100.7.1", tags)).toBe("v100.7.0");
     expect(previousTag("v101.0.2", tags)).toBe("v101.0.1");
     expect(previousTag("v100.10.0", tags)).toBe("v100.7.1");

@@ -75,7 +75,7 @@ async function callChat(body) {
   return { status: res.status, text, json };
 }
 
-describe.skipIf(!RUN_REAL).concurrent("antigravity models — real", () => {
+describe.skipIf(!RUN_REAL).concurrent("antigravity models — real", { tags: ["kind/live", "feature/translator"] }, () => {
   for (const model of AG_MODELS) {
     it(`${model}: simple prompt`, async () => {
       const { status, json, text } = await callChat(SIMPLE_BODY(model));

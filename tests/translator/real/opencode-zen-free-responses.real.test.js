@@ -99,7 +99,7 @@ const WEATHER_TOOL = {
   },
 };
 
-describe.skipIf(!RUN_REAL)(`REAL zen free responses 直通 (${MODEL})`, () => {
+describe.skipIf(!RUN_REAL)(`REAL zen free responses 直通 (${MODEL})`, { tags: ["kind/live", "feature/translator"] }, () => {
   it(
     "streams a full Responses SSE lifecycle through the executor fingerprint",
     async () => {

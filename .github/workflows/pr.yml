@@ -64,8 +64,27 @@ jobs:
       - name: Design lint (raw controls and colors; baseline in scripts/ci/design-lint-baseline.txt)
         run: node scripts/ci/design-lint.mjs
 
-      - name: Test
-        run: bunx vp test run --coverage --coverage.reportOnFailure --reporter=default --reporter=json --outputFile=vitest-report.json || true
+      - name: Restore Next build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .next/cache
+          key: next-pr-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('src/**', 'open-sse/**', 'next.config.mjs') }}
+          restore-keys: next-pr-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+
+      - name: Build
+        env:
+          DATA_DIR: ${{ runner.temp }}/regent-build
+        run: bun run build
+
+      - name: Save Next build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: .next/cache
+          key: next-pr-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('src/**', 'open-sse/**', 'next.config.mjs') }}
+
+      - name: Test (fast tier)
+        run: bun run test:fast --coverage --coverage.reportOnFailure --reporter=default --reporter=json --outputFile=vitest-report.json || true
 
       - name: Fail on any test failure (except tests/__baseline__/known-fails.txt, kept empty)
         run: node scripts/ci/compare-tests.mjs vitest-report.json
