@@ -31,8 +31,8 @@ export async function readBounded(stream, limit, signal, oversizedStatus = 413) 
   }
 }
 
-export async function convertAudio(file, signal) {
-  const directory = await mkdtemp(join(tmpdir(), "regent-codex-stt-"));
+export async function convertAudio(file, signal, { tempRoot = tmpdir(), makeTempDir = mkdtemp } = {}) {
+  const directory = await makeTempDir(join(tempRoot, "regent-codex-stt-"));
   try {
     const input = join(directory, "input");
     await writeFile(input, Buffer.from(await file.arrayBuffer()), { mode: 0o600 });
