@@ -196,6 +196,66 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock.mock.calls[0][1].dispatcher).toBe(freshDispatcher);
   });
 
+  it("reuses a proxy tunnel but bypasses it for a fresh request", async () => {
+    const { createServer } = await import("node:http");
+    const { once } = await import("node:events");
+    const { setImmediate } = await import("node:timers/promises");
+    const { proxyAwareFetch } = await import("../../open-sse/utils/proxyFetch.js");
+    const tunnels = new Map();
+    const origin = createServer((request, response) => {
+      response.end(String(tunnels.get(request.socket)));
+    });
+    const proxy = createServer();
+    proxy.on("connect", (_, socket) => {
+      tunnels.set(socket, tunnels.size + 1);
+      socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      origin.emit("connection", socket);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    const url = `http://127.0.0.1:${proxy.address().port}`;
+    const send = async (forceFreshSocket = false) => {
+      const response = await proxyAwareFetch("http://origin.invalid/test", {}, { enabled: true, url, strictProxy: true, forceFreshSocket });
+      const tunnel = await response.text();
+      await setImmediate();
+      return tunnel;
+    };
+    try {
+      expect(await send()).toBe("1");
+      expect(await send()).toBe("1");
+      expect(await send(true)).toBe("2");
+      expect(await send()).toBe("1");
+    } finally {
+      for (const socket of tunnels.keys()) socket.destroy();
+      await new Promise(resolve => proxy.close(resolve));
+    }
+  });
+
+  it("replays once on a fresh tunnel when a proxied request dies on a stale socket", async () => {
+    const stale = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.doMock("undici", async () => {
+      const actual = await vi.importActual("undici");
+      class ProxyAgent extends actual.Agent {}
+      return { ...actual, ProxyAgent, fetch: fetchMock };
+    });
+
+    const { proxyAwareFetch, resetDirectDispatchersForTests } = await import("../../open-sse/utils/proxyFetch.js");
+    resetDirectDispatchersForTests();
+
+    const res = await proxyAwareFetch(
+      "https://api.anthropic.com/v1/messages",
+      { method: "POST", body: "{}" },
+      { enabled: true, url: "http://127.0.0.1:8888", strictProxy: true }
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].dispatcher).not.toBe(fetchMock.mock.calls[0][1].dispatcher);
+  });
+
   it("BaseExecutor.execute sets forceFreshSocket=true when retrying after connect timeout or 502", async () => {
     const fetchMock = vi.fn();
     vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));

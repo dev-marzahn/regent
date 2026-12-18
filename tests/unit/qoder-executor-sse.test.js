@@ -24,8 +24,8 @@ const frame = (statusCodeValue, body) => `data: ${JSON.stringify({ statusCodeVal
 const okEnvelope = (body) => frame(200, body);
 const duplicateErr = '{"code":"103","message":"Duplicate request"}';
 
-function upstream(chunks, { status = 200, keepOpen = false } = {}) {
-  const cancel = vi.fn();
+function upstream(chunks, { status = 200, keepOpen = false, onCancel } = {}) {
+  const cancel = vi.fn(onCancel);
   const response = new Response(
     new ReadableStream({
       start(controller) {
@@ -39,8 +39,11 @@ function upstream(chunks, { status = 200, keepOpen = false } = {}) {
   return { response, cancel };
 }
 
-async function runQoder(chunks, { messages, status = 200, keepOpen = false, model = "auto" } = {}) {
-  const up = upstream(chunks, { status, keepOpen });
+async function runQoder(
+  chunks,
+  { messages, status = 200, keepOpen = false, model = "auto", onCancel } = {},
+) {
+  const up = upstream(chunks, { status, keepOpen, onCancel });
   fetchMock.mockResolvedValueOnce(up.response);
   const result = await new QoderExecutor().execute({
     model,
@@ -191,6 +194,36 @@ describe("QoderExecutor billing and first-frame error handling", () => {
 
     const { response: nonOk } = await runQoder(["not ok"], { status: 500 });
     expect(nonOk.status).toBe(500);
+  });
+
+  it("cancels the upstream reader before returning a non-queue first-frame error", async () => {
+    let cancelSettled = false;
+    const { response, cancel } = await runQoder([frame(500, "upstream failure")], {
+      keepOpen: true,
+      onCancel: async () => {
+        await Promise.resolve();
+        cancelSettled = true;
+      },
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancelSettled).toBe(true);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: { message: "upstream failure", code: 500 },
+    });
+  });
+
+  it("returns the billing error even when cancelling the upstream rejects", async () => {
+    const billingBody = '{"code":"110","message":"Billing daily count exceeded"}';
+    const { response, cancel } = await runQoder([frame(403, billingBody)], {
+      keepOpen: true,
+      onCancel: () => Promise.reject(new Error("stream cancel failed")),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: { message: billingBody, code: 403 },
+    });
   });
 });
 

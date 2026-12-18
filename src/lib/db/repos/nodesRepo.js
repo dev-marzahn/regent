@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
+import { modelsChanged } from "../modelChanges.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { emitLive } from "../../liveEvents.js";
@@ -67,6 +68,7 @@ export async function createProviderNode(data) {
     updatedAt: now,
   };
   upsert(db, node);
+  await modelsChanged();
   emitLive("providers");
   return node;
 }
@@ -81,6 +83,7 @@ export async function updateProviderNode(id, data) {
     upsert(db, merged);
     result = merged;
   });
+  await modelsChanged();
   emitLive("providers");
   return result;
 }
@@ -95,6 +98,7 @@ export async function deleteProviderNode(id) {
     db.run(`DELETE FROM providerNodes WHERE id = ?`, [id]);
     db.run(`DELETE FROM kv WHERE scope = 'customModels' AND key LIKE ?`, [`${id}|%`]);
   });
+  await modelsChanged();
   emitLive("providers");
   return removed;
 }

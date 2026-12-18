@@ -1,50 +1,56 @@
 // RTK port: compress tool_result content in LLM request bodies
 // Applied in chatCore on the source-format body, before translateRequest.
-import { RAW_CAP, MIN_COMPRESS_SIZE } from "./constants.js";
+import { RAW_CAP, MIN_COMPRESS_SIZE, NORMALIZE_MIN_CHARS } from "./constants.js";
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
 
-const READ_TOOL_NAME_RE = /(?:^|__|[:./])(read|read_file|readfile|file_read|view_file)$/i;
+const RE_ANSI_CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+const RE_ANSI_OSC = /\x1b\][\s\S]*?(?:\x07|\x1b\\)/g;
+const READ_TOOL_NAME_RE = /(?:^|__|[:./])(read|read_file|read_file_v2|readfile|file_read|view|view_file)$/i;
 
-function isReadToolName(name) {
+function isReadTool(name) {
   return typeof name === "string" && READ_TOOL_NAME_RE.test(name.trim());
 }
 
-function collectReadToolCallIds(items) {
-  const ids = new Set();
+export function normalizeToolResult(text) {
+  if (typeof text !== "string" || text.length < NORMALIZE_MIN_CHARS) return text;
+
+  let out = text;
+  if (out.includes("\x1b")) {
+    out = out.replace(RE_ANSI_OSC, "").replace(RE_ANSI_CSI, "");
+  }
+  out = out.split("\n").map(normalizeLine).join("\n");
+
+  return out.length < text.length ? out : text;
+}
+
+function normalizeLine(line) {
+  let l = line.endsWith("\r") ? line.slice(0, -1) : line;
+  const lastCr = l.lastIndexOf("\r");
+  if (lastCr !== -1) l = l.slice(lastCr + 1);
+  return l.trimEnd();
+}
+
+function buildToolNameMap(items, originalNames) {
+  const map = new Map();
   for (const msg of items) {
     if (!msg) continue;
-    if (msg.type === "function_call" && msg.call_id && isReadToolName(msg.name)) {
-      ids.add(msg.call_id);
-      continue;
+    if (Array.isArray(msg.content)) {
+      for (const block of msg.content) {
+        if (block?.type === "tool_use" && block.id && block.name) map.set(block.id, originalNames?.get(block.name) ?? block.name);
+      }
     }
     if (Array.isArray(msg.tool_calls)) {
       for (const tc of msg.tool_calls) {
-        if (tc?.id && isReadToolName(tc.function?.name || tc.name)) ids.add(tc.id);
+        const name = tc?.function?.name || tc?.name;
+        if (tc?.id && name) map.set(tc.id, name);
       }
     }
-    if (Array.isArray(msg.content)) {
-      for (const block of msg.content) {
-        if (block?.type === "tool_use" && block.id && isReadToolName(block.name)) ids.add(block.id);
-      }
-    }
+    if (msg.type === "function_call" && msg.call_id && msg.name) map.set(msg.call_id, msg.name);
   }
-  return ids;
+  return map;
 }
-
-function collectKiroReadToolUseIds(messages) {
-  const ids = new Set();
-  for (const msg of messages) {
-    const toolUses = msg?.assistantResponseMessage?.toolUses;
-    if (!Array.isArray(toolUses)) continue;
-    for (const tu of toolUses) {
-      if (tu?.toolUseId && isReadToolName(tu.name)) ids.add(tu.toolUseId);
-    }
-  }
-  return ids;
-}
-
-export function compressMessages(body, enabled) {
+export function compressMessages(body, enabled, originalNames) {
   if (!enabled) return null;
   if (!body) return null;
 
@@ -59,20 +65,20 @@ export function compressMessages(body, enabled) {
 
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
-    const readIds = collectReadToolCallIds(items);
+    const toolNames = buildToolNameMap(items, originalNames);
     for (let i = 0; i < items.length; i++) {
       const msg = items[i];
       if (!msg) continue;
 
       if (msg.type === "function_call_output") {
-        if (msg.call_id && readIds.has(msg.call_id)) continue;
+        const toolName = toolNames.get(msg.call_id);
         if (typeof msg.output === "string") {
-          msg.output = compressText(msg.output, stats, "openai-responses-string");
+          msg.output = compressText(msg.output, stats, "openai-responses-string", toolName);
         } else if (Array.isArray(msg.output)) {
           for (let k = 0; k < msg.output.length; k++) {
             const part = msg.output[k];
             if (part && part.type === "input_text" && typeof part.text === "string") {
-              part.text = compressText(part.text, stats, "openai-responses-array");
+              part.text = compressText(part.text, stats, "openai-responses-array", toolName);
             }
           }
         }
@@ -80,19 +86,18 @@ export function compressMessages(body, enabled) {
       }
 
       if (msg.role === "tool" && typeof msg.content === "string") {
-        if (msg.tool_call_id && readIds.has(msg.tool_call_id)) continue;
-        msg.content = compressText(msg.content, stats, "openai-tool");
+        msg.content = compressText(msg.content, stats, "openai-tool", toolNames.get(msg.tool_call_id));
         continue;
       }
 
       if (!Array.isArray(msg.content)) continue;
 
       if (msg.role === "tool") {
-        if (msg.tool_call_id && readIds.has(msg.tool_call_id)) continue;
+        const toolName = toolNames.get(msg.tool_call_id);
         for (let k = 0; k < msg.content.length; k++) {
           const part = msg.content[k];
           if (part && part.type === "text" && typeof part.text === "string") {
-            part.text = compressText(part.text, stats, "openai-tool-array");
+            part.text = compressText(part.text, stats, "openai-tool-array", toolName);
           }
         }
         continue;
@@ -102,15 +107,15 @@ export function compressMessages(body, enabled) {
         const block = msg.content[j];
         if (!block || block.type !== "tool_result") continue;
         if (block.is_error === true) continue;
-        if (block.tool_use_id && readIds.has(block.tool_use_id)) continue;
 
+        const toolName = toolNames.get(block.tool_use_id);
         if (typeof block.content === "string") {
-          block.content = compressText(block.content, stats, "claude-string");
+          block.content = compressText(block.content, stats, "claude-string", toolName);
         } else if (Array.isArray(block.content)) {
           for (let k = 0; k < block.content.length; k++) {
             const part = block.content[k];
             if (part && part.type === "text" && typeof part.text === "string") {
-              part.text = compressText(part.text, stats, "claude-array");
+              part.text = compressText(part.text, stats, "claude-array", toolName);
             }
           }
         }
@@ -129,20 +134,20 @@ function compressKiroFormat(body, enabled) {
     const state = body.conversationState;
     const allMessages = [...(Array.isArray(state?.history) ? state.history : [])];
     if (state?.currentMessage) allMessages.push(state.currentMessage);
-    const readIds = collectKiroReadToolUseIds(allMessages);
 
+    const toolNames = buildKiroToolNameMap(allMessages);
     for (const msg of allMessages) {
       const toolResults = msg?.userInputMessage?.userInputMessageContext?.toolResults;
       if (!Array.isArray(toolResults)) continue;
 
       for (const tr of toolResults) {
         if (tr.status === "error") continue;
-        if (tr.toolUseId && readIds.has(tr.toolUseId)) continue;
         if (!Array.isArray(tr.content)) continue;
 
+        const toolName = toolNames.get(tr.toolUseId);
         for (const part of tr.content) {
           if (part && typeof part.text === "string") {
-            part.text = compressText(part.text, stats, "kiro-tool-result");
+            part.text = compressText(part.text, stats, "kiro-tool-result", toolName);
           }
         }
       }
@@ -154,7 +159,19 @@ function compressKiroFormat(body, enabled) {
   return stats;
 }
 
-function compressText(text, stats, shape) {
+function buildKiroToolNameMap(messages) {
+  const map = new Map();
+  for (const msg of messages) {
+    const uses = msg?.assistantResponseMessage?.toolUses;
+    if (!Array.isArray(uses)) continue;
+    for (const use of uses) {
+      if (use?.toolUseId && use?.name) map.set(use.toolUseId, use.name);
+    }
+  }
+  return map;
+}
+
+function compressText(text, stats, shape, toolName) {
   const bytesIn = text.length;
   stats.bytesBefore += bytesIn;
 
@@ -163,22 +180,27 @@ function compressText(text, stats, shape) {
     return text;
   }
 
-  const fn = autoDetectFilter(text);
-  if (!fn) {
+  if (isReadTool(toolName)) {
     stats.bytesAfter += bytesIn;
     return text;
   }
 
-  const out = safeApply(fn, text);
+  const base = toolName ? normalizeToolResult(text) : text;
+  const fn = autoDetectFilter(base);
+  let out = fn ? safeApply(fn, base) : base;
 
-  // Safety: never return empty, never grow the input
+  if (!out || out.length === 0 || out.length >= bytesIn) out = base;
   if (!out || out.length === 0 || out.length >= bytesIn) {
     stats.bytesAfter += bytesIn;
     return text;
   }
 
   stats.bytesAfter += out.length;
-  stats.hits.push({ shape, filter: fn.filterName || fn.name, saved: bytesIn - out.length });
+  stats.hits.push({
+    shape,
+    filter: fn && out !== base ? fn.filterName || fn.name : "normalize",
+    saved: bytesIn - out.length
+  });
   return out;
 }
 

@@ -14,11 +14,11 @@ const STTCFG = {
 };
 const CRED = { apiKey: "AIza-TEST" };
 const LIVE_ID = "probe-live-capability-1";
-const SETUP_COMPLETE = { serverContent: { setupComplete: true } };
+const SETUP_COMPLETE = { setupComplete: {} };
 const TURN_COMPLETE = { serverContent: { turnComplete: true } };
 
 function mkFile() {
-  return new File([new Uint8Array([1, 2, 3, 4])], "a.wav", { type: "audio/wav" });
+  return new File([new Uint8Array([1, 2, 3, 4])], "a.pcm", { type: "audio/pcm;rate=16000" });
 }
 
 function mkFormData(extra = {}) {
@@ -35,8 +35,9 @@ class FakeWS {
   static CLOSING = 2;
   static CLOSED = 3;
 
-  constructor(url) {
+  constructor(url, options) {
     this.url = url;
+    this.options = options;
     this.sent = [];
     this.readyState = FakeWS.CONNECTING;
     this.closed = false;
@@ -205,14 +206,17 @@ describe("Live transport dispatch", () => {
 
     const audioIdx = ws.sent.findIndex((f) => f.realtimeInput);
     expect(audioIdx).toBeGreaterThanOrEqual(1);
-    const media = ws.sent[audioIdx].realtimeInput.mediaChunks;
-    expect(Array.isArray(media)).toBe(true);
-    expect(typeof media[0].data).toBe("string");
-    expect(Buffer.from(media[0].data, "base64").length).toBeGreaterThan(0);
+    const media = ws.sent[audioIdx].realtimeInput.audio;
+    expect(media.mimeType).toBe("audio/pcm;rate=16000");
+    expect(Buffer.from(media.data, "base64")).toEqual(Buffer.from([1, 2, 3, 4]));
+    expect(ws.sent.at(-1)).toEqual({ realtimeInput: { audioStreamEnd: true } });
 
-    expect(ws.url).toContain("wss://");
-    expect(ws.url).toContain("bidiGenerateContent");
-    expect(ws.url).toContain(LIVE_ID);
+    const url = new URL(ws.url);
+    expect(url.origin).toBe("wss://generativelanguage.googleapis.com");
+    expect(url.pathname).toBe("/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+    expect(url.search).toBe("");
+    expect(ws.url).not.toContain(CRED.apiKey);
+    expect(ws.options.headers).toEqual({ "x-goog-api-key": CRED.apiKey });
   });
 
   it("an ordinary gemini model still transcribes over REST generateContent", async () => {

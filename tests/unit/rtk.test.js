@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vite-plus/test";
-import { compressMessages, formatRtkLog } from "../../open-sse/rtk/index.js";
+import { translateRequest } from "../../open-sse/translator/index.js";
+import { compressMessages, formatRtkLog, normalizeToolResult } from "../../open-sse/rtk/index.js";
 import { gitDiff } from "../../open-sse/rtk/filters/gitDiff.js";
 import { gitStatus } from "../../open-sse/rtk/filters/gitStatus.js";
 import { grep } from "../../open-sse/rtk/filters/grep.js";
@@ -10,6 +11,8 @@ import { tree } from "../../open-sse/rtk/filters/tree.js";
 import { smartTruncate } from "../../open-sse/rtk/filters/smartTruncate.js";
 import { readNumbered } from "../../open-sse/rtk/filters/readNumbered.js";
 import { searchList } from "../../open-sse/rtk/filters/searchList.js";
+import { pytest } from "../../open-sse/rtk/filters/pytest.js";
+import { goTest, isGoTestJson } from "../../open-sse/rtk/filters/goTest.js";
 import { gitLog } from "../../open-sse/rtk/filters/gitLog.js";
 import { autoDetectFilter } from "../../open-sse/rtk/autodetect.js";
 import { safeApply } from "../../open-sse/rtk/applyFilter.js";
@@ -639,6 +642,13 @@ describe("compressMessages lossy filters disabled", () => {
         { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_mcp_read", content: repeatedFile }] },
       ],
     };
+    const translated = translateRequest("claude", "claude", "claude-sonnet-4-5", {
+      ...structuredClone(mcpBody), tools: [{ name: "mcp__fs__read_file", input_schema: { type: "object" } }],
+    }, true, { accessToken: "sk-ant-oat-demo" }, "claude");
+    const blocks = translated.messages.flatMap(message => message.content);
+    expect(blocks.find(block => block.type === "tool_use").name).toBe("mcp__fs__read_file_ide");
+    compressMessages(translated, true, translated._toolNameMap);
+    expect(blocks.find(block => block.type === "tool_result").content).toBe(repeatedFile);
     const mcpStats = compressMessages(mcpBody, true);
     expect(mcpBody.messages[1].content[0].content).toBe(repeatedFile);
     expect(mcpStats.hits).toHaveLength(0);
@@ -685,6 +695,238 @@ describe("compressMessages lossy filters disabled", () => {
     expect(out).toContain("Thumbs.db  512B");
     expect(out).toContain(".git  42B");
     expect(out).toContain("Summary: 3 files, 1 dirs");
+  });
+});
+
+describe("pytest filter (failure-preserving port)", () => {
+  const longAssertion = `E       AssertionError: ${"expected a very long value ".repeat(10)}`;
+
+  function makePytest() {
+    return [
+      "============================= test session starts =============================",
+      "platform darwin -- Python 3.12.0, pytest-8.0.0",
+      "collected 3 items",
+      "",
+      "tests/test_user.py ..F                                                   [100%]",
+      "",
+      "================================== FAILURES ===================================",
+      "_____________________________ test_get_user_id _______________________________",
+      "",
+      "    def test_get_user_id():",
+      ">       assert get_user_id() == 42",
+      longAssertion,
+      "",
+      "tests/test_user.py:12: AssertionError",
+      "=========================== short test summary info ===========================",
+      "FAILED tests/test_user.py::test_get_user_id - AssertionError",
+      "========================= 1 failed, 2 passed in 0.42s ========================="
+    ].join("\n");
+  }
+
+  it("keeps the whole FAILURES section verbatim and uncapped", () => {
+    const input = makePytest();
+    const out = pytest(input);
+    expect(out.startsWith("================================== FAILURES")).toBe(true);
+    expect(out).not.toContain("test session starts");
+    expect(out).toContain(longAssertion);
+    expect(out).toContain("tests/test_user.py:12: AssertionError");
+    expect(out).toContain("1 failed, 2 passed in 0.42s");
+  });
+
+  it("keeps an ERRORS (setup error) section and strips ANSI", () => {
+    const input = [
+      "=== test session starts ===",
+      "collected 1 item",
+      "",
+      "============================ ERRORS ============================",
+      "____________________ ERROR at setup of test_db ____________________",
+      "\x1b[31mE   RuntimeError: no database\x1b[0m",
+      "=========================== short test summary info ===========================",
+      "ERROR tests/test_db.py::test_db - RuntimeError",
+      "=============================== 1 error in 0.1s ==============================="
+    ].join("\n");
+    const out = pytest(input);
+    expect(out.startsWith("============================ ERRORS")).toBe(true);
+    expect(out).toContain("RuntimeError: no database");
+    expect(out).not.toContain("\x1b");
+    expect(out).toContain("1 error in 0.1s");
+  });
+
+  it("leaves all-pass output untouched", () => {
+    const input = ["=== test session starts ===", "tests/a.py ..", "=== 2 passed in 0.1s ==="].join("\n");
+    expect(pytest(input)).toBe(input);
+  });
+
+  it("is auto-detected and applied through compressMessages", () => {
+    expect(autoDetectFilter(makePytest())).toBe(pytest);
+    const body = { messages: [{ role: "tool", tool_call_id: "t1", content: makePytest() }] };
+    const stats = compressMessages(body, true);
+    expect(stats.hits[0].filter).toBe("pytest");
+    expect(body.messages[0].content).toContain(longAssertion);
+  });
+});
+
+describe("go test -json filter (failure-preserving port)", () => {
+  const ev = (obj) => JSON.stringify(obj);
+  const longExpected = `        expected: ${"x".repeat(180)}`;
+  const longGot = `        got:      ${"y".repeat(180)}`;
+
+  function makeGoJson() {
+    return [
+      ev({ Action: "start", Package: "example.com/proj" }),
+      ev({ Action: "run", Package: "example.com/proj", Test: "TestOK" }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestOK", Output: "=== RUN   TestOK\n" }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestOK", Output: "--- PASS: TestOK (0.00s)\n" }),
+      ev({ Action: "pass", Package: "example.com/proj", Test: "TestOK", Elapsed: 0 }),
+      ev({ Action: "run", Package: "example.com/proj", Test: "TestFail" }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestFail", Output: "=== RUN   TestFail\n" }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestFail", Output: "    main_test.go:42: values differ\n" }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestFail", Output: `${longExpected}\n` }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestFail", Output: `${longGot}\n` }),
+      ev({ Action: "output", Package: "example.com/proj", Test: "TestFail", Output: "--- FAIL: TestFail (0.00s)\n" }),
+      ev({ Action: "fail", Package: "example.com/proj", Test: "TestFail", Elapsed: 0 }),
+      ev({ Action: "fail", Package: "example.com/proj", Elapsed: 0.1 })
+    ].join("\n");
+  }
+
+  it("keeps every failed-test output line verbatim (no 5-line cap, no truncation)", () => {
+    const out = goTest(makeGoJson());
+    expect(out).toContain("Go test: 1 passed, 1 failed in 1 packages");
+    expect(out).toContain("main_test.go:42: values differ");
+    expect(out).toContain(longExpected.trim());
+    expect(out).toContain(longGot.trim());
+    expect(out).toContain("--- FAIL: TestFail");
+  });
+
+  it("drops passing-test output but keeps the counts", () => {
+    const out = goTest(makeGoJson());
+    expect(out).not.toContain("--- PASS: TestOK");
+  });
+
+  it("returns non-JSON input untouched", () => {
+    const input = "not a go test stream\n{\"Action\":\"pass\"}";
+    expect(isGoTestJson(input)).toBe(false);
+    expect(goTest(input)).toBe(input);
+  });
+
+  it("keeps build errors verbatim", () => {
+    const input = [
+      ev({ ImportPath: "example.com/proj", Action: "build-output", Output: "# example.com/proj\n" }),
+      ev({ ImportPath: "example.com/proj", Action: "build-output", Output: "./main.go:4:2: undefined: missingThing\n" }),
+      ev({ ImportPath: "example.com/proj", Action: "build-fail" }),
+      ev({ Action: "start", Package: "example.com/proj" }),
+      ev({ Action: "fail", Package: "example.com/proj", Elapsed: 0, FailedBuild: "example.com/proj" })
+    ].join("\n");
+    const out = goTest(input);
+    expect(out).toContain("Go test: 0 passed, 1 failed");
+    expect(out).toContain("./main.go:4:2: undefined: missingThing");
+    expect(out).not.toContain("# example.com/proj");
+  });
+
+  it("keeps package-level failure output (panic/timeout)", () => {
+    const input = [
+      ev({ Action: "start", Package: "example.com/proj" }),
+      ev({ Action: "output", Package: "example.com/proj", Output: "panic: runtime error: index out of range\n" }),
+      ev({ Action: "fail", Package: "example.com/proj", Elapsed: 0 })
+    ].join("\n");
+    const out = goTest(input);
+    expect(out).toContain("Go test: 0 passed, 1 failed");
+    expect(out).toContain("panic: runtime error: index out of range");
+    expect(out).toContain("[FAIL]");
+  });
+
+  it("counts skips and handles several packages", () => {
+    const input = [
+      ev({ Action: "pass", Package: "example.com/a", Test: "TestA", Elapsed: 0 }),
+      ev({ Action: "skip", Package: "example.com/a", Test: "TestSkip" }),
+      ev({ Action: "fail", Package: "example.com/b", Test: "TestB", Elapsed: 0 }),
+      ev({ Action: "output", Package: "example.com/b", Test: "TestB", Output: "b_test.go:9: boom\n" })
+    ].join("\n");
+    const out = goTest(input);
+    expect(out).toContain("Go test: 1 passed, 1 failed, 1 skipped in 2 packages");
+    expect(out).toContain("b_test.go:9: boom");
+  });
+
+  it("keeps non-JSON residual lines and tolerates a BOM", () => {
+    const input = "﻿" + ev({ Action: "start", Package: "example.com/proj" }) +
+      "\ngo: downloading example.com/x\ngo: downloading done\n" +
+      ev({ Action: "pass", Package: "example.com/proj", Test: "TestOK" });
+    expect(isGoTestJson(input)).toBe(true);
+    const out = goTest(input);
+    expect(out).toContain("Go test: 1 passed, 0 failed");
+    expect(out).toContain("go: downloading example.com/x");
+  });
+
+  it("keeps a stream with no test evidence untouched", () => {
+    const input = ev({ Action: "start", Package: "example.com/proj" });
+    expect(isGoTestJson(input)).toBe(true);
+    expect(goTest(input)).toBe(input);
+  });
+
+  it("is auto-detected and applied through compressMessages", () => {
+    expect(autoDetectFilter(makeGoJson())).toBe(goTest);
+    const body = { messages: [{ role: "tool", tool_call_id: "t1", content: makeGoJson() }] };
+    const stats = compressMessages(body, true);
+    expect(stats.hits[0].filter).toBe("go-test");
+    expect(body.messages[0].content).toContain(longExpected.trim());
+  });
+});
+
+describe("normalize stage (upstream proxy normalize)", () => {
+  function toolRoundTrip(toolName, text) {
+    const body = {
+      messages: [
+        { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: toolName, arguments: "{}" } }] },
+        { role: "tool", tool_call_id: "c1", content: text }
+      ]
+    };
+    return { stats: compressMessages(body, true), out: body.messages[1].content };
+  }
+
+  const padLines = Array.from({ length: 20 }, (_, i) => `unique output line ${i} with some padding text`).join("\n");
+
+  it("strips ANSI CSI/OSC and trailing whitespace", () => {
+    const input = `\x1b[32mGREEN\x1b[0m ok\x1b]0;title\x07   \n${padLines}`;
+    const out = normalizeToolResult(input);
+    expect(out).not.toContain("\x1b");
+    expect(out).toContain("GREEN ok");
+    expect(out.split("\n")[0]).toBe("GREEN ok");
+  });
+
+  it("keeps only the final segment of a \\r progress redraw", () => {
+    const input = `progress 10%\rprogress 50%\rprogress 100%\n${padLines}`;
+    expect(normalizeToolResult(input)).toContain("progress 100%");
+    expect(normalizeToolResult(input)).not.toContain("progress 10%");
+  });
+
+  it("turns CRLF into LF and trims trailing blanks", () => {
+    const input = `line one   \r\nline two\r\n${padLines}`;
+    const out = normalizeToolResult(input);
+    expect(out.startsWith("line one\nline two\n")).toBe(true);
+    expect(out).not.toContain("\r");
+  });
+
+  it("leaves sub-floor text untouched", () => {
+    const input = "\x1b[31mred\x1b[0m  ";
+    expect(normalizeToolResult(input)).toBe(input);
+  });
+
+  it("never touches Read results (a later Edit may quote them)", () => {
+    const input = `\x1b[32m${"x".repeat(600)}\x1b[0m`;
+    const { out } = toolRoundTrip("Read", input);
+    expect(out).toBe(input);
+  });
+
+  it("normalises known non-Read tool output", () => {
+    const input = `\x1b[32m${padLines.replace(/\n/g, "\x1b[0m\n\x1b[32m")}\x1b[0m`;
+    const { out } = toolRoundTrip("Bash", input);
+    expect(out).not.toContain("\x1b");
+  });
+
+  it("does not normalise a tool result with no known tool name", () => {
+    const input = `\x1b[32m${padLines}\x1b[0m`;
+    const { out } = toolRoundTrip(undefined, input);
+    expect(out).toBe(input);
   });
 });
 

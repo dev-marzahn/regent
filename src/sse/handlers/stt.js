@@ -13,6 +13,7 @@ import * as log from "../utils/logger.js";
 import { enforceBudget } from "@/sse/services/budget.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy.js";
+import { proxyOptionsFromCredentials } from "open-sse/utils/proxyScope.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
@@ -150,11 +151,14 @@ export async function handleStt(request) {
 // Credentialed — account fallback loop
 async function transcribeWithAccounts({ request, provider, model, modelStr, formData, modelTransport, apiKey, apiKeyId }) {
   const excludeConnectionIds = new Set();
+  const isXai = provider === "xai";
   let lastError = null;
   let lastStatus = null;
 
   while (true) {
-    let credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    let credentials = isXai
+      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey" })
+      : await getProviderCredentials(provider, excludeConnectionIds, model);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
@@ -174,7 +178,7 @@ async function transcribeWithAccounts({ request, provider, model, modelStr, form
       if (isCodex) credentials = await checkAndRefreshToken(provider, credentials);
       const proxyOptions = isCodex
         ? await resolveConnectionProxyConfig(credentials._connection?.providerSpecificData || credentials.providerSpecificData)
-        : undefined;
+        : isXai ? proxyOptionsFromCredentials(credentials) : undefined;
       const args = { provider, model, formData, credentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport, signal: request.signal, proxyOptions };
       result = await handleSttCore(args);
       if (isCodex && result.status === 401 && credentials.refreshToken && !request.signal.aborted) {
@@ -191,7 +195,7 @@ async function transcribeWithAccounts({ request, provider, model, modelStr, form
       return errorResponse(HTTP_STATUS.BAD_GATEWAY, "STT credential or transport failure");
     }
 
-    if (request.signal.aborted) return errorResponse(504, "Transcription cancelled");
+    if (request.signal?.aborted) return errorResponse(504, "Transcription cancelled");
     // Refusals the gateway made itself (bad audio, capacity, a timeout) say nothing about
     // the account: hand them back without marking it. A down account proxy skips the
     // account, again without marking it.
@@ -202,6 +206,10 @@ async function transcribeWithAccounts({ request, provider, model, modelStr, form
       continue;
     }
     if (result.local === "request" || (provider === "codex" && [400, 413, 504].includes(result.status))) {
+      return result.response || errorResponse(result.status, result.error);
+    }
+
+    if (isXai && [400, 413, 415, 422, 504].includes(result.status)) {
       return result.response || errorResponse(result.status, result.error);
     }
 

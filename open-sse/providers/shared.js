@@ -29,7 +29,8 @@ export function mapStainlessArch() {
 export const ANTHROPIC_API_VERSION = "2023-06-01";
 // Floor version only; the live value comes from npm (utils/claudeCliVersion.js)
 // and outbound claude-cli/x.y.z headers are rewritten in proxyAwareFetch.
-export const CLAUDE_CLI_VERSION = "2.1.322";
+export const CLAUDE_CLI_VERSION = "2.1.337";
+export const CLAUDE_CODE_ENTRYPOINT = "cli";
 setClaudeCliFallback(CLAUDE_CLI_VERSION);
 
 // Shared Claude-compatible API headers (reused across claude-format providers)
@@ -56,38 +57,72 @@ export const CLAUDE_CLI_SPOOF_HEADERS = {
   "X-Stainless-Timeout": "600"
 };
 
-const ANTHROPIC_BETA_BASE = [
-  "claude-code-20250219",
-  "oauth-2025-04-20",
-  "interleaved-thinking-2025-05-14",
-  "context-management-2025-06-27",
-  "prompt-caching-scope-2026-01-05",
-  "structured-outputs-2025-12-15",
-  "fast-mode-2026-02-01",
-  "redact-thinking-2026-02-12",
-  "token-efficient-tools-2026-03-28",
-];
-const ANTHROPIC_BETA_HEAVY_AGENT = ["advanced-tool-use-2025-11-20", "effort-2025-11-24"];
+export const ANTHROPIC_BETA = Object.freeze({
+  CLAUDE_CODE: "claude-code-20250219",
+  OAUTH: "oauth-2025-04-20",
+  CONTEXT_1M: "context-1m-2025-08-07",
+  INTERLEAVED_THINKING: "interleaved-thinking-2025-05-14",
+  REDACT_THINKING: "redact-thinking-2026-02-12",
+  THINKING_TOKEN_COUNT: "thinking-token-count-2026-05-13",
+  CONTEXT_MANAGEMENT: "context-management-2025-06-27",
+  PROMPT_CACHING_SCOPE: "prompt-caching-scope-2026-01-05",
+  TOKEN_EFFICIENT_TOOLS: "token-efficient-tools-2026-03-28",
+  MID_CONVERSATION_SYSTEM: "mid-conversation-system-2026-04-07",
+  MID_CONVERSATION_OUTPUT_CONFIG: "mid-conversation-output-config-2026-07-01",
+  MID_CONVERSATION_TOOL_CHANGES: "mid-conversation-tool-changes-2026-07-01",
+  MID_CONVERSATION_CLEAR_AT: "mid-conversation-system-clear-at-2026-08-21",
+  PER_TURN_CONTROL: "per-turn-control-2026-07-01",
+  TIMING: "timing-2026-09-09",
+  INLINE_TOOLS: "inline-tools-2026-09-15",
+  DANGEROUS_TOOL_USE: "dangerous-tool-use-2026-09-03",
+  ADVISOR_TOOL: "advisor-tool-2026-03-01",
+  ADVANCED_TOOL_USE: "advanced-tool-use-2025-11-20",
+  EFFORT: "effort-2025-11-24",
+  SERVER_SIDE_FALLBACK: "server-side-fallback-2026-06-01",
+  FALLBACK_CREDIT: "fallback-credit-2026-06-01",
+  STRUCTURED_OUTPUTS: "structured-outputs-2025-12-15",
+  THINKING_DISPLAY_UPDATES: "thinking-display-updates-2026-08-18",
+  THINKING_BINDING: "thinking-binding-controls-2026-08-01",
+  THINKING_RESUMPTION: "thinking-resumption-2026-07-17",
+  EXTENDED_CACHE_TTL: "extended-cache-ttl-2025-04-11",
+  PROMPT_CACHING_EVICT: "prompt-caching-evict-2026-05-12",
+  CACHE_DIAGNOSIS: "cache-diagnosis-2026-04-07",
+  FAST_MODE: "fast-mode-2026-02-01",
+  AFK_MODE: "afk-mode-2026-01-31",
+});
 
-// Heavy-agent beta flags are gated to opus/sonnet — cheaper models don't need them.
-// `redact-thinking` asks Anthropic to return signature-only thinking blocks, which
-// is right for clients that never render thinking but blanks the summaries a
-// client explicitly requested with `thinking.display: "summarized"`.
-const ANTHROPIC_BETA_REDACT_THINKING = "redact-thinking-2026-02-12";
+const ANTHROPIC_BETA_BASE = [
+  ANTHROPIC_BETA.CLAUDE_CODE,
+  ANTHROPIC_BETA.OAUTH,
+  ANTHROPIC_BETA.INTERLEAVED_THINKING,
+  ANTHROPIC_BETA.CONTEXT_MANAGEMENT,
+  ANTHROPIC_BETA.PROMPT_CACHING_SCOPE,
+  ANTHROPIC_BETA.STRUCTURED_OUTPUTS,
+  ANTHROPIC_BETA.FAST_MODE,
+  ANTHROPIC_BETA.REDACT_THINKING,
+  ANTHROPIC_BETA.TOKEN_EFFICIENT_TOOLS,
+];
+const ANTHROPIC_BETA_HEAVY_AGENT = [ANTHROPIC_BETA.ADVANCED_TOOL_USE, ANTHROPIC_BETA.EFFORT];
 
 export function wantsThinkingSummaries(body) {
   return body?.thinking?.display === "summarized";
 }
 
+export function splitBetaFlags(value) {
+  return (typeof value === "string" ? value : "")
+    .split(",")
+    .map((flag) => flag.trim())
+    .filter(Boolean);
+}
+
 export function selectAnthropicBeta(model = "", body = null) {
-  const flags = ANTHROPIC_BETA_BASE.filter((flag) => flag !== ANTHROPIC_BETA_REDACT_THINKING || !wantsThinkingSummaries(body));
+  const flags = ANTHROPIC_BETA_BASE.filter((flag) => flag !== ANTHROPIC_BETA.REDACT_THINKING || !wantsThinkingSummaries(body));
   if (/^claude-(opus|sonnet)/.test(model)) flags.push(...ANTHROPIC_BETA_HEAVY_AGENT);
   return flags.join(",");
 }
 
 export function mergeAnthropicBeta(...values) {
-  const flags = values.flatMap((v) => (typeof v === "string" ? v.split(",") : [])).map((f) => f.trim()).filter(Boolean);
-  return [...new Set(flags)].join(",");
+  return [...new Set(values.flatMap(splitBetaFlags))].join(",");
 }
 
 // Shared baseUrls

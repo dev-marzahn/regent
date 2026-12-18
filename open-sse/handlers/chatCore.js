@@ -224,6 +224,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   let translatedBody;
   let toolNameMap;
   let customToolNames;
+  let restoredThinking;
   if (passthrough) {
     log?.debug?.("PASSTHROUGH", `${clientTool} → ${provider} | native lossless`);
     translatedBody = { ...body, model: stripThinkingSuffix(upstreamModel) };
@@ -241,10 +242,10 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       }
     }
     // Normalize newer Cowork/CC beta shapes (adaptive thinking, mid-conversation system) the API rejects
-    if (clientTool === "claude") normalizeClaudePassthrough(translatedBody, translatedBody.model);
+    if (clientTool === "claude") normalizeClaudePassthrough(translatedBody, translatedBody.model, provider);
   } else {
     try {
-      translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool);
+      translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool, apiKeyId);
     } catch (error) {
       if (error instanceof AntigravityInlineDataError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
       throw error;
@@ -257,6 +258,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     delete translatedBody._toolNameMap;
     customToolNames = translatedBody._customToolNames;
     delete translatedBody._customToolNames;
+    restoredThinking = translatedBody._restoredThinking;
+    delete translatedBody._restoredThinking;
     translatedBody.model = stripThinkingSuffix(upstreamModel);
     stripContinuityFields(translatedBody);
   }
@@ -330,7 +333,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   }
 
   // RTK: compress tool_result content. Skipped when already done pre-translate.
-  const rtkStats = preTranslateRtk || compressMessages(translatedBody, tokenSaverEnabled && rtkEnabled);
+  const rtkStats = preTranslateRtk || compressMessages(translatedBody, tokenSaverEnabled && rtkEnabled, toolNameMap);
 
   // Headroom: optional external proxy compression; fail open if proxy is absent.
   const headroomDiagnostics = {};
@@ -460,6 +463,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       credentials,
       providerSessionId: sessionSeed,
       clientTool,
+      apiKeyId,
+      restoredThinking,
       signal: streamController.signal,
       log,
       proxyOptions,
@@ -532,6 +537,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
             credentials,
             providerSessionId: sessionSeed,
             clientTool,
+            apiKeyId,
+            restoredThinking,
             signal: streamController.signal,
             log,
             proxyOptions,
@@ -560,7 +567,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     log?.warn?.("STREAM", `${provider}/${model} rejected stream_options; retrying without it (remembered for this node)`);
     try {
       const retry = await executor.execute({
-        model, body: translatedBody, stream, credentials, providerSessionId: sessionSeed, clientTool,
+        model, body: translatedBody, stream, credentials, providerSessionId: sessionSeed, clientTool, apiKeyId, restoredThinking,
         signal: streamController.signal, log, proxyOptions, providerOverrides,
       });
       providerResponse = retry.response;

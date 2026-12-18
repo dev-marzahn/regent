@@ -1,3 +1,4 @@
+import { modelsChanged } from "../modelChanges.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { makeKv } from "../helpers/kvStore.js";
@@ -64,6 +65,7 @@ export async function addCustomModel({ providerAlias, id, type = "llm", name, ca
     db.run(`INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?)`, [k, value]);
     added = true;
   });
+  await modelsChanged();
   return added;
 }
 
@@ -82,11 +84,13 @@ export async function updateCustomModel({ providerAlias, id, type = "llm", name,
     updated = { ...rest, ...(name !== undefined ? { name: name || id } : {}), ...(caps ? { caps } : {}), ...(transport ? { transport } : {}) };
     db.run(`UPDATE kv SET value = ? WHERE scope = 'customModels' AND key = ?`, [stringifyJson(updated), k]);
   });
+  if (updated) await modelsChanged();
   return updated;
 }
 
 export async function deleteCustomModel({ providerAlias, id, type = "llm" }) {
   await customKv.remove(customKey(providerAlias, id, type));
+  await modelsChanged();
 }
 
 // mitmAlias: key=toolName, value=mappings object

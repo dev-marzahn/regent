@@ -6,7 +6,6 @@
 //   3. PATTERN_CAPABILITIES                     — glob match, ordered specific -> generic
 //   4. DEFAULT_CAPABILITIES                     — safe floor (always returned)
 //
-// Two extra layers then refine the result:
 //   • the synced catalog — modalities keyed by model, limits keyed by provider
 //     + model, refreshed from models.dev in the background. It reads a file, so
 //     the server installs it via setCatalogSource(); this module stays free of
@@ -661,7 +660,7 @@ export const PATTERN_CAPABILITIES = [
   // will occur if the thinking.type parameter is set to disabled)." Set on the
   // pattern rather than an exact entry so both glm-5.3 and glm-5.3-flash get it
   // while keeping thinkingEffortSupported:true, which the pattern owns. #4409
-  { pattern: "*glm-5.4*",       caps: { reasoning: true, thinkingFormat: "zai", thinkingEffortSupported: true, thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
+  { pattern: "*glm-5.4*",       caps: { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", thinkingEffortSupported: true, thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
   { pattern: "*glm-5.3*",      caps: { reasoning: true, thinkingFormat: "zai", thinkingEffortSupported: true, thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
   // 5.2 keeps its 1M window. thinkingCanDisable is deliberately NOT set here:
   // the exact MODEL_CAPABILITIES entry for glm-5.2 (added Sep 2026) already
@@ -823,25 +822,41 @@ function getCatalogSource() {
   return globalThis.__9rCatalogSource || null;
 }
 
-// Apply the synced catalog + name heuristic on top of a table-resolved result.
-// Strictly additive: a capability already true stays true, and a false one only
-// flips when an outside source positively declares support.
-function refine(base, provider, model) {
+let customCapsSource = null;
+
+export function setCustomCapsSource(source) {
+  customCapsSource = source;
+  if (typeof globalThis !== "undefined") globalThis.__9rCustomCapsSource = source;
+}
+
+function getCustomCapsSource() {
+  if (typeof globalThis === "undefined") return customCapsSource;
+  return globalThis.__9rCustomCapsSource || null;
+}
+
+function refine(base, catalogProvider, model, provider) {
   const result = { ...DEFAULT_CAPABILITIES, ...base };
 
   const source = getCatalogSource();
   if (source) {
-    const modalities = source.getModalities(provider, model);
+    const modalities = source.getModalities(catalogProvider, model);
     if (modalities) {
       for (const key of MODALITY_KEYS) {
         if (modalities[key] === true) result[key] = true;
       }
     }
 
-    const limits = source.getLimits(provider, model);
+    const limits = source.getLimits(catalogProvider, model);
     if (limits) {
       if (limits.contextWindow > 0) result.contextWindow = limits.contextWindow;
       if (limits.maxOutput > 0) result.maxOutput = limits.maxOutput;
+    }
+  }
+
+  const declared = getCustomCapsSource()?.getDeclaredCaps(provider, model);
+  if (declared) {
+    for (const key of Object.keys(declared)) {
+      if (typeof result[key] === "boolean") result[key] = true;
     }
   }
 
@@ -921,17 +936,17 @@ export function getCapabilitiesForModel(provider, model, catalogProvider = provi
   //    deltas still apply. Step 1 above still short-circuits.
   const normalizedModel = baseModel.replace(/^glm-(\d+)-(\d+)(?=-|$)/i, "glm-$1.$2");
   const exact = MODEL_CAPABILITIES[baseModel] || MODEL_CAPABILITIES[model] || MODEL_CAPABILITIES[normalizedModel];
-  if (exact) return refine(exact, catalogProvider, model);
+  if (exact) return refine(exact, catalogProvider, model, provider);
 
   // 3. Pattern match (first match wins), refined by catalog + name heuristic
   for (const { pattern, caps } of PATTERN_CAPABILITIES) {
     if (matchPattern(pattern, normalizedModel) || matchPattern(pattern, model)) {
-      return refine(caps, catalogProvider, model);
+      return refine(caps, catalogProvider, model, provider);
     }
   }
 
   // 4. Floor
-  return refine(null, catalogProvider, model);
+  return refine(null, catalogProvider, model, provider);
 }
 
 // Gemini 4 (Hydrogen/Carbon/Argon) drops sampling params and requires functionResponse-last merged user turns.

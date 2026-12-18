@@ -87,6 +87,11 @@ export function gitStatus(input) {
     // Handled implicitly: plain paths without markers are skipped (safer).
   }
 
+  const hasCleanMarker = /nothing to commit/i.test(input);
+  if (staged === 0 && modified === 0 && untracked === 0 && conflicts === 0 && !branch && !hasCleanMarker) {
+    return input;
+  }
+
   let out = "";
   if (branch) out += `* ${branch}\n`;
 

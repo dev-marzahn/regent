@@ -7,7 +7,7 @@ import {
   requestDeviceCode,
   pollForToken
 } from "@/lib/oauth/providers";
-import { createProviderConnection } from "@/models";
+import { createProviderConnection, getProviderConnectionById, updateProviderConnection } from "@/models";
 import { getProviderConnections } from "@/lib/localDb";
 import { requestLease, requestStatus, resolveMcodeDataDir, AuthLeaseError } from "open-sse/services/minimaxCodeLease.js";
 import { isLocalRequest } from "@/dashboardGuard";
@@ -48,7 +48,7 @@ import {
 import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
 import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 
-async function completeXaiManualCode(code, state) {
+async function completeXaiManualCode(code, state, reconnectConnectionId) {
   const session = state ? getXaiSessionStatus(state) : null;
   if (!session) {
     throw new Error("xAI OAuth session not found; restart the login flow and paste the code again");
@@ -63,7 +63,7 @@ async function completeXaiManualCode(code, state) {
       session.codeVerifier,
       state
     );
-    const connection = await createProviderConnection({
+    const connection = await saveOAuthConnection("xai", {
       provider: "xai",
       authType: "oauth",
       ...tokenData,
@@ -71,7 +71,7 @@ async function completeXaiManualCode(code, state) {
         ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString()
         : null,
       testStatus: "active",
-    });
+    }, reconnectConnectionId);
     clearXaiSession(state);
     stopXaiProxy();
     return {
@@ -106,6 +106,35 @@ async function leaseGate(request, provider, action) {
 // Our own AuthLeaseError messages carry no paths or secrets; anything else is generic.
 function leaseErrorMessage(error) {
   return error instanceof AuthLeaseError ? error.message : "Desktop authentication request failed.";
+}
+
+const RECONNECT_KEPT_FIELDS = new Set(["name", "priority", "isActive"]);
+
+function oauthErrorResponse(error) {
+  return NextResponse.json({ error: error.message }, { status: error.code === "RECONNECT_NOT_FOUND" ? 404 : 500 });
+}
+
+async function saveOAuthConnection(provider, data, reconnectConnectionId) {
+  if (!reconnectConnectionId) return createProviderConnection(data);
+  const existing = await getProviderConnectionById(String(reconnectConnectionId));
+  if (!existing || existing.provider !== provider || existing.authType !== data.authType) {
+    const err = new Error("Connection to reconnect not found for this provider");
+    err.code = "RECONNECT_NOT_FOUND";
+    throw err;
+  }
+  const { providerSpecificData, expiresAt, ...tokenFields } = data;
+  const fresh = Object.fromEntries(
+    Object.entries(tokenFields).filter(([key, v]) => v != null && !RECONNECT_KEPT_FIELDS.has(key)),
+  );
+  return updateProviderConnection(existing.id, {
+    ...fresh,
+    expiresAt,
+    providerSpecificData: {
+      ...existing.providerSpecificData,
+      ...providerSpecificData,
+      reconnectEpoch: crypto.randomUUID(),
+    },
+  });
 }
 
 /**
@@ -343,6 +372,11 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Invalid or empty request body" }, { status: 400 });
     }
 
+    const target = body?.reconnectConnectionId;
+    if (target !== undefined && (typeof target !== "string" || !target.trim() || !["exchange", "poll", "manual-code"].includes(action))) {
+      return NextResponse.json({ error: "Invalid reconnect target" }, { status: 400 });
+    }
+
     if (action === "lease-connect") {
       // MiniMax Code: create a connection that borrows the desktop app's
       // sign-in over the local auth-lease pipe (authType "mcode-lease"). The
@@ -393,7 +427,7 @@ export async function POST(request, { params }) {
     }
 
     if (action === "exchange") {
-      const { code, redirectUri, codeVerifier, state, meta, systemId } = body;
+      const { code, redirectUri, codeVerifier, state, meta, systemId, reconnectConnectionId } = body;
 
       // Xiaomi MiMo: no token exchange needed — the callback already decrypted the sk.
       // Just read the session result and create the connection.
@@ -421,7 +455,7 @@ export async function POST(request, { params }) {
         }
 
         try {
-          const connection = await createProviderConnection({
+          const connection = await saveOAuthConnection("xiaomi-mimo", {
             provider: "xiaomi-mimo",
             authType: "oauth",
             accessToken,
@@ -438,7 +472,7 @@ export async function POST(request, { params }) {
               mimoCUserId: passToken?.cUserId || null,
             },
             testStatus: "active",
-          });
+          }, reconnectConnectionId);
           clearXiaomiMimoSession(state);
           stopXiaomiMimoProxy();
           return NextResponse.json({
@@ -453,7 +487,7 @@ export async function POST(request, { params }) {
         } catch (err) {
           clearXiaomiMimoSession(state);
           stopXiaomiMimoProxy();
-          return NextResponse.json({ error: err.message }, { status: 500 });
+          return oauthErrorResponse(err);
         }
       }
 
@@ -466,7 +500,7 @@ export async function POST(request, { params }) {
         }
         try {
           const tokenData = await exchangeTokens(provider, token, null, null, state);
-          const connection = await createProviderConnection({
+          const connection = await saveOAuthConnection(provider, {
             provider,
             authType: provider === "windsurf" ? "api_key" : "oauth",
             ...tokenData,
@@ -474,7 +508,7 @@ export async function POST(request, { params }) {
               ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString()
               : null,
             testStatus: "active",
-          });
+          }, reconnectConnectionId);
           return NextResponse.json({
             success: true,
             connection: {
@@ -485,7 +519,7 @@ export async function POST(request, { params }) {
             }
           });
         } catch (err) {
-          return NextResponse.json({ error: err.message }, { status: 500 });
+          return oauthErrorResponse(err);
         }
       }
 
@@ -511,14 +545,14 @@ export async function POST(request, { params }) {
         if (accountId) providerSpecificData.chatgptAccountId = accountId;
         if (planType) providerSpecificData.chatgptPlanType = planType;
 
-        const connection = await createProviderConnection({
+        const connection = await saveOAuthConnection(provider, {
           provider,
           authType: "access_token",
           accessToken: code,
           email: email || null,
           providerSpecificData,
           testStatus: "active",
-        });
+        }, reconnectConnectionId);
 
         return NextResponse.json({
           success: true,
@@ -546,7 +580,7 @@ export async function POST(request, { params }) {
       });
 
       // Save to database
-      const connection = await createProviderConnection({
+      const connection = await saveOAuthConnection(provider, {
         provider,
         authType: "oauth",
         ...tokenData,
@@ -554,7 +588,7 @@ export async function POST(request, { params }) {
           ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString() 
           : null,
         testStatus: "active",
-      });
+      }, reconnectConnectionId);
 
       return NextResponse.json({ 
         success: true, 
@@ -568,7 +602,7 @@ export async function POST(request, { params }) {
     }
 
     if (action === "poll") {
-      const { deviceCode, codeVerifier, extraData } = body;
+      const { deviceCode, codeVerifier, extraData, reconnectConnectionId } = body;
 
       if (!deviceCode) {
         return NextResponse.json({ error: "Missing device code" }, { status: 400 });
@@ -602,7 +636,7 @@ export async function POST(request, { params }) {
       if (result.success) {
         // Save to database (legacy kimi-coding OAuth → dual-auth kimi)
         const providerId = provider === "kimi-coding" ? "kimi" : provider;
-        const connection = await createProviderConnection({
+        const connection = await saveOAuthConnection(providerId, {
           provider: providerId,
           authType: "oauth",
           ...result.tokens,
@@ -610,7 +644,7 @@ export async function POST(request, { params }) {
             ? new Date(Date.now() + result.tokens.expiresIn * 1000).toISOString() 
             : null,
           testStatus: "active",
-        });
+        }, reconnectConnectionId);
 
         return NextResponse.json({ 
           success: true, 
@@ -638,14 +672,14 @@ export async function POST(request, { params }) {
       if (provider !== "xai") {
         return NextResponse.json({ error: "Manual code only supported for xai" }, { status: 400 });
       }
-      const { code, state } = body;
-      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim());
+      const { code, state, reconnectConnectionId } = body;
+      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim(), reconnectConnectionId);
       return NextResponse.json({ success: true, connection });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
     console.log("OAuth POST error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return oauthErrorResponse(error);
   }
 }

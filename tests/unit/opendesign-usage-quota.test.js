@@ -117,6 +117,10 @@ describe("opendesign-go registry usage flags", () => {
     expect(PROVIDERS["opendesign-go"].timeoutMs).toBe(180000);
     expect(PROVIDERS["opendesign-go"].retry).toEqual({ 502: { attempts: 1, delayMs: 2000 } });
   });
+
+  it("lifts the chat lane's OpenRouter-style reasoning alias", () => {
+    expect(PROVIDERS["opendesign-go"].quirks?.reasoningAliasFields).toBe(true);
+  });
 });
 
 describe("getUsageForProvider(opendesign-go)", () => {

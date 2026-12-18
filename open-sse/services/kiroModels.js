@@ -139,14 +139,22 @@ function formatDisplayName(modelName, modelId, rateMultiplier) {
 async function fetchKiroCatalogRaw(credentials, signal) {
   const profileArn = credentials?.providerSpecificData?.profileArn || "";
   const region = regionFromProfileArn(profileArn);
+  const authMethod = credentials?.providerSpecificData?.authMethod;
+  const isApiKey = authMethod === "api_key";
+  const isExternalIdp = authMethod === "external_idp";
   const params = new URLSearchParams();
   params.set("origin", "AI_EDITOR");
-  if (profileArn) params.set("profileArn", profileArn);
+  if (profileArn && !isApiKey) params.set("profileArn", profileArn);
   const url = `https://q.${region}.amazonaws.com/ListAvailableModels?${params.toString()}`;
 
   const headers = {
     ...buildKiroFingerprintHeaders(credentials),
-    "Authorization": `Bearer ${credentials?.accessToken || ""}`
+    "Authorization": `Bearer ${credentials?.accessToken || ""}`,
+    ...(isApiKey
+      ? { "TokenType": "API_KEY" }
+      : isExternalIdp
+        ? { "TokenType": "EXTERNAL_IDP" }
+        : {})
   };
 
   const controller = new AbortController();

@@ -44,6 +44,9 @@ export default {
       header: "Authorization",
       scheme: "bearer",
     },
+    quirks: {
+      reasoningAliasFields: true,
+    },
     // Time-to-headers grows with prompt size: measured 2s (empty), 7s (150 KB), 11–37s
     // (800 KB / 262 tools), and 20–55s TTFT on live ~400k-token cached sessions. The global
     // 60s header timeout aborted the slow tail, then the default 502 policy (3 retries × 3s)
