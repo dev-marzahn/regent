@@ -1,4 +1,22 @@
 
+# v102.11.0 (2026-12-18)
+
+## Fixes
+- **qoder**: Close the upstream stream when the first frame is an error (#225)
+- **translator**: Keep the reasoning summary in non-streamed Responses replies to Claude clients (#227)
+- **translator**: Never send reasoning effort "auto" to Responses and Codex upstreams (#228)
+- **proxy**: Send title prompts and conversations quoting them upstream (#229)
+- **auth**: Create the session, CLI and credentials secret files atomically (#232)
+
+## 9router sync
+- **sync**: 9router 0.6.3 (#230)
+
+## Refactors
+- **auth**: Drop the unused API key checksum and its API_KEY_SECRET (#231)
+
+## Build & CI
+- Fast tests on pull requests, a canary on every merge, heavy suites nightly (#223)
+
 # v102.10.1 (2026-12-17)
 
 ## Fixes
