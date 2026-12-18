@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { generateApiKeyWithMachine } from "@/shared/utils/apiKey.js";
-import { loadOrCreateSecretFile } from "@/lib/secretFile.js";
 
 vi.mock("node:crypto", async (importOriginal) => {
   const crypto = await importOriginal();
@@ -88,6 +87,11 @@ it("authenticates stored and newly issued keys before validating chat input, but
 });
 
 describe("loadOrCreateSecretFile", () => {
+  let loadOrCreateSecretFile;
+  beforeEach(async () => {
+    ({ loadOrCreateSecretFile } = await import("@/lib/secretFile.js"));
+  });
+
   it("a paused writer exposes no prefix and adopts the other writer's secret on EEXIST", () => {
     const name = "test-secret";
     const write = fs.writeFileSync;
