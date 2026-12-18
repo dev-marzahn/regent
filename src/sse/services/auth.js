@@ -1,5 +1,5 @@
 import { pickByAffinity } from "./cacheAffinity.js";
-import { getProviderConnections, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
+import { getProviderConnections, getProviderConnectionById, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
 import {
   formatRetryAfter,
@@ -8,6 +8,8 @@ import {
   buildModelLockUpdate,
   getEarliestModelLockUntil,
   getModelLockCodeKey,
+  getModelLockStatusCode,
+  MODEL_LOCK_ALL,
   MODEL_LOCK_PREFIX,
   MODEL_LOCK_CODE_PREFIX,
 } from "open-sse/services/accountFallback.js";
@@ -15,8 +17,15 @@ import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache, getAntigravityModelQuota } from "./antigravityQuota.js";
-import { recoverCodexRateLimitLocks } from "./codexQuotaRecovery.js";
+import { recoverCodexRateLimitLocks, isQuotaClearedForModel } from "./codexQuotaRecovery.js";
+import { recoverClaudeRateLimitLocks, isClaudeUsageAvailable } from "./claudeQuotaRecovery.js";
 import * as log from "../utils/logger.js";
+
+const RATE_LIMIT_RECOVERY = {
+  __proto__: null,
+  codex: recoverCodexRateLimitLocks,
+  claude: recoverClaudeRateLimitLocks,
+};
 
 // Mutex to prevent race conditions during account selection
 let selectionMutex = Promise.resolve();
@@ -33,9 +42,11 @@ function githubMonthlyResetMs(status, errorText, provider) {
 export async function getProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
   const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, options);
   const providerId = resolveProviderId(provider);
-  if (!credentials?.allRateLimited || providerId !== "codex") return credentials;
+  const recoverRateLimitLocks = RATE_LIMIT_RECOVERY[providerId];
+  if (!recoverRateLimitLocks) return credentials;
 
-  if (!await recoverCodexRateLimitLocks(providerId, model)) return credentials;
+  const recovery = recoverRateLimitLocks(providerId, model);
+  if (!credentials?.allRateLimited || !(await recovery)) return credentials;
   return selectProviderCredentials(provider, excludeConnectionIds, model, options);
 }
 
@@ -382,6 +393,56 @@ export async function clearAccountError(connectionId, currentConnection, model =
   }
 
   await updateProviderConnection(connectionId, clearObj);
+}
+
+const RATE_LIMIT_STATUS = 429;
+
+function getWindowRemainingPercent(window) {
+  if (!window || typeof window !== "object" || window.unlimited) return null;
+  if (typeof window.remainingPercentage === "number") return window.remainingPercentage;
+  const total = Number(window.total);
+  const used = Number(window.used);
+  if (total > 0 && Number.isFinite(used)) return ((total - used) / total) * 100;
+  return null;
+}
+
+function isLockReleasedByUsage(provider, usage, lockKey) {
+  const model = lockKey === MODEL_LOCK_ALL ? null : lockKey.slice(MODEL_LOCK_PREFIX.length);
+  if (provider === "codex") return isQuotaClearedForModel(usage, model);
+  if (provider === "claude") return isClaudeUsageAvailable(usage, model);
+  const measured = Object.values(usage.quotas).map(getWindowRemainingPercent).filter(Number.isFinite);
+  return measured.length > 0 && measured.every((v) => v > 0);
+}
+
+export async function releaseRateLimitFromUsage(connectionId, usage, readStartedAt) {
+  if (!usage?.quotas || usage.message) return false;
+  const conn = await getProviderConnectionById(connectionId);
+  if (!conn || Number(conn.errorCode) !== RATE_LIMIT_STATUS) return false;
+  if (new Date(conn.lastErrorAt).getTime() > readStartedAt) return false;
+
+  const now = Date.now();
+  const update = {};
+  let active = 0;
+  let released = 0;
+  for (const key of Object.keys(conn)) {
+    if (!key.startsWith(MODEL_LOCK_PREFIX) || !conn[key]) continue;
+    if (Date.parse(conn[key]) > now) {
+      active++;
+      if (getModelLockStatusCode(conn, key) !== RATE_LIMIT_STATUS) continue;
+      if (!isLockReleasedByUsage(conn.provider, usage, key)) continue;
+      released++;
+    }
+    update[key] = null;
+    const codeKey = MODEL_LOCK_CODE_PREFIX + key.slice(MODEL_LOCK_PREFIX.length);
+    if (conn[codeKey] != null) update[codeKey] = null;
+  }
+  if (active ? !released : !isLockReleasedByUsage(conn.provider, usage, MODEL_LOCK_ALL)) return false;
+  if (released === active) {
+    Object.assign(update, { testStatus: "active", lastError: null, errorCode: null, lastErrorAt: null, backoffLevel: 0 });
+  }
+  await updateProviderConnection(conn.id, update);
+  log.info("AUTH", `${conn.provider} | usage shows quota available, released ${released || "stale"} 429 lock(s) for ${conn.id?.slice(0, 8)}`);
+  return true;
 }
 
 /**

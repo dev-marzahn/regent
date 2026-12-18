@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getApiKeys, createApiKey } from "@/lib/localDb";
+import { getApiKeysPeriodUsage } from "@/lib/db/index.js";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { keyLimitStatus, validateKeyLimitInput } from "@/shared/utils/keyLimits.js";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +10,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const keys = await getApiKeys();
+    const usage = await getApiKeysPeriodUsage(keys);
+    for (const k of keys) k.limitStatus = keyLimitStatus(k, usage.get(k.id) ?? null);
     return NextResponse.json({ keys });
   } catch (error) {
     console.log("Error fetching keys:", error);
@@ -25,9 +29,11 @@ export async function POST(request) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
-    // Always get machineId from server
+    const limits = validateKeyLimitInput(body);
+    if (!limits.ok) return NextResponse.json({ error: limits.error }, { status: 400 });
+
     const machineId = await getConsistentMachineId();
-    const apiKey = await createApiKey(name, machineId);
+    const apiKey = await createApiKey(name, machineId, limits.value);
 
     return NextResponse.json({
       key: apiKey.key,

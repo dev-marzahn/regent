@@ -30,6 +30,7 @@ const SEEDED = {
     token: "plain-token-secret",
     secretAccessKey: "aws-secret",
     sessionToken: "sess-secret",
+    dpopJwk: { kty: "EC", crv: "P-256", d: "dpop-private-secret" },
     password: "pw2-secret",
     passwd: "pw3-secret",
     privateKey: "pk-secret",

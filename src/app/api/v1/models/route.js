@@ -19,6 +19,7 @@ import { resolveGrokCliModels } from "open-sse/services/grokCliModels.js";
 import { resolveCursorModels } from "open-sse/services/cursorModels.js";
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
+import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
 import { createOpencodeFreeModelsResolver } from "open-sse/services/opencodeModels.js";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
@@ -81,6 +82,7 @@ const resolveOpencodeFreeModels = createOpencodeFreeModelsResolver();
 // returns { models: [{ id, name? }, ...] } | null on failure.
 // Adding a provider here makes /v1/models prefer the live catalog for it.
 const LIVE_MODEL_RESOLVERS = {
+  minimax: (conn) => resolveMiniMaxModels(conn),
   opencode: resolveOpencodeFreeModels,
   kiro: async (conn) => {
     const result = await resolveKiroModels({
@@ -716,8 +718,10 @@ export async function GET(request) {
   try {
     // Detect cross-instance recursive /models fetch (another 9router fetching our /models)
     const skipDynamicFetch = request?.headers?.get(INTERNAL_MODELS_FETCH_HEADER) === "1";
+    const keyAccess = await getKeyAccessContext(request);
+    if (keyAccess?.denied) return keyAccess.denied;
     const data = await filterModelsListForKey(
-      await getKeyAccessContext(request),
+      keyAccess,
       await buildModelsList([LLM_KIND], { skipDynamicFetch })
     );
     return Response.json({ object: "list", data }, {

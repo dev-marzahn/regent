@@ -17,6 +17,7 @@ import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { resolveClineModels, resolveClinepassModels } from "open-sse/services/clinepassModels.js";
 import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
 import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
+import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
@@ -30,7 +31,7 @@ import codexProvider from "open-sse/providers/registry/codex.js";
  * non-reasoning default for every live model. The local registry already knows
  * most of it, so only fill gaps and never overwrite what the provider said.
  */
-const withModelCapabilities = (provider, models) => {
+const withModelCapabilities = (provider, models, enrich) => {
   if (!Array.isArray(models)) return [];
 
   return models.map((model) => {
@@ -43,6 +44,7 @@ const withModelCapabilities = (provider, models) => {
     return {
       ...model,
       contextLength: model.contextLength ?? caps.contextWindow,
+      ...enrich?.(model, caps),
       isVL: model.isVL ?? caps.vision,
       isReasoning: model.isReasoning ?? caps.reasoning,
       ...(Array.isArray(levels) && levels.length > 0 ? { thinking_levels: levels } : {}),
@@ -327,6 +329,13 @@ const PROVIDER_MODELS_CONFIG = {
         models: getStaticProviderModels("commandcode"),
         warning: "CommandCode returned no live models; falling back to static catalog.",
       };
+    },
+  },
+  minimax: {
+    enrich: (model, caps) => ({ maxOutputTokens: model.maxOutputTokens ?? caps.maxOutput }),
+    customResolver: async (conn) => (await resolveMiniMaxModels(conn)) ?? {
+      models: getStaticProviderModels("minimax"),
+      warning: "MiniMax returned no live models; falling back to static catalog.",
     },
   },
   anthropic: {
@@ -724,7 +733,7 @@ async function listConnectionModels(request, { params }) {
       return NextResponse.json({
         provider: connection.provider,
         connectionId: connection.id,
-        models: withModelCapabilities(connection.provider, result.models),
+        models: withModelCapabilities(connection.provider, result.models, config.enrich),
         ...(result.warning ? { warning: result.warning } : {})
       });
     }

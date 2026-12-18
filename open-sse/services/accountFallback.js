@@ -148,7 +148,15 @@ export function getModelLockStatusCode(connection, lockKey) {
   return Number.isFinite(code) ? code : null;
 }
 
-export function buildClearAttributableModelLocksUpdate(connection, { model = null, statusCode = null } = {}) {
+export function getActiveModelLockKey(connection, model) {
+  const now = Date.now();
+  return (
+    [getModelLockKey(model), MODEL_LOCK_ALL].find((key) => connection[key] && new Date(connection[key]).getTime() > now) ??
+    null
+  );
+}
+
+export function buildClearAttributableModelLocksUpdate(connection, { model = null, statusCode = null, observed = null } = {}) {
   if (!connection) return null;
   const now = Date.now();
   const targetKey = model ? getModelLockKey(model) : null;
@@ -158,6 +166,7 @@ export function buildClearAttributableModelLocksUpdate(connection, { model = nul
   const keysToClear = lockKeys.filter((key) => {
     const expiryMs = new Date(connection[key]).getTime();
     if (!Number.isFinite(expiryMs) || expiryMs <= now) return true;
+    if (observed && connection[key] !== observed[key]) return false;
     if (targetKey && key !== targetKey && key !== MODEL_LOCK_ALL) return false;
     if (statusCode != null && getModelLockStatusCode(connection, key) !== statusCode) return false;
     return true;

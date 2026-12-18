@@ -95,6 +95,14 @@ export function toPricing(cost, options = {}) {
   return pricing;
 }
 
+function catalogLimits(model) {
+  const { context, output } = model?.limit || {};
+  return {
+    ...(Number.isFinite(context) && context > 0 ? { contextWindow: context } : {}),
+    ...(Number.isFinite(output) && output > 0 ? { maxOutput: output } : {}),
+  };
+}
+
 export function build(catalog, entries) {
   // Upstream provider id -> the local ids it belongs to, taken from the registry
   // snapshot so a gateway listed upstream under another name is still filed
@@ -130,11 +138,7 @@ export function build(catalog, entries) {
       const id = baseId(modelId);
       modelsById[id] = model;
       if (!registryIds.has(providerId)) {
-        const { context, output } = model?.limit || {};
-        const limits = {
-          ...(Number.isFinite(context) && context > 0 ? { contextWindow: context } : {}),
-          ...(Number.isFinite(output) && output > 0 ? { maxOutput: output } : {}),
-        };
+        const limits = catalogLimits(model);
         if (Object.keys(limits).length) (providers[providerId] ||= {})[modelId] = limits;
       }
       const pricingOptions = providerId === "anthropic" ? { oneHourCacheMultiplier: 2 } : undefined;
@@ -188,6 +192,15 @@ export function build(catalog, entries) {
       delta.maxOutput = output;
     }
     if (Object.keys(delta).length) (providers[provider] || (providers[provider] = {}))[model] = delta;
+  }
+
+  const registeredMiniMax = new Set(
+    entries.filter(({ provider }) => provider === "minimax").map(({ model }) => baseId(model)),
+  );
+  for (const [id, entry] of Object.entries(byProvider.minimax || {})) {
+    if (registeredMiniMax.has(id)) continue;
+    const limits = catalogLimits(entry);
+    if (Object.keys(limits).length) (providers.minimax || (providers.minimax = {}))[id] = limits;
   }
 
   return { models, providers, prices };

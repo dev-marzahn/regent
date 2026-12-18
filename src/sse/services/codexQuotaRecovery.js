@@ -9,7 +9,7 @@ import {
 } from "open-sse/services/accountFallback.js";
 import { getCodexUsage } from "open-sse/services/usage/codex.js";
 import { proxyOptionsFromConfig } from "open-sse/utils/proxyScope.js";
-import { refreshAndUpdateCredentials } from "@/app/api/usage/[connectionId]/route.js";
+import { refreshAndUpdateCredentials } from "@/lib/connectionCredentials.js";
 import * as log from "../utils/logger.js";
 
 const PROBE_TTL_MS = 60_000;
@@ -23,7 +23,7 @@ function isRateLimitLockForModel(connection, model) {
   return getModelLockStatusCode(connection, activeKey) === 429;
 }
 
-function isQuotaClearedForModel(usage, model) {
+export function isQuotaClearedForModel(usage, model) {
   if (!usage || typeof usage !== "object") return false;
   const lower = String(model || "").toLowerCase();
   if (lower.includes("spark")) return usage.sparkLimitReached === false;

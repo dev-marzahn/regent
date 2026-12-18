@@ -19,9 +19,11 @@ import {
   refreshWindsurfToken,
   refreshMiniMaxCodeToken,
   refreshNousToken,
+  refreshOpencodeToken,
   classifyOAuthRefreshError,
 } from "./tokenRefresh/providers.js";
 import { runWithProxyOptions, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
+import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";
 
 // Re-export all provider refresh functions (preserves public API for all consumers)
 export {
@@ -42,6 +44,7 @@ export {
   refreshWindsurfToken,
   refreshMiniMaxCodeToken,
   refreshNousToken,
+  refreshOpencodeToken,
   classifyOAuthRefreshError,
 };
 
@@ -140,6 +143,7 @@ function vertexRefreshHandler(c, log) {
 const REFRESH_HANDLERS = {
   "gemini-cli": (c, log) => refreshGoogleToken(c.refreshToken, PROVIDERS["gemini-cli"].clientId, PROVIDERS["gemini-cli"].clientSecret, log),
   antigravity: (c, log) => refreshGoogleToken(c.refreshToken, PROVIDERS.antigravity.clientId, PROVIDERS.antigravity.clientSecret, log),
+  "google-ai-plan": (c, log) => refreshGoogleAiPlanToken(c, log),
   claude: (c, log) => refreshClaudeOAuthToken(c.refreshToken, log),
   codex: (c, log) => refreshCodexToken(c.refreshToken, log),
   iflow: (c, log) => refreshIflowToken(c.refreshToken, log),
@@ -165,6 +169,8 @@ const REFRESH_HANDLERS = {
   "minimax-code": (c, log) => refreshMiniMaxCodeToken("minimax-code", c.refreshToken, log),
   "minimax-code-global": (c, log) => refreshMiniMaxCodeToken("minimax-code-global", c.refreshToken, log),
   nous: (c, log) => refreshNousToken(c.refreshToken, log),
+  "opencode-go": (c, log) => refreshOpencodeToken(c.refreshToken, log),
+  "opencode-zen": (c, log) => refreshOpencodeToken(c.refreshToken, log),
   vertex: vertexRefreshHandler,
   "vertex-partner": vertexRefreshHandler
 };

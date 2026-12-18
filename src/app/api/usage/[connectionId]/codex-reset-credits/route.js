@@ -6,7 +6,7 @@ import { consumeCodexRateLimitResetCredit, getCodexRateLimitResetCredits } from 
 import { buildClearAttributableModelLocksUpdate } from "open-sse/services/accountFallback.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { proxyOptionsFromConfig, PROXY_UNAVAILABLE } from "open-sse/utils/proxyScope.js";
-import { refreshAndUpdateCredentials } from "../route.js";
+import { refreshAndUpdateCredentials } from "@/lib/connectionCredentials.js";
 
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
 

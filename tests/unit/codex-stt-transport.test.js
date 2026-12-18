@@ -1,10 +1,11 @@
-import { it, expect, vi, afterEach } from "vite-plus/test";
+import { it, expect, vi, afterEach, onTestFinished } from "vite-plus/test";
 import { createServer } from "node:http";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import https from "node:https";
-import { readdir } from "node:fs/promises";
+import { access, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { transcribeCodex, codexHttpFetch } from "../../open-sse/handlers/codexStt.js";
 import { convertAudio, readBounded } from "../../open-sse/handlers/codexSttAudio.js";
@@ -21,15 +22,68 @@ function form(extra = {}) {
 const credentials = { authType: "oauth", accessToken: "test-token", providerSpecificData: { workspaceId: "test-account", baseUrl: "https://untrusted.invalid" } };
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
+async function createTempDir(prefix) {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+function observeTempDirs(observedDirs, onCreated) {
+  return async (prefix) => {
+    const dir = await mkdtemp(prefix);
+    observedDirs.push(dir);
+    if (onCreated) await onCreated(dir);
+    return dir;
+  };
+}
+
 it("converts real stereo 48k WAV to mono24k PCM16 and removes temporary files", async () => {
-  const before = (await readdir(tmpdir())).filter((s) => s.startsWith("regent-codex-stt-"));
-  const result = Buffer.from(await (await convertAudio(new File([wav()], "in.wav"), new AbortController().signal)).arrayBuffer());
-  expect(result.toString("ascii", 0, 4)).toBe("RIFF"); expect(result.readUInt16LE(22)).toBe(1); expect(result.readUInt32LE(24)).toBe(24000); expect(result.readUInt16LE(34)).toBe(16);
-  expect((await readdir(tmpdir())).filter((s) => s.startsWith("regent-codex-stt-"))).toEqual(before);
+  const isolatedRoot = await createTempDir("regent-codex-stt-test-");
+  const observedDirs = [];
+  let unrelatedDir;
+  const result = Buffer.from(
+    await (
+      await convertAudio(new File([wav()], "in.wav"), new AbortController().signal, {
+        tempRoot: isolatedRoot,
+        makeTempDir: observeTempDirs(observedDirs, async () => {
+          unrelatedDir = await createTempDir("regent-codex-stt-");
+        }),
+      })
+    ).arrayBuffer(),
+  );
+  expect(result.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(result.readUInt16LE(22)).toBe(1);
+  expect(result.readUInt32LE(24)).toBe(24000);
+  expect(result.readUInt16LE(34)).toBe(16);
+  expect(observedDirs).toHaveLength(1);
+  expect(dirname(observedDirs[0])).toBe(isolatedRoot);
+  expect(basename(observedDirs[0])).toMatch(/^regent-codex-stt-/);
+  await expect(access(observedDirs[0])).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+  expect(await readdir(isolatedRoot)).toEqual([]);
+  await expect(access(unrelatedDir)).resolves.toBeUndefined();
 });
 it("rejects malformed and overlong audio and cleans up", async () => {
-  await expect(convertAudio(new File(["invalid"], "in.wav"), new AbortController().signal)).rejects.toMatchObject({ status: 400 });
-  await expect(convertAudio(new File([wav(121)], "in.wav"), new AbortController().signal)).rejects.toMatchObject({ status: 400 });
+  const isolatedRoot = await createTempDir("regent-codex-stt-test-");
+  const observedMalformed = [];
+  const observedOverlong = [];
+  await expect(
+    convertAudio(new File(["invalid"], "in.wav"), new AbortController().signal, {
+      tempRoot: isolatedRoot,
+      makeTempDir: observeTempDirs(observedMalformed),
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    convertAudio(new File([wav(121)], "in.wav"), new AbortController().signal, {
+      tempRoot: isolatedRoot,
+      makeTempDir: observeTempDirs(observedOverlong),
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(observedMalformed).toHaveLength(1);
+  expect(dirname(observedMalformed[0])).toBe(isolatedRoot);
+  expect(observedOverlong).toHaveLength(1);
+  expect(dirname(observedOverlong[0])).toBe(isolatedRoot);
+  expect(await readdir(isolatedRoot)).toEqual([]);
 });
 it("sends only the converted file and projects upstream metadata out of the response through a local relay", async () => {
   let observed;

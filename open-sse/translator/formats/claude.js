@@ -545,8 +545,8 @@ export function hoistToolResultImages(body) {
 
 export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, apiKeyId = null) {
   const restoredThinking = [];
-  // quirk: MiniMax's Claude-compatible endpoint rejects Anthropic's output_config (400 invalid params)
-  if (PROVIDERS[provider]?.quirks?.dropOutputConfig) {
+  const outputConfigModels = PROVIDERS[provider]?.quirks?.outputConfigModels;
+  if (outputConfigModels && !outputConfigModels.includes(body.model)) {
     delete body.output_config;
   }
 

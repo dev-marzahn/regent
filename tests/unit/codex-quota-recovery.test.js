@@ -29,7 +29,7 @@ vi.mock("@/sse/services/antigravityQuota.js", () => ({
   getAntigravityModelQuota: () => null,
 }));
 vi.mock("@/sse/utils/logger.js", () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn() }));
-vi.mock("@/app/api/usage/[connectionId]/route.js", () => ({
+vi.mock("@/lib/connectionCredentials.js", () => ({
   refreshAndUpdateCredentials: mocks.refreshAndUpdateCredentials,
 }));
 vi.mock("open-sse/utils/proxyFetch.js", () => ({

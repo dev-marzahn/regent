@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   })),
   redirectResponse: vi.fn((url) => ({ status: 307, url: String(url) })),
   getSettings: vi.fn(),
-  validateApiKey: vi.fn(),
+  checkApiKey: vi.fn(),
   getConsistentMachineId: vi.fn(),
   verifyDashboardAuthToken: vi.fn(),
 }));
@@ -24,7 +24,7 @@ vi.mock("next/server", () => ({
 
 vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
-  validateApiKey: mocks.validateApiKey,
+  checkApiKey: mocks.checkApiKey,
 }));
 
 vi.mock("@/shared/utils/machineId", () => ({
@@ -76,7 +76,7 @@ describe("dashboardGuard in demo mode", () => {
     process.env.REGENT_DEMO = "1";
     process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
     mocks.getSettings.mockResolvedValue({ requireLogin: true });
-    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.checkApiKey.mockResolvedValue({ valid: false, reason: "unknown" });
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
     mocks.verifyDashboardAuthToken.mockResolvedValue(false);
   });
@@ -208,7 +208,7 @@ describe("dashboardGuard in demo mode", () => {
     );
     expect(unauth.status).toBe(401);
 
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue({ valid: true });
     const authed = await proxy(
       makeRequest("/v1/chat/completions", {
         method: "POST",

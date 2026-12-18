@@ -31,11 +31,11 @@ export async function readBounded(stream, limit, signal, oversizedStatus = 413) 
   }
 }
 
-export async function decodePcmAudio(file, signal, sampleRate) {
+export async function decodePcmAudio(file, signal, sampleRate, { tempRoot = tmpdir(), makeTempDir = mkdtemp } = {}) {
   if (file.size > MAX_AUDIO_BYTES) throw failure(413, "Audio exceeds size limit");
   signal?.throwIfAborted();
   const maxPcmBytes = MAX_AUDIO_SECONDS * sampleRate * 2;
-  const directory = await mkdtemp(join(tmpdir(), "regent-stt-"));
+  const directory = await makeTempDir(join(tempRoot, "regent-codex-stt-"));
   try {
     const input = join(directory, "input");
     await writeFile(input, Buffer.from(await file.arrayBuffer()), { mode: 0o600 });
@@ -66,8 +66,8 @@ export async function decodePcmAudio(file, signal, sampleRate) {
   }
 }
 
-export async function convertAudio(file, signal) {
-  const pcm = await decodePcmAudio(file, signal, CODEX_SAMPLE_RATE);
+export async function convertAudio(file, signal, options) {
+  const pcm = await decodePcmAudio(file, signal, CODEX_SAMPLE_RATE, options);
   const wav = Buffer.alloc(44 + pcm.length);
   wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);

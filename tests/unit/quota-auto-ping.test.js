@@ -12,7 +12,7 @@ vi.mock("@/lib/network/connectionProxy", () => ({
   resolveConnectionProxyConfig: vi.fn(),
 }));
 
-vi.mock("@/app/api/usage/[connectionId]/route.js", () => ({
+vi.mock("@/lib/connectionCredentials.js", () => ({
   refreshAndUpdateCredentials: vi.fn(),
 }));
 

@@ -1,8 +1,8 @@
-/**
- * Stream-to-JSON Converter
- * Converts Responses API SSE stream to single JSON response
- * Used when client requests non-streaming but provider forces streaming (e.g., Codex)
- */
+import { RESPONSES_EVENT, RESPONSES_EVENT_PREFIX, RESPONSES_STATUS } from "../translator/schema/index.js";
+
+const terminalEvents = new Set([RESPONSES_EVENT.COMPLETED, RESPONSES_EVENT.INCOMPLETE, RESPONSES_EVENT_PREFIX + RESPONSES_STATUS.DONE]);
+
+import { readResponsesJsonChunk } from "../utils/responsesJsonIdleTimeout.js";
 
 /**
  * Process a single SSE message and update state accordingly.
@@ -27,8 +27,10 @@ function processSSEMessage(msg, state) {
     state.created = parsed.response?.created_at || state.created;
   } else if (eventType === "response.output_item.done") {
     state.items.set(parsed.output_index ?? 0, parsed.item);
-  } else if (eventType === "response.completed" || eventType === "response.done") {
-    state.status = "completed";
+  } else if (terminalEvents.has(eventType)) {
+    const incomplete = eventType === RESPONSES_EVENT.INCOMPLETE || parsed.response?.status === RESPONSES_STATUS.INCOMPLETE;
+    state.status = incomplete ? RESPONSES_STATUS.INCOMPLETE : RESPONSES_STATUS.COMPLETED;
+    if (incomplete) state.incompleteDetails = parsed.response?.incomplete_details;
     if (parsed.response?.usage) {
       state.usage.input_tokens = parsed.response.usage.input_tokens || 0;
       state.usage.output_tokens = parsed.response.usage.output_tokens || 0;
@@ -70,22 +72,24 @@ export async function convertResponsesStreamToJson(stream) {
   };
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    events: while (true) {
+      const { done, value } = await readResponsesJsonChunk(reader);
+      if (done) {
+        if (buffer.trim()) processSSEMessage(buffer, state);
+        break;
+      }
 
       buffer += decoder.decode(value, { stream: true });
-      const messages = buffer.split("\n\n");
+      const messages = buffer.split(/\r?\n\r?\n/);
       buffer = messages.pop() || "";
 
       for (const msg of messages) {
         processSSEMessage(msg, state);
+        if (state.status !== "in_progress") {
+          void reader.cancel().catch(() => {});
+          break events;
+        }
       }
-    }
-
-    // Flush remaining buffer (last event may not end with \n\n)
-    if (buffer.trim()) {
-      processSSEMessage(buffer, state);
     }
   } finally {
     reader.releaseLock();
@@ -102,7 +106,8 @@ export async function convertResponsesStreamToJson(stream) {
     id: state.responseId || `resp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     object: "response",
     created_at: state.created,
-    status: state.status || "completed",
+    status: state.status || RESPONSES_STATUS.COMPLETED,
+    ...(state.incompleteDetails && { incomplete_details: state.incompleteDetails }),
     output,
     usage: state.usage
   };
