@@ -1,6 +1,7 @@
 // A caller's client signal (fusion panel calls) aborts the upstream call when the client
 // disconnects, so a fan-out does not keep paying for answers nobody will read.
 import { describe, expect, it, vi } from "vite-plus/test";
+import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 
@@ -37,14 +38,16 @@ function call(clientSignal) {
 
 describe("handleChatCore clientSignal", () => {
   it("aborts the upstream call when the client disconnects (499)", async () => {
-    hangingUpstream();
     const ctrl = new AbortController();
-    setTimeout(() => ctrl.abort(), 20);
-    const t0 = Date.now();
-    const result = await call(ctrl.signal);
+    fetchMock.mockImplementation((_url, opts) => new Promise((_resolve, reject) => {
+      const fail = () => reject(Object.assign(new Error("This operation was aborted"), { name: "AbortError" }));
+      if (opts?.signal?.aborted) return fail();
+      opts?.signal?.addEventListener("abort", fail, { once: true });
+      queueMicrotask(() => ctrl.abort());
+    }));
+    const result = await settleUnderFakeClock(() => call(ctrl.signal));
     expect(result.success).toBe(false);
     expect(result.status).toBe(499);
-    expect(Date.now() - t0).toBeLessThan(2000);
     expect(fetchMock).toHaveBeenCalled();
   });
 
@@ -52,7 +55,7 @@ describe("handleChatCore clientSignal", () => {
     hangingUpstream();
     const ctrl = new AbortController();
     ctrl.abort();
-    const result = await call(ctrl.signal);
+    const result = await settleUnderFakeClock(() => call(ctrl.signal));
     expect(result.status).toBe(499);
   });
 });

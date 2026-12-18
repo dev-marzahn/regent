@@ -1,13 +1,8 @@
-import { describe, it, expect } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import {
   decodeGrokCreditsFrame,
   probeFrameHeader,
 } from "../../open-sse/services/usage/grokCliQuotaFrame.js";
-
-/**
- * Minimal protobuf encoder for fixtures — real GetGrokCreditsConfig wire shape
- * (nested field 1 / fixed32 ratio / Timestamp reset + optional trailer 0x80).
- */
 
 function encodeVarint(value) {
   const bytes = [];
@@ -157,55 +152,60 @@ describe("decodeGrokCreditsFrame", () => {
     expect(result.percentUsed).toBe(100);
   });
 
-  it("returns null for negative usage ratio", () => {
-    const creditsInfo = encodeCreditsInfo({ usageRatio: -0.1 });
-    expect(decodeGrokCreditsFrame(frameData(encodeTopLevelMessage(creditsInfo)))).toBeNull();
-  });
-
-  it("returns null when top-level field 1 is not length-delimited", () => {
-    expect(decodeGrokCreditsFrame(frameData(encodeVarintField(1, 42)))).toBeNull();
-  });
-
-  it("returns null when nested usage-ratio has unexpected wire type", () => {
-    const creditsInfo = encodeLengthDelimited(1, Buffer.from("not-a-float", "utf8"));
-    expect(decodeGrokCreditsFrame(frameData(encodeTopLevelMessage(creditsInfo)))).toBeNull();
-  });
-
-  it("returns null when top-level has no field 1", () => {
-    expect(decodeGrokCreditsFrame(frameData(encodeVarintField(9, 1)))).toBeNull();
-  });
-
-  it("returns null for truncated buffer", () => {
-    const creditsInfo = encodeCreditsInfo({
-      usageRatio: 0.5,
-      resetSeconds: REAL_RESET_SECONDS,
-      resetNanos: REAL_RESET_NANOS,
-    });
-    const buffer = frameData(encodeTopLevelMessage(creditsInfo));
-    expect(decodeGrokCreditsFrame(buffer.subarray(0, buffer.length - 3))).toBeNull();
-  });
-
-  it("returns null for trailer-only body", () => {
-    expect(decodeGrokCreditsFrame(frameTrailer())).toBeNull();
-  });
-
-  it("returns null for empty buffer", () => {
-    expect(decodeGrokCreditsFrame(Buffer.alloc(0))).toBeNull();
+  it.each([
+    [
+      "negative usage ratio",
+      frameData(encodeTopLevelMessage(encodeCreditsInfo({ usageRatio: -0.1 }))),
+    ],
+    ["top-level field 1 not length-delimited", frameData(encodeVarintField(1, 42))],
+    [
+      "nested usage-ratio with unexpected wire type",
+      frameData(encodeTopLevelMessage(encodeLengthDelimited(1, Buffer.from("not-a-float", "utf8")))),
+    ],
+    ["top-level missing field 1", frameData(encodeVarintField(9, 1))],
+    [
+      "truncated buffer",
+      (() => {
+        const buffer = frameData(
+          encodeTopLevelMessage(
+            encodeCreditsInfo({
+              usageRatio: 0.5,
+              resetSeconds: REAL_RESET_SECONDS,
+              resetNanos: REAL_RESET_NANOS,
+            }),
+          ),
+        );
+        return buffer.subarray(0, buffer.length - 3);
+      })(),
+    ],
+    ["trailer-only body", frameTrailer()],
+    ["empty buffer", Buffer.alloc(0)],
+  ])("returns null for %s", (_label, buffer) => {
+    expect(decodeGrokCreditsFrame(buffer)).toBeNull();
   });
 });
 
 describe("probeFrameHeader", () => {
-  it("rejects declared length that exceeds body", () => {
-    const header = Buffer.alloc(5);
-    header[0] = 0x00;
-    header.writeUInt32BE(9999, 1);
-    expect(probeFrameHeader(Buffer.concat([header, Buffer.from([0x01, 0x02])]))).toBeNull();
-  });
-
-  it("rejects invalid compression flag", () => {
-    const header = Buffer.alloc(5);
-    header[0] = 0x07;
-    expect(probeFrameHeader(header)).toBeNull();
+  it.each([
+    [
+      "declared length that exceeds body",
+      (() => {
+        const header = Buffer.alloc(5);
+        header[0] = 0x00;
+        header.writeUInt32BE(9999, 1);
+        return Buffer.concat([header, Buffer.from([0x01, 0x02])]);
+      })(),
+    ],
+    [
+      "invalid compression flag",
+      (() => {
+        const header = Buffer.alloc(5);
+        header[0] = 0x07;
+        return header;
+      })(),
+    ],
+  ])("returns null for %s", (_label, buffer) => {
+    expect(probeFrameHeader(buffer)).toBeNull();
   });
 
   it("accepts trailer frame header (flag 0x80)", () => {
