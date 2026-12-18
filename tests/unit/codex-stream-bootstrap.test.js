@@ -54,9 +54,23 @@ const SINGLE_ACCOUNT_ARGS = { ...ARGS, credentials: { availableAccountCount: 1 }
 function mockUpstream(response) {
   return vi.spyOn(BaseExecutor.prototype, "execute").mockResolvedValueOnce({ response });
 }
+function timedSseResponse(timeline) {
+  const encoder = new TextEncoder();
+  const t0 = Date.now();
+  let i = 0;
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (i >= timeline.length) { controller.close(); return; }
+      const [offsetMs, chunk] = timeline[i++];
+      vi.setSystemTime(t0 + offsetMs);
+      controller.enqueue(encoder.encode(chunk));
+    },
+  }, { highWaterMark: 0 }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("Codex SSE bootstrap buffering", () => {
@@ -79,6 +93,105 @@ describe("Codex SSE bootstrap buffering", () => {
 
     expect(response.status).toBe(503);
     expect(base).toHaveBeenCalledTimes(1);
+  });
+  it("fails over when the overload follows response.metadata", async () => {
+    const executor = new CodexExecutor();
+    const metadata = sseFrame("response.metadata", {
+      type: "response.metadata",
+      sequence_number: 2,
+      response_id: "resp_1",
+      metadata: { openai_chatgpt_moderation_metadata: { prompt: {}, generation: {}, tool_call: {}, tool_response: {} } },
+    });
+    const base = mockUpstream(sseResponse(created, inProgress, metadata, overload, failedOverload));
+
+    const { response } = await executor.execute(ARGS);
+
+    expect(response.status).toBe(503);
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+  it("fails over when keep-alive comments and a keepalive event precede the overload", async () => {
+    const executor = new CodexExecutor();
+    const keepAliveComment = ": keep-alive\n\n";
+    const keepaliveEvent = sseFrame("keepalive", { type: "keepalive", sequence_number: 2 });
+    const metadata = sseFrame("response.metadata", {
+      type: "response.metadata",
+      sequence_number: 3,
+      response_id: "resp_1",
+      metadata: { openai_chatgpt_moderation_metadata: { prompt: {}, generation: {}, tool_call: {}, tool_response: {} } },
+    });
+    const base = mockUpstream(sseResponse(
+      created, inProgress,
+      keepAliveComment, keepAliveComment, keepAliveComment, keepAliveComment, keepAliveComment,
+      keepaliveEvent, metadata, overload, failedOverload,
+    ));
+
+    const { response } = await executor.execute(ARGS);
+
+    expect(response.status).toBe(503);
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+  it("fails over after a long queue wait of keep-alive heartbeats", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const executor = new CodexExecutor();
+    const heartbeats = [];
+    for (let i = 0; i < 25; i++) {
+      heartbeats.push(": keep-alive\n\n");
+      if (i % 5 === 4) heartbeats.push(sseFrame("keepalive", { type: "keepalive", sequence_number: 2 + i }));
+    }
+    const metadata = sseFrame("response.metadata", { type: "response.metadata", response_id: "resp_1", metadata: {} });
+    const base = mockUpstream(timedSseResponse([
+      [0, created], [0, inProgress],
+      ...heartbeats.map((frame, i) => [(i + 1) * 5000, frame]),
+      [151000, metadata], [151000, overload], [151000, failedOverload],
+    ]));
+
+    const { response } = await executor.execute(ARGS);
+
+    expect(response.status).toBe(503);
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a held stream untouched once the queue wait passes the time limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const executor = new CodexExecutor();
+    const halfHour = 30 * 60 * 1000;
+    mockUpstream(timedSseResponse([
+      [0, created], [5000, ": keep-alive\n\n"], [halfHour, ": keep-alive\n\n"], [halfHour, overload],
+    ]));
+
+    const { response } = await executor.execute(ARGS);
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("response.created");
+    expect(body).toContain("server_is_overloaded");
+  });
+
+  it("releases a held stream when the upstream goes silent after response.created", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const executor = new CodexExecutor();
+    const encoder = new TextEncoder();
+    let upstream;
+    mockUpstream(new Response(new ReadableStream({
+      start(controller) {
+        upstream = controller;
+        controller.enqueue(encoder.encode(created));
+      },
+    }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+
+    let released = null;
+    const pending = executor.execute(ARGS).then((result) => { released = result; });
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000 - 1000);
+    expect(released).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pending;
+
+    expect(released.response.status).toBe(200);
+    upstream.enqueue(encoder.encode(completed));
+    upstream.close();
+    const body = await released.response.text();
+    expect(body.indexOf("response.created")).toBeGreaterThanOrEqual(0);
+    expect(body.indexOf("response.completed")).toBeGreaterThan(body.indexOf("response.created"));
   });
 
   it("recognizes an overload that shares a chunk with response.created", async () => {

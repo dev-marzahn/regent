@@ -165,8 +165,3 @@ export function resolveRetryEntry(entry) {
     delayMs: entry.delayMs != null ? entry.delayMs : RETRY_CONFIG.delayMs
   };
 }
-
-// Requests containing these texts will bypass provider
-export const SKIP_PATTERNS = [
-  "Please write a 5-10 word title for the following conversation:"
-];

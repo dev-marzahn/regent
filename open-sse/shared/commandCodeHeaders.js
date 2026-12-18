@@ -1,14 +1,3 @@
-/**
- * Command Code request identity — mirrors buildCommandAuthHeaders() of the
- * official CLI (command-code@1.88.5). Static headers live in the provider
- * registry; this module adds the per-process / per-session ones:
- *
- *  - x-project-slug: the CLI sends slugify(process.cwd()) (@sindresorhus/slugify).
- *    The proxy has no client workspace, so it reports its own working dir — the
- *    same value the request body carries as config.workingDir.
- *  - x-session-id: conversation-stable id, shared with the body's threadId.
- */
-
 import { createHash, randomUUID } from "crypto";
 import { PROVIDERS } from "../config/providers.js";
 

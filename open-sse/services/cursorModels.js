@@ -11,6 +11,7 @@ import http2 from "http2";
 import { PROVIDER_OAUTH } from "../providers/index.js";
 import { buildCursorHeaders } from "../utils/cursorChecksum.js";
 import { decodeMessage } from "../utils/cursorProtobuf.js";
+import { connectTlsThroughHttpProxy } from "../utils/httpProxyTunnel.js";
 
 const FETCH_TIMEOUT_MS = 10_000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -93,57 +94,51 @@ export function parseCursorUsableModels(payload) {
  * agent.api5.cursor.sh is HTTP/2-only; Node fetch/undici cannot speak h2.
  * Unary GetUsableModels uses an unframed protobuf body (application/proto).
  */
-function http2PostProto(url, headers, body, signal, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const urlObj = new URL(url);
-    const client = http2.connect(`https://${urlObj.host}`);
-    const chunks = [];
-    let responseHeaders = {};
-    let settled = false;
-
-    const finish = (fn) => (...args) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeoutId);
-      try { client.close(); } catch {}
-      fn(...args);
-    };
-
-    const timeoutId = setTimeout(finish(() => {
-      reject(new Error("Cursor GetUsableModels timed out"));
-    }), timeoutMs);
-
-    client.on("error", finish(reject));
-
-    const req = client.request({
-      ":method": "POST",
-      ":path": urlObj.pathname,
-      ":authority": urlObj.host,
-      ":scheme": "https",
-      ...headers,
-    });
-
-    req.on("response", (hdrs) => { responseHeaders = hdrs; });
-    req.on("data", (chunk) => { chunks.push(chunk); });
-    req.on("end", finish(() => {
-      resolve({
-        status: Number(responseHeaders[":status"] || 0),
-        body: Buffer.concat(chunks),
+async function http2PostProto(url, headers, body, signal, timeoutMs, proxyUrl = null) {
+  const urlObj = new URL(url);
+  const tunnel = proxyUrl
+    ? await connectTlsThroughHttpProxy(urlObj.hostname, proxyUrl, signal)
+    : null;
+  let client;
+  let timeoutId;
+  let onAbort;
+  try {
+    signal?.throwIfAborted();
+    client = tunnel
+      ? http2.connect(urlObj.origin, { createConnection: () => tunnel })
+      : http2.connect(urlObj.origin);
+    return await new Promise((resolve, reject) => {
+      onAbort = () => reject(new Error("Request aborted"));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      timeoutId = setTimeout(() => reject(new Error("Cursor GetUsableModels timed out")), timeoutMs);
+      client.on("error", reject);
+      const req = client.request({
+        ":method": "POST",
+        ":path": urlObj.pathname,
+        ":authority": urlObj.host,
+        ":scheme": "https",
+        ...headers,
       });
-    }));
-    req.on("error", finish(reject));
-
-    if (signal) {
-      const onAbort = finish(() => reject(new Error("Request aborted")));
-      if (signal.aborted) onAbort();
-      else signal.addEventListener("abort", onAbort, { once: true });
-    }
-
-    req.end(body && body.length ? Buffer.from(body) : undefined);
-  });
+      const chunks = [];
+      let status = 0;
+      req.on("response", (headers) => { status = Number(headers[":status"] || 0); });
+      req.on("data", (chunk) => { chunks.push(chunk); });
+      req.on("end", () => resolve({ status, body: Buffer.concat(chunks) }));
+      req.on("error", reject);
+      req.end(body && body.length ? Buffer.from(body) : undefined);
+    });
+  } catch (error) {
+    tunnel?.destroy();
+    client?.destroy();
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
+    if (client && !client.destroyed) client.close();
+  }
 }
 
-async function fetchCursorCatalog(credentials, signal) {
+async function fetchCursorCatalog(credentials, signal, proxyUrl) {
   const accessToken = credentials?.accessToken;
   const machineId = credentials?.providerSpecificData?.machineId;
   const url = getCursorModelsUrl();
@@ -159,7 +154,7 @@ async function fetchCursorCatalog(credentials, signal) {
   delete headers["connect-accept-encoding"];
   delete headers["connect-protocol-version"];
 
-  const response = await http2PostProto(url, headers, new Uint8Array(), signal, FETCH_TIMEOUT_MS);
+  const response = await http2PostProto(url, headers, new Uint8Array(), signal, FETCH_TIMEOUT_MS, proxyUrl);
   if (response.status !== 200) {
     const error = new Error(`Cursor GetUsableModels returned ${response.status}`);
     error.status = response.status;
@@ -249,7 +244,7 @@ export async function resolveCursorModels(credentials, options = {}) {
   }
 
   try {
-    const models = await fetchCursorCatalog(credentials, options.signal);
+    const models = await fetchCursorCatalog(credentials, options.signal, options.proxyUrl);
     if (!models?.length) return null;
     catalogCache.set(key, { expiresAt: now + CACHE_TTL_MS, models });
     return { models };

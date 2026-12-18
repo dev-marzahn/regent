@@ -26,15 +26,17 @@ export default {
     textIcon: "OD",
     website: "https://go.open-design.ai",
     notice: {
-      text: "OpenDesign Go subscription (Go: $8 first month, then $10/mo). One key reaches DeepSeek, GLM, Kimi, MiMo, Qwen, GPT, Claude, Gemini and Grok over the OpenAI, Anthropic and Responses wires.",
+      text: "OpenDesign Go subscription (Go: $8 first month, then $10/mo). Sign in once to get the runtime and quota keys, or paste an API key. One key reaches DeepSeek, GLM, Kimi, MiMo, Qwen, GPT, Claude, Gemini and Grok over the OpenAI, Anthropic and Responses wires.",
       apiKeyUrl: "https://open-design.ai/cloud/api-keys",
     },
   },
   category: "apikey",
   authType: "apikey",
   authModes: [
+    "oauth",
     "apikey",
   ],
+  hasOAuth: true,
   credentialForm: "opendesign-control-key",
   transport: {
     baseUrl: "https://amr-link.open-design.ai/v1/chat/completions",
@@ -62,6 +64,27 @@ export default {
   features: {
     usage: true,
     usageApikey: true,
+  },
+  usageCredential: {
+    title: "Control Key",
+    prompt: "Quota needs the Control Key (vela_ctrl_...), which the web console never shows. Sign in on the provider page to get it automatically, or paste a key you already have.",
+    helpUrl: "/dashboard/providers/opendesign-go",
+    helpLabel: "Open provider page to sign in",
+    fields: [
+      {
+        key: "opendesignControlKey",
+        label: "Control Key",
+        placeholder: "vela_ctrl_...",
+        secret: true,
+        required: true,
+      },
+      {
+        key: "opendesignWorkspaceId",
+        label: "Workspace ID",
+        placeholder: "c9cvnjeqq8watiii2r7p3k6g",
+        hint: "Optional. Only needed when this Control Key can see more than one workspace.",
+      },
+    ],
   },
   // Multi-endpoint: match the client's sourceFormat so no lossy translation runs.
   // No per-model `supportedFormats`: the vendor documents all three tabs (Codex →

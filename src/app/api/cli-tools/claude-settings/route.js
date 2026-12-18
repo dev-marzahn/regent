@@ -11,6 +11,8 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { DEFAULT_PLUGINS } from "@/shared/constants/coworkPlugins";
+import { isValidClaudeCompactModel } from "@/shared/constants/cliTools";
+import { readCompactModel, setCompactModel } from "./claudeCompact.js";
 
 const { writeConfigFile } = configWriter("claude");
 
@@ -114,6 +116,7 @@ export async function GET() {
       installed: true,
       hasRegent: hasRegent,
       current: claudeCurrent(settings),
+      compactModel: readCompactModel(settings?.env),
       exaMcpEnabled: !!claudeJson?.mcpServers?.exa,
       autoCompactWindow: settings?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW || "",
       settingsPath: getClaudeSettingsPath(),
@@ -130,13 +133,13 @@ export async function GET() {
 // POST - Backup old fields and write new settings
 export async function POST(request) {
   try {
-    const { env, exaMcpEnabled, autoCompactWindow } = await request.json();
-    
-    if (!env || typeof env !== "object") {
-      return NextResponse.json(
-        { error: "Invalid env object" },
-        { status: 400 }
-      );
+    const { env, exaMcpEnabled, autoCompactWindow, compactModel } = await request.json();
+
+    if (!env || typeof env !== "object" || Array.isArray(env)) {
+      return NextResponse.json({ error: "Invalid env object" }, { status: 400 });
+    }
+    if (compactModel !== undefined && compactModel !== "" && !isValidClaudeCompactModel(compactModel)) {
+      return NextResponse.json({ error: "Invalid compact model" }, { status: 400 });
     }
 
     const settingsPath = getClaudeSettingsPath();
@@ -193,7 +196,7 @@ export async function POST(request) {
       delete newSettings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     }
 
-    // Write new settings
+    if (compactModel !== undefined) setCompactModel(newSettings, compactModel.trim());
     await writeConfigFile(settingsPath, JSON.stringify(newSettings, null, 2));
 
     // Exa MCP toggle — write to ~/.claude.json (CLI reads mcpServers from here).
@@ -237,6 +240,7 @@ export async function DELETE() {
 
     // Remove specified env fields
     if (currentSettings.env) {
+      setCompactModel(currentSettings, "");
       RESET_ENV_KEYS.forEach((key) => {
         delete currentSettings.env[key];
       });

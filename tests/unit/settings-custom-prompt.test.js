@@ -24,6 +24,22 @@ describe("settings PATCH custom prompt", () => {
     expect(store.current).toMatchObject({ customPromptEnabled: true, customPrompt: "Answer in British English." });
   });
 
+  it("bounds even inactive presets and preserves the last valid examples on rejection", async () => {
+    const pairs = [{ user: "Hello", assistant: "Hi" }];
+    const preset = { name: "Short", system: "x".repeat(8000), pairs };
+    const customPromptConfig = { active: preset.name, presets: [preset] };
+    expect((await patch({ customPromptConfig })).status).toBe(200);
+    for (const invalid of [
+      { ...preset, name: "Long", system: "x".repeat(8001) },
+      { ...preset, name: "Incomplete", pairs: [{ user: "Hello", assistant: " " }] },
+      { ...preset, name: "SHORT" },
+    ]) {
+      const config = { ...customPromptConfig, presets: [preset, invalid] };
+      expect((await patch({ customPromptConfig: config })).status).toBe(400);
+    }
+    expect(store.current.customPromptConfig).toEqual(customPromptConfig);
+  });
+
   it("refuses a prompt over 8000 characters", async () => {
     expect((await patch({ customPrompt: "x".repeat(8001) })).status).toBe(400);
     expect(updateSettings).not.toHaveBeenCalled();

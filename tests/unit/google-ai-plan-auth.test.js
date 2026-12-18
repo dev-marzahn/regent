@@ -607,10 +607,11 @@ describe("google-ai-plan OAuth provider", () => {
   const REDIRECT = "http://localhost:1455/callback";
   const VERIFIER = "verifier-for-tests-0123456789abcdef";
   const SUB = "1234567890";
+  const STATE = "state-1";
 
   const nonceFor = ({ provider, generateCodeChallenge }) =>
     new URL(
-      provider.buildAuthUrl(provider.config, REDIRECT, "state-1", generateCodeChallenge(VERIFIER)),
+      provider.buildAuthUrl(provider.config, REDIRECT, STATE, generateCodeChallenge(VERIFIER)),
     ).searchParams.get("nonce");
 
   const idToken = (claims) => {
@@ -645,11 +646,12 @@ describe("google-ai-plan OAuth provider", () => {
       { headers: { "dpop-nonce": "nonce-after-refresh" } },
     );
 
-  it("builds a PKCE consent URL with a challenge-bound nonce", async () => {
+  const authUrl = ({ provider }, state = STATE, meta) =>
+    new URL(provider.buildAuthUrl(provider.config, REDIRECT, state, "challenge-1", meta));
+
+  it("builds a PKCE URL with a fresh random nonce per sign-in", async () => {
     const loaded = await load();
-    const url = new URL(
-      loaded.provider.buildAuthUrl(loaded.provider.config, REDIRECT, "state-1", "challenge-1"),
-    );
+    const url = authUrl(loaded);
     expect(`${url.origin}${url.pathname}`).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       client_id: CLIENT_ID,
@@ -657,20 +659,109 @@ describe("google-ai-plan OAuth provider", () => {
       response_type: "code",
       scope: `openid email profile ${QUOTA_SCOPE}`,
       access_type: "offline",
-      prompt: "consent",
       code_challenge: "challenge-1",
       code_challenge_method: "S256",
-      state: "state-1",
+      state: STATE,
     });
-    expect(url.searchParams.get("nonce")).not.toBe("challenge-1");
-    const again = new URL(
-      loaded.provider.buildAuthUrl(loaded.provider.config, REDIRECT, "s", "challenge-1"),
-    );
-    expect(again.searchParams.get("nonce")).toBe(url.searchParams.get("nonce"));
-    const other = new URL(
-      loaded.provider.buildAuthUrl(loaded.provider.config, REDIRECT, "s", "challenge-2"),
-    );
-    expect(other.searchParams.get("nonce")).not.toBe(url.searchParams.get("nonce"));
+    expect(url.searchParams.has("prompt")).toBe(false);
+    expect(url.searchParams.has("login_hint")).toBe(false);
+    const nonce = url.searchParams.get("nonce");
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(nonce).not.toBe("challenge-1");
+    expect(authUrl(loaded, "state-2").searchParams.get("nonce")).not.toBe(nonce);
+  });
+
+  it("asks for consent when the caller forces it", async () => {
+    const loaded = await load();
+    expect(authUrl(loaded, STATE, { forceConsent: "1" }).searchParams.get("prompt")).toBe("consent");
+    expect(authUrl(loaded, STATE, { forceConsent: true }).searchParams.get("prompt")).toBe("consent");
+    expect(authUrl(loaded, STATE, { forceConsent: "0" }).searchParams.has("prompt")).toBe(false);
+  });
+
+  it("asks the same account for consent again after a grant without a refresh token", async () => {
+    const loaded = await load();
+    fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), { refresh_token: undefined }));
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
+    ).rejects.toThrow("didn't return a refresh token");
+    const retry = authUrl(loaded, "state-2", { retryState: STATE });
+    expect(retry.searchParams.get("prompt")).toBe("consent");
+    expect(retry.searchParams.get("login_hint")).toBe("demo@example.com");
+  });
+
+  it("keeps the consent retry away from an unrelated sign-in", async () => {
+    const loaded = await load();
+    fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), { refresh_token: undefined }));
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
+    ).rejects.toThrow("didn't return a refresh token");
+
+    const unrelated = authUrl(loaded, "state-other");
+    expect(unrelated.searchParams.has("prompt")).toBe(false);
+    expect(unrelated.searchParams.has("login_hint")).toBe(false);
+    const wrongRetry = authUrl(loaded, "state-wrong", { retryState: "state-never-failed" });
+    expect(wrongRetry.searchParams.has("prompt")).toBe(false);
+  });
+
+  it("applies the consent retry to one sign-in only", async () => {
+    const loaded = await load();
+    fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), { refresh_token: undefined }));
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
+    ).rejects.toThrow("didn't return a refresh token");
+
+    expect(authUrl(loaded, "state-2", { retryState: STATE }).searchParams.get("prompt")).toBe("consent");
+    expect(authUrl(loaded, "state-3", { retryState: STATE }).searchParams.has("prompt")).toBe(false);
+  });
+
+  it("rejects an unknown sign-in state without trusting a derived nonce", async () => {
+    const loaded = await load();
+    const derivedNonce = createHash("sha256")
+      .update(`nonce:${loaded.generateCodeChallenge(VERIFIER)}`)
+      .digest("base64url");
+    fetchMock.mockResolvedValueOnce(grant(derivedNonce)).mockResolvedValueOnce(refreshed());
+
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, "state-never-issued"),
+    ).rejects.toThrow("Google sign-in expired or was already used. Sign in again.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a sign-in whose state has expired", async () => {
+    vi.useFakeTimers();
+    try {
+      const loaded = await load();
+      const nonce = nonceFor(loaded);
+      vi.advanceTimersByTime(11 * 60 * 1000);
+      fetchMock.mockResolvedValueOnce(grant(nonce)).mockResolvedValueOnce(refreshed());
+
+      await expect(
+        loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
+      ).rejects.toThrow("Google sign-in expired or was already used. Sign in again.");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a nonce that belongs to another sign-in state", async () => {
+    const loaded = await load();
+    const nonce = nonceFor(loaded);
+    fetchMock.mockResolvedValueOnce(grant(nonce));
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, "state-2"),
+    ).rejects.toThrow("Google sign-in expired or was already used. Sign in again.");
+  });
+
+  it("rejects a nonce that was already used", async () => {
+    const loaded = await load();
+    const nonce = nonceFor(loaded);
+    fetchMock.mockResolvedValueOnce(grant(nonce)).mockResolvedValueOnce(refreshed());
+    await loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE);
+    fetchMock.mockResolvedValueOnce(grant(nonce));
+    await expect(
+      loaded.provider.exchangeToken(loaded.provider.config, "code-2", REDIRECT, VERIFIER, STATE),
+    ).rejects.toThrow("Google sign-in expired or was already used. Sign in again.");
   });
 
   it("completes the sign-in: exchanges, verifies the identity and proves the key with a refresh", async () => {
@@ -682,6 +773,7 @@ describe("google-ai-plan OAuth provider", () => {
       "code-1",
       REDIRECT,
       VERIFIER,
+      STATE,
     );
 
     expect(tokens).toMatchObject({
@@ -766,6 +858,7 @@ describe("google-ai-plan OAuth provider", () => {
       "code-1",
       REDIRECT,
       VERIFIER,
+      STATE,
     );
     expect(tokens).toMatchObject({
       email: null,
@@ -781,7 +874,7 @@ describe("google-ai-plan OAuth provider", () => {
       .mockResolvedValueOnce(grant(nonceFor(loaded), {}, { exp: nowS() - 30 }))
       .mockResolvedValueOnce(tokenReply(okTokens()));
     await expect(
-      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER),
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
     ).resolves.toMatchObject({ sub: SUB });
   });
 
@@ -805,7 +898,7 @@ describe("google-ai-plan OAuth provider", () => {
     const loaded = await load();
     fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), extra));
     await expect(
-      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER),
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
     ).rejects.toThrow(message);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
@@ -824,7 +917,7 @@ describe("google-ai-plan OAuth provider", () => {
     const loaded = await load();
     fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), {}, claims));
     await expect(
-      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER),
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
     ).rejects.toThrow("Google returned an unexpected identity. Sign in again.");
     expect(fetchMock).toHaveBeenCalledOnce();
   });
@@ -837,12 +930,13 @@ describe("google-ai-plan OAuth provider", () => {
     const loaded = await load();
     fetchMock.mockResolvedValueOnce(grant(nonceFor(loaded), { id_token: token }));
     await expect(
-      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER),
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
     ).rejects.toThrow("unexpected identity");
   });
 
   it("fails when Google rejects the code", async () => {
     const { provider } = await load();
+    provider.buildAuthUrl(provider.config, REDIRECT, "state-reject", "challenge-1");
     fetchMock.mockResolvedValueOnce(
       tokenReply(
         { error: "invalid_grant", error_description: "Malformed auth code." },
@@ -850,7 +944,7 @@ describe("google-ai-plan OAuth provider", () => {
       ),
     );
     await expect(
-      provider.exchangeToken(provider.config, "bad", REDIRECT, VERIFIER),
+      provider.exchangeToken(provider.config, "bad", REDIRECT, VERIFIER, "state-reject"),
     ).rejects.toThrow(/^Google sign-in failed \(400 invalid_grant\)$/);
   });
 
@@ -860,7 +954,7 @@ describe("google-ai-plan OAuth provider", () => {
       .mockResolvedValueOnce(grant(nonceFor(loaded)))
       .mockResolvedValueOnce(tokenReply({ error: "invalid_grant" }, { status: 400 }));
     await expect(
-      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER),
+      loaded.provider.exchangeToken(loaded.provider.config, "code-1", REDIRECT, VERIFIER, STATE),
     ).rejects.toThrow("Google sign-in check failed (token refresh). Sign in again.");
   });
 });

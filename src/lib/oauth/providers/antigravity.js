@@ -1,4 +1,10 @@
 import { ANTIGRAVITY_CONFIG, getOAuthClientMetadata } from "../constants/oauth.js";
+import {
+  ANTIGRAVITY_ONBOARD_ATTEMPTS,
+  ANTIGRAVITY_ONBOARD_POLL_MS,
+  ANTIGRAVITY_ONBOARD_TIMEOUT_MS,
+} from "open-sse/config/appConstants.js";
+import { isTransientOnboardStatus } from "open-sse/services/onboardRetry.js";
 
 const antigravity = {
   config: ANTIGRAVITY_CONFIG,
@@ -64,6 +70,7 @@ const antigravity = {
         method: "POST",
         headers: loadHeaders,
         body: JSON.stringify({ metadata }),
+        signal: AbortSignal.timeout(ANTIGRAVITY_ONBOARD_TIMEOUT_MS),
       });
       if (loadRes.ok) {
         const data = await loadRes.json();
@@ -80,28 +87,30 @@ const antigravity = {
     } catch (e) {
       console.log("Failed to load code assist:", e);
     }
-
-    // Fire-and-forget onboarding — does not block DB save
-    if (projectId) {
-      const doOnboard = async () => {
-        for (let i = 0; i < 10; i++) {
-          try {
-            const onboardRes = await fetch(ANTIGRAVITY_CONFIG.onboardUserEndpoint, {
-              method: "POST",
-              headers: loadHeaders,
-              body: JSON.stringify({ tierId, metadata }),
-            });
-            if (onboardRes.ok) {
-              const result = await onboardRes.json();
-              if (result.done === true) break;
+    if (!projectId) {
+      for (let attempt = 0; attempt < ANTIGRAVITY_ONBOARD_ATTEMPTS; attempt++) {
+        try {
+          const onboardRes = await fetch(ANTIGRAVITY_CONFIG.onboardUserEndpoint, {
+            method: "POST",
+            headers: loadHeaders,
+            body: JSON.stringify({ tier_id: tierId, metadata }),
+            signal: AbortSignal.timeout(ANTIGRAVITY_ONBOARD_TIMEOUT_MS),
+          });
+          if (onboardRes.ok) {
+            const result = await onboardRes.json();
+            if (result.done === true) {
+              const provisioned = result.response?.cloudaicompanionProject;
+              projectId = String(typeof provisioned === "string" ? provisioned : provisioned?.id || "").trim();
+              break;
             }
-          } catch (e) {
+          } else if (!isTransientOnboardStatus(onboardRes.status)) {
             break;
           }
-          await new Promise(resolve => setTimeout(resolve, 5000));
+        } catch (error) {
+          console.warn("Antigravity onboarding attempt failed:", error?.name);
         }
-      };
-      doOnboard().catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, ANTIGRAVITY_ONBOARD_POLL_MS));
+      }
     }
 
     return { userInfo, projectId };

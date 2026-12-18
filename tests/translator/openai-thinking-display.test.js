@@ -60,6 +60,16 @@ describe("Responses API clients", () => {
   });
 });
 
+describe("Claude thinking translated to Codex Responses", () => {
+  it.each(["adaptive", "enabled"])("%s without effort or budget leaves effort unset", (type) => {
+    const model = "gpt-6.3-astra";
+    const body = chat({ model, thinking: { type, display: "summarized" } });
+    const out = translateRequest(FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES, model, body, true, null, "codex");
+    expect(out.reasoning).not.toHaveProperty("effort");
+    expect(out.reasoning.summary).toBe("detailed");
+  });
+});
+
 describe("Claude-format clients are untouched", () => {
   it("thinking without display stays redacted", () => {
     const out = toClaude(FORMATS.CLAUDE, {

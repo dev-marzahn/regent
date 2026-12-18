@@ -172,6 +172,9 @@ export const ANTIGRAVITY_LOAD_CODE_ASSIST_HEADERS = {
   "Content-Type": "application/json",
   "User-Agent": ANTIGRAVITY_IDE_USER_AGENT,
 };
+export const ANTIGRAVITY_ONBOARD_ATTEMPTS = 5;
+export const ANTIGRAVITY_ONBOARD_POLL_MS = 2000;
+export const ANTIGRAVITY_ONBOARD_TIMEOUT_MS = 15000;
 
 export const LOAD_CODE_ASSIST_METADATA = {
   ideType: IDE_TYPE.ANTIGRAVITY,

@@ -24,12 +24,18 @@ export default {
     headers: {
       "User-Agent": GOOGLE_AI_PLAN_USER_AGENT,
     },
+    usage: {
+      quotaBaseUrl: "https://generativelanguage.googleapis.com/v1alpha/models",
+    },
     retry: {
       "403": { attempts: 4 },
       "502": { attempts: 2, delayMs: 2000 },
       "503": { attempts: 2, delayMs: 2000 },
       "504": { attempts: 2, delayMs: 2000 },
     },
+  },
+  features: {
+    usage: true,
   },
   models: [
     { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },

@@ -147,6 +147,7 @@ import p146 from "./deeprelay.js";
 import p147 from "./qwencloud.js";
 import p148 from "./desearch.js";
 import p149 from "./google-ai-plan.js";
+import p150 from "./chatgpt.js";
 export default [
   p0,
   p1,
@@ -296,4 +297,5 @@ export default [
   p147,
   p148,
   p149,
+  p150,
 ];

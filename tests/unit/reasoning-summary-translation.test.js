@@ -45,6 +45,16 @@ function runCodexPipeline(sourceFormat, body, model = CODEX_MODEL) {
   return executor.prepareRequestBody(model, translated, true, {});
 }
 
+it("native Codex drops automatic effort without losing the summary", () => {
+  const body = new CodexExecutor().prepareRequestBody(CODEX_MODEL, {
+    model: CODEX_MODEL,
+    input: "hello",
+    reasoning: { effort: "auto", summary: "detailed" },
+  }, true, {});
+  expect(body.reasoning.summary).toBe("detailed");
+  expect(body.reasoning.effort).toBeUndefined();
+});
+
 function runCompatResponsesPipeline(sourceFormat, body, model = CODEX_MODEL) {
   const translated = translateRequest(
     sourceFormat,

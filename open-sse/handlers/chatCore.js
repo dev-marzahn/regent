@@ -40,6 +40,7 @@ import { normalizeTlsImpersonation } from "../config/tlsImpersonation.js";
 import { knownSecrets, redactValues, maskString } from "../utils/maskSecrets.cjs";
 import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection, rememberStreamUsageRejected } from "../translator/concerns/streamUsage.js";
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
+import { withBodyActivity } from "../utils/bodyActivity.js";
 import {
   acceptsOpenRouterFields,
   carryClientProviderRouting,
@@ -74,7 +75,7 @@ export function stripContinuityFields(body) {
   return body;
 }
 
-export async function handleChatCore({ traceAttempt = null, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, apiKeyId = null, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeUnavailableReason, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, clientSignal = null }) {
+export async function handleChatCore({ traceAttempt = null, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, apiKeyId = null, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, customPromptPairs, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeUnavailableReason, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, clientSignal = null }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // The client request as sent, for the Usage detail. Same-format translation
@@ -231,13 +232,12 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     if (provider === "codex") {
       const suffixThinking = {};
       applyThinking(sourceFormat, upstreamModel, suffixThinking, provider);
-      const suffixEffort = suffixThinking.reasoning?.effort;
-      if (suffixEffort) {
+      if (suffixThinking.reasoning) {
         const reasoning = translatedBody.reasoning;
-        translatedBody.reasoning = {
-          ...(reasoning && typeof reasoning === "object" && !Array.isArray(reasoning) ? reasoning : {}),
-          effort: suffixEffort,
-        };
+        translatedBody.reasoning = reasoning && typeof reasoning === "object" && !Array.isArray(reasoning) ? { ...reasoning } : {};
+        const { effort } = suffixThinking.reasoning;
+        if (effort) translatedBody.reasoning.effort = effort;
+        else delete translatedBody.reasoning.effort;
         delete translatedBody.reasoning_effort;
       }
     }
@@ -251,7 +251,6 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       throw error;
     }
     if (!translatedBody) {
-      trackPendingRequest(model, provider, connectionId, false, true);
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Failed to translate request for ${sourceFormat} → ${targetFormat}`);
     }
     toolNameMap = translatedBody._toolNameMap;
@@ -363,10 +362,16 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     injectPonytail(translatedBody, finalFormat, ponytailLevel);
     xf.push(`PONYTAIL:${ponytailLevel}`);
   }
-
-  // Custom prompt: user-authored instruction, independent of the savers above
-  if (customPromptEnabled && injectCustomPrompt(translatedBody, finalFormat, customPrompt)) {
-    xf.push(`CUSTOMPROMPT:${customPrompt.trim().length}c`);
+  if (customPromptEnabled) {
+    const pairs = body.previous_response_id || body.conversation ? null : customPromptPairs;
+    const originalInput = translatedBody.input;
+    if (injectCustomPrompt(translatedBody, finalFormat, customPrompt, pairs)) {
+      xf.push(`CUSTOMPROMPT:${customPrompt?.trim().length || 0}c${pairs?.length ? `+${pairs.length}pairs` : ""}`);
+      if (provider === "codex" && pairs?.length && originalInput !== translatedBody.input &&
+          !translatedBody.prompt_cache_key && sessionSeed && sessionSeed !== connectionId) {
+        translatedBody.prompt_cache_key = sessionSeed;
+      }
+    }
   }
 
   // PXPIPE: image bulky context (Claude-format bodies only), last saver before dispatch
@@ -390,18 +395,16 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody);
 
   const executor = getExecutor(provider);
-  trackPendingRequest(model, provider, connectionId, true);
+  const pending = trackPendingRequest(model, provider, connectionId, true);
+  const trackDone = () => pending?.finish();
   appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${provider.toUpperCase()} | ${model} | ${msgCount} msgs`);
 
   const streamController = createStreamController({
-    onDisconnect: (reason) => {
-      trackPendingRequest(model, provider, connectionId, false);
-      if (onDisconnect) onDisconnect(reason);
-    },
-    onError: () => trackPendingRequest(model, provider, connectionId, false),
+    onDisconnect,
+    onFinish: trackDone,
     log, provider, model, reqTag
   });
 
@@ -484,7 +487,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   } catch (error) {
     if (typeof error?.message === "string") error.message = redact(error.message);
     if (typeof error?.stack === "string") error.stack = redact(error.stack);
-    trackPendingRequest(model, provider, connectionId, false, true);
+    pending?.finish(true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     recordRequestDetail(traceAttempt, buildRequestDetail({
       provider, model, connectionId,
@@ -578,7 +581,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       providerResponseFormat = retry.responseFormat || targetFormat;
     } catch (error) {
       if (typeof error?.message === "string") error.message = redact(error.message);
-      trackPendingRequest(model, provider, connectionId, false, true);
+      pending?.finish(true);
       if (error.name === "AbortError") { streamController.handleError(error); return createErrorResult(499, "Request aborted"); }
       return createErrorResult(HTTP_STATUS.BAD_GATEWAY, formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY));
     }
@@ -596,7 +599,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   // Provider returned error
   if (!providerResponse.ok) {
-    trackPendingRequest(model, provider, connectionId, false, true);
+    pending?.finish(true);
     const parsed = await parseUpstreamError(providerResponse, executor);
     const { statusCode, resetsAtMs } = parsed;
     const message = redact(parsed.message);
@@ -623,40 +626,36 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   const sharedCtx = { traceAttempt, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
-  const trackDone = () => trackPendingRequest(model, provider, connectionId, false);
+  pending?.touch();
+  providerResponse = withBodyActivity(providerResponse, pending?.touch);
 
-  // Provider forced streaming but client wants JSON. The Responses wire always
-  // streams upstream (openaiToOpenAIResponsesRequest pins stream:true), so a
-  // non-stream OpenAI/native client behind a Responses upstream must also take
-  // this path — handleForcedSSEToJson returns null when the body is not SSE.
-  if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
-    const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
-    if (result) { streamController.handleComplete(); return result; }
+  try {
+    if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
+      const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
+      if (result) { streamController.handleComplete(); return result; }
+    }
+
+    let upstreamIsJson = false;
+    if (stream) {
+      const probed = await probeJsonUpstream(providerResponse);
+      providerResponse = probed.response;
+      upstreamIsJson = probed.isJson;
+      if (upstreamIsJson) log?.debug?.("STREAM", `${provider}/${model} answered a streaming request with JSON; using the non-streaming path`);
+    }
+
+    if (!stream || upstreamIsJson) {
+      const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
+      streamController.handleComplete();
+      if (upstreamIsJson && clientRequestedStreaming) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body) });
+      return result;
+    }
+
+    const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
+    return await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials, streamUsage, onTerminal: trackDone });
+  } catch (error) {
+    pending?.finish(true);
+    throw error;
   }
-
-  // Defensive: an upstream that ignores `stream` answers with a plain JSON body.
-  // Piping that through the SSE transform parses no `data:` lines, records no
-  // usage and labels JSON as text/event-stream — take the JSON path instead.
-  let upstreamIsJson = false;
-  if (stream) {
-    const probed = await probeJsonUpstream(providerResponse);
-    providerResponse = probed.response;
-    upstreamIsJson = probed.isJson;
-    if (upstreamIsJson) log?.debug?.("STREAM", `${provider}/${model} answered a streaming request with JSON; using the non-streaming path`);
-  }
-
-  // True non-streaming response
-  if (!stream || upstreamIsJson) {
-    const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
-    streamController.handleComplete();
-    // The client asked to stream: replay the JSON answer as SSE in its format.
-    if (upstreamIsJson && clientRequestedStreaming) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body) });
-    return result;
-  }
-
-  // Streaming response
-  const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
-  return handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials, streamUsage });
 }
 
 // Source formats whose clients choose streaming with a `stream` body field

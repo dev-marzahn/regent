@@ -21,9 +21,11 @@ import { errorResponse } from "../utils/error.js";
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
 const CODEX_SSE_ACCOUNT_FALLBACK_PATTERNS = ["selected model is at capacity", "model_at_capacity"];
 const CODEX_SSE_HANDSHAKE_EVENT_TYPES = new Set([
-  "response.created", "response.in_progress", "codex.rate_limits", "codex.response.metadata",
+  "response.created", "response.in_progress", "response.metadata", "codex.rate_limits", "codex.response.metadata",
 ]);
 const CODEX_SSE_BOOTSTRAP_MAX_EVENTS = 16;
+const CODEX_SSE_HEARTBEAT_EVENT_TYPES = new Set(["keepalive"]);
+const CODEX_SSE_BOOTSTRAP_MAX_WAIT_MS = 4 * 60 * 1000;
 const CODEX_SSE_USER_OUTPUT_PATTERNS = [
   "event: response.output_text.delta",
   "event: response.function_call_arguments.delta",
@@ -32,6 +34,14 @@ const CODEX_SSE_USER_OUTPUT_PATTERNS = [
 ];
 const CODEX_SSE_PEEK_BYTES = 256 * 1024;
 const CODEX_MODEL_CAPACITY_MESSAGE = "Selected model is at capacity. Please try a different model.";
+const CODEX_HOLD_EXPIRED = Symbol("codexHoldExpired");
+function readUntilHoldExpires(read, remainingMs) {
+  let timer;
+  const expiry = new Promise((resolve) => {
+    timer = setTimeout(resolve, Math.max(remainingMs, 0), CODEX_HOLD_EXPIRED);
+  });
+  return Promise.race([read, expiry]).finally(() => clearTimeout(timer));
+}
 function isCodexResponsesLiteModel(model) {
   const baseId = String(model || "").replace(/\([^()]+\)\s*$/, "");
   return getProviderModels("cx").some((entry) => entry.id === baseId && entry.responsesLite === true);
@@ -148,6 +158,7 @@ function resolveCacheSessionId(body, credentials) {
 }
 
 function normalizeReasoningEffort(model, value) {
+  if (value === "auto") return undefined;
   const supportedLevels = getThinkingLevels("codex", model);
   if (supportedLevels?.includes(value)) return value;
   if (isCodexResponsesLiteModel(model) && (value === "none" || value === "minimal")) return "low";
@@ -244,6 +255,7 @@ function classifyCodexBootstrapFrame(frame) {
     if (matched) return { kind: "overload", matched, message: extractSseErrorMessage(frame, matched) };
     return { kind: "terminal" };
   }
+  if (CODEX_SSE_HEARTBEAT_EVENT_TYPES.has(eventType)) return { kind: "heartbeat" };
   if (CODEX_SSE_HANDSHAKE_EVENT_TYPES.has(eventType)) return { kind: "handshake" };
   return { kind: "output" };
 }
@@ -406,13 +418,24 @@ export class CodexExecutor extends BaseExecutor {
     const bootstrapState = { pending: "" };
     let text = "";
     let bufferedHandshakes = 0;
+    const holdStartedAt = Date.now();
     let matched = null;
     let message = null;
     let accountFallback = false;
     let startupOverload = false;
+    let heldRead = null;
     try {
       while (text.length < CODEX_SSE_PEEK_BYTES) {
-        const { done, value } = await (isSse && buffersJson ? readResponsesJsonChunk(reader) : reader.read());
+        const read = isSse && buffersJson ? readResponsesJsonChunk(reader) : reader.read();
+        const result = bootstrap && isSse
+          ? await readUntilHoldExpires(read, CODEX_SSE_BOOTSTRAP_MAX_WAIT_MS - (Date.now() - holdStartedAt))
+          : await read;
+        if (result === CODEX_HOLD_EXPIRED) {
+          read.catch(() => {});
+          heldRead = read;
+          break;
+        }
+        const { done, value } = result;
         if (done) {
           if (isSse) {
             const tail = bootstrapState.pending + decoder.decode();
@@ -442,13 +465,13 @@ export class CodexExecutor extends BaseExecutor {
               release = true;
               break;
             }
-            if (!bootstrap) {
-              if (classified.kind === "comment") continue;
+            if (!bootstrap && classified.kind !== "comment") {
               release = true;
               break;
             }
-            if (classified.kind === "comment" || classified.kind === "handshake") {
-              if (++bufferedHandshakes > CODEX_SSE_BOOTSTRAP_MAX_EVENTS) {
+            if (classified.kind === "comment" || classified.kind === "heartbeat" || classified.kind === "handshake") {
+              if ((classified.kind === "handshake" && ++bufferedHandshakes > CODEX_SSE_BOOTSTRAP_MAX_EVENTS) ||
+                  Date.now() - holdStartedAt > CODEX_SSE_BOOTSTRAP_MAX_WAIT_MS) {
                 release = true;
                 break;
               }
@@ -481,25 +504,21 @@ export class CodexExecutor extends BaseExecutor {
       return { matched, message: message || extractSseErrorMessage(text, matched), accountFallback, startupOverload, replacementBody: null };
     }
 
-    reader.releaseLock();
-
-    // Re-assemble stream: prefix chunks + remaining upstream body
-    const upstream = response.body;
-    let upstreamReader = null;
     const replacementBody = new ReadableStream({
       start(controller) {
         for (const c of chunks) controller.enqueue(c);
-        upstreamReader = upstream.getReader();
       },
       async pull(controller) {
         try {
-          const { done, value } = await upstreamReader.read();
+          const nextRead = heldRead ?? reader.read();
+          heldRead = null;
+          const { done, value } = await nextRead;
           if (done) { controller.close(); return; }
           controller.enqueue(value);
         } catch (e) { controller.error(e); }
       },
       cancel(reason) {
-        return upstreamReader?.cancel(reason);
+        return reader.cancel(reason);
       },
     });
     return { matched: null, message: null, accountFallback: false, startupOverload: false, replacementBody };

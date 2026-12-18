@@ -57,6 +57,7 @@ describe("Command Code session headers and continuity", () => {
       accept: "text/event-stream",
     });
     expect(h["User-Agent"]).toBe("cli");
+    expect(h["x-command-code-version"]).toBe("1.96.1");
     expect(h["x-session-id"]).toBe("sid-1");
     expect(h["Authorization"]).toBe("Bearer user_test");
     expect(h["Accept"]).toBe("text/event-stream");

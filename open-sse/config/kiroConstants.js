@@ -51,6 +51,7 @@ export function resolveDefaultProfileArn(authMethod) {
 }
 
 export const KIRO_THINKING_BUDGET_DEFAULT = 16000;
+export const KIRO_THINKING_BUDGET_MAX = 32000;
 
 // "false" and "0" are accepted too: YAML-driven clients turn an unquoted `off` into a boolean.
 const KIRO_TIME_OFF_VALUES = new Set(["off", "false", "0"]);
@@ -314,10 +315,18 @@ export function buildKiroAdditionalModelRequestFields(body, effortPath = "output
     // Mirrors Kiro CLI/KAS buildEffortRequestFields("reasoning") for GPT.
     return { reasoning: { effort } };
   }
-  // Mirrors Kiro CLI/KAS buildEffortRequestFields("output_config").
+  const budget = resolveKiroThinkingBudget(body);
+  if (body?.output_config?.effort != null || budget == null) {
+    return {
+      thinking: { type: "adaptive", display: "summarized" },
+      output_config: { effort },
+    };
+  }
   return {
-    thinking: { type: "adaptive", display: "summarized" },
-    output_config: { effort },
+    thinking: {
+      type: "enabled",
+      budget_tokens: clampKiroThinkingBudget(budget),
+    },
   };
 }
 
@@ -449,6 +458,10 @@ export function resolveKiroModel(model) {
   return { upstream: normalizeKiroUpstreamModelId(upstream), agentic, thinking };
 }
 
+function clampKiroThinkingBudget(budget) {
+  return Math.max(1, Math.min(KIRO_THINKING_BUDGET_MAX, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT));
+}
+
 /**
  * Build the magic system-prompt prefix that turns Kiro reasoning on.
  * Same shape as CLIProxyAPIPlus.
@@ -456,7 +469,7 @@ export function resolveKiroModel(model) {
  * @param {number} [budget=KIRO_THINKING_BUDGET_DEFAULT]
  */
 export function buildThinkingSystemPrefix(budget = KIRO_THINKING_BUDGET_DEFAULT) {
-  const safeBudget = Math.max(1, Math.min(32000, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT));
+  const safeBudget = clampKiroThinkingBudget(budget);
   return `<thinking_mode>enabled</thinking_mode>\n<max_thinking_length>${safeBudget}</max_thinking_length>`;
 }
 
