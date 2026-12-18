@@ -321,11 +321,12 @@ function stripAll(body) {
 }
 
 function buildResponsesReasoning(level, supportedLevels, responsesSummary) {
-  const effort = normalizeOpenAILevel(level, supportedLevels);
+  const reasoning = level === "auto" ? {} : { effort: normalizeOpenAILevel(level, supportedLevels) };
   if (responsesSummary === OMIT_REASONING_SUMMARY) {
-    return { reasoning: { effort }, [OMIT_REASONING_SUMMARY]: true };
+    return { reasoning, [OMIT_REASONING_SUMMARY]: true };
   }
-  return { reasoning: { effort, summary: responsesSummary } };
+  reasoning.summary = responsesSummary;
+  return { reasoning };
 }
 
 function applyFormat(
