@@ -5,6 +5,7 @@ import { adjustMaxTokens } from "./maxTokens.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature } from "../../utils/claudeSignature.js";
+import { restoreClaudeThinking, isKnownClaudeSignature } from "../../services/claudeThinkingStore.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { isDeepSeekModel } from "../../providers/models/helpers.js";
@@ -182,6 +183,39 @@ function handlesThinkingBlocks(provider) {
   return provider === "claude" || provider?.startsWith("anthropic-compatible") || provider === "deepseek";
 }
 
+const warnedSignaturePrefixes = new Set();
+const SIGNATURE_WARN_PREFIX_LEN = 4;
+const MAX_WARNED_SIGNATURE_PREFIXES = 100;
+
+function isKeepableClaudeSignature(signature, provider, model) {
+  if (isKnownClaudeSignature({ signature, provider, model })) return true;
+  if (isValidClaudeSignature(signature)) return true;
+  const prefix = typeof signature === "string" ? signature.trim().slice(0, SIGNATURE_WARN_PREFIX_LEN) : "";
+  if (prefix && !warnedSignaturePrefixes.has(prefix) && warnedSignaturePrefixes.size < MAX_WARNED_SIGNATURE_PREFIXES) {
+    warnedSignaturePrefixes.add(prefix);
+    console.warn(`[THINKING] ${provider}/${model}: dropped thinking with unrecognized signature (prefix "${prefix}")`);
+  }
+  return false;
+}
+
+function restoreSignedThinking(msg, body, scope) {
+  const type = body.thinking?.type;
+  if (type !== "enabled" && type !== "adaptive") return [];
+  const toolUseIds = msg.content.filter((b) => b.type === CLAUDE_BLOCK.TOOL_USE).map((b) => b.id);
+  const segments = restoreClaudeThinking({ toolUseIds, ...scope, model: body.model });
+  if (!segments) return [];
+  const restored = [];
+  let cursor = 0;
+  for (const segment of segments) {
+    const owner = msg.content.findIndex((b, i) => i >= cursor && b.type === CLAUDE_BLOCK.TOOL_USE && b.id === segment.toolUseId);
+    if (owner < 0) continue;
+    msg.content.splice(cursor, 0, ...segment.blocks);
+    cursor = owner + segment.blocks.length + 1;
+    if (segment.blocks.length) restored.push(segment);
+  }
+  return restored;
+}
+
 function buildThinkingPlaceholder(provider, unsigned = false) {
   const block = {
     type: CLAUDE_BLOCK.THINKING,
@@ -218,7 +252,23 @@ function hasForeignServerToolUseId(block) {
 // 3. bare content-block objects (content: {block} instead of [{block}]) → wrapped first
 // 4. role "system" messages (mid-conversation-system beta) → only top-level system is allowed
 // 5. server_tool_use blocks carrying a foreign (non-srvtoolu_) id → rejected outright
-export function normalizeClaudePassthrough(body, model = "") {
+const MID_CONVERSATION_SYSTEM_MODEL = /^claude-(opus|fable|sonnet-5-5|haiku-5-5)/;
+
+export function shouldUseMidConversationSystem(body, model = "") {
+  const hasSystem = typeof body?.system === "string"
+    ? body.system.trim().length > 0
+    : Array.isArray(body?.system) && body.system.length > 0;
+  const hasTools = Array.isArray(body?.tools) && body.tools.length > 0;
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const firstSystem = messages.findIndex((message) => message?.role === ROLE.SYSTEM);
+  const hasUserBefore = firstSystem > 0 && messages
+    .slice(0, firstSystem)
+    .some((message) => message?.role === ROLE.USER);
+  return hasSystem && hasTools && hasUserBefore && MID_CONVERSATION_SYSTEM_MODEL.test(String(model));
+}
+
+export function normalizeClaudePassthrough(body, model = "", provider = null) {
+  const keepSystemRole = provider === "claude" && shouldUseMidConversationSystem(body, model);
   if (!body || typeof body !== "object") return body;
 
   // 1. Downgrade adaptive thinking for models that don't support it
@@ -245,8 +295,7 @@ export function normalizeClaudePassthrough(body, model = "") {
   // 4. Fold mid-conversation system messages into the neighbouring turn.
   // Hoisting them into body.system would insert volatile content (token counters,
   // reminders) ahead of the whole conversation and invalidate the prefix cache on
-  // every request. Folding in place keeps the cached prefix stable.
-  if (Array.isArray(body.messages)) {
+  if (Array.isArray(body.messages) && !keepSystemRole) {
     const messages = [];
     for (const msg of body.messages) {
       if (msg.role !== ROLE.SYSTEM) {
@@ -288,7 +337,7 @@ export function normalizeClaudePassthrough(body, model = "") {
       const kept = [];
       for (const block of msg.content) {
         if (block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING) {
-          if (isValidClaudeSignature(block.signature)) {
+          if (isKeepableClaudeSignature(block.signature, provider, model)) {
             hasKeptThinking = true;
             kept.push(block);
           }
@@ -330,13 +379,15 @@ export function normalizeClaudePassthrough(body, model = "") {
   // The same applies to thinking blocks: Anthropic rejects a block with no visible
   // text (400 "each thinking block must contain non-whitespace thinking"), and such
   // a block rides along in the client's replayed history on every later turn.
+  const keepSignedEmptyThinking = provider === "claude" || provider === "anthropic";
   if (Array.isArray(body.messages)) {
     body.messages = body.messages.filter(msg => {
       if (typeof msg.content === "string") return msg.content.trim().length > 0;
       if (!Array.isArray(msg.content)) return true;
       msg.content = msg.content.filter(block =>
         !(block?.type === CLAUDE_BLOCK.TEXT && !String(block.text ?? "").trim())
-        && !(block?.type === CLAUDE_BLOCK.THINKING && !String(block.thinking ?? "").trim()));
+        && !(block?.type === CLAUDE_BLOCK.THINKING && !String(block.thinking ?? "").trim()
+          && !(keepSignedEmptyThinking && isKeepableClaudeSignature(block.signature, provider, model))));
       return msg.content.length > 0;
     });
     body.messages = ensureTrailingUserTurn(body.messages, originalLastRole);
@@ -492,9 +543,10 @@ export function hoistToolResultImages(body) {
   return touched ? { ...body, messages } : body;
 }
 
-export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null) {
-  // quirk: MiniMax's Claude-compatible endpoint rejects Anthropic's output_config (400 invalid params)
-  if (PROVIDERS[provider]?.quirks?.dropOutputConfig) {
+export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, apiKeyId = null) {
+  const restoredThinking = [];
+  const outputConfigModels = PROVIDERS[provider]?.quirks?.outputConfigModels;
+  if (outputConfigModels && !outputConfigModels.includes(body.model)) {
     delete body.output_config;
   }
 
@@ -646,9 +698,10 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
           for (const block of msg.content) {
             const isThinking = block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING;
             if (isThinking) {
-              if (!String(block.thinking ?? "").trim()) continue;
+              const hasText = !!String(block.thinking ?? "").trim();
+              if (!hasText && !(isClaudeNative && isKeepableClaudeSignature(block.signature, provider, body.model))) continue;
               if (isClaudeNative) {
-                if (isValidClaudeSignature(block.signature)) {
+                if (isKeepableClaudeSignature(block.signature, provider, body.model)) {
                   hasKeptThinking = true;
                   kept.push(block);
                 }
@@ -666,6 +719,14 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
             kept.push(block);
           }
           msg.content = kept;
+
+          if (isClaudeNative && !hasKeptThinking && hasToolUse) {
+            const restored = restoreSignedThinking(msg, body, { provider, connectionId, apiKeyId });
+            if (restored.length) {
+              restoredThinking.push(...restored);
+              hasKeptThinking = true;
+            }
+          }
 
           // Add thinking block if thinking enabled + has tool_use but no thinking
           if (thinkingEnabled && !hasKeptThinking && hasToolUse) {
@@ -750,5 +811,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     body = applyCloaking(body, apiKey, sid);
   }
 
+  if (restoredThinking.length) body._restoredThinking = restoredThinking;
+  else delete body._restoredThinking;
   return body;
 }

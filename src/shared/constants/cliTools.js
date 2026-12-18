@@ -92,6 +92,15 @@ export const MITM_TOOLS = {
   //   ],
   // },
 };
+export const CLAUDE_COMPACT_HEADER = "x-regent-compact-model";
+export const CLAUDE_COMPACT_TRIGGERS = ["auto", "manual", "reactive"];
+const MAX_COMPACT_MODEL_LENGTH = 512;
+
+export function isValidClaudeCompactModel(model) {
+  return typeof model === "string" && model.length <= MAX_COMPACT_MODEL_LENGTH &&
+    /^[\x20-\x7E]+$/.test(model) && !model.includes(",") &&
+    model.trim().replace(/\[1m\]$/i, "").trim().length > 0;
+}
 
 // CLI Tools configuration
 export const CLI_TOOLS = {

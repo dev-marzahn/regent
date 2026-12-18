@@ -103,8 +103,6 @@ import p97 from "./xiaomi-tokenplan.js";
 import p98 from "./youcom.js";
 import p99 from "./alims-intl.js";
 import p100 from "./codebuddy-intl.js";
-// Temporarily hidden — no tool calling support (trae SOLO agent / windsurf gRPC skip ToolCallChunk).
-// Re-enable by uncommenting both the import and the array entry below.
 // import p102 from "./trae.js";
 import p103 from "./zed.js";
 import p105 from "./api-airforce.js";
@@ -147,6 +145,9 @@ import p144 from "./synthetic.js";
 import p145 from "./opendesign-go.js";
 import p146 from "./deeprelay.js";
 import p147 from "./qwencloud.js";
+import p148 from "./desearch.js";
+import p149 from "./google-ai-plan.js";
+import p150 from "./chatgpt.js";
 export default [
   p0,
   p1,
@@ -294,4 +295,7 @@ export default [
   p145,
   p146,
   p147,
+  p148,
+  p149,
+  p150,
 ];

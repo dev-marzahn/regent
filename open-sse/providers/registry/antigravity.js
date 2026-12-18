@@ -34,6 +34,9 @@ export default {
       "503": {
         attempts: 3,
       },
+      "504": {
+        attempts: 0,
+      },
     },
     usage: {
       quotaApiUrl: `${ANTIGRAVITY_IDE_BASE_URL}/v1internal:fetchAvailableModels`,

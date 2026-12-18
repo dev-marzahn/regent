@@ -15,7 +15,7 @@ describe("DefaultExecutor.buildHeaders — claude provider", () => {
   it("sets version, CLI user-agent, auth scheme, and stream Accept header", () => {
     const apiHeaders = executor.buildHeaders({ apiKey: "sk-live-key" }, true);
     expect(apiHeaders["Anthropic-Version"] || apiHeaders["anthropic-version"]).toBe("2023-06-01");
-    expect(apiHeaders["User-Agent"]).toBe("claude-cli/2.1.322 (external, sdk-cli)");
+    expect(apiHeaders["User-Agent"]).toBe("claude-cli/2.1.337 (external, cli)");
     expect(apiHeaders["x-api-key"]).toBe("sk-live-key");
     expect(apiHeaders["Authorization"]).toBeUndefined();
     expect(apiHeaders["Accept"]).toBe("text/event-stream");

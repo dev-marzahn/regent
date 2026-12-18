@@ -186,7 +186,7 @@ describe("handleImageGenerationCore", () => {
             Authorization: "Bearer test-key",
           }),
         });
-        expect(JSON.parse(init.body)).toEqual({ inputs: "A tree" });
+        expect(JSON.parse(init.body)).toEqual({ prompt: "A tree", sync_mode: true });
       },
       (body) => expect(body.data[0].b64_json).toBeTruthy(),
     ],

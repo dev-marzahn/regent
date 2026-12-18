@@ -1,12 +1,13 @@
 // Ensure proxyFetch is loaded to patch globalThis.fetch
 import "open-sse/index.js";
 
-import { getProviderConnectionById } from "@/lib/localDb";
+import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
 import { consumeClaudeResetGrant } from "open-sse/services/usage.js";
 import { getClaudeUsage } from "open-sse/services/usage/claude.js";
+import { buildClearAttributableModelLocksUpdate } from "open-sse/services/accountFallback.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { proxyOptionsFromConfig } from "open-sse/utils/proxyScope.js";
-import { refreshAndUpdateCredentials } from "../route.js";
+import { refreshAndUpdateCredentials } from "@/lib/connectionCredentials.js";
 
 // Spend one free Claude "limit reset" grant (irreversible). The server picks the
 // grant from the account's own fresh grant list; a grantId from the client is
@@ -38,7 +39,15 @@ export async function POST(request, { params }) {
     }
     const result = await consumeClaudeResetGrant(connection.accessToken, chosen, proxyOptions);
 
-    if (result.ok) return Response.json(result);
+    if (result.ok) {
+      try {
+        const clearRateLimits = buildClearAttributableModelLocksUpdate(connection, { statusCode: 429 });
+        if (clearRateLimits) await updateProviderConnection(connection.id, clearRateLimits);
+      } catch (error) {
+        console.warn(`[Claude Reset] failed to clear local locks: ${error.message}`);
+      }
+      return Response.json(result);
+    }
     const status = result.status >= 400 && result.status < 500 ? result.status : 409;
     return Response.json({ ...result, message: result.message || `Reset not applied: ${result.reason || result.result || "unknown"}` }, { status });
   } catch (error) {

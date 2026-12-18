@@ -4,8 +4,9 @@
 // reach client-facing error bodies. No network.
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { executor } = vi.hoisted(() => ({
+const { executor, pending } = vi.hoisted(() => ({
   executor: { noAuth: false, execute: null, refreshCredentials: null },
+  pending: { finish: vi.fn(), touch: vi.fn() },
 }));
 
 vi.mock("../../open-sse/executors/index.js", () => ({ getExecutor: () => executor }));
@@ -17,7 +18,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
   }),
 }));
 vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
+  trackPendingRequest: vi.fn(() => pending),
   appendRequestLog: vi.fn(async () => {}),
   saveRequestDetail: vi.fn(async () => {}),
   saveRequestUsage: vi.fn(async () => {}),
@@ -205,7 +206,41 @@ describe("error propagation", () => {
     expect(text).toContain("upstream said no");
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain(RT);
-    expect(trackPendingRequest).toHaveBeenCalledWith("llama-3.3-70b-versatile", "groq", "conn-1", false, true);
+    expect(trackPendingRequest).toHaveBeenCalledExactlyOnceWith("llama-3.3-70b-versatile", "groq", "conn-1", true);
+    expect(pending.finish).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("finishes the pending handle as failed when the body errors while probing for JSON", async () => {
+    const brokenBody = new ReadableStream({ pull(controller) { controller.error(new Error("socket hang up")); } });
+    executor.execute = vi.fn(async () => upstream(new Response(brokenBody, {
+      status: 200, headers: { "content-type": "application/json" },
+    })));
+
+    await run({ body: { model: "gpt-4o", stream: true, messages: [{ role: "user", content: "hi" }] } }).catch(() => null);
+
+    expect(pending.finish).toHaveBeenCalledWith(true);
+  });
+
+  it("refreshes the pending handle on every upstream chunk of a buffered JSON read", async () => {
+    const encoder = new TextEncoder();
+    const json = JSON.stringify({
+      id: "chatcmpl-1", object: "chat.completion", model: "gpt-4o",
+      choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 },
+    });
+    const pieces = [json.slice(0, 20), json.slice(20, 60), json.slice(60)];
+    executor.execute = vi.fn(async () => upstream(new Response(new ReadableStream({
+      start(controller) {
+        for (const piece of pieces) controller.enqueue(encoder.encode(piece));
+        controller.close();
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } })));
+    const touchesBeforeBody = 1;
+
+    const result = await run();
+
+    expect(result.success).toBe(true);
+    expect(pending.touch.mock.calls.length).toBeGreaterThanOrEqual(touchesBeforeBody + pieces.length);
   });
 
   it("maps an executor throw to 502 without leaking credentials", async () => {

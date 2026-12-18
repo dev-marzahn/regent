@@ -21,6 +21,7 @@ import { getUsageForProvider } from "../../open-sse/services/usage.js";
 const SUPPORTED = [
   "github",
   "gemini-cli",
+  "google-ai-plan",
   "antigravity",
   "claude",
   "codex",

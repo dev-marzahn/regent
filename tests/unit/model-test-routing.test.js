@@ -7,7 +7,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/localDb", () => ({
   getApiKeys: mocks.getApiKeys,
+  getComboByName: async (name) => name === "Main" ? { name, models: ["custom/model"] } : null,
+  getProviderNodes: async ({ type } = {}) => type === "openai-compatible"
+    ? [{ id: "openai-compatible-chat-test", prefix: "custom" }]
+    : [],
 }));
+
+vi.mock("@/lib/db/repos/combosRepo.js", () => ({ getCombos: async () => [{ name: "Main" }] }));
 
 vi.mock("@/shared/utils/machineId", () => ({
   getConsistentMachineId: mocks.getConsistentMachineId,
@@ -23,6 +29,8 @@ vi.mock("next/server", () => ({
     },
   },
 }));
+
+import { POST } from "../../src/app/api/models/test/route.js";
 
 const originalFetch = global.fetch;
 
@@ -44,8 +52,63 @@ describe("model test route kind routing", () => {
     global.fetch = originalFetch;
   });
 
+  it("selects an active key that allows the compatible provider prefix for a stored model ID", async () => {
+    mocks.getApiKeys.mockResolvedValue([
+      { key: "sk-unrelated", isActive: true, access: { restricted: true, allow: ["openai/other"] } },
+      { key: "sk-inactive", isActive: false, access: { restricted: true, allow: ["custom/model"] } },
+      { key: "sk-compatible", isActive: true, access: { restricted: true, allow: ["custom/model"] } },
+    ]);
+    global.fetch.mockImplementation(async (_url, options) => options.headers.Authorization === "Bearer sk-compatible"
+      ? Response.json({ choices: [{ message: { content: "OK" } }] })
+      : Response.json({ error: { message: "Model is not allowed" } }, { status: 403 }));
+    const response = await POST(new Request("http://localhost/api/models/test", {
+      method: "POST",
+      body: JSON.stringify({ model: "openai-compatible-chat-test/model" }),
+    }));
+    expect(await response.json()).toMatchObject({ ok: true });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/chat/completions"),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer sk-compatible" }) }),
+    );
+  });
+
+  it("skips expired keys and checks a prefixed combo by its stored name", async () => {
+    mocks.getApiKeys.mockResolvedValue([
+      { key: "expired", isActive: true, expiresAt: "2000-01-01T00:00:00Z" },
+      { key: "other", isActive: true, access: { restricted: true, allow: [] } },
+      { key: "allowed", isActive: true, access: { restricted: true, allow: ["Main"] } },
+    ]);
+    global.fetch.mockResolvedValue(Response.json({ choices: [{ message: { content: "OK" } }] }));
+    const response = await POST(new Request("http://localhost/api/models/test", {
+      method: "POST",
+      body: JSON.stringify({ model: "combo/Main" }),
+    }));
+    expect(await response.json()).toMatchObject({ ok: true });
+    const [, request] = global.fetch.mock.calls[0];
+    expect(request.headers.Authorization).toBe("Bearer allowed");
+    expect(JSON.parse(request.body).model).toBe("combo/Main");
+  });
+
+  it("matches the chat context marker when selecting a restricted key", async () => {
+    mocks.getApiKeys.mockResolvedValue([
+      { key: "sk-base", isActive: true, access: { restricted: true, allow: ["custom/model"] } },
+      { key: "sk-marker", isActive: true, access: { restricted: true, allow: ["custom/model[1m]"] } },
+    ]);
+    global.fetch.mockImplementation(async (_url, options) => options.headers.Authorization === "Bearer sk-base"
+      ? Response.json({ choices: [{ message: { content: "OK" } }] })
+      : Response.json({ error: { message: "Model is not allowed" } }, { status: 403 }));
+    const response = await POST(new Request("http://localhost/api/models/test", {
+      method: "POST",
+      body: JSON.stringify({ model: "openai-compatible-chat-test/model[1m]" }),
+    }));
+    expect(await response.json()).toMatchObject({ ok: true });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/chat/completions"),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer sk-base" }) }),
+    );
+  });
+
   it("routes image model tests to /api/v1/images/generations", async () => {
-    const { POST } = await import("../../src/app/api/models/test/route.js");
 
     const req = new Request("http://localhost/api/models/test", {
       method: "POST",
@@ -80,7 +143,6 @@ describe("model test route kind routing", () => {
       headers: { "Content-Type": "application/json" },
     }));
 
-    const { POST } = await import("../../src/app/api/models/test/route.js");
 
     const req = new Request("http://localhost/api/models/test", {
       method: "POST",
@@ -115,7 +177,6 @@ describe("model test route kind routing", () => {
       headers: { "Content-Type": "application/json" },
     }));
 
-    const { POST } = await import("../../src/app/api/models/test/route.js");
 
     const req = new Request("http://localhost/api/models/test", {
       method: "POST",
@@ -141,7 +202,6 @@ describe("model test route kind routing", () => {
       headers: { "Content-Type": "application/json" },
     }));
 
-    const { POST } = await import("../../src/app/api/models/test/route.js");
 
     const req = new Request("http://localhost/api/models/test", {
       method: "POST",
@@ -173,7 +233,6 @@ describe("model test route kind routing", () => {
       headers: { "Content-Type": "application/json" },
     }));
 
-    const { POST } = await import("../../src/app/api/models/test/route.js");
 
     const req = new Request("http://localhost/api/models/test", {
       method: "POST",

@@ -11,6 +11,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 const { AntigravityExecutor, isAntigravityPromptRejection, moveSystemInstructionToContents, ANTIGRAVITY_PROMPT_REJECTED_MESSAGE } = await import("../../open-sse/executors/antigravity.js");
 const { parseUpstreamError } = await import("../../open-sse/utils/error.js");
 const { checkFallbackError } = await import("../../open-sse/services/accountFallback.js");
+const { resetAntigravity429GuardForTests } = await import("../../open-sse/services/antigravity429Guard.js");
 
 // Exact upstream body from the failing request log.
 const BARE = JSON.stringify({ error: { code: 429, message: "Resource has been exhausted (e.g. check quota).", status: "RESOURCE_EXHAUSTED" } });
@@ -36,7 +37,10 @@ const bypassResponse = (status, body) => {
   return res;
 };
 
-beforeEach(() => fetchMock.mockReset());
+beforeEach(() => {
+  fetchMock.mockReset();
+  resetAntigravity429GuardForTests();
+});
 
 describe("isAntigravityPromptRejection", () => {
   it("matches the bare RESOURCE_EXHAUSTED body", () => {
@@ -193,6 +197,130 @@ describe("retry with the system prompt in the first user turn", () => {
     expect(sentBody(2).request.continuationToken).toBe("tok1");
     expect((sentBody(2).request.systemInstruction?.parts || []).map((p) => p.text)).not.toContain(SYSTEM);
     expect(sentBody(2).request.contents[0].parts[0]).toEqual({ text: SYSTEM });
+  });
+
+  it("does not dispatch the moved-body retry when ANTIGRAVITY_MAX_429_ATTEMPTS is 1", async () => {
+    const prev = process.env.ANTIGRAVITY_MAX_429_ATTEMPTS;
+    process.env.ANTIGRAVITY_MAX_429_ATTEMPTS = "1";
+    try {
+      fetchMock.mockResolvedValueOnce(response(429, BARE)).mockResolvedValueOnce(ok());
+      const { response: upstream } = await run();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(upstream.status).toBe(429);
+    } finally {
+      if (prev === undefined) delete process.env.ANTIGRAVITY_MAX_429_ATTEMPTS;
+      else process.env.ANTIGRAVITY_MAX_429_ATTEMPTS = prev;
+    }
+  });
+
+  it("does not poison the refusal cache when the moved-body fallback succeeds", async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(429, BARE))
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(response(429, BARE))
+      .mockResolvedValueOnce(ok());
+
+    const first = await run();
+    expect(first.response.status).toBe(200);
+
+    const second = await run();
+    expect(second.response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses Regent branding in refusal replay and prompt-rejected messages", async () => {
+    const {
+      ANTIGRAVITY_REFUSAL_REPLAY_MARKER,
+      buildAntigravityRefusalReplayResponse,
+      isAntigravityRefusalReplay,
+    } = await import("../../open-sse/services/antigravity429Guard.js");
+
+    expect(ANTIGRAVITY_REFUSAL_REPLAY_MARKER).toContain("Regent");
+    expect(ANTIGRAVITY_REFUSAL_REPLAY_MARKER.toLowerCase()).not.toContain("9router");
+    expect(ANTIGRAVITY_PROMPT_REJECTED_MESSAGE).toContain("Regent");
+    expect(ANTIGRAVITY_PROMPT_REJECTED_MESSAGE.toLowerCase()).not.toContain("9router");
+
+    const replay = buildAntigravityRefusalReplayResponse({ remainingMs: 5000, strikes: 1 });
+    const body = await replay.json();
+    expect(isAntigravityRefusalReplay(replay.status, body.error.message)).toBe(true);
+  });
+});
+
+describe("Antigravity stream readiness", () => {
+  const ag = new AntigravityExecutor();
+  const encoder = new TextEncoder();
+
+  function runStream() {
+    return ag.execute({
+      model: "gemini-4-hydrogen",
+      body: {
+        model: "gemini-4-hydrogen-high",
+        request: {
+          contents: [{ role: "user", parts: [{ text: "hi" }] }],
+          generationConfig: {},
+        },
+      },
+      stream: true,
+      credentials: { accessToken: "t", projectId: "p", connectionId: "c" },
+    });
+  }
+
+  it("times out with 504 when upstream sends only a keepalive chunk and then stalls", async () => {
+    vi.useFakeTimers();
+    try {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(": keepalive\n\n"));
+        },
+      });
+      fetchMock.mockResolvedValueOnce(new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }));
+
+      const pending = runStream();
+      await vi.advanceTimersByTimeAsync(201_000);
+      const { response: upstream } = await pending;
+
+      expect(upstream.status).toBe(504);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns 502 when upstream closes after only a keepalive chunk", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(": keepalive\n\n"));
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(stream, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    }));
+
+    const { response: upstream } = await runStream();
+    expect(upstream.status).toBe(502);
+  });
+
+  it("succeeds and preserves leading keepalives once an SSE data event arrives", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(": keepalive\n\n"));
+        controller.enqueue(encoder.encode('data: {"ok":true}\n\n'));
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(stream, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    }));
+
+    const { response: upstream } = await runStream();
+    expect(upstream.status).toBe(200);
+    await expect(upstream.text()).resolves.toBe(': keepalive\n\ndata: {"ok":true}\n\n');
   });
 });
 

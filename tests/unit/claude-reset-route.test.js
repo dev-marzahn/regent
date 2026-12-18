@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("open-sse/index.js", () => ({}));
-vi.mock("@/lib/localDb", () => ({ getProviderConnectionById: vi.fn() }));
+vi.mock("@/lib/localDb", () => ({ getProviderConnectionById: vi.fn(), updateProviderConnection: vi.fn() }));
 vi.mock("open-sse/services/usage.js", () => ({ consumeClaudeResetGrant: vi.fn() }));
 vi.mock("open-sse/services/usage/claude.js", () => ({ getClaudeUsage: vi.fn() }));
 vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: vi.fn(async () => ({})) }));
-vi.mock("@/app/api/usage/[connectionId]/route.js", () => ({
+vi.mock("@/lib/connectionCredentials.js", () => ({
   refreshAndUpdateCredentials: vi.fn(async (connection) => ({ connection })),
 }));
 
-const { getProviderConnectionById } = await import("@/lib/localDb");
+const { getProviderConnectionById, updateProviderConnection } = await import("@/lib/localDb");
 const { consumeClaudeResetGrant } = await import("open-sse/services/usage.js");
 const { getClaudeUsage } = await import("open-sse/services/usage/claude.js");
 const { POST } = await import("@/app/api/usage/[connectionId]/claude-reset/route.js");
@@ -53,6 +53,50 @@ describe("POST /api/usage/:id/claude-reset", () => {
       expect(badRes.status).toBe(409);
       expect(consumeClaudeResetGrant).not.toHaveBeenCalled();
     }
+  });
+
+  it("clears only the rate-limit locks after a successful reset and keeps unrelated failures", async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    getProviderConnectionById.mockResolvedValue({
+      id: "c1",
+      provider: "claude",
+      authType: "oauth",
+      accessToken: "tok",
+      testStatus: "unavailable",
+      errorCode: 403,
+      "modelLock_claude-opus-5-5": until,
+      "modelLockCode_claude-opus-5-5": 429,
+      "modelLock_claude-haiku-5-5": until,
+      "modelLockCode_claude-haiku-5-5": 403,
+    });
+
+    expect((await call()).status).toBe(200);
+
+    expect(updateProviderConnection).toHaveBeenCalledWith("c1", {
+      "modelLock_claude-opus-5-5": null,
+      "modelLockCode_claude-opus-5-5": null,
+    });
+  });
+
+  it("marks the connection active once the reset clears its last lock", async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    getProviderConnectionById.mockResolvedValue({
+      id: "c1",
+      provider: "claude",
+      authType: "oauth",
+      accessToken: "tok",
+      testStatus: "unavailable",
+      errorCode: 429,
+      modelLock___all: until,
+      modelLockCode___all: 429,
+    });
+
+    expect((await call()).status).toBe(200);
+
+    expect(updateProviderConnection).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ modelLock___all: null, testStatus: "active", errorCode: null }),
+    );
   });
 
   it("refuses when the account has no usable grants", async () => {

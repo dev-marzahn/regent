@@ -89,6 +89,47 @@ beforeEach(() => {
   handleChatCore.mockResolvedValue(ok("default"));
 });
 
+it("uses only the active prompt preset and its examples instead of the legacy prompt", async () => {
+  const pairs = [{ user: "Hello", assistant: "Hi" }];
+  getSettings.mockResolvedValue({
+    customPromptEnabled: true,
+    customPrompt: "Legacy",
+    customPromptConfig: {
+      active: "Brief",
+      presets: [
+        { name: "Verbose", system: "Explain", pairs: [] },
+        { name: "Brief", system: "Be concise", pairs },
+      ],
+    },
+  });
+  handleChatCore.mockImplementationOnce(async ({ customPrompt, customPromptPairs }) => ok({ customPrompt, customPromptPairs }));
+  const response = await handleChat(req(chatBody("openai/large")));
+  expect(await response.json()).toEqual({ tag: { customPrompt: "Be concise", customPromptPairs: pairs } });
+});
+
+describe("Claude Code compaction", () => {
+  const headers = { "user-agent": "claude-cli/2", "x-regent-compact-model": "openai/small", "x-claude-code-compaction": "manual" };
+  it.each([
+    ["/v1/messages", {}, "small"],
+    ["/v1/messages", { "x-claude-code-compaction": "" }, "large"],
+    ["/v1/messages", { "x-claude-code-request-class": "chat" }, "large"],
+    ["/v1/chat/completions", {}, "large"],
+    ["/v1/messages", { "user-agent": "other" }, "large"],
+  ])("routes %s with %j to %s without forwarding the preference", async (path, overrides, model) => {
+    handleChatCore.mockImplementationOnce(async ({ modelInfo, clientRawRequest }) => ok({ model: modelInfo.model, preference: clientRawRequest.headers["x-regent-compact-model"] }));
+    const response = await handleChat(req(chatBody("openai/large"), { path, headers: { ...headers, ...overrides } }));
+    expect(await response.json()).toEqual({ tag: { model } });
+  });
+
+  it.each(["openai/large", "openai/small"])("blocks compaction if the key cannot use %s", async denied => {
+    enforceKeyAccess.mockImplementationOnce(async (_, model) => model === denied ? new Response(null, { status: 403 }) : null);
+    if (denied === "openai/small") enforceKeyAccess.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    const response = await handleChat(req(chatBody("openai/large"), { path: "/v1/messages", headers }));
+    expect(response.status).toBe(403);
+    expect(handleChatCore).not.toHaveBeenCalled();
+  });
+});
+
 describe("request validation", () => {
   it("rejects invalid JSON with 400", async () => {
     const res = await handleChat(req("{nope"));

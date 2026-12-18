@@ -2,6 +2,8 @@ import { RESPONSES_EVENT, RESPONSES_EVENT_PREFIX, RESPONSES_STATUS } from "../tr
 
 const terminalEvents = new Set([RESPONSES_EVENT.COMPLETED, RESPONSES_EVENT.INCOMPLETE, RESPONSES_EVENT_PREFIX + RESPONSES_STATUS.DONE]);
 
+import { readResponsesJsonChunk } from "../utils/responsesJsonIdleTimeout.js";
+
 /**
  * Process a single SSE message and update state accordingly.
  */
@@ -70,22 +72,24 @@ export async function convertResponsesStreamToJson(stream) {
   };
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    events: while (true) {
+      const { done, value } = await readResponsesJsonChunk(reader);
+      if (done) {
+        if (buffer.trim()) processSSEMessage(buffer, state);
+        break;
+      }
 
       buffer += decoder.decode(value, { stream: true });
-      const messages = buffer.split("\n\n");
+      const messages = buffer.split(/\r?\n\r?\n/);
       buffer = messages.pop() || "";
 
       for (const msg of messages) {
         processSSEMessage(msg, state);
+        if (state.status !== "in_progress") {
+          void reader.cancel().catch(() => {});
+          break events;
+        }
       }
-    }
-
-    // Flush remaining buffer (last event may not end with \n\n)
-    if (buffer.trim()) {
-      processSSEMessage(buffer, state);
     }
   } finally {
     reader.releaseLock();

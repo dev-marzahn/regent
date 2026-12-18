@@ -91,7 +91,6 @@ export const AG_TOOL_SUFFIX = "_ide";
 export const CLAUDE_TOOL_SUFFIX = "_ide";
 
 // CC native default tools — these are Claude Code's own tools, kept as decoys
-// Client tools matching these names are skipped (not renamed), others get _cc suffix
 export const CC_DEFAULT_TOOLS = new Set([
   "Task",
   "TaskOutput",
@@ -173,6 +172,9 @@ export const ANTIGRAVITY_LOAD_CODE_ASSIST_HEADERS = {
   "Content-Type": "application/json",
   "User-Agent": ANTIGRAVITY_IDE_USER_AGENT,
 };
+export const ANTIGRAVITY_ONBOARD_ATTEMPTS = 5;
+export const ANTIGRAVITY_ONBOARD_POLL_MS = 2000;
+export const ANTIGRAVITY_ONBOARD_TIMEOUT_MS = 15000;
 
 export const LOAD_CODE_ASSIST_METADATA = {
   ideType: IDE_TYPE.ANTIGRAVITY,
@@ -186,9 +188,11 @@ export const CLAUDE_SYSTEM_PROMPT = "You are Claude Code, Anthropic's official C
 // makes the backend flag the request and answer 429 Quota Exhausted.
 export const ANTIGRAVITY_PROMPT_REWRITES = [
   { from: "You are a Claude agent, built on Anthropic's Claude Agent SDK.", to: "" },
-  // Hermes Agent lines that each get a fake 429 RESOURCE_EXHAUSTED from Antigravity (found by
-  // bisecting a real Hermes system prompt, 2026-11-18). Whole lines go; the default SOUL line
-  // keeps a neutral identity. Must run before the generic Hermes identity rule below.
+  { from: /You are Claude Code(?:,\s*Anthropic's official CLI for (?:Claude|coding))?\.?[ \t]*/gi, to: "" },
+  { from: /Claude Agent SDK/gi, to: "Agent SDK" },
+  { from: /You are an interactive agent that helps users with software engineering tasks\.[ \t]*/gi, to: "" },
+  { from: /You are Codex,\s*(?:a\s+)?(?:coding\s+)?agent\s+based\s+on\s+[^.\r\n"]+\.?[ \t]*/gi, to: "" },
+  { from: /You are ZCode\.?[ \t]*/gi, to: "" },
   { from: /^[ \t]*You are Hermes Agent, built by Nous Research\. Be direct:[^\n]*/gm, to: "You are an AI assistant." },
   { from: /^[ \t]*<!-- End Hermes runtime environment -->[^\n]*(?:\r?\n)?/gm, to: "" },
   { from: /^[ \t]*# Google model operational directives[^\n]*(?:\r?\n)?/gm, to: "" },
@@ -197,12 +201,8 @@ export const ANTIGRAVITY_PROMPT_REWRITES = [
   { from: /^[ \t]*For help with Hermes Agent itself[^\n]*(?:\r?\n)?/gm, to: "" },
   { from: /^[ \t]*Mid-turn, the user can steer you: Hermes delivers their message[^\n]*(?:\r?\n)?/gm, to: "" },
   { from: /You are Hermes(?: Agent)?(?:,\s*(?:an intelligent AI assistant|an AI assistant|an AI agent))?(?:,?\s*(?:built|created)\s+by\s+Nous Research)?\./gi, to: "You are an AI assistant." },
-  // Claude Code prepends this line to its system prompt. The Claude-format translator strips it,
-  // but OpenAI-format clients (e.g. proxies that convert Claude Code to /v1/chat/completions)
-  // pass it through, and any system text containing it gets a fake 429 RESOURCE_EXHAUSTED.
   { from: /^x-anthropic-billing-header:[^\n]*(?:\r?\n)*/gim, to: "" },
   { from: /opencode/gi, to: (m) => (m === "OpenCode" ? "Antigravity" : m === "OPENCODE" ? "ANTIGRAVITY" : "antigravity") },
-  // OpenClaw system-prompt header triggers a fake 429 RESOURCE_EXHAUSTED upstream
   { from: /You are a personal assistant running inside OpenClaw\./gi, to: "You are a personal assistant running inside Antigravity." }
 ];
 

@@ -8,6 +8,9 @@ export async function register() {
     const { installCatalogSource } = await import("open-sse/providers/catalogOverride.js");
     await installCatalogSource();
 
+    const { installCustomCapsSource } = await import("open-sse/providers/customCapsOverride.js");
+    await installCustomCapsSource();
+
     const { isDemoMode } = await import("@/lib/demo/mode.js");
     if (isDemoMode()) {
       const { ensureDemoDatabase } = await import("@/lib/demo/seed.js");

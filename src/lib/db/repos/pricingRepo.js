@@ -52,7 +52,13 @@ export async function getPricingForModel(provider, model) {
   if (!model) return null;
   const userPricing = await getUserPricing();
   if (provider && userPricing[provider]?.[model]) return userPricing[provider][model];
-  const { getPricingForModel: resolveConst } = await import("open-sse/providers/pricing.js");
+  const { getPricingForModel: resolveConst, PROVIDER_PRICING, isFreeModel } = await import("open-sse/providers/pricing.js");
+  if (provider && PROVIDER_PRICING[provider]?.[model]) return PROVIDER_PRICING[provider][model];
+  if (!isFreeModel(model)) {
+    const { getCatalogPricing } = await import("open-sse/providers/catalogOverride.js");
+    const synced = getCatalogPricing(provider, model);
+    if (synced) return synced;
+  }
   return resolveConst(provider, model);
 }
 

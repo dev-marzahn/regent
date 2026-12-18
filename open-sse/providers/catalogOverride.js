@@ -13,12 +13,9 @@ export const CATALOG_FILE = path.join(DATA_DIR, "model-catalog.json");
 // Trimmed upstream catalog, read by the add-models skill (not by the router).
 export const CATALOG_RAW_FILE = path.join(DATA_DIR, "model-catalog-raw.json");
 
-// Schema of the file this module reads. The writer stamps it; a file carrying an
-// older value predates provider-scoped modality keys, and its flat keys are not
-// looked up here, so the sync rebuilds it instead of asking upstream for a 304.
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 
-const EMPTY = { models: {}, providers: {} };
+const EMPTY = { models: {}, providers: {}, prices: {} };
 let cache = EMPTY;
 let cachedMtime = -1;
 
@@ -43,7 +40,7 @@ function load() {
   cachedMtime = mtime;
   try {
     const parsed = JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8"));
-    cache = { models: parsed?.models || {}, providers: parsed?.providers || {} };
+    cache = { models: parsed?.models || {}, providers: parsed?.providers || {}, prices: parsed?.prices || {} };
   } catch {
     cache = EMPTY;
   }
@@ -67,6 +64,19 @@ export function getCatalogLimits(provider, model) {
   const byProvider = provider && load().providers[provider];
   if (!byProvider) return null;
   return byProvider[model] || byProvider[baseId(model)] || null;
+}
+
+const THINKING_BUDGET_SUFFIX_RE = /:\d+$/;
+
+export function getCatalogPricing(provider, model) {
+  if (!provider || !model) return null;
+  const prices = load().prices;
+  const exact = model.toLowerCase();
+  if (Object.hasOwn(prices, `${provider}:${exact}`)) {
+    return prices[`${provider}:${exact}`];
+  }
+  if (exact.includes(":") && !THINKING_BUDGET_SUFFIX_RE.test(exact)) return null;
+  return prices[`${provider}:${baseId(model)}`] || null;
 }
 
 // Force a re-read on the next lookup (called right after a sync writes the file).

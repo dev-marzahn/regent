@@ -150,7 +150,7 @@ describe("resolveCommandCodeModels", () => {
     const [url, options] = fetchImpl.mock.calls[0];
     expect(url).toBe(COMMANDCODE_MODELS_URL);
     expect(options.method).toBe("GET");
-    expect(options.headers["x-command-code-version"]).toBeTruthy();
+    expect(options.headers["x-command-code-version"]).toBe("1.96.1");
     expect(options.headers["x-cli-surface"]).toBe("cli");
   });
 

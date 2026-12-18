@@ -22,7 +22,14 @@
 // does not grant calling a member directly by name — that needs its own entry.
 // The check runs before any credential lookup, so a denied request never
 // touches a provider account.
-import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
+import { getApiKeyByKey, getApiKeyPeriodUsage } from "@/lib/db/repos/apiKeysRepo.js";
+import {
+  isKeyExpired,
+  keyLimitStatus,
+  formatLimitAmount,
+  keyRefusalBody,
+  KEY_EXPIRED_REFUSAL,
+} from "@/shared/utils/keyLimits.js";
 import { extractApiKey } from "./auth.js";
 import { getCombos } from "@/lib/db/repos/combosRepo.js";
 import { getModelInfo, getComboModels } from "./model.js";
@@ -51,21 +58,42 @@ export function extractClientApiKey(request) {
   return extractApiKey(request);
 }
 
-/**
- * Access context for the request's key, or null when the request is
- * unrestricted (no key, unknown key, or a key whose access is unrestricted).
- * Keys are only authenticated elsewhere (middleware / requireApiKey); this only
- * decides what an identified key may call.
- */
+function keyLimitResponse(status, body, retryAfterSec) {
+  const headers = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "x-should-retry": "false" };
+  if (retryAfterSec) headers["retry-after"] = String(retryAfterSec);
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+export async function checkKeyLimits(record, now = new Date()) {
+  if (isKeyExpired(record, now)) {
+    log.warn("AUTH", `key-limits: key ${log.maskKey(record.key)} expired`);
+    return keyLimitResponse(KEY_EXPIRED_REFUSAL.status, KEY_EXPIRED_REFUSAL.body);
+  }
+  if (!record.limit) return null;
+  const status = keyLimitStatus(record, await getApiKeyPeriodUsage(record.id, record.limit.reset, now), now);
+  if (!status.blocked) return null;
+  const { type, value, reset } = record.limit;
+  const period = reset === "never" ? "total" : reset;
+  const used = formatLimitAmount(type, status.used);
+  log.warn("AUTH", `key-limits: key ${log.maskKey(record.key)} used ${used} of its ${period} limit ${formatLimitAmount(type, value)}`);
+  const tail = status.resetsAt ? ` Resets at ${status.resetsAt}.` : " Raise the limit in the dashboard to continue.";
+  const retryAfterSec = status.resetsAt ? Math.max(1, Math.ceil((new Date(status.resetsAt) - now) / 1000)) : null;
+  return keyLimitResponse(HTTP_STATUS.RATE_LIMITED, keyRefusalBody("rate_limit_error", "quota_exceeded",
+    `This API key reached its ${period} limit of ${formatLimitAmount(type, value)} (${used} used).${tail}`), retryAfterSec);
+}
+
 export async function getKeyAccessContext(request) {
   const apiKey = extractClientApiKey(request);
   if (!apiKey) return null;
   const record = await getApiKeyByKey(apiKey);
-  if (!record?.access?.restricted) return null;
+  if (!record) return null;
+  const denied = await checkKeyLimits(record);
+  if (!record.access?.restricted && !denied) return null;
   return {
     keyId: record.id,
     keyName: record.name || record.id,
-    allow: record.access.allow || [],
+    denied,
+    allow: record.access?.allow || [],
     _sets: null,
   };
 }
@@ -105,6 +133,13 @@ export function keyAccessDeniedResponse(ctx, requested) {
   return errorResponse(HTTP_STATUS.FORBIDDEN, keyAccessDeniedMessage(requested));
 }
 
+export async function isRestrictedKeyModelAllowed(ctx, requested) {
+  if (typeof requested !== "string" || !requested) return false;
+  const sets = await getAllowSets(ctx);
+  const comboModels = await getComboModels(requested);
+  return comboModels ? sets.combos.has(lower(requested)) : isModelStringAllowed(ctx, requested);
+}
+
 /**
  * Gate for endpoints whose `model` may be a combo or a model (chat, image, tts).
  * Call with the requested string BEFORE combo expansion.
@@ -112,13 +147,10 @@ export function keyAccessDeniedResponse(ctx, requested) {
  */
 export async function enforceKeyAccess(ctx, requested) {
   if (!ctx) return null;
-  if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
-  const sets = await getAllowSets(ctx);
-  const comboModels = await getComboModels(requested);
-  const allowed = comboModels
-    ? sets.combos.has(lower(requested))
-    : await isModelStringAllowed(ctx, requested);
-  return allowed ? null : keyAccessDeniedResponse(ctx, requested);
+  if (ctx.denied) return ctx.denied;
+  return await isRestrictedKeyModelAllowed(ctx, requested)
+    ? null
+    : keyAccessDeniedResponse(ctx, String(requested ?? ""));
 }
 
 export function stripRestrictedKeyFields(ctx, body) {
@@ -139,6 +171,7 @@ export function stripRestrictedKeyFields(ctx, body) {
  */
 export async function enforceKeyAccessResolved(ctx, requested, provider, model) {
   if (!ctx) return null;
+  if (ctx.denied) return ctx.denied;
   const label = requested || (provider ? `${provider}/${model ?? ""}` : "");
   if (!provider || !model) return keyAccessDeniedResponse(ctx, label);
   const sets = await getAllowSets(ctx);
@@ -151,6 +184,7 @@ export async function enforceKeyAccessResolved(ctx, requested, provider, model) 
  */
 export async function enforceKeyAccessProvider(ctx, requested, comboModels) {
   if (!ctx) return null;
+  if (ctx.denied) return ctx.denied;
   if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
   const sets = await getAllowSets(ctx);
   const allowed = comboModels

@@ -38,7 +38,7 @@ describe("buildOutput autodetection and filter priority", () => {
     }
   });
 
-  it("keeps git-status, git-diff, and git-log higher priority than build-output", () => {
+  it("keeps git-status higher priority than build-output and leaves git-diff and git-log uncompressed", () => {
     const diffWithBuild = [
       "diff --git a/Cargo.toml b/Cargo.toml",
       "index abc..def 100644",
@@ -49,7 +49,7 @@ describe("buildOutput autodetection and filter priority", () => {
       '+version = "0.2.0"',
       "   Compiling foo v0.1.0",
     ].join("\n");
-    expect(autoDetectFilter(diffWithBuild)).toBe(gitDiff);
+    expect(autoDetectFilter(diffWithBuild)).toBeNull();
 
     const statusWithBuild = [
       "On branch main",
@@ -72,7 +72,7 @@ describe("buildOutput autodetection and filter priority", () => {
       "@@ -1 +1 @@",
       "+new line",
     ].join("\n");
-    expect(autoDetectFilter(logWithDiff)).toBe(gitLog);
+    expect(autoDetectFilter(logWithDiff)).toBeNull();
   });
 
   it("detects porcelain git status (workdir-only, staged, mixed) without matching cargo lines", () => {
@@ -117,16 +117,19 @@ function buildCargoCompilingInput(count) {
 }
 
 describe("buildOutput compression and safety", () => {
-  it("summarizes 1..9 cargo Compiling lines and shrinks output", () => {
+  it("keeps a single Compiling line verbatim and summarizes 2..9 cargo Compiling lines", () => {
+    const single = buildCargoCompilingInput(1);
+    expect(buildOutput(single)).toBe(single);
+
     return fc.assert(
-      fc.property(fc.integer({ min: 1, max: 9 }), (count) => {
+      fc.property(fc.integer({ min: 2, max: 9 }), (count) => {
         const input = buildCargoCompilingInput(count);
         const out = buildOutput(input);
         expect(out).toContain(`Compiled ${count} packages`);
         expect(out).toContain("Finished");
         expect(out.length).toBeLessThan(input.length);
       }),
-      { numRuns: 9 },
+      { numRuns: 8 },
     );
   });
 

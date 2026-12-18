@@ -1,6 +1,6 @@
 // Port of compact_ls (rtk/src/cmds/system/ls.rs:154-232)
 // Input: `ls -la` style output. Output: compact "name/  (dirs)\nname  size"
-import { LS_EXT_SUMMARY_TOP, LS_NOISE_DIRS } from "../constants.js";
+import { LS_EXT_SUMMARY_TOP } from "../constants.js";
 
 // Rust LS_DATE_RE: month + day + (year|HH:MM)
 const LS_DATE_RE = /\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+(\d{4}|\d{2}:\d{2})\s+/;
@@ -41,9 +41,6 @@ export function ls(input) {
     const parsed = parseLsLine(line);
     if (!parsed) continue;
     if (parsed.name === "." || parsed.name === "..") continue;
-
-    // Rust ls.rs: show_all flag respected — for LLM context always skip noise
-    if (LS_NOISE_DIRS.includes(parsed.name)) continue;
 
     if (parsed.fileType === "d") {
       dirs.push(parsed.name);

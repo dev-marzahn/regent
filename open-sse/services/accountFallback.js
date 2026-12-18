@@ -127,15 +127,78 @@ export function formatRetryAfter(rateLimitedUntil) {
   return `reset after ${parts.join(" ")}`;
 }
 
-/** Prefix for model lock flat fields on connection record */
 export const MODEL_LOCK_PREFIX = "modelLock_";
+export const MODEL_LOCK_CODE_PREFIX = "modelLockCode_";
 
-/** Special key used when no model is known (account-level lock) */
 export const MODEL_LOCK_ALL = `${MODEL_LOCK_PREFIX}__all`;
 
-/** Build the flat field key for a model lock */
 export function getModelLockKey(model) {
   return model ? `${MODEL_LOCK_PREFIX}${model}` : MODEL_LOCK_ALL;
+}
+
+export function getModelLockCodeKey(model) {
+  return model ? `${MODEL_LOCK_CODE_PREFIX}${model}` : `${MODEL_LOCK_CODE_PREFIX}__all`;
+}
+
+export function getModelLockStatusCode(connection, lockKey) {
+  const suffix = lockKey.slice(MODEL_LOCK_PREFIX.length);
+  const codeKey = `${MODEL_LOCK_CODE_PREFIX}${suffix}`;
+  const raw = connection?.[codeKey] ?? connection?.errorCode;
+  const code = Number(raw);
+  return Number.isFinite(code) ? code : null;
+}
+
+export function getActiveModelLockKey(connection, model) {
+  const now = Date.now();
+  return (
+    [getModelLockKey(model), MODEL_LOCK_ALL].find((key) => connection[key] && new Date(connection[key]).getTime() > now) ??
+    null
+  );
+}
+
+export function buildClearAttributableModelLocksUpdate(connection, { model = null, statusCode = null, observed = null } = {}) {
+  if (!connection) return null;
+  const now = Date.now();
+  const targetKey = model ? getModelLockKey(model) : null;
+  const lockKeys = Object.keys(connection).filter((key) => key.startsWith(MODEL_LOCK_PREFIX) && connection[key]);
+  if (lockKeys.length === 0) return null;
+
+  const keysToClear = lockKeys.filter((key) => {
+    const expiryMs = new Date(connection[key]).getTime();
+    if (!Number.isFinite(expiryMs) || expiryMs <= now) return true;
+    if (observed && connection[key] !== observed[key]) return false;
+    if (targetKey && key !== targetKey && key !== MODEL_LOCK_ALL) return false;
+    if (statusCode != null && getModelLockStatusCode(connection, key) !== statusCode) return false;
+    return true;
+  });
+
+  if (keysToClear.length === 0) return null;
+
+  const clearedSet = new Set(keysToClear);
+  const update = {};
+  for (const key of keysToClear) {
+    update[key] = null;
+    const codeKey = `${MODEL_LOCK_CODE_PREFIX}${key.slice(MODEL_LOCK_PREFIX.length)}`;
+    if (Object.hasOwn(connection, codeKey)) update[codeKey] = null;
+  }
+
+  const remainingActive = lockKeys.filter((key) => {
+    if (clearedSet.has(key)) return false;
+    const expiryMs = new Date(connection[key]).getTime();
+    return Number.isFinite(expiryMs) && expiryMs > now;
+  });
+
+  if (remainingActive.length === 0) {
+    Object.assign(update, {
+      testStatus: "active",
+      lastError: null,
+      errorCode: null,
+      lastErrorAt: null,
+      backoffLevel: 0,
+    });
+  }
+
+  return update;
 }
 
 /**

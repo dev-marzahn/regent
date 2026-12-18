@@ -314,7 +314,7 @@ describe("non-chat upstream calls", () => {
 describe("dashboard usage refresh (refreshAndUpdateCredentials)", () => {
   it("refreshes through the proxy it is given", async () => {
     const { refreshAndUpdateCredentials } =
-      await import("../../src/app/api/usage/[connectionId]/route.js");
+      await import("../../src/lib/connectionCredentials.js");
     await refreshAndUpdateCredentials(
       {
         provider: "codex",

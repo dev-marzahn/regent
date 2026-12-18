@@ -249,6 +249,17 @@ export async function assertPublicUrlResolved(rawUrl, { failClosed = false, allo
   }
 }
 
+function isTrustedOrigin(rawUrl, trustedOrigins) {
+  if (!trustedOrigins.length) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    return trustedOrigins.includes(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
 // fetch() with SSRF-safe manual redirect handling: each hop's target is
 // re-validated through assertPublicUrlResolved before being followed, so a
 // validated public URL can't 30x its way to an internal target. Bounded to
@@ -260,9 +271,16 @@ export async function assertPublicUrlResolved(rawUrl, { failClosed = false, allo
 // to be sure no credential sent to the first host reaches the redirect target.
 const CROSS_ORIGIN_SAFE_HEADERS = new Set(["accept", "accept-language", "content-type", "user-agent"]);
 
-export async function fetchPublic(url, init = {}, { maxRedirects = 5, allowPrivateNetwork = false } = {}) {
+export async function fetchPublic(
+  url,
+  init = {},
+  { maxRedirects = 5, allowPrivateNetwork = false, trustedOrigins = [] } = {},
+) {
   const guard = { failClosed: true, allowPrivateNetwork };
-  await assertPublicUrlResolved(url, guard);
+  const assertAllowed = async (target) => {
+    if (!isTrustedOrigin(target, trustedOrigins)) await assertPublicUrlResolved(target, guard);
+  };
+  await assertAllowed(url);
   let currentUrl = url;
   let hopInit = init;
   for (let hop = 0; ; hop++) {
@@ -272,7 +290,7 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5, allowPriva
     if (!location) return res;
     if (hop >= maxRedirects) throw new Error("Blocked URL: too many redirects");
     const nextUrl = new URL(location, currentUrl).toString();
-    await assertPublicUrlResolved(nextUrl, guard);
+    await assertAllowed(nextUrl);
     if (new URL(nextUrl).origin !== new URL(currentUrl).origin && hopInit.headers) {
       const headers = new Headers();
       for (const [name, value] of new Headers(hopInit.headers)) {

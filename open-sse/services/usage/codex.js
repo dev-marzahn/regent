@@ -111,6 +111,11 @@ function getCodexSparkRateLimit(data) {
   }) || null;
 }
 
+function parseLimitReached(snapshot) {
+  const value = getCodexRateLimitBody(snapshot)?.limit_reached;
+  return typeof value === "boolean" ? value : null;
+}
+
 export async function getCodexUsage(accessToken, proxyOptions = null) {
   try {
     const response = await proxyAwareFetch(CODEX_CONFIG.usageUrl, {
@@ -138,9 +143,9 @@ export async function getCodexUsage(accessToken, proxyOptions = null) {
 
     return {
       plan: data.plan_type || data.summary?.plan || "unknown",
-      limitReached: getCodexRateLimitBody(normalRateLimit)?.limit_reached || false,
-      reviewLimitReached: getCodexRateLimitBody(reviewRateLimit)?.limit_reached || false,
-      sparkLimitReached: getCodexRateLimitBody(sparkRateLimit)?.limit_reached || false,
+      limitReached: parseLimitReached(normalRateLimit),
+      reviewLimitReached: parseLimitReached(reviewRateLimit),
+      sparkLimitReached: parseLimitReached(sparkRateLimit),
       resetCredits: { availableCount: availableResetCredits },
       quotas,
     };

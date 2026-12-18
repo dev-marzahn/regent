@@ -1,6 +1,7 @@
 import net from "node:net";
 import { NextResponse } from "next/server";
-import { getSettings, validateApiKey } from "@/lib/localDb";
+import { getSettings, checkApiKey } from "@/lib/localDb";
+import { KEY_EXPIRED_REFUSAL } from "@/shared/utils/keyLimits.js";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { hasValidCliToken } from "@/lib/auth/cliToken";
@@ -212,18 +213,17 @@ function extractApiKey(request) {
   return request.nextUrl.searchParams?.get("key") || null;
 }
 
-async function hasValidApiKey(request) {
+async function checkRequestKey(request) {
   const apiKey = extractApiKey(request);
-  if (!apiKey) return false;
-  return await validateApiKey(apiKey);
+  return apiKey ? await checkApiKey(apiKey) : null;
 }
 
-async function canAccessPublicLlmApi(request) {
+async function canAccessPublicLlmApi(request, keyCheck = null) {
   // The keyless loopback bypass also needs an allowed Host, so a rebound page cannot
   // read /v1/models. Requests with an API key or CLI token are unaffected by Host.
   if (isLocalRequest(request) && isAllowedHost(request, await loadSettings())) return true;
   if (await hasValidCliToken(request)) return true;
-  return await hasValidApiKey(request);
+  return (keyCheck ?? (await checkRequestKey(request)))?.valid === true;
 }
 
 async function canAccessLocalOnlyRoute(request) {
@@ -320,7 +320,15 @@ export async function proxy(request) {
   }
 
   if (isPublicLlmApi(pathname)) {
-    if (await canAccessPublicLlmApi(request)) return NextResponse.next();
+    const keyCheck = await checkRequestKey(request);
+    const allowed = await canAccessPublicLlmApi(request, keyCheck);
+    if (keyCheck?.reason === "expired" && (!allowed || isLocalRequest(request))) {
+      return NextResponse.json(KEY_EXPIRED_REFUSAL.body, {
+        status: KEY_EXPIRED_REFUSAL.status,
+        headers: KEY_EXPIRED_REFUSAL.headers,
+      });
+    }
+    if (allowed) return NextResponse.next();
     return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
   }
 

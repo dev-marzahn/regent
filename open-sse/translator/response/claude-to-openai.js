@@ -98,6 +98,17 @@ export function claudeToOpenAIResponse(chunk, state) {
         state.serverToolBlockIndex = -1;
         break;
       }
+      const toolCall = state.toolCalls?.get(chunk.index);
+      if (toolCall && toolCall.function.arguments === "") {
+        toolCall.function.arguments = "{}";
+        results.push(createChunk(state, {
+          tool_calls: [{
+            index: toolCall.index,
+            id: toolCall.id,
+            function: { arguments: "{}" }
+          }]
+        }));
+      }
       state.textBlockStarted = false;
       state.thinkingBlockStarted = false;
       break;

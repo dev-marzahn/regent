@@ -45,10 +45,29 @@ import {
   getXiaomiMimoSessionStatus,
   clearXiaomiMimoSession,
 } from "@/lib/oauth/utils/server";
+import {
+  clearGoogleAiPlanSession,
+  getGoogleAiPlanSessionStatus,
+  registerGoogleAiPlanSession,
+  startGoogleAiPlanProxy,
+  stopGoogleAiPlanProxy,
+} from "@/lib/oauth/utils/googleAiPlanSignIn";
+import {
+  ChatGptSessionError,
+  clearChatGptSession,
+  completeChatGptSignIn,
+  getChatGptClientId,
+  isIssuedClientId,
+  getChatGptSessionStatus,
+  registerChatGptSession,
+  startChatGptProxy,
+  stopChatGptProxy,
+} from "@/lib/oauth/utils/chatgptSignIn";
+import { RECONNECT_NOT_FOUND, saveOAuthConnection } from "@/lib/oauth/connectionWriter";
 import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
 import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 
-async function completeXaiManualCode(code, state) {
+async function completeXaiManualCode(code, state, reconnectConnectionId) {
   const session = state ? getXaiSessionStatus(state) : null;
   if (!session) {
     throw new Error("xAI OAuth session not found; restart the login flow and paste the code again");
@@ -63,7 +82,7 @@ async function completeXaiManualCode(code, state) {
       session.codeVerifier,
       state
     );
-    const connection = await createProviderConnection({
+    const connection = await saveOAuthConnection("xai", {
       provider: "xai",
       authType: "oauth",
       ...tokenData,
@@ -71,7 +90,7 @@ async function completeXaiManualCode(code, state) {
         ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString()
         : null,
       testStatus: "active",
-    });
+    }, reconnectConnectionId);
     clearXaiSession(state);
     stopXaiProxy();
     return {
@@ -106,6 +125,20 @@ async function leaseGate(request, provider, action) {
 // Our own AuthLeaseError messages carry no paths or secrets; anything else is generic.
 function leaseErrorMessage(error) {
   return error instanceof AuthLeaseError ? error.message : "Desktop authentication request failed.";
+}
+
+function oauthErrorResponse(error) {
+  return NextResponse.json({ error: error.message }, { status: error.code === RECONNECT_NOT_FOUND ? 404 : 500 });
+}
+
+async function savedChatGptClientId() {
+  try {
+    const connections = await getProviderConnections({ provider: "chatgpt" });
+    const saved = connections.find((c) => isIssuedClientId(c?.providerSpecificData?.clientId));
+    return saved?.providerSpecificData?.clientId || "";
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -157,6 +190,13 @@ export async function GET(request, { params }) {
       if (provider === "zed") {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
+      if (provider === "chatgpt" && searchParams.getAll("clientId").some((id) => !isIssuedClientId(id))) {
+        return NextResponse.json({ error: "Invalid ChatGPT client ID" }, { status: 400 });
+      }
+      if (provider === "chatgpt" && !meta.clientId) {
+        const known = getChatGptClientId() || await savedChatGptClientId();
+        if (known) meta.clientId = known;
+      }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
       return NextResponse.json(authData);
     }
@@ -182,8 +222,16 @@ export async function GET(request, { params }) {
         const result = await startXiaomiMimoProxy();
         return NextResponse.json(result);
       }
+      if (provider === "chatgpt") {
+        const result = await startChatGptProxy();
+        return NextResponse.json(result);
+      }
+      if (provider === "google-ai-plan") {
+        const result = await startGoogleAiPlanProxy();
+        return NextResponse.json(result);
+      }
       if (!["codex", "xai"].includes(provider)) {
-        return NextResponse.json({ error: "Proxy only supported for codex/xai/trae/windsurf/zed" }, { status: 400 });
+        return NextResponse.json({ error: "Proxy only supported for codex/xai/chatgpt/trae/windsurf/zed/xiaomi-mimo/google-ai-plan" }, { status: 400 });
       }
       const appPort = searchParams.get("app_port");
       if (!appPort) {
@@ -215,11 +263,21 @@ export async function GET(request, { params }) {
       else if (provider === "zed") session = getZedSessionStatus(state);
       else if (provider === "xai") session = getXaiSessionStatus(state);
       else if (provider === "codex") session = getCodexSessionStatus(state);
+      else if (provider === "chatgpt") session = getChatGptSessionStatus(state);
       else if (provider === "xiaomi-mimo") session = getXiaomiMimoSessionStatus(state);
-      else return NextResponse.json({ error: "Poll only supported for codex/xai/trae/windsurf/zed/xiaomi-mimo" }, { status: 400 });
+      else if (provider === "google-ai-plan") session = getGoogleAiPlanSessionStatus(state);
+      else return NextResponse.json({ error: "Poll only supported for codex/xai/trae/windsurf/zed/xiaomi-mimo/google-ai-plan" }, { status: 400 });
       if (!session) return NextResponse.json({ status: "unknown" });
       if (session.status === "done" || session.status === "error") {
-        const payload = { ...session };
+        const payload = provider === "google-ai-plan" || provider === "chatgpt"
+          ? {
+              status: session.status,
+              connectionId: session.connectionId,
+              email: session.email,
+              error: session.error,
+              ...(session.retryState ? { retryState: session.retryState } : {}),
+            }
+          : { ...session };
         if (provider === "xiaomi-mimo") {
           // Unlike the others this does not auto-exchange server-side, so a
           // finished session must survive until the client POSTs /exchange —
@@ -234,6 +292,8 @@ export async function GET(request, { params }) {
         else if (provider === "windsurf") clearWindsurfSession(state);
         else if (provider === "zed") clearZedSession(state);
         else if (provider === "xai") clearXaiSession(state);
+        else if (provider === "google-ai-plan") clearGoogleAiPlanSession(state);
+        else if (provider === "chatgpt") clearChatGptSession(state);
         else clearCodexSession(state);
         return NextResponse.json(payload);
       }
@@ -246,8 +306,10 @@ export async function GET(request, { params }) {
       else if (provider === "zed") stopZedProxy();
       else if (provider === "xai") stopXaiProxy();
       else if (provider === "codex") stopCodexProxy();
+      else if (provider === "chatgpt") stopChatGptProxy();
       else if (provider === "xiaomi-mimo") stopXiaomiMimoProxy();
-      else return NextResponse.json({ error: "Proxy only supported for codex/xai/trae/windsurf/zed/xiaomi-mimo" }, { status: 400 });
+      else if (provider === "google-ai-plan") stopGoogleAiPlanProxy();
+      else return NextResponse.json({ error: "Proxy only supported for codex/xai/trae/windsurf/zed/xiaomi-mimo/google-ai-plan" }, { status: 400 });
       return NextResponse.json({ success: true });
     }
 
@@ -293,6 +355,9 @@ export async function GET(request, { params }) {
         "muse",
         "glm",
         "nous",
+        "opencode-go",
+        "opencode-zen",
+        "opendesign-go",
       ];
       let deviceData;
       if (noPkceDeviceProviders.includes(provider)) {
@@ -343,6 +408,11 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Invalid or empty request body" }, { status: 400 });
     }
 
+    const target = body?.reconnectConnectionId;
+    if (target !== undefined && (typeof target !== "string" || !target.trim() || !["exchange", "poll", "manual-code", "register-session"].includes(action))) {
+      return NextResponse.json({ error: "Invalid reconnect target" }, { status: 400 });
+    }
+
     if (action === "lease-connect") {
       // MiniMax Code: create a connection that borrows the desktop app's
       // sign-in over the local auth-lease pipe (authType "mcode-lease"). The
@@ -388,12 +458,30 @@ export async function POST(request, { params }) {
       if (provider === "trae") ok = registerTraeSession({ state });
       else if (provider === "windsurf") ok = registerWindsurfSession({ state });
       else if (provider === "zed") ok = registerZedSession({ state, codeVerifier: body?.codeVerifier, systemId: body?.systemId });
-      else return NextResponse.json({ error: "register-session only supported for trae/windsurf/zed" }, { status: 400 });
+      else if (provider === "google-ai-plan") {
+        ok = registerGoogleAiPlanSession({
+          state,
+          codeVerifier: body?.codeVerifier,
+          redirectUri: body?.redirectUri,
+          reconnectConnectionId: body?.reconnectConnectionId,
+        });
+      }
+      else if (provider === "chatgpt") {
+        ok = registerChatGptSession({
+          state,
+          codeVerifier: body?.codeVerifier,
+          redirectUri: body?.redirectUri,
+          nonce: body?.nonce,
+          reconnectConnectionId: body?.reconnectConnectionId,
+          clientId: body?.clientId,
+        });
+      }
+      else return NextResponse.json({ error: "register-session only supported for trae/windsurf/zed/google-ai-plan/chatgpt" }, { status: 400 });
       return NextResponse.json({ success: ok });
     }
 
     if (action === "exchange") {
-      const { code, redirectUri, codeVerifier, state, meta, systemId } = body;
+      const { code, redirectUri, codeVerifier, state, meta, systemId, reconnectConnectionId } = body;
 
       // Xiaomi MiMo: no token exchange needed — the callback already decrypted the sk.
       // Just read the session result and create the connection.
@@ -421,7 +509,7 @@ export async function POST(request, { params }) {
         }
 
         try {
-          const connection = await createProviderConnection({
+          const connection = await saveOAuthConnection("xiaomi-mimo", {
             provider: "xiaomi-mimo",
             authType: "oauth",
             accessToken,
@@ -438,7 +526,7 @@ export async function POST(request, { params }) {
               mimoCUserId: passToken?.cUserId || null,
             },
             testStatus: "active",
-          });
+          }, reconnectConnectionId);
           clearXiaomiMimoSession(state);
           stopXiaomiMimoProxy();
           return NextResponse.json({
@@ -453,7 +541,7 @@ export async function POST(request, { params }) {
         } catch (err) {
           clearXiaomiMimoSession(state);
           stopXiaomiMimoProxy();
-          return NextResponse.json({ error: err.message }, { status: 500 });
+          return oauthErrorResponse(err);
         }
       }
 
@@ -466,7 +554,7 @@ export async function POST(request, { params }) {
         }
         try {
           const tokenData = await exchangeTokens(provider, token, null, null, state);
-          const connection = await createProviderConnection({
+          const connection = await saveOAuthConnection(provider, {
             provider,
             authType: provider === "windsurf" ? "api_key" : "oauth",
             ...tokenData,
@@ -474,7 +562,7 @@ export async function POST(request, { params }) {
               ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString()
               : null,
             testStatus: "active",
-          });
+          }, reconnectConnectionId);
           return NextResponse.json({
             success: true,
             connection: {
@@ -485,7 +573,45 @@ export async function POST(request, { params }) {
             }
           });
         } catch (err) {
-          return NextResponse.json({ error: err.message }, { status: 500 });
+          return oauthErrorResponse(err);
+        }
+      }
+      if (provider === "chatgpt" && !(typeof code === "string" && code.startsWith("eyJ") && code.includes("."))) {
+        const session = state ? getChatGptSessionStatus(state) : null;
+        if (!session) {
+          return NextResponse.json(
+            { error: "This ChatGPT sign-in expired or was already completed. Start sign-in again." },
+            { status: 400 }
+          );
+        }
+        if (session.status === "done") {
+          return NextResponse.json({
+            success: true,
+            connection: { id: session.connectionId, provider, email: session.email },
+          });
+        }
+        if (session.status === "error") {
+          return NextResponse.json({ error: session.error }, { status: 400 });
+        }
+        if (!code) {
+          return NextResponse.json({ error: "No authorization code received" }, { status: 400 });
+        }
+        try {
+          const connection = await completeChatGptSignIn(state, { code, clientId: meta?.clientId });
+          return NextResponse.json({
+            success: true,
+            connection: {
+              id: connection.id,
+              provider: connection.provider,
+              email: connection.email,
+              displayName: connection.displayName,
+            },
+          });
+        } catch (err) {
+          if (err instanceof ChatGptSessionError) {
+            return NextResponse.json({ error: err.message }, { status: 409 });
+          }
+          return oauthErrorResponse(err);
         }
       }
 
@@ -511,14 +637,14 @@ export async function POST(request, { params }) {
         if (accountId) providerSpecificData.chatgptAccountId = accountId;
         if (planType) providerSpecificData.chatgptPlanType = planType;
 
-        const connection = await createProviderConnection({
+        const connection = await saveOAuthConnection(provider, {
           provider,
           authType: "access_token",
           accessToken: code,
           email: email || null,
           providerSpecificData,
           testStatus: "active",
-        });
+        }, reconnectConnectionId);
 
         return NextResponse.json({
           success: true,
@@ -546,7 +672,7 @@ export async function POST(request, { params }) {
       });
 
       // Save to database
-      const connection = await createProviderConnection({
+      const connection = await saveOAuthConnection(provider, {
         provider,
         authType: "oauth",
         ...tokenData,
@@ -554,7 +680,7 @@ export async function POST(request, { params }) {
           ? new Date(Date.now() + tokenData.expiresIn * 1000).toISOString() 
           : null,
         testStatus: "active",
-      });
+      }, reconnectConnectionId);
 
       return NextResponse.json({ 
         success: true, 
@@ -568,14 +694,14 @@ export async function POST(request, { params }) {
     }
 
     if (action === "poll") {
-      const { deviceCode, codeVerifier, extraData } = body;
+      const { deviceCode, codeVerifier, extraData, reconnectConnectionId } = body;
 
       if (!deviceCode) {
         return NextResponse.json({ error: "Missing device code" }, { status: 400 });
       }
 
       // Providers that don't use PKCE for device code
-      const noPkceProviders = ["github", "kimi", "kimi-coding", "kilocode", "codebuddy-cn", "codebuddy-intl", "glm", "nous"];
+      const noPkceProviders = ["github", "kimi", "kimi-coding", "kilocode", "codebuddy-cn", "codebuddy-intl", "glm", "nous", "opencode-go", "opencode-zen", "opendesign-go"];
       let result;
       if (noPkceProviders.includes(provider)) {
         // kimi needs extraData._kimiDeviceId for stable X-Msh-Device-Id (CLIProxyAPI parity)
@@ -602,7 +728,7 @@ export async function POST(request, { params }) {
       if (result.success) {
         // Save to database (legacy kimi-coding OAuth → dual-auth kimi)
         const providerId = provider === "kimi-coding" ? "kimi" : provider;
-        const connection = await createProviderConnection({
+        const connection = await saveOAuthConnection(providerId, {
           provider: providerId,
           authType: "oauth",
           ...result.tokens,
@@ -610,7 +736,7 @@ export async function POST(request, { params }) {
             ? new Date(Date.now() + result.tokens.expiresIn * 1000).toISOString() 
             : null,
           testStatus: "active",
-        });
+        }, reconnectConnectionId);
 
         return NextResponse.json({ 
           success: true, 
@@ -638,14 +764,14 @@ export async function POST(request, { params }) {
       if (provider !== "xai") {
         return NextResponse.json({ error: "Manual code only supported for xai" }, { status: 400 });
       }
-      const { code, state } = body;
-      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim());
+      const { code, state, reconnectConnectionId } = body;
+      const connection = await completeXaiManualCode(String(code || "").trim(), String(state || "").trim(), reconnectConnectionId);
       return NextResponse.json({ success: true, connection });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
     console.log("OAuth POST error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return oauthErrorResponse(error);
   }
 }

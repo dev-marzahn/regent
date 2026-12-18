@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
     body,
   })),
   getSettings: vi.fn(),
-  validateApiKey: vi.fn(),
+  checkApiKey: vi.fn(),
   getConsistentMachineId: vi.fn(),
   verifyDashboardAuthToken: vi.fn(),
 }));
@@ -22,7 +22,7 @@ vi.mock("next/server", () => ({
 
 vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
-  validateApiKey: mocks.validateApiKey,
+  checkApiKey: mocks.checkApiKey,
 }));
 
 vi.mock("@/shared/utils/machineId", () => ({
@@ -37,8 +37,16 @@ vi.mock("@/lib/auth/dashboardSession", () => ({
 process.env.ALLOWED_HOSTS = "regent.example.com, router.example.com";
 
 const { proxy, __test__ } = await import("../../src/dashboardGuard.js");
+const { KEY_EXPIRED_REFUSAL } = await import("../../src/shared/utils/keyLimits.js");
 
 const PEER_TOKEN = "peer-token-fixture";
+
+const keyCheck = {
+  valid: { valid: true },
+  unknown: { valid: false, reason: "unknown" },
+  inactive: { valid: false, reason: "inactive" },
+  expired: { valid: false, reason: "expired" },
+};
 
 function request(pathname, headers = {}) {
   const normalizedHeaders = new Headers(headers);
@@ -61,7 +69,7 @@ describe("dashboard guard public LLM API access", () => {
     vi.clearAllMocks();
     process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
     mocks.getSettings.mockResolvedValue({ requireLogin: true });
-    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.unknown);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
     mocks.verifyDashboardAuthToken.mockResolvedValue(false);
   });
@@ -70,7 +78,7 @@ describe("dashboard guard public LLM API access", () => {
     const response = await proxy(localRequest("/v1/chat/completions", { host: "localhost:20128" }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).not.toHaveBeenCalled();
+    expect(mocks.checkApiKey).not.toHaveBeenCalled();
   });
 
   it("rejects remote Host-spoof when real peer IP is non-loopback", async () => {
@@ -90,7 +98,7 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).not.toHaveBeenCalled();
+    expect(mocks.checkApiKey).not.toHaveBeenCalled();
   });
 
   it("rejects remote rewritten public LLM API without API key", async () => {
@@ -104,7 +112,7 @@ describe("dashboard guard public LLM API access", () => {
     const response = await proxy(localRequest("/api/v1/chat/completions", { host: "localhost:20128" }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).not.toHaveBeenCalled();
+    expect(mocks.checkApiKey).not.toHaveBeenCalled();
   });
 
   it("rejects remote beta public LLM API without API key", async () => {
@@ -136,7 +144,7 @@ describe("dashboard guard public LLM API access", () => {
   });
 
   it("allows remote /responses rewrite with a valid API key", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/responses", {
       host: "router.example.com",
@@ -144,11 +152,11 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote codex rewrite with valid API key", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/codex/x", {
       host: "router.example.com",
@@ -156,11 +164,11 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote public LLM API with valid bearer API key", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/api/v1/chat/completions", {
       host: "router.example.com",
@@ -168,11 +176,11 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote public LLM API with valid x-api-key", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/v1/web/fetch", {
       host: "router.example.com",
@@ -180,11 +188,11 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote rewritten beta public LLM API with valid API key", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/api/v1beta/models", {
       host: "router.example.com",
@@ -192,11 +200,11 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote beta public LLM API with valid Google API key header", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/v1beta/models", {
       host: "router.example.com",
@@ -204,18 +212,72 @@ describe("dashboard guard public LLM API access", () => {
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
   });
 
   it("allows remote beta public LLM API with valid Google key query parameter", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
 
     const response = await proxy(request("/v1beta/models?key=sk-valid", {
       host: "router.example.com",
     }));
 
     expect(response).toBe(mocks.nextResponse);
-    expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-valid");
+  });
+});
+
+describe("dashboard guard key refusals", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  const remoteWithKey = () =>
+    request("/v1/chat/completions", { host: "router.example.com", authorization: "Bearer sk-held" });
+  const loopbackWithKey = () =>
+    localRequest("/v1/chat/completions", { host: "localhost:20128", authorization: "Bearer sk-held" });
+
+  it.each([
+    ["remote", remoteWithKey],
+    ["loopback", loopbackWithKey],
+  ])("answers the shared key_expired refusal for an expired key from a %s caller", async (_, build) => {
+    mocks.checkApiKey.mockResolvedValue(keyCheck.expired);
+
+    const response = await proxy(build());
+
+    expect(response.status).toBe(KEY_EXPIRED_REFUSAL.status);
+    expect(response.body).toEqual(KEY_EXPIRED_REFUSAL.body);
+  });
+
+  it("validates the presented key with a single lookup", async () => {
+    mocks.checkApiKey.mockResolvedValue(keyCheck.expired);
+
+    await proxy(remoteWithKey());
+
+    expect(mocks.checkApiKey).toHaveBeenCalledTimes(1);
+    expect(mocks.checkApiKey).toHaveBeenCalledWith("sk-held");
+  });
+
+  it.each([keyCheck.unknown, keyCheck.inactive])(
+    "keeps the generic key-required refusal for a %j key",
+    async (check) => {
+      mocks.checkApiKey.mockResolvedValue(check);
+
+      const response = await proxy(remoteWithKey());
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toBe("API key required for remote API access");
+    },
+  );
+
+  it("lets a loopback caller with a healthy key through", async () => {
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
+
+    expect(await proxy(loopbackWithKey())).toBe(mocks.nextResponse);
   });
 });
 
@@ -224,7 +286,7 @@ describe("dashboard guard local-only access", () => {
     vi.clearAllMocks();
     process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
     mocks.getSettings.mockResolvedValue({ requireLogin: true });
-    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.unknown);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
     mocks.verifyDashboardAuthToken.mockResolvedValue(false);
   });
@@ -352,7 +414,7 @@ describe("dashboard guard request detail access", () => {
   });
 
   it("does not let a valid API key in x-goog-api-key or ?key= open dashboard routes", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
     for (const r of [
       request("/api/usage/request-details", { host: "router.example.com", "x-goog-api-key": "sk-valid" }),
       request("/api/settings?key=sk-valid", { host: "router.example.com" }),
@@ -541,7 +603,7 @@ describe("dashboard guard requireLogin off and Host allow-list", () => {
     delete process.env.NEXT_PUBLIC_BASE_URL;
     delete process.env.BASE_URL;
     mocks.getSettings.mockResolvedValue({ requireLogin: false });
-    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.unknown);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
     mocks.verifyDashboardAuthToken.mockResolvedValue(false);
   });
@@ -617,10 +679,10 @@ describe("dashboard guard requireLogin off and Host allow-list", () => {
   });
 
   it("leaves keyed /v1 traffic alone on any Host and keeps the keyless bypass to allowed hosts", async () => {
-    mocks.validateApiKey.mockResolvedValue(true);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.valid);
     const keyed = request("/v1/chat/completions", { host: "llm.unlisted.example", authorization: "Bearer sk-ok" });
     expect(await proxy(keyed)).toBe(mocks.nextResponse);
-    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.checkApiKey.mockResolvedValue(keyCheck.unknown);
     expect(await proxy(localRequest("/v1/models", { host: "localhost:20128" }))).toBe(mocks.nextResponse);
     expect((await proxy(localRequest("/v1/models", { host: "evil.com:20128" }))).status).toBe(401);
   });

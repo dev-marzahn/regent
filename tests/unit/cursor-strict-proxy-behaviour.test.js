@@ -1,6 +1,9 @@
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { CursorExecutor } from "../../open-sse/executors/cursor.js";
+import { PROVIDER_OAUTH } from "../../open-sse/config/providers.js";
+
+const CURSOR_AGENT_HOST = new URL(PROVIDER_OAUTH.cursor.agentEndpoint).hostname;
 
 const credentials = {
   accessToken: "test-token",
@@ -43,6 +46,21 @@ describe("Cursor AgentService strict-proxy policy guard", () => {
             connectionProxyUrl: "",
           },
           { strictProxy: true, proxyPoolId: "pool-1" },
+        ),
+        async (proxyOptions) => {
+          const executor = new CursorExecutor();
+          const connect = stubSession(executor);
+          await expect(runAgent(executor, proxyOptions)).rejects.toThrow(/strict proxy/u);
+          expect(connect).not.toHaveBeenCalled();
+        },
+      ),
+    );
+  });
+
+  it("opens the h2 session only through the resolved strict proxy, never directly", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(
           { strictProxy: true, enabled: true, url: "http://127.0.0.1:9" },
           {
             strictProxy: true,
@@ -53,10 +71,27 @@ describe("Cursor AgentService strict-proxy policy guard", () => {
         async (proxyOptions) => {
           const executor = new CursorExecutor();
           const connect = stubSession(executor);
-          await expect(runAgent(executor, proxyOptions)).rejects.toThrow(/strict proxy/u);
-          expect(connect).not.toHaveBeenCalled();
+          await expect(runAgent(executor, proxyOptions)).resolves.toBeTruthy();
+          expect(connect).toHaveBeenCalledTimes(1);
+          const [url, , , proxyUrl] = connect.mock.calls[0];
+          expect(new URL(url).hostname).toBe(CURSOR_AGENT_HOST);
+          expect(proxyUrl).toBe("http://127.0.0.1:9");
         },
       ),
+    );
+  });
+
+  it("fails closed when the strict proxy cannot tunnel HTTP/2", async () => {
+    const executor = new CursorExecutor();
+    const open = vi.spyOn(executor, "openAgentHttp2Stream");
+    await expect(
+      runAgent(executor, { strictProxy: true, enabled: true, url: "socks5://127.0.0.1:9" }),
+    ).rejects.toThrow(/must be an HTTP proxy/u);
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining(CURSOR_AGENT_HOST),
+      expect.anything(),
+      expect.anything(),
+      "socks5://127.0.0.1:9",
     );
   });
 

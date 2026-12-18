@@ -167,8 +167,10 @@ describe("getUsageForProvider(commandcode)", () => {
       urls.some((u) => u.includes("/alpha/billing/subscriptions") && u.includes("orgId=org_1")),
     ).toBe(true);
     expect(headers.Authorization).toBe("Bearer user_test");
-    expect(headers["x-command-code-version"]).toBeTruthy();
-    expect(headers["User-Agent"]).toBeTruthy();
+    for (const [, options] of proxyAwareFetch.mock.calls) {
+      expect(options.headers["x-command-code-version"]).toBe("1.96.1");
+      expect(options.headers["User-Agent"]).toBe("cli");
+    }
   });
 
   it("maps remaining credits against the plan cap and rate windows", async () => {

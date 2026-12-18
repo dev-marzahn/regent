@@ -21,7 +21,7 @@ export default {
     urlSuffix: "?beta=true",
     headers: { ...CLAUDE_API_HEADERS },
     quirks: {
-      dropOutputConfig: true,
+      outputConfigModels: ["MiniMax-M4"],
       requireClaudeToolType: true,
     },
     reasoningInject: {
@@ -55,7 +55,9 @@ export default {
     },
   ],
   models: [
+    { id: "MiniMax-M3.1-Flash", name: "MiniMax M3.1 Flash" },
     { id: "MiniMax-M3", name: "MiniMax M3", targetFormat: "claude" },
+    { id: "MiniMax-M4", name: "MiniMax M4", targetFormat: "claude" },
     { id: "MiniMax-M2.7", name: "MiniMax M2.7" },
     { id: "MiniMax-M2.5", name: "MiniMax M2.5" },
     { id: "MiniMax-M2.1", name: "MiniMax M2.1" },
