@@ -1,6 +1,4 @@
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
+import { isObject } from "./geminiValues.js";
 
 const schemaMaps = ["properties", "defs", "$defs"];
 const schemaLists = ["anyOf", "oneOf", "allOf", "prefixItems"];
@@ -58,28 +56,28 @@ export function geminiParameters({ parameters, parametersJsonSchema }) {
   );
 }
 
-function createIdAllocator(contents) {
+export function geminiCallIds(contents) {
   const reserved = new Set();
+  const explicitResults = new Set();
   for (const content of contents) {
     for (const part of content.parts ?? []) {
       const id = part.functionCall?.id ?? part.functionResponse?.id;
       if (id) reserved.add(id);
+      if (part.functionResponse?.id) explicitResults.add(part.functionResponse.id);
     }
   }
   let sequence = 0;
-  return (name) => {
+  function allocate(name) {
     let id = `call_${name}`;
     while (reserved.has(id)) id = `call_${++sequence}`;
     reserved.add(id);
     return id;
-  };
-}
+  }
 
-export function geminiCallIds(contents) {
-  const allocate = createIdAllocator(contents);
   const pending = new Map();
   return {
     call({ name, id }) {
+      if (explicitResults.has(id)) return id;
       const callId = id || allocate(name);
       if (!pending.has(name)) pending.set(name, new Set());
       pending.get(name).add(callId);

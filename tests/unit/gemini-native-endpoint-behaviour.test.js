@@ -1,5 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as fc from "fast-check";
+import { geminiToOpenAIRequest } from "open-sse/translator/request/gemini-to-openai.js";
+import { parseGeminiChatRequest } from "../../src/app/api/v1beta/models/chatRequest.js";
+
+function translate(body) {
+  return geminiToOpenAIRequest("demo", parseGeminiChatRequest(body), false);
+}
+
+async function streamedCandidates(...choices) {
+  const data = choices
+    .map((choice) => `data: ${JSON.stringify({ choices: [choice] })}`)
+    .join("\n\n");
+  mocks.handleChat.mockResolvedValueOnce(
+    new Response(data, { headers: { "Content-Type": "text/event-stream" } }),
+  );
+  const response = await post("demo:streamGenerateContent", {
+    contents: [{ parts: [{ text: "Hi" }] }],
+  });
+  return (await response.text())
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .flatMap((line) => JSON.parse(line.slice(5)).candidates);
+}
 
 const mocks = vi.hoisted(() => ({
   handleChat: vi.fn(),
@@ -101,7 +123,7 @@ describe("Gemini native v1beta endpoint", () => {
     ["generateContent", "function"],
   ])("%s keeps declarations and pairs %s results with calls", async (action, role) => {
     const parameters = { type: "object", properties: { city: { type: "string" } } };
-    await post(`demo:${action}`, {
+    const response = await post(`demo:${action}`, {
       tools: [{ functionDeclarations: [{ name: "weather", description: "Forecast", parameters }] }],
       contents: [
         { parts: [{ text: "Weather?" }] },
@@ -112,6 +134,7 @@ describe("Gemini native v1beta endpoint", () => {
         },
       ],
     });
+    expect(response.status).toBe(200);
     const body = await mocks.handleChat.mock.lastCall[0].json();
     expect(body.tools).toEqual([
       { type: "function", function: { name: "weather", description: "Forecast", parameters } },
@@ -131,8 +154,36 @@ describe("Gemini native v1beta endpoint", () => {
     ]);
   });
 
-  it("pairs parallel same-name calls in order while preserving explicit IDs", async () => {
-    await post("demo:generateContent", {
+  it("reserves a later explicit response ID before pairing an unlabelled result", () => {
+    const {
+      messages: [assistant, first, second],
+    } = translate({
+      contents: [
+        {
+          role: "model",
+          parts: [
+            { functionCall: { name: "weather", id: "first" } },
+            { functionCall: { name: "weather" } },
+          ],
+        },
+        {
+          parts: [
+            { functionResponse: { name: "weather", response: {} } },
+            { functionResponse: { name: "weather", id: "first", response: {} } },
+          ],
+        },
+      ],
+    });
+    expect([first.tool_call_id, second.tool_call_id]).toEqual([
+      assistant.tool_calls[1].id,
+      "first",
+    ]);
+  });
+
+  it("pairs parallel same-name calls in order while preserving explicit IDs", () => {
+    const {
+      messages: [assistant, ...results],
+    } = translate({
       contents: [
         {
           role: "model",
@@ -151,16 +202,13 @@ describe("Gemini native v1beta endpoint", () => {
         },
       ],
     });
-    const {
-      messages: [assistant, ...results],
-    } = await mocks.handleChat.mock.lastCall[0].json();
     const ids = assistant.tool_calls.map((call) => call.id);
     expect(new Set(ids).size).toBe(3);
     expect(ids[2]).toBe("call_weather");
     expect(results.map((result) => result.tool_call_id)).toEqual(["call_weather", ids[0], ids[1]]);
   });
 
-  it("normalizes Gemini types without rewriting JSON Schema or literal values", async () => {
+  it("normalizes Gemini types without rewriting JSON Schema or literal values", () => {
     const parameters = {
       type: "OBJECT",
       properties: { type: { type: "ARRAY", items: { type: "STRING", enum: ["NUMBER"] } } },
@@ -170,7 +218,7 @@ describe("Gemini native v1beta endpoint", () => {
       properties: { n: { type: ["number", "null"] } },
       additionalProperties: false,
     };
-    await post("demo:generateContent", {
+    const { tools } = translate({
       tools: [
         {
           functionDeclarations: [
@@ -181,7 +229,6 @@ describe("Gemini native v1beta endpoint", () => {
       ],
       contents: [{ parts: [{ text: "List and count" }] }],
     });
-    const { tools } = await mocks.handleChat.mock.lastCall[0].json();
     expect(tools.map((tool) => tool.function.parameters)).toEqual([
       {
         type: "object",
@@ -194,14 +241,13 @@ describe("Gemini native v1beta endpoint", () => {
   it.each([
     [{ result: 12, unit: "C" }, '{"result":12,"unit":"C"}'],
     [{ result: 0 }, "0"],
-  ])("keeps result metadata and falsy values: %j", async (response, expected) => {
-    await post("demo:generateContent", {
+  ])("keeps result metadata and falsy values: %j", (response, expected) => {
+    const { messages } = translate({
       contents: [
         { role: "model", parts: [{ functionCall: { name: "weather" } }] },
         { parts: [{ functionResponse: { name: "weather", response } }] },
       ],
     });
-    const { messages } = await mocks.handleChat.mock.lastCall[0].json();
     expect(messages[1].content).toBe(expected);
   });
 
@@ -469,6 +515,236 @@ describe("Gemini native v1beta endpoint", () => {
       thoughtsTokenCount: 20,
       totalTokenCount: 40,
     });
+  });
+
+  it.each(
+    [
+      null,
+      {},
+      [null, { function: { name: 7 } }],
+      ["{", "[]", "null", false].map((args) => ({ function: { name: "run", arguments: args } })),
+    ].map((tool_calls) => ({ tool_calls })),
+  )("keeps JSON text and finish without executing invalid calls: %j", async ({ tool_calls }) => {
+    mocks.handleChat.mockResolvedValueOnce(
+      openAIChatResponse({
+        choices: [{ message: { content: "Hi", tool_calls }, finish_reason: "length" }],
+      }),
+    );
+    const response = await post("demo:generateContent", {
+      contents: [{ parts: [{ text: "Hi" }] }],
+    });
+    expect((await response.json()).candidates).toMatchObject([
+      { content: { role: "model", parts: [{ text: "Hi" }] }, finishReason: "MAX_TOKENS" },
+    ]);
+  });
+
+  it.each([null, {}, [null, { function: { name: 7 } }]].map((tool_calls) => ({ tool_calls })))(
+    "keeps streamed text despite malformed tool_calls: %j",
+    async ({ tool_calls }) => {
+      const candidates = await streamedCandidates({
+        delta: { content: "Hi", tool_calls },
+        finish_reason: "stop",
+      });
+      expect(candidates).toMatchObject([
+        { content: { role: "model", parts: [{ text: "Hi" }] }, finishReason: "STOP" },
+      ]);
+    },
+  );
+
+  it("preserves a filtered finish when the upstream omits the message", async () => {
+    mocks.handleChat.mockResolvedValueOnce(
+      openAIChatResponse({ choices: [{ finish_reason: "content_filter" }] }),
+    );
+    const response = await post("demo:generateContent", {
+      contents: [{ parts: [{ text: "Hi" }] }],
+    });
+    expect((await response.json()).candidates).toMatchObject([
+      { content: { parts: [{ text: "" }] }, finishReason: "SAFETY" },
+    ]);
+  });
+
+  it("joins streamed name fragments and keeps the finish despite a malformed final delta", async () => {
+    const candidates = await streamedCandidates(
+      { delta: { tool_calls: [{ index: 0, function: { name: "get_" } }] } },
+      { delta: { tool_calls: [{ index: 0, function: { name: "weather", arguments: "{" } }] } },
+      { delta: { tool_calls: [{ index: 0, function: { name: "get_weather", arguments: "}" } }] } },
+      { delta: "invalid", finish_reason: "tool_calls" },
+    );
+    expect(candidates).toMatchObject([
+      {
+        content: { parts: [{ functionCall: { name: "get_weather", args: {} } }] },
+        finishReason: "STOP",
+      },
+    ]);
+  });
+
+  it.each(["length", undefined])(
+    "drops truncated calls at finish or EOF: %s",
+    async (finish_reason) => {
+      const candidates = await streamedCandidates({
+        delta: { content: "Hi", tool_calls: [{ function: { name: "run", arguments: '{"x":' } }] },
+        finish_reason,
+      });
+      expect(candidates.flatMap((c) => c.content.parts)).toEqual([{ text: "Hi" }]);
+      expect(candidates[0].finishReason).toBe(finish_reason ? "MAX_TOKENS" : undefined);
+    },
+  );
+
+  it("keeps parallel index-less calls distinct by ID and continues the latest call", async () => {
+    const candidates = await streamedCandidates(
+      {
+        delta: {
+          tool_calls: ["a", "b"].map((id) => ({
+            id,
+            function: { name: "run", arguments: '{"x":' },
+          })),
+        },
+      },
+      {
+        delta: {
+          tool_calls: [
+            { id: "a", function: { arguments: "1" } },
+            { function: { arguments: "}" } },
+            { id: "b", function: { arguments: "2}" } },
+          ],
+        },
+        finish_reason: "tool_calls",
+      },
+    );
+    expect(candidates.flatMap((c) => c.content.parts)).toEqual([
+      { functionCall: { id: "a", name: "run", args: { x: 1 } } },
+      { functionCall: { id: "b", name: "run", args: { x: 2 } } },
+    ]);
+  });
+
+  it.each(["length", -1, 2 ** 40, undefined])(
+    "flushes one complete call at EOF without a newline for index %s",
+    async (index) => {
+      const candidates = await streamedCandidates({
+        delta: { tool_calls: [{ index, id: "a", function: { name: "run", arguments: "{}" } }] },
+      });
+      expect(candidates.flatMap((c) => c.content.parts)).toEqual([
+        { functionCall: { id: "a", name: "run", args: {} } },
+      ]);
+    },
+  );
+
+  it("returns upstream tool calls to a non-streaming client as functionCall parts", async () => {
+    mocks.handleChat.mockResolvedValueOnce(
+      Response.json({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call_1",
+                  type: "function",
+                  function: { name: "get_weather", arguments: '{"city":"Paris"}' },
+                },
+                { id: "call_2", type: "function", function: { name: "get_time", arguments: "" } },
+              ],
+            },
+            finish_reason: "tool_calls",
+          },
+        ],
+      }),
+    );
+
+    const response = await post("gemini-2.5-flash:generateContent", {
+      contents: [{ parts: [{ text: "weather?" }] }],
+    });
+    const [candidate] = (await response.json()).candidates;
+
+    expect(candidate.content.parts).toEqual([
+      { functionCall: { id: "call_1", name: "get_weather", args: { city: "Paris" } } },
+      { functionCall: { id: "call_2", name: "get_time", args: {} } },
+    ]);
+    expect(candidate.finishReason).toBe("STOP");
+  });
+
+  it("assembles streamed tool call fragments, even split across reads, into whole functionCall parts", async () => {
+    const chunks = [
+      { choices: [{ delta: { role: "assistant", content: "Checking." }, finish_reason: null }] },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_1",
+                  type: "function",
+                  function: { name: "get_weather", arguments: '{"ci' },
+                },
+              ],
+            },
+            finish_reason: null,
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: { tool_calls: [{ index: 0, function: { arguments: 'ty":"Par' } }] },
+            finish_reason: null,
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, function: { arguments: 'is"}' } },
+                {
+                  index: 1,
+                  id: "call_2",
+                  type: "function",
+                  function: { name: "get_time", arguments: '{"tz":"CET"}' },
+                },
+              ],
+            },
+            finish_reason: null,
+          },
+        ],
+      },
+      { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
+    ];
+    const sse = `${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("")}data: [DONE]\n\n`;
+    const bytes = new TextEncoder().encode(sse);
+    const reads = [bytes.slice(0, 150), bytes.slice(150, 333), bytes.slice(333)];
+    mocks.handleChat.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const read of reads) controller.enqueue(read);
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      ),
+    );
+
+    const stream = await post(
+      "gemini-2.5-flash:streamGenerateContent?alt=sse",
+      { contents: [{ parts: [{ text: "weather?" }] }] },
+      ["gemini-2.5-flash:streamGenerateContent"],
+    );
+    const events = (await stream.text())
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => JSON.parse(l.slice(6)));
+
+    expect(events.map((e) => e.candidates[0].content.parts)).toEqual([
+      [{ text: "Checking." }],
+      [
+        { functionCall: { id: "call_1", name: "get_weather", args: { city: "Paris" } } },
+        { functionCall: { id: "call_2", name: "get_time", args: { tz: "CET" } } },
+      ],
+    ]);
+    expect(events[1].candidates[0].finishReason).toBe("STOP");
   });
 
   it("reports reasoning once in the non-streaming usageMetadata", async () => {

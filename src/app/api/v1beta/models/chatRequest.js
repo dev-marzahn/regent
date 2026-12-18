@@ -1,15 +1,8 @@
 import { GEMINI_ROLE } from "open-sse/translator/schema/index.js";
 import { validGeminiSchema } from "open-sse/translator/concerns/geminiRequest.js";
+import { isObject, nonempty } from "open-sse/translator/concerns/geminiValues.js";
 
 const roles = new Set(Object.values(GEMINI_ROLE));
-
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function nonempty(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
 
 function validFunction(value) {
   return isObject(value) && nonempty(value.name) && (value.id === undefined || nonempty(value.id));
