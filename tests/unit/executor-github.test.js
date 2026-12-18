@@ -108,11 +108,20 @@ describe("GithubExecutor.execute routing", () => {
     expect(fetchMock.mock.calls[2][0]).toBe(PROVIDERS.github.responsesUrl);
   });
 
-  it("400 for a gemini model is returned as-is, never escalated (#1062)", async () => {
+  it("400 for a gemini model is returned as-is, never escalated", async () => {
     fetchMock.mockResolvedValueOnce(jsonRes(400, "The requested model is not supported"));
     const out = await new GithubExecutor().execute({ model: "gemini-2.5-pro", body: { messages: [] }, stream: false, credentials: { copilotToken: "c" } });
     expect(out.response.status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a gemini model on /chat/completions even if wrongly cached in knownCodexModels", async () => {
+    const ex = new GithubExecutor();
+    ex.knownCodexModels.add("gemini-3.1-pro-preview");
+    fetchMock.mockResolvedValueOnce(jsonRes(200, { choices: [] }));
+    const out = await ex.execute({ model: "gemini-3.1-pro-preview", body: { messages: [] }, stream: false, credentials: { copilotToken: "c" } });
+    expect(out.url).toBe(PROVIDERS.github.baseUrl);
+    expect(fetchMock.mock.calls[0][0]).toBe(PROVIDERS.github.baseUrl);
   });
 
   it("/responses upstream error is passed through untranslated", async () => {

@@ -149,7 +149,7 @@ describe("transcribeCodex credential validation", () => {
         fc.constantFrom("\r", "\n", " ", "\t", "é", "\u0000"),
         fc.stringMatching(/^[\x21-\x7e]{0,12}$/),
         async (head, bad, tail) => {
-          const accessToken = `${head}${bad}${tail}`;
+          const accessToken = `tok_${head}${bad}${tail}`;
           const result = await transcribeCodex({ formData: formData(), credentials: oauth({ accessToken }) });
           expect(result.success).toBe(false);
           expect(result.status).toBe(401);
