@@ -55,7 +55,6 @@ Log in with the default password `123456`; seed what you need through the dashbo
   bun run smoke                              # browser smoke of every route and UI state: overflow, console/HTTP errors, mobile tap targets, axe
   bun run smoke --changed origin/master      # only what the branch can affect, as CI does on PRs
   ```
-- Mutation testing on specific source files: `MUTATION_FILES=path/a.js,path/b.js bun run mutation` (writes `reports/mutation/mutation.json`).
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
 - A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
 - Baselines (`known-fails.txt`, `design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer known fails and violations, higher coverage.
