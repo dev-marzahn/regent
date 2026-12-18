@@ -35,12 +35,13 @@ vi.mock("../../open-sse/handlers/chatCore/sseToJsonHandler.js", () => ({
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
-async function runNativeCodexRequest(model, reasoning) {
+async function runNativeCodexRequest(model, reasoning, legacyEffort) {
   const body = {
     model,
     input: "hello",
     stream: false,
     ...(reasoning ? { reasoning } : {}),
+    ...(legacyEffort ? { reasoning_effort: legacyEffort } : {}),
   };
 
   await handleChatCore({
@@ -81,6 +82,17 @@ describe("native Codex passthrough thinking suffixes", () => {
       success: true,
       response: new Response("{}", { status: 200 }),
     });
+  });
+
+  it("clears both effort fields only for an explicit auto suffix and keeps the summary", async () => {
+    const reasoning = { effort: "high", summary: "concise" };
+    const plain = await runNativeCodexRequest("gpt-5.3-codex", reasoning);
+    expect(plain.reasoning).toEqual({ effort: "high", summary: "concise" });
+
+    const auto = await runNativeCodexRequest("gpt-5.3-codex(auto)", reasoning, "low");
+    expect(auto.model).toBe("gpt-5.3-codex");
+    expect(auto.reasoning).toStrictEqual({ summary: "concise" });
+    expect(auto).not.toHaveProperty("reasoning_effort");
   });
 
   it("forwards Ultra for Sol", async () => {

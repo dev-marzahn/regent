@@ -229,13 +229,12 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     if (provider === "codex") {
       const suffixThinking = {};
       applyThinking(sourceFormat, upstreamModel, suffixThinking, provider);
-      const suffixEffort = suffixThinking.reasoning?.effort;
-      if (suffixEffort) {
+      if (suffixThinking.reasoning) {
         const reasoning = translatedBody.reasoning;
-        translatedBody.reasoning = {
-          ...(reasoning && typeof reasoning === "object" && !Array.isArray(reasoning) ? reasoning : {}),
-          effort: suffixEffort,
-        };
+        translatedBody.reasoning = reasoning && typeof reasoning === "object" && !Array.isArray(reasoning) ? { ...reasoning } : {};
+        const { effort } = suffixThinking.reasoning;
+        if (effort) translatedBody.reasoning.effort = effort;
+        else delete translatedBody.reasoning.effort;
         delete translatedBody.reasoning_effort;
       }
     }

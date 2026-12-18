@@ -144,6 +144,7 @@ function resolveCacheSessionId(body, credentials) {
 }
 
 function normalizeReasoningEffort(model, value) {
+  if (value === "auto") return undefined;
   const supportedLevels = getThinkingLevels("codex", model);
   if (supportedLevels?.includes(value)) return value;
   if (isCodexResponsesLiteModel(model) && (value === "none" || value === "minimal")) return "low";
