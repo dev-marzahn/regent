@@ -1,10 +1,21 @@
 import { pickByAffinity } from "./cacheAffinity.js";
 import { getProviderConnections, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
-import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil } from "open-sse/services/accountFallback.js";
+import {
+  formatRetryAfter,
+  checkFallbackError,
+  isModelLockActive,
+  buildModelLockUpdate,
+  getEarliestModelLockUntil,
+  getModelLockCodeKey,
+  MODEL_LOCK_PREFIX,
+  MODEL_LOCK_CODE_PREFIX,
+} from "open-sse/services/accountFallback.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
+import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache, getAntigravityModelQuota } from "./antigravityQuota.js";
+import { recoverCodexRateLimitLocks } from "./codexQuotaRecovery.js";
 import * as log from "../utils/logger.js";
 
 // Mutex to prevent race conditions during account selection
@@ -27,6 +38,15 @@ function githubMonthlyResetMs(status, errorText, provider) {
  * @param {string|null} model - Model name for per-model rate limit filtering
  */
 export async function getProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
+  const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, options);
+  const providerId = resolveProviderId(provider);
+  if (!credentials?.allRateLimited || providerId !== "codex") return credentials;
+
+  if (!await recoverCodexRateLimitLocks(providerId, model)) return credentials;
+  return selectProviderCredentials(provider, excludeConnectionIds, model, options);
+}
+
+async function selectProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
   // Normalize to Set for consistent handling
   const excludeSet = excludeConnectionIds instanceof Set
     ? excludeConnectionIds
@@ -83,11 +103,19 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     // Antigravity quota cache is lazy: only populated after that account returns 409/429.
     const isAntigravity = providerId === "antigravity";
     const antigravityQuotaCache = isAntigravity && model ? getAntigravityQuotaCache() : null;
+    const isAzureDeployment = providerId === "azure" && model;
+    const azurePoolOwnsModel = isAzureDeployment && connections.some((conn) =>
+      getAzureDeploymentPool(conn.providerSpecificData).includes(model));
 
     // Filter out model-locked, excluded, and Antigravity quota-exhausted connections.
     const availableConnections = connections.filter(c => {
       if (excludeSet.has(c.id)) return false;
       if (isModelLockActive(c, model)) return false;
+      if (isAzureDeployment) {
+        const data = c.providerSpecificData;
+        if (data?.deploymentMode === "pool" && !getAzureDeploymentPool(data).includes(model)) return false;
+        if (data?.deploymentMode !== "pool" && azurePoolOwnsModel && data?.deployment !== model) return false;
+      }
       const enabled = c.providerSpecificData?.enabledModels;
       if (providerId === "codex" && Array.isArray(enabled) && enabled.length && requestedModel && !enabled.includes(requestedModel)) return false;
       // Antigravity: skip if live quota exhausted for this model
@@ -228,6 +256,7 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         strictProxy: resolvedProxy.strictProxy === true,
       },
       connectionId: connection.id,
+      availableAccountCount: availableConnections.length,
       // Include current status for optimization check
       testStatus: connection.testStatus,
       lastError: connection.lastError,
@@ -279,10 +308,12 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
   // A Claude subscription window covers every model on the account, so its reset locks them all.
   const accountWide = githubResetAtMs || (resetsAtMs && resolveProviderId(provider) === "claude");
-  const lockUpdate = buildModelLockUpdate(accountWide ? null : model, cooldownMs);
+  const lockTarget = accountWide ? null : model;
+  const lockUpdate = buildModelLockUpdate(lockTarget, cooldownMs);
 
   await updateProviderConnection(connectionId, {
     ...lockUpdate,
+    [getModelLockCodeKey(lockTarget)]: status,
     testStatus: "unavailable",
     lastError: reason,
     errorCode: status,
@@ -335,7 +366,12 @@ export async function clearAccountError(connectionId, currentConnection, model =
     return expiry && new Date(expiry).getTime() > now;
   });
 
-  const clearObj = Object.fromEntries(keysToClear.map(k => [k, null]));
+  const clearObj = {};
+  for (const key of keysToClear) {
+    clearObj[key] = null;
+    const codeKey = `${MODEL_LOCK_CODE_PREFIX}${key.slice(MODEL_LOCK_PREFIX.length)}`;
+    if (Object.hasOwn(conn, codeKey)) clearObj[codeKey] = null;
+  }
 
   // Only reset error state if no active locks remain
   if (remainingActiveLocks.length === 0) {

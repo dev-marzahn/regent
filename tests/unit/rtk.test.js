@@ -20,6 +20,13 @@ function makeLongDiff() {
   return lines.join("\n");
 }
 
+function makeBuildNoise() {
+  const lines = [];
+  for (let i = 0; i < 200; i++) lines.push(`   Compiling crate_${i} v0.1.${i}`);
+  lines.push("    Finished dev [unoptimized] target(s) in 12.3s");
+  return lines.join("\n");
+}
+
 function makeGitStatus() {
   return [
     "On branch main",
@@ -241,6 +248,35 @@ describe("RTK filters", () => {
     expect(out.length).toBeLessThan(input.length);
   });
 
+  it("gitStatus keeps every file (upstream format_status_output does not cap)", () => {
+    const input = "On branch main\n" + Array.from({ length: 30 }, (_, i) => `\tmodified:   src/f${i}.js`).join("\n");
+    const out = gitStatus(input);
+    expect(out).toContain("src/f0.js");
+    expect(out).toContain("src/f29.js");
+    expect(out).not.toContain("more");
+  });
+
+  it("gitStatus keeps long-form untracked files and conflicts", () => {
+    const input = [
+      "On branch main",
+      "",
+      "Unmerged paths:",
+      "  (fix conflicts and run \"git commit\")",
+      "\tboth modified:   src/conflict.js",
+      "",
+      "Untracked files:",
+      "  (use \"git add <file>...\" to include in what will be committed)",
+      "\tsrc/new1.js",
+      "\tsrc/new2.js",
+      "",
+      "no changes added to commit"
+    ].join("\n");
+    const out = gitStatus(input);
+    expect(out).toContain("src/conflict.js");
+    expect(out).toContain("src/new1.js");
+    expect(out).toContain("src/new2.js");
+  });
+
   it("grep groups matches by file and caps per-file lines (Rust format)", () => {
     const input = makeGrepOutput();
     const out = grep(input);
@@ -268,22 +304,36 @@ describe("RTK filters", () => {
     expect(out).toContain("duplicate lines");
     expect(out.length).toBeLessThan(input.length);
   });
+
+  it("dedupLog keeps the tail past the old 2000-line cap (upstream has no cap)", () => {
+    const input = Array.from({ length: 2500 }, (_, i) => `log line ${i}`).join("\n");
+    const out = dedupLog(input);
+    expect(out).toContain("log line 2499");
+    expect(out).not.toContain("truncated at");
+  });
+
+  it("tree keeps every entry (upstream filter_tree_output has no cap)", () => {
+    const input = Array.from({ length: 300 }, (_, i) => `├── file${i}.js`).join("\n");
+    const out = tree(input);
+    expect(out).toContain("file299.js");
+    expect(out).not.toContain("more lines");
+  });
 });
 
 describe("autoDetectFilter", () => {
-  it("detects git diff", () => {
-    expect(autoDetectFilter("diff --git a/x b/x\n@@ -1 +1 @@\n+a").filterName).toBe("git-diff");
+  it("leaves disabled git diff uncompressed", () => {
+    expect(autoDetectFilter("diff --git a/x b/x\n@@ -1 +1 @@\n+a")).toBeNull();
   });
   it("detects git status", () => {
     expect(autoDetectFilter("On branch main\n  modified:   x.js\n").filterName).toBe("git-status");
   });
-  it("detects grep", () => {
-    expect(autoDetectFilter("a.js:1:hello\nb.js:2:world\nc.js:3:foo").filterName).toBe("grep");
+  it("leaves disabled grep uncompressed", () => {
+    expect(autoDetectFilter("a.js:1:hello\nb.js:2:world\nc.js:3:foo")).toBeNull();
   });
   it("detects find", () => {
     expect(autoDetectFilter("./a/b.js\n./a/c.js\n./a/d.js").filterName).toBe("find");
   });
-  it("detects git log via commit header", () => {
+  it("leaves disabled git log uncompressed", () => {
     const input = [
       "commit abc1234def5678abc1234def5678abc1234def5",
       "Author: Dev One <dev1@example.com>",
@@ -291,7 +341,7 @@ describe("autoDetectFilter", () => {
       "",
       "    Add auth middleware"
     ].join("\n");
-    expect(autoDetectFilter(input).filterName).toBe("git-log");
+    expect(autoDetectFilter(input)).toBeNull();
   });
   it("falls back to dedupLog for generic text", () => {
     const txt = "line1\nline2\nline3\nline4\nline5\nline6\n";
@@ -318,7 +368,7 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("Summary: 2 files, 1 dirs");
   });
 
-  it("ls: filters noise dirs", () => {
+  it("ls: noise dirs stay visible by name, contents skipped (upstream ls.rs)", () => {
     const input = [
       "total 8",
       "drwxr-xr-x  2 user staff 64 Jan  1 12:00 node_modules",
@@ -327,8 +377,8 @@ describe("RTK filters (extras)", () => {
       "-rw-r--r--  1 user staff 100 Jan  1 12:00 main.js"
     ].join("\n");
     const out = ls(input);
-    expect(out).not.toContain("node_modules");
-    expect(out).not.toContain(".git");
+    expect(out).toContain("node_modules/");
+    expect(out).toContain(".git/");
     expect(out).toContain("src/");
     expect(out).toContain("main.js");
   });
@@ -423,7 +473,7 @@ describe("compressMessages (disabled)", () => {
 
 describe("compressMessages (enabled)", () => {
   it("compresses OpenAI tool message (string content)", () => {
-    const big = makeLongDiff();
+    const big = makeBuildNoise();
     const body = { messages: [{ role: "tool", tool_call_id: "call_1", content: big }] };
     const stats = compressMessages(body, true);
     expect(stats.hits.length).toBeGreaterThan(0);
@@ -432,7 +482,7 @@ describe("compressMessages (enabled)", () => {
   });
 
   it("compresses Claude string-form tool_result", () => {
-    const big = makeLongDiff();
+    const big = makeBuildNoise();
     const body = {
       messages: [{
         role: "user",
@@ -445,7 +495,7 @@ describe("compressMessages (enabled)", () => {
   });
 
   it("compresses Claude array-form tool_result text parts", () => {
-    const big = makeLongDiff();
+    const big = makeBuildNoise();
     const body = {
       messages: [{
         role: "user",
@@ -502,13 +552,139 @@ describe("compressMessages (enabled)", () => {
         { role: "system", content: "you are" },
         { role: "user", content: "hi" },
         { role: "assistant", content: null, tool_calls: [{ id: "c1", function: { name: "x", arguments: "{}" } }] },
-        { role: "tool", tool_call_id: "c1", content: makeGrepOutput() },
+        { role: "tool", tool_call_id: "c1", content: makeBuildNoise() },
         { role: "user", content: [{ type: "text", text: "next" }] }
       ]
     };
     const stats = compressMessages(body, true);
     expect(stats).not.toBeNull();
     expect(stats.hits.length).toBeGreaterThan(0);
+  });
+});
+
+describe("compressMessages lossy filters disabled", () => {
+  const roundTrip = (text) => {
+    const body = { messages: [{ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: text }] }] };
+    const stats = compressMessages(body, true);
+    return { stats, out: body.messages[0].content[0].content };
+  };
+
+  it("keeps the ERROR line of a timestamped log (was misdetected as grep)", () => {
+    const log = Array.from({ length: 40 }, (_, i) => `2026-11-13 10:22:${String(i).padStart(2, "0")} INFO worker step ${i} ok`)
+      .concat(["2026-11-13 10:23:59 ERROR database connection refused"]).join("\n");
+    expect(roundTrip(log).out).toBe(log);
+  });
+
+  it("keeps the error message of a stack trace (was misdetected as grep)", () => {
+    const trace = [
+      "TypeError: Cannot read properties of undefined (reading 'id')",
+      "    at getUser (/app/src/user.js:42:17)",
+      "    at main (/app/src/index.js:10:3)",
+      "padding ".repeat(80)
+    ].join("\n");
+    expect(roundTrip(trace).out).toBe(trace);
+  });
+
+  it("leaves real grep and git diff output untouched", () => {
+    for (const text of [makeGrepOutput(), makeLongDiff()]) {
+      const { stats, out } = roundTrip(text);
+      expect(out).toBe(text);
+      expect(stats.hits).toHaveLength(0);
+    }
+  });
+
+  it("does not truncate the middle of long files", () => {
+    const numbered = Array.from({ length: 400 }, (_, i) => `  ${i + 1}|const v${i} = ${i};`).join("\n");
+    const blob = Array.from({ length: 400 }, (_, i) => `unique line ${i}`).join("\n");
+    expect(roundTrip(numbered).out).toBe(numbered);
+    expect(roundTrip(blob).out).toContain("unique line 200");
+  });
+
+  it("bypasses compression for Read tool results even with repeated lines", () => {
+    const repeatedFile = Array.from({ length: 60 }, () => "  return false;").join("\n");
+
+    const claudeBody = {
+      messages: [
+        { role: "assistant", content: [{ type: "tool_use", id: "tu_read_1", name: "Read", input: { file_path: "a.js" } }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_read_1", content: repeatedFile }] },
+      ],
+    };
+    const claudeStats = compressMessages(claudeBody, true);
+    expect(claudeBody.messages[1].content[0].content).toBe(repeatedFile);
+    expect(claudeStats.hits).toHaveLength(0);
+
+    const openaiBody = {
+      messages: [
+        { role: "assistant", tool_calls: [{ id: "tc_read_1", type: "function", function: { name: "read_file", arguments: "{}" } }] },
+        { role: "tool", tool_call_id: "tc_read_1", content: repeatedFile },
+      ],
+    };
+    const openaiStats = compressMessages(openaiBody, true);
+    expect(openaiBody.messages[1].content).toBe(repeatedFile);
+    expect(openaiStats.hits).toHaveLength(0);
+
+    const responsesBody = {
+      input: [
+        { type: "function_call", call_id: "fc_read_1", name: "Read", arguments: "{}" },
+        { type: "function_call_output", call_id: "fc_read_1", output: repeatedFile },
+      ],
+    };
+    const responsesStats = compressMessages(responsesBody, true);
+    expect(responsesBody.input[1].output).toBe(repeatedFile);
+    expect(responsesStats.hits).toHaveLength(0);
+
+    const mcpBody = {
+      messages: [
+        { role: "assistant", content: [{ type: "tool_use", id: "tu_mcp_read", name: "mcp__fs__read_file", input: { path: "a.js" } }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_mcp_read", content: repeatedFile }] },
+      ],
+    };
+    const mcpStats = compressMessages(mcpBody, true);
+    expect(mcpBody.messages[1].content[0].content).toBe(repeatedFile);
+    expect(mcpStats.hits).toHaveLength(0);
+
+    const nonReadBody = {
+      messages: [
+        { role: "assistant", content: [{ type: "tool_use", id: "tu_unread", name: "unread", input: {} }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_unread", content: repeatedFile }] },
+      ],
+    };
+    const nonReadStats = compressMessages(nonReadBody, true);
+    expect(nonReadBody.messages[1].content[0].content).not.toBe(repeatedFile);
+    expect(nonReadStats.hits.length).toBeGreaterThan(0);
+  });
+
+  it("keeps tab-indented untracked paths starting with parentheses in gitStatus", () => {
+    const status = [
+      "On branch main",
+      "Untracked files:",
+      '  (use "git add <file>..." to include in what will be committed)',
+      "\t(app)/page.tsx",
+      "\tnotes.txt",
+    ].join("\n");
+    const out = gitStatus(status);
+    expect(out).toContain("(app)/page.tsx");
+    expect(out).toContain("notes.txt");
+    expect(out).not.toContain('use "git add');
+  });
+
+  it("classifies .DS_Store, Thumbs.db, and worktree .git pointer files by parsed file type in ls", () => {
+    const listing = [
+      "total 24",
+      "drwxr-xr-x  2 user staff   64 Jan  1 12:00 node_modules",
+      "-rw-r--r--  1 user staff 6148 Jan  1 12:00 .DS_Store",
+      "-rw-r--r--  1 user staff  512 Jan  1 12:00 Thumbs.db",
+      "-rw-r--r--  1 user staff   42 Jan  1 12:00 .git",
+    ].join("\n");
+    const out = ls(listing);
+    expect(out).toContain("node_modules/");
+    expect(out).not.toContain(".DS_Store/");
+    expect(out).not.toContain("Thumbs.db/");
+    expect(out).not.toContain(".git/");
+    expect(out).toContain(".DS_Store  6.0K");
+    expect(out).toContain("Thumbs.db  512B");
+    expect(out).toContain(".git  42B");
+    expect(out).toContain("Summary: 3 files, 1 dirs");
   });
 });
 

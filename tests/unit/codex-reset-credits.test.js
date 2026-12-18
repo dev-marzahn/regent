@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 const mocks = vi.hoisted(() => ({
   proxyAwareFetch: vi.fn(),
   getProviderConnectionById: vi.fn(),
+  updateProviderConnection: vi.fn(),
   resolveConnectionProxyConfig: vi.fn(),
   refreshAndUpdateCredentials: vi.fn(),
   getCodexRateLimitResetCredits: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("open-sse/index.js", () => ({}));
 
 vi.mock("@/lib/localDb", () => ({
   getProviderConnectionById: mocks.getProviderConnectionById,
+  updateProviderConnection: mocks.updateProviderConnection,
 }));
 
 vi.mock("@/lib/network/connectionProxy", () => ({
@@ -205,5 +207,99 @@ describe("Codex reset credits", () => {
       expect.any(String),
       expect.objectContaining({ strictProxy: false }),
     );
+    expect(mocks.updateProviderConnection).not.toHaveBeenCalled();
+  });
+
+  it("POST clears the local model locks after a successful reset", async () => {
+    mocks.getProviderConnectionById.mockResolvedValue({
+      id: "conn_1",
+      provider: "codex",
+      authType: "access_token",
+      accessToken: "token",
+      providerSpecificData: {},
+      testStatus: "unavailable",
+      errorCode: 429,
+      modelLock_gpt_6_2_sol: "2026-11-30T15:55:21.000Z",
+    });
+    mocks.consumeCodexRateLimitResetCredit.mockResolvedValue({
+      ok: true,
+      status: 200,
+      code: "reset",
+      windowsReset: 1,
+    });
+
+    const { POST } = await import("../../src/app/api/usage/[connectionId]/codex-reset-credits/route.js");
+    const response = await POST(new Request("http://localhost/api/usage/conn_1/codex-reset-credits", { method: "POST" }), {
+      params: Promise.resolve({ connectionId: "conn_1" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ code: "reset", reset: true, windows_reset: 1 });
+    expect(mocks.updateProviderConnection).toHaveBeenCalledWith("conn_1", expect.objectContaining({
+      testStatus: "active",
+      modelLock_gpt_6_2_sol: null,
+    }));
+  });
+
+  it("POST clears only 429 locks and preserves unrelated 503 cooldowns", async () => {
+    mocks.getProviderConnectionById.mockResolvedValue({
+      id: "conn_1",
+      provider: "codex",
+      authType: "access_token",
+      accessToken: "token",
+      providerSpecificData: {},
+      testStatus: "unavailable",
+      errorCode: 429,
+      "modelLock_gpt-6.2-sol": "2099-01-01T00:00:00.000Z",
+      "modelLockCode_gpt-6.2-sol": 429,
+      "modelLock_gpt-5.3-codex": "2099-01-01T00:00:00.000Z",
+      "modelLockCode_gpt-5.3-codex": 503,
+    });
+    mocks.consumeCodexRateLimitResetCredit.mockResolvedValue({
+      ok: true,
+      status: 200,
+      code: "reset",
+      windowsReset: 1,
+    });
+
+    const { POST } = await import("../../src/app/api/usage/[connectionId]/codex-reset-credits/route.js");
+    const response = await POST(new Request("http://localhost/api/usage/conn_1/codex-reset-credits", { method: "POST" }), {
+      params: Promise.resolve({ connectionId: "conn_1" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateProviderConnection).toHaveBeenCalledTimes(1);
+    const [, patch] = mocks.updateProviderConnection.mock.calls[0];
+    expect(patch["modelLock_gpt-6.2-sol"]).toBeNull();
+    expect(patch["modelLockCode_gpt-6.2-sol"]).toBeNull();
+    expect(patch).not.toHaveProperty("modelLock_gpt-5.3-codex");
+    expect(patch).not.toHaveProperty("testStatus");
+  });
+
+  it("POST does not clear a 503 cooldown when no 429 lock is present", async () => {
+    mocks.getProviderConnectionById.mockResolvedValue({
+      id: "conn_1",
+      provider: "codex",
+      authType: "access_token",
+      accessToken: "token",
+      providerSpecificData: {},
+      testStatus: "unavailable",
+      errorCode: 503,
+      "modelLock_gpt-5.3-codex": "2099-01-01T00:00:00.000Z",
+    });
+    mocks.consumeCodexRateLimitResetCredit.mockResolvedValue({
+      ok: true,
+      status: 200,
+      code: "reset",
+      windowsReset: 1,
+    });
+
+    const { POST } = await import("../../src/app/api/usage/[connectionId]/codex-reset-credits/route.js");
+    const response = await POST(new Request("http://localhost/api/usage/conn_1/codex-reset-credits", { method: "POST" }), {
+      params: Promise.resolve({ connectionId: "conn_1" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateProviderConnection).not.toHaveBeenCalled();
   });
 });

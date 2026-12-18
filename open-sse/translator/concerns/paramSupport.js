@@ -46,7 +46,9 @@ const STRIP_RULES = [
       "custom_field",
     ],
     renameMessageFields: { reasoning: "reasoning_content" },
+    coerceToolSchemaNumbers: true,
   },
+  { provider: "nvidia", match: /minimax/i, drop: ["thinking"] },
   // OpenCode Go's relay rejects `response_format` for its deepseek family with HTTP
   // 400 — both json_schema and json_object — while glm / kimi / mimo / minimax /
   // qwen / grok / gpt on the same relay accept it. The rejection body is either a
@@ -70,6 +72,46 @@ function matches(rule, model) {
 function clampNumber(body, key, ceiling) {
   if (typeof body[key] === "number" && Number.isFinite(body[key]) && body[key] > ceiling) {
     body[key] = ceiling;
+  }
+}
+
+const NUMERIC_SCHEMA_KEYWORDS = /^(min|max)(imum|Length|Items|Properties)$|^multipleOf$/;
+const SCHEMA_MAP_KEYS = ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"];
+const SCHEMA_VALUE_KEYS = [
+  "items", "additionalProperties", "additionalItems", "contains", "not",
+  "if", "then", "else", "propertyNames", "unevaluatedProperties", "unevaluatedItems", "contentSchema",
+];
+const SCHEMA_ARRAY_KEYS = ["anyOf", "oneOf", "allOf", "prefixItems"];
+
+function coerceSchemaNode(schema) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return;
+  for (const key of Object.keys(schema)) {
+    const value = schema[key];
+    if (typeof value === "string" && value.trim() && NUMERIC_SCHEMA_KEYWORDS.test(key) && Number.isFinite(+value)) {
+      schema[key] = Number(value);
+    }
+  }
+  for (const mapKey of SCHEMA_MAP_KEYS) {
+    const map = schema[mapKey];
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    for (const child of Object.values(map)) coerceSchemaNode(child);
+  }
+  for (const valueKey of SCHEMA_VALUE_KEYS) {
+    const child = schema[valueKey];
+    if (Array.isArray(child)) child.forEach(coerceSchemaNode);
+    else coerceSchemaNode(child);
+  }
+  for (const arrayKey of SCHEMA_ARRAY_KEYS) {
+    if (Array.isArray(schema[arrayKey])) schema[arrayKey].forEach(coerceSchemaNode);
+  }
+}
+
+function coerceToolSchemaNumbers(tools) {
+  for (const tool of tools) {
+    if (!tool || typeof tool !== "object") continue;
+    coerceSchemaNode(tool.function?.parameters);
+    coerceSchemaNode(tool.parameters);
+    coerceSchemaNode(tool.input_schema);
   }
 }
 
@@ -131,6 +173,7 @@ export function stripUnsupportedParams(provider, model, body) {
         clampNumber(body, "max_output_tokens", ceiling);
       }
     }
+    if (rule.coerceToolSchemaNumbers && Array.isArray(body.tools)) coerceToolSchemaNumbers(body.tools);
   }
   return body;
 }

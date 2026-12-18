@@ -95,6 +95,15 @@ test("NVIDIA model capabilities distinguish tools support", () => {
   assert.equal(minimaxCaps.tools, false);
 });
 
+test("NVIDIA minimax-m3.1-flash uses openai reasoning_effort, not native thinking", () => {
+  const caps = getCapabilitiesForModel("nvidia", "minimaxai/minimax-m3.1-flash");
+  assert.equal(caps.thinkingFormat, "openai");
+  assert.equal(caps.tools, true);
+  assert.equal(caps.vision, true);
+  assert.equal(caps.contextWindow, 262144);
+  assert.equal(nvidiaConfig.models.some((m) => m.id === "minimaxai/minimax-m3.1-flash"), true);
+});
+
 test("NVIDIA registry drops the deleted nv-embedqa-e5-v5 model", () => {
   const ids = nvidiaConfig.models.map((m) => m.id);
   assert.equal(ids.includes("nvidia/nv-embedqa-e5-v5"), false);
@@ -135,4 +144,49 @@ test("NVIDIA asymmetric embedding models declare the input_type param, nvclip do
   }
   const nvclip = nvidiaConfig.models.find((x) => x.id === "nvidia/nvclip");
   assert.equal(nvclip.params, undefined);
+});
+
+test("NVIDIA schema coercion converts string numeric constraints without mutating literal default/examples/enum data", () => {
+  const payload = {
+    model: "meta/llama-3.3-70b-instruct",
+    messages: [{ role: "user", content: "hi" }],
+    tools: [
+      {
+        type: "function",
+        function: {
+          name: "search",
+          parameters: {
+            type: "object",
+            properties: {
+              tags: {
+                type: "array",
+                maxItems: "12",
+                items: {
+                  type: "string",
+                  minLength: "2",
+                  default: { minimum: "001" },
+                  examples: [{ maxLength: "010" }],
+                  enum: [{ maxItems: "007" }],
+                },
+              },
+              limit: {
+                anyOf: [{ type: "integer", minimum: "1", maximum: "100" }, { type: "null" }],
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+
+  stripUnsupportedParams("nvidia", "meta/llama-3.3-70b-instruct", payload);
+
+  const props = payload.tools[0].function.parameters.properties;
+  assert.equal(props.tags.maxItems, 12);
+  assert.equal(props.tags.items.minLength, 2);
+  assert.equal(props.limit.anyOf[0].minimum, 1);
+  assert.equal(props.limit.anyOf[0].maximum, 100);
+  assert.deepEqual(props.tags.items.default, { minimum: "001" });
+  assert.deepEqual(props.tags.items.examples, [{ maxLength: "010" }]);
+  assert.deepEqual(props.tags.items.enum, [{ maxItems: "007" }]);
 });

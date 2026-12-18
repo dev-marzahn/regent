@@ -330,6 +330,7 @@ export async function refreshKiroToken(credentials, log, proxyOptions = null) {
   if (!refreshToken) return null;
   const providerSpecificData = credentials.providerSpecificData;
   return dedupRefresh("kiro", refreshToken, async () => {
+    try {
   const authMethod = providerSpecificData?.authMethod;
   const clientId = providerSpecificData?.clientId;
   const clientSecret = providerSpecificData?.clientSecret;
@@ -457,6 +458,10 @@ export async function refreshKiroToken(credentials, log, proxyOptions = null) {
     expiresIn: tokens.expiresIn,
     ...(await resolveKiroProfileArnPatch(credentials, tokens.accessToken, tokens.profileArn)),
   };
+    } catch (error) {
+      log?.error?.("TOKEN_REFRESH", `Error refreshing Kiro token: ${error?.message || error}`);
+      return null;
+    }
   }, log);
 }
 

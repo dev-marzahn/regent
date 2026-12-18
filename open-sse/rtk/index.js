@@ -4,17 +4,54 @@ import { RAW_CAP, MIN_COMPRESS_SIZE } from "./constants.js";
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
 
-// Compress tool_result content in-place. Returns stats or null if disabled/failed.
+const READ_TOOL_NAME_RE = /(?:^|__|[:./])(read|read_file|readfile|file_read|view_file)$/i;
+
+function isReadToolName(name) {
+  return typeof name === "string" && READ_TOOL_NAME_RE.test(name.trim());
+}
+
+function collectReadToolCallIds(items) {
+  const ids = new Set();
+  for (const msg of items) {
+    if (!msg) continue;
+    if (msg.type === "function_call" && msg.call_id && isReadToolName(msg.name)) {
+      ids.add(msg.call_id);
+      continue;
+    }
+    if (Array.isArray(msg.tool_calls)) {
+      for (const tc of msg.tool_calls) {
+        if (tc?.id && isReadToolName(tc.function?.name || tc.name)) ids.add(tc.id);
+      }
+    }
+    if (Array.isArray(msg.content)) {
+      for (const block of msg.content) {
+        if (block?.type === "tool_use" && block.id && isReadToolName(block.name)) ids.add(block.id);
+      }
+    }
+  }
+  return ids;
+}
+
+function collectKiroReadToolUseIds(messages) {
+  const ids = new Set();
+  for (const msg of messages) {
+    const toolUses = msg?.assistantResponseMessage?.toolUses;
+    if (!Array.isArray(toolUses)) continue;
+    for (const tu of toolUses) {
+      if (tu?.toolUseId && isReadToolName(tu.name)) ids.add(tu.toolUseId);
+    }
+  }
+  return ids;
+}
+
 export function compressMessages(body, enabled) {
   if (!enabled) return null;
   if (!body) return null;
 
-  // Kiro format: conversationState.history + conversationState.currentMessage
   if (body.conversationState) {
     return compressKiroFormat(body, enabled);
   }
 
-  // Support both OpenAI/Claude "messages" and OpenAI Responses "input"
   const items = Array.isArray(body.messages) ? body.messages
     : Array.isArray(body.input) ? body.input
     : null;
@@ -22,12 +59,13 @@ export function compressMessages(body, enabled) {
 
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
+    const readIds = collectReadToolCallIds(items);
     for (let i = 0; i < items.length; i++) {
       const msg = items[i];
       if (!msg) continue;
 
-      // Shape 4: OpenAI Responses — top-level { type:"function_call_output", output: string | [{type:"input_text", text}] }
       if (msg.type === "function_call_output") {
+        if (msg.call_id && readIds.has(msg.call_id)) continue;
         if (typeof msg.output === "string") {
           msg.output = compressText(msg.output, stats, "openai-responses-string");
         } else if (Array.isArray(msg.output)) {
@@ -41,16 +79,16 @@ export function compressMessages(body, enabled) {
         continue;
       }
 
-      // Shape 1: OpenAI tool message — { role:"tool", content: "string" }
       if (msg.role === "tool" && typeof msg.content === "string") {
+        if (msg.tool_call_id && readIds.has(msg.tool_call_id)) continue;
         msg.content = compressText(msg.content, stats, "openai-tool");
         continue;
       }
 
       if (!Array.isArray(msg.content)) continue;
 
-      // Shape 1b: OpenAI tool message — { role:"tool", content:[{type:"text", text:"..."}] }
       if (msg.role === "tool") {
+        if (msg.tool_call_id && readIds.has(msg.tool_call_id)) continue;
         for (let k = 0; k < msg.content.length; k++) {
           const part = msg.content[k];
           if (part && part.type === "text" && typeof part.text === "string") {
@@ -60,17 +98,15 @@ export function compressMessages(body, enabled) {
         continue;
       }
 
-      // Shape 2/3: blocks array with tool_result entries
       for (let j = 0; j < msg.content.length; j++) {
         const block = msg.content[j];
         if (!block || block.type !== "tool_result") continue;
-        if (block.is_error === true) continue; // preserve error traces
+        if (block.is_error === true) continue;
+        if (block.tool_use_id && readIds.has(block.tool_use_id)) continue;
 
         if (typeof block.content === "string") {
-          // Shape 2: claude string form
           block.content = compressText(block.content, stats, "claude-string");
         } else if (Array.isArray(block.content)) {
-          // Shape 3: claude array form — compress each text part
           for (let k = 0; k < block.content.length; k++) {
             const part = block.content[k];
             if (part && part.type === "text" && typeof part.text === "string") {
@@ -87,20 +123,21 @@ export function compressMessages(body, enabled) {
   return stats;
 }
 
-// Compress Kiro format: conversationState.history[].userInputMessage.userInputMessageContext.toolResults[].content[].text
 function compressKiroFormat(body, enabled) {
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
     const state = body.conversationState;
     const allMessages = [...(Array.isArray(state?.history) ? state.history : [])];
     if (state?.currentMessage) allMessages.push(state.currentMessage);
+    const readIds = collectKiroReadToolUseIds(allMessages);
 
     for (const msg of allMessages) {
       const toolResults = msg?.userInputMessage?.userInputMessageContext?.toolResults;
       if (!Array.isArray(toolResults)) continue;
 
       for (const tr of toolResults) {
-        if (tr.status === "error") continue; // preserve error traces
+        if (tr.status === "error") continue;
+        if (tr.toolUseId && readIds.has(tr.toolUseId)) continue;
         if (!Array.isArray(tr.content)) continue;
 
         for (const part of tr.content) {

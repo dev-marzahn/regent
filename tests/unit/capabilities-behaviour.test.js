@@ -319,7 +319,7 @@ describe("getCapabilitiesForModel — model families", () => {
       thinkingFormat: "commandcode",
       thinkingEffortSupported: true,
       contextWindow: 1000000,
-      maxOutput: 384000,
+      maxOutput: 200000,
     });
     expect(getCapabilitiesForModel("commandcode", "MiniMaxAI/MiniMax-M3").vision).toBe(true);
     expect(getCapabilitiesForModel("commandcode", "deepseek/deepseek-v4-flash")).toMatchObject({

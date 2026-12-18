@@ -8,7 +8,10 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("open-sse/index.js", () => ({}));
-vi.mock("open-sse/translator/index.js", () => ({ initTranslators: vi.fn(async () => {}) }));
+vi.mock("open-sse/translator/index.js", () => ({
+  initTranslators: vi.fn(async () => {}),
+  register: vi.fn(),
+}));
 vi.mock("@/lib/auth/dashboardSession", () => ({
   verifyDashboardAuthToken: vi.fn(async (t) => t === "valid-session"),
 }));
