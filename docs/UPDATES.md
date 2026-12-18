@@ -25,6 +25,8 @@ Images are published to `ghcr.io/leon-marzahn/regent` (amd64 + arm64). Versions 
 | `100.2` | the newest patch of 100.2 |
 | `100` | the newest release within major 100: new features, no breaking changes (recommended) |
 | `latest` | the newest stable release, including new majors that may need manual steps |
+| `nightly` | the latest `master` commit that passed the nightly heavy test and browser smoke suites |
+| `canary` | the latest `master` build, published on every merge before nightly tests run |
 
 Prereleases (`100.3.0-rc.1`) get only their own tag.
 
