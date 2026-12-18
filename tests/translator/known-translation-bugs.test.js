@@ -28,7 +28,9 @@ describe("known translation bugs (Claude to OpenAI bridge)", () => {
         { role: "assistant", content: [{ type: "tool_use", id: "call_1", name: "f", input: {} }] },
         {
           role: "user",
-          content: [{ type: "tool_result", tool_use_id: "call_1", is_error: true, content: "boom" }],
+          content: [
+            { type: "tool_result", tool_use_id: "call_1", is_error: true, content: "boom" },
+          ],
         },
       ],
     });
@@ -160,7 +162,9 @@ describe("known translation bugs (Gemini, Cursor, Responses and Kiro)", () => {
 
   it.fails("does not pass a bare Responses input_image file_id as a raw image_url", () => {
     const out = translate(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, {
-      input: [{ type: "message", role: "user", content: [{ type: "input_image", file_id: "file-abc" }] }],
+      input: [
+        { type: "message", role: "user", content: [{ type: "input_image", file_id: "file-abc" }] },
+      ],
     });
     const userMsg = out.messages.find((m) => m.role === "user");
     const img = Array.isArray(userMsg?.content)

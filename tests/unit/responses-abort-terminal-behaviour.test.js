@@ -106,7 +106,10 @@ describe("buildStreamErrorBytes", () => {
     const out = textOf(buildStreamErrorBytes(504, "stream stall timeout", FORMATS.CLAUDE));
     expect(out).toContain("event: error\n");
     expect(out).not.toContain("[DONE]");
-    expect(jsonOf(out)).toMatchObject({ type: "error", error: { message: "stream stall timeout" } });
+    expect(jsonOf(out)).toMatchObject({
+      type: "error",
+      error: { message: "stream stall timeout" },
+    });
   });
 });
 

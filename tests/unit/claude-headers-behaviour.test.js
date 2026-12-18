@@ -29,7 +29,9 @@ describe("DefaultExecutor.buildHeaders — claude provider", () => {
   it("gates heavy-agent beta flags by model family", async () => {
     await fc.assert(
       fc.property(fc.constantFrom("claude-opus-5", "claude-sonnet-5"), (model) => {
-        const flags = betaFlags(executor.buildHeaders({ apiKey: "sk-test" }, true, undefined, model));
+        const flags = betaFlags(
+          executor.buildHeaders({ apiKey: "sk-test" }, true, undefined, model),
+        );
         expect(flags).toContain("advanced-tool-use-2025-11-20");
         expect(flags).toContain("effort-2025-11-24");
       }),
@@ -37,7 +39,9 @@ describe("DefaultExecutor.buildHeaders — claude provider", () => {
 
     await fc.assert(
       fc.property(fc.constantFrom("claude-haiku-4-5-20251001", "claude-fable-5"), (model) => {
-        const flags = betaFlags(executor.buildHeaders({ apiKey: "sk-test" }, true, undefined, model));
+        const flags = betaFlags(
+          executor.buildHeaders({ apiKey: "sk-test" }, true, undefined, model),
+        );
         expect(flags).not.toContain("advanced-tool-use-2025-11-20");
         expect(flags).not.toContain("effort-2025-11-24");
         expect(flags).toContain("claude-code-20250219");

@@ -12,7 +12,10 @@ import { CODEX_CLI_VERSION } from "../../open-sse/config/appConstants.js";
 
 const originalFetch = global.fetch;
 const jsonRes = (payload, status = 200) =>
-  new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 
 describe("handleImageGenerationCore", () => {
   beforeEach(() => {
@@ -26,10 +29,25 @@ describe("handleImageGenerationCore", () => {
   });
 
   it.each([
-    ["missing prompt", { model: "openai/dall-e-3" }, { provider: "openai", model: "dall-e-3" }, "Missing required field: prompt"],
-    ["unsupported provider", { prompt: "test" }, { provider: "unknown-provider", model: "test" }, "does not support image generation"],
+    [
+      "missing prompt",
+      { model: "openai/dall-e-3" },
+      { provider: "openai", model: "dall-e-3" },
+      "Missing required field: prompt",
+    ],
+    [
+      "unsupported provider",
+      { prompt: "test" },
+      { provider: "unknown-provider", model: "test" },
+      "does not support image generation",
+    ],
   ])("returns 400 on %s", async (_label, body, modelInfo, expectedError) => {
-    const result = await handleImageGenerationCore({ body, modelInfo, credentials: { apiKey: "test-key" }, log: null });
+    const result = await handleImageGenerationCore({
+      body,
+      modelInfo,
+      credentials: { apiKey: "test-key" },
+      log: null,
+    });
     expect(result.success).toBe(false);
     expect(result.status).toBe(400);
     expect(result.error).toContain(expectedError);
@@ -62,10 +80,18 @@ describe("handleImageGenerationCore", () => {
       { apiKey: "test-key" },
       () =>
         jsonRes({
-          candidates: [{ content: { parts: [{ text: "Generated image" }, { inlineData: { data: "base64imagedata" } }] } }],
+          candidates: [
+            {
+              content: {
+                parts: [{ text: "Generated image" }, { inlineData: { data: "base64imagedata" } }],
+              },
+            },
+          ],
         }),
       (url, init) => {
-        expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-image-preview:generateContent?key=test-key");
+        expect(url).toBe(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-image-preview:generateContent?key=test-key",
+        );
         expect(init).toMatchObject({
           method: "POST",
           headers: expect.objectContaining({ "Content-Type": "application/json" }),
@@ -126,7 +152,8 @@ describe("handleImageGenerationCore", () => {
       "openai/gpt-image-1",
       { prompt: "A watercolor castle", n: 1, size: "1024x1024" },
       { apiKey: "vag-test-key" },
-      () => jsonRes({ created: 1234567890, data: [{ url: "https://example.com/vercel-image.png" }] }),
+      () =>
+        jsonRes({ created: 1234567890, data: [{ url: "https://example.com/vercel-image.png" }] }),
       (url, init) => {
         expect(url).toBe("https://ai-gateway.vercel.sh/v1/images/generations");
         expect(init).toMatchObject({
@@ -145,7 +172,11 @@ describe("handleImageGenerationCore", () => {
       "black-forest-labs/FLUX.1-schnell",
       { prompt: "A tree" },
       { apiKey: "test-key" },
-      () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200, headers: { "Content-Type": "image/png" } }),
+      () =>
+        new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        }),
       (url, init) => {
         expect(url).toBe("https://router.huggingface.co/fal-ai/fal-ai/flux/schnell");
         expect(init).toMatchObject({
@@ -164,9 +195,12 @@ describe("handleImageGenerationCore", () => {
       "@cf/leonardo/lucid-origin",
       { prompt: "A lighthouse", size: "1024x1536" },
       { apiKey: "cf-token", providerSpecificData: { accountId: "cf-account" } },
-      () => jsonRes({ result: { image: "base64cloudflare" }, success: true, errors: [], messages: [] }),
+      () =>
+        jsonRes({ result: { image: "base64cloudflare" }, success: true, errors: [], messages: [] }),
       (url, init) => {
-        expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/leonardo/lucid-origin");
+        expect(url).toBe(
+          "https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/leonardo/lucid-origin",
+        );
         expect(init.headers).toMatchObject({ Authorization: "Bearer cf-token" });
       },
       (body) => expect(body.data[0].b64_json).toBe("base64cloudflare"),
@@ -175,7 +209,12 @@ describe("handleImageGenerationCore", () => {
     "sends expected upstream request and normalizes %s image generation response",
     async (provider, model, body, credentials, makeUpstream, assertRequest, assertOutput) => {
       global.fetch.mockResolvedValueOnce(makeUpstream());
-      const result = await handleImageGenerationCore({ body, modelInfo: { provider, model }, credentials, log: null });
+      const result = await handleImageGenerationCore({
+        body,
+        modelInfo: { provider, model },
+        credentials,
+        log: null,
+      });
       expect(result.success).toBe(true);
       const [url, init] = global.fetch.mock.calls[0];
       assertRequest(url, init);
@@ -188,7 +227,10 @@ describe("handleImageGenerationCore", () => {
       .mockResolvedValueOnce(jsonRes({ code: 200, data: { taskId: "task-123" } }))
       .mockResolvedValueOnce(
         jsonRes({
-          data: { successFlag: 1, response: { resultImageUrl: "https://example.com/nanobanana.png" } },
+          data: {
+            successFlag: 1,
+            response: { resultImageUrl: "https://example.com/nanobanana.png" },
+          },
         }),
       );
 
@@ -237,7 +279,10 @@ describe("handleImageGenerationCore", () => {
       const res = await handleImageGenerationCore({
         body: { prompt: "A green square", size: "1024x1024", output_format: "png" },
         modelInfo: { provider: "codex", model: `${model}-image` },
-        credentials: { accessToken: "codex-token", providerSpecificData: { chatgptAccountId: "account-123" } },
+        credentials: {
+          accessToken: "codex-token",
+          providerSpecificData: { chatgptAccountId: "account-123" },
+        },
         log: null,
         onUsage: (u) => usages.push(u),
       });
@@ -255,18 +300,27 @@ describe("handleImageGenerationCore", () => {
       );
       const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
       expect(requestBody.model).toBe(model);
-      expect(requestBody.tools).toEqual([{ type: "image_generation", output_format: "png", size: "1024x1024" }]);
+      expect(requestBody.tools).toEqual([
+        { type: "image_generation", output_format: "png", size: "1024x1024" },
+      ]);
       expect((await res.response.json()).data[0].b64_json).toBe("base64codeximage");
-      expect(usages).toEqual([{ prompt_tokens: 123, completion_tokens: 456, total_tokens: 579, cached_tokens: 12 }]);
+      expect(usages).toEqual([
+        { prompt_tokens: 123, completion_tokens: 456, total_tokens: 579, cached_tokens: 12 },
+      ]);
     },
   );
 
   it("routes Codex gpt-image-2.5 to the native /codex/images/generations endpoint without Responses tools", async () => {
-    global.fetch.mockResolvedValueOnce(jsonRes({ created: 123, data: [{ b64_json: "native-img" }] }));
+    global.fetch.mockResolvedValueOnce(
+      jsonRes({ created: 123, data: [{ b64_json: "native-img" }] }),
+    );
     const res = await handleImageGenerationCore({
       body: { prompt: "A futuristic city", size: "auto", output_format: "png" },
       modelInfo: { provider: "codex", model: "gpt-image-2.5" },
-      credentials: { accessToken: "codex-token", providerSpecificData: { chatgptAccountId: "account-123" } },
+      credentials: {
+        accessToken: "codex-token",
+        providerSpecificData: { chatgptAccountId: "account-123" },
+      },
       log: null,
     });
     expect(res.success).toBe(true);
@@ -313,14 +367,28 @@ describe("handleImageGenerationCore", () => {
   it("drops unsupported complexity on Codex gpt-image-2.6 models", async () => {
     global.fetch.mockResolvedValueOnce(
       new Response(
-        ['event: response.output_item.done', 'data: {"item":{"type":"image_generation_call","result":"base64codeximage"}}', "", ""].join("\n"),
+        [
+          "event: response.output_item.done",
+          'data: {"item":{"type":"image_generation_call","result":"base64codeximage"}}',
+          "",
+          "",
+        ].join("\n"),
         { status: 200, headers: { "Content-Type": "text/event-stream" } },
       ),
     );
     const ok = await handleImageGenerationCore({
-      body: { prompt: "A futuristic city", size: "1024x1024", quality: "high", complexity: "medium", output_format: "png" },
+      body: {
+        prompt: "A futuristic city",
+        size: "1024x1024",
+        quality: "high",
+        complexity: "medium",
+        output_format: "png",
+      },
       modelInfo: { provider: "codex", model: "gpt-image-2.6-flare" },
-      credentials: { accessToken: "codex-token", providerSpecificData: { chatgptAccountId: "account-123" } },
+      credentials: {
+        accessToken: "codex-token",
+        providerSpecificData: { chatgptAccountId: "account-123" },
+      },
       log: null,
     });
     expect(ok.success).toBe(true);
@@ -329,7 +397,9 @@ describe("handleImageGenerationCore", () => {
   });
 
   it("sends multipart FormData without a Content-Type header for Cloudflare FLUX.2", async () => {
-    global.fetch.mockResolvedValueOnce(jsonRes({ result: { image: "base64flux2" }, success: true }));
+    global.fetch.mockResolvedValueOnce(
+      jsonRes({ result: { image: "base64flux2" }, success: true }),
+    );
     const fluxRes = await handleImageGenerationCore({
       body: { prompt: "A mountain lake", size: "1792x1024", steps: 4 },
       modelInfo: { provider: "cloudflare-ai", model: "@cf/black-forest-labs/flux-2-klein-9b" },
@@ -347,9 +417,16 @@ describe("handleImageGenerationCore", () => {
   });
 
   it("resolves Cloudflare img2img and inpainting URL inputs via fetchImageAsBase64 before sending", async () => {
-    const dataUrl = (bytes) => ({ url: `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`, mimeType: "image/png" });
-    fetchImageAsBase64.mockResolvedValueOnce(dataUrl([1, 2, 3])).mockResolvedValueOnce(dataUrl([4, 5, 6]));
-    global.fetch.mockResolvedValueOnce(jsonRes({ result: { image: "base64inpaint" }, success: true }));
+    const dataUrl = (bytes) => ({
+      url: `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`,
+      mimeType: "image/png",
+    });
+    fetchImageAsBase64
+      .mockResolvedValueOnce(dataUrl([1, 2, 3]))
+      .mockResolvedValueOnce(dataUrl([4, 5, 6]));
+    global.fetch.mockResolvedValueOnce(
+      jsonRes({ result: { image: "base64inpaint" }, success: true }),
+    );
     const inpaintRes = await handleImageGenerationCore({
       body: {
         prompt: "Change to a lion",
@@ -357,7 +434,10 @@ describe("handleImageGenerationCore", () => {
         mask_image: "https://example.com/mask.png",
         size: "512x512",
       },
-      modelInfo: { provider: "cloudflare-ai", model: "@cf/runwayml/stable-diffusion-v1-5-inpainting" },
+      modelInfo: {
+        provider: "cloudflare-ai",
+        model: "@cf/runwayml/stable-diffusion-v1-5-inpainting",
+      },
       credentials: { apiKey: "cf-token", providerSpecificData: { accountId: "cf-account" } },
       log: null,
     });
@@ -365,7 +445,9 @@ describe("handleImageGenerationCore", () => {
     expect(fetchImageAsBase64).toHaveBeenNthCalledWith(1, "https://example.com/source.png");
     expect(fetchImageAsBase64).toHaveBeenNthCalledWith(2, "https://example.com/mask.png");
     const [url, init] = global.fetch.mock.calls[0];
-    expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/runwayml/stable-diffusion-v1-5-inpainting");
+    expect(url).toBe(
+      "https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/runwayml/stable-diffusion-v1-5-inpainting",
+    );
     const reqBody = JSON.parse(init.body);
     expect(reqBody.image).toEqual([1, 2, 3]);
     expect(reqBody.image_b64).toBe(Buffer.from([1, 2, 3]).toString("base64"));

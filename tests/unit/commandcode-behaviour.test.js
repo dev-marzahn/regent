@@ -51,7 +51,11 @@ describe("Command Code session headers and continuity", () => {
   });
 
   it("emits CLI auth headers without opencode-branded session headers", () => {
-    const h = buildCommandCodeHeaders({ apiKey: "user_test", sessionId: "sid-1", accept: "text/event-stream" });
+    const h = buildCommandCodeHeaders({
+      apiKey: "user_test",
+      sessionId: "sid-1",
+      accept: "text/event-stream",
+    });
     expect(h["User-Agent"]).toBe("cli");
     expect(h["x-session-id"]).toBe("sid-1");
     expect(h["Authorization"]).toBe("Bearer user_test");
@@ -69,7 +73,13 @@ describe("Command Code session headers and continuity", () => {
     expect(a.threadId).toMatch(UUID_RE);
     expect(b.threadId).toBe(a.threadId);
 
-    const headers = new CommandCodeExecutor().buildHeaders({ apiKey: "user_test" }, true, "", "m", a);
+    const headers = new CommandCodeExecutor().buildHeaders(
+      { apiKey: "user_test" },
+      true,
+      "",
+      "m",
+      a,
+    );
     expect(headers["x-session-id"]).toBe(a.threadId);
     expect(headers["Accept"]).toBe("text/event-stream");
   });
@@ -79,7 +89,10 @@ describe("Command Code model routing", () => {
   it.each(["moonshotai/Kimi-K3.1-Pro", "google/gemini-4-carbon", "claude-fable-5-2"])(
     "routes cmc/%s to commandcode wire without rewriting the model id",
     (modelId) => {
-      expect(parseModel(`cmc/${modelId}`)).toMatchObject({ provider: "commandcode", model: modelId });
+      expect(parseModel(`cmc/${modelId}`)).toMatchObject({
+        provider: "commandcode",
+        model: modelId,
+      });
       const out = translateRequest(
         FORMATS.OPENAI,
         FORMATS.COMMANDCODE,

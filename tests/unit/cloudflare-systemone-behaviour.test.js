@@ -17,7 +17,10 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
   async function callCf(
     modelInfo,
     body,
-    reply = { answers: { urgent: { type: "noul", noul: 0.91 } }, usage: { input_tokens: 42, output_tokens: 0 } },
+    reply = {
+      answers: { urgent: { type: "noul", noul: 0.91 } },
+      usage: { input_tokens: 42, output_tokens: 0 },
+    },
   ) {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(reply), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -36,17 +39,20 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
     ["@cf/cloudflare/clef", "clef"],
     ["@cf/cloudflare/clef-omni", "clef-omni"],
     ["@cf/cloudflare/clef-flash", "clef-flash"],
-  ])("routes %s to its Workers AI path while rewriting body.model to %s", async (fullId, shortSelector) => {
-    const body = {
-      state: "Customer checkout failed with HTTP 502.",
-      questions: { urgent: { type: "noul", instructions: "Is this urgent?" } },
-    };
-    const r = await callCf({ provider: "cloudflare-ai", model: fullId }, body);
-    expect(r.result.success).toBe(true);
-    expect(r.url).toBe(`${CF_RUN_URL}/${fullId}`);
-    expect(r.headers.Authorization).toBe("Bearer cf_test_token");
-    expect(r.sent).toEqual({ ...body, model: shortSelector });
-  });
+  ])(
+    "routes %s to its Workers AI path while rewriting body.model to %s",
+    async (fullId, shortSelector) => {
+      const body = {
+        state: "Customer checkout failed with HTTP 502.",
+        questions: { urgent: { type: "noul", instructions: "Is this urgent?" } },
+      };
+      const r = await callCf({ provider: "cloudflare-ai", model: fullId }, body);
+      expect(r.result.success).toBe(true);
+      expect(r.url).toBe(`${CF_RUN_URL}/${fullId}`);
+      expect(r.headers.Authorization).toBe("Bearer cf_test_token");
+      expect(r.sent).toEqual({ ...body, model: shortSelector });
+    },
+  );
 
   it("accepts fields payload for @cf/cloudflare/clairic and rejects missing fields", async () => {
     const extractionBody = {
@@ -65,7 +71,11 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
       usage: { input_tokens: 64, output_tokens: 0 },
     };
 
-    const ok = await callCf({ provider: "cloudflare-ai", model: "@cf/cloudflare/clairic" }, extractionBody, extractionReply);
+    const ok = await callCf(
+      { provider: "cloudflare-ai", model: "@cf/cloudflare/clairic" },
+      extractionBody,
+      extractionReply,
+    );
     expect(ok.result.success).toBe(true);
     expect(ok.url).toBe(`${CF_RUN_URL}/@cf/cloudflare/clairic`);
     expect(ok.sent).toEqual({ ...extractionBody, model: "clairic" });
@@ -119,15 +129,25 @@ describe("aliasRepo.addCustomModel upstreamModelId persistence (#5748)", () => {
 
   it("persists upstreamModelId on insert and preserves it across partial updates", async () => {
     const { addCustomModel, getCustomModels } = await import("../../src/lib/db/repos/aliasRepo.js");
-    const identity = { providerAlias: "cloudflare-ai", id: "@cf/cloudflare/clef-next", type: "systemone" };
+    const identity = {
+      providerAlias: "cloudflare-ai",
+      id: "@cf/cloudflare/clef-next",
+      type: "systemone",
+    };
 
-    const inserted = await addCustomModel({ ...identity, name: "Clef Next", upstreamModelId: "  clef-next  " });
+    const inserted = await addCustomModel({
+      ...identity,
+      name: "Clef Next",
+      upstreamModelId: "  clef-next  ",
+    });
     expect(inserted).toBe(true);
 
     const updated = await addCustomModel({ ...identity, name: "Clef Next Renamed" });
     expect(updated).toBe(false);
 
-    expect(await getCustomModels()).toEqual([{ ...identity, name: "Clef Next Renamed", upstreamModelId: "clef-next" }]);
+    expect(await getCustomModels()).toEqual([
+      { ...identity, name: "Clef Next Renamed", upstreamModelId: "clef-next" },
+    ]);
   });
 });
 
@@ -141,28 +161,43 @@ describe("pingModelByKind for systemone decision vs extraction models (#5748)", 
   it("sends fields probe for @cf/cloudflare/clairic and questions probe for @cf/cloudflare/clef", async () => {
     vi.resetModules();
     vi.doMock("@/lib/localDb", () => ({ getApiKeys: async () => [] }));
-    vi.doMock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "test-cli-token" }));
+    vi.doMock("@/shared/utils/machineId", () => ({
+      getConsistentMachineId: async () => "test-cli-token",
+    }));
 
     const { pingModelByKind } = await import("../../src/app/api/models/test/ping.js");
 
     const fetchMock = vi.fn(async (_url, init) => {
       const sent = JSON.parse(init.body);
       if (sent.fields) {
-        return new Response(JSON.stringify({ values: { probe: { value: "double charge", confidence: 0.97 } } }), {
-          status: 200,
-        });
+        return new Response(
+          JSON.stringify({ values: { probe: { value: "double charge", confidence: 0.97 } } }),
+          {
+            status: 200,
+          },
+        );
       }
-      return new Response(JSON.stringify({ answers: { probe: { type: "noul", noul: 0.95 } } }), { status: 200 });
+      return new Response(JSON.stringify({ answers: { probe: { type: "noul", noul: 0.95 } } }), {
+        status: 200,
+      });
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const clairicPing = await pingModelByKind("cf/@cf/cloudflare/clairic", "systemone", "http://127.0.0.1:20127");
+    const clairicPing = await pingModelByKind(
+      "cf/@cf/cloudflare/clairic",
+      "systemone",
+      "http://127.0.0.1:20127",
+    );
     expect(clairicPing.ok).toBe(true);
     const clairicSent = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(clairicSent.fields).toBeDefined();
     expect(clairicSent.questions).toBeUndefined();
 
-    const clefPing = await pingModelByKind("cf/@cf/cloudflare/clef", "systemone", "http://127.0.0.1:20127");
+    const clefPing = await pingModelByKind(
+      "cf/@cf/cloudflare/clef",
+      "systemone",
+      "http://127.0.0.1:20127",
+    );
     expect(clefPing.ok).toBe(true);
     const clefSent = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(clefSent.questions).toBeDefined();
@@ -174,7 +209,10 @@ const answers = { is_urgent: { type: "noul", noul: 0.9477 } };
 const usage = { input_tokens: 162, output_tokens: 0 };
 
 async function call(provider, model, upstreamBody, credentials = {}) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(upstreamBody), { status: 200 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(upstreamBody), { status: 200 })),
+  );
   const result = await handleSystemoneCore({
     body: { state: "s", questions: { is_urgent: { type: "noul", instructions: "i" } } },
     modelInfo: { provider, model },

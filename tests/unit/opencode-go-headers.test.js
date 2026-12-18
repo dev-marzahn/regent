@@ -9,9 +9,21 @@ import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 
 const TRANSPORTS = [
-  { format: "openai", baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
-  { format: "claude", baseUrl: "https://opencode.ai/inference/go/anthropic/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true } },
-  { format: "openai-responses", baseUrl: "https://opencode.ai/inference/go/openai/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" } },
+  {
+    format: "openai",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+    auth: { combined: true, header: "Authorization", scheme: "bearer" },
+  },
+  {
+    format: "claude",
+    baseUrl: "https://opencode.ai/inference/go/anthropic/v1/messages",
+    auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true },
+  },
+  {
+    format: "openai-responses",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1/responses",
+    auth: { combined: true, header: "Authorization", scheme: "bearer" },
+  },
 ];
 
 function makeCredentials(overrides = {}) {
@@ -76,7 +88,8 @@ describe("OpenCode Go x-opencode-session headers", () => {
   it("keeps one conversation stable across transports while isolating conversations and tools", () => {
     const executor = getExecutor("opencode-go");
     const acrossTransports = TRANSPORTS.map(
-      (runtimeTransport) => sessionHeaderFor(executor, { credentials: makeCredentials({ runtimeTransport }) }).session,
+      (runtimeTransport) =>
+        sessionHeaderFor(executor, { credentials: makeCredentials({ runtimeTransport }) }).session,
     );
     expect(new Set(acrossTransports).size).toBe(1);
     expect(acrossTransports[0]).toMatch(/^ses_[0-9a-f]{32}$/);
@@ -120,7 +133,9 @@ describe("OpenCode Go x-opencode-session headers", () => {
 
     expect(result.headers["x-opencode-session"]).toMatch(/^ses_[0-9a-f]{32}$/);
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][1].headers["x-opencode-session"]).toBe(result.headers["x-opencode-session"]);
+    expect(fetchMock.mock.calls[0][1].headers["x-opencode-session"]).toBe(
+      result.headers["x-opencode-session"],
+    );
 
     const unrelated = new DefaultExecutor("openai").buildHeaders({ apiKey: "test-key" }, false);
     expect(unrelated["x-opencode-session"]).toBeUndefined();

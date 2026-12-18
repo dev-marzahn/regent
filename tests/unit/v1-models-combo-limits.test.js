@@ -29,7 +29,8 @@ async function modelsWithCombo(providerId, modelId, combos) {
   db.getCombos.mockResolvedValue(combos);
   setCatalogSource({
     getModalities: () => null,
-    getLimits: (provider, model) => (provider === providerId && model === modelId ? syncedLimits : null),
+    getLimits: (provider, model) =>
+      provider === providerId && model === modelId ? syncedLimits : null,
   });
   try {
     return await buildModelsList(["llm"]);

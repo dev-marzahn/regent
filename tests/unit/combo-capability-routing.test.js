@@ -31,7 +31,9 @@ describe("detectRequiredCapabilities", () => {
     ],
     [
       "gemini inlineData image",
-      { contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/png", data: "x" } }] }] },
+      {
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/png", data: "x" } }] }],
+      },
       "vision",
     ],
     [

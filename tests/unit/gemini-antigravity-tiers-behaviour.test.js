@@ -5,7 +5,10 @@ import { AntigravityExecutor } from "../../open-sse/executors/antigravity.js";
 import { getPricingForModel } from "../../open-sse/providers/pricing.js";
 import { getProjectIdForConnection, removeConnection } from "../../open-sse/services/projectId.js";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
-import { getAntigravityModelFamily, getAntigravityModelQuota } from "../../src/sse/services/antigravityQuota.js";
+import {
+  getAntigravityModelFamily,
+  getAntigravityModelQuota,
+} from "../../src/sse/services/antigravityQuota.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -99,15 +102,42 @@ describe("Antigravity tiered model pipeline (Claude 5.5, Gemini 3.x, Gemini 4)",
 
 describe("Gemini 4 thinking clamps", () => {
   it.each([
-    ["gemini", "gemini-4-argon", "vertex", { reasoning_effort: "none" }, { thinkingLevel: "low", includeThoughts: true }],
-    ["gemini", "gemini-4-argon", "vertex", { thinking: { type: "enabled", budget_tokens: 512 } }, { thinkingLevel: "low", includeThoughts: true }],
-    ["gemini", "gemini-4-argon", "vertex", { reasoning_effort: "high" }, { thinkingLevel: "high", includeThoughts: true }],
-    ["gemini", "gemini-3.8-flash", "gemini", { reasoning_effort: "none" }, { thinkingLevel: "minimal", includeThoughts: false }],
-  ])("applyThinking(%s, %s) produces expected thinkingConfig", (provider, model, targetFormat, input, expected) => {
-    const body = structuredClone(input);
-    applyThinking(provider, model, body, targetFormat);
-    expect(body.generationConfig.thinkingConfig).toEqual(expected);
-  });
+    [
+      "gemini",
+      "gemini-4-argon",
+      "vertex",
+      { reasoning_effort: "none" },
+      { thinkingLevel: "low", includeThoughts: true },
+    ],
+    [
+      "gemini",
+      "gemini-4-argon",
+      "vertex",
+      { thinking: { type: "enabled", budget_tokens: 512 } },
+      { thinkingLevel: "low", includeThoughts: true },
+    ],
+    [
+      "gemini",
+      "gemini-4-argon",
+      "vertex",
+      { reasoning_effort: "high" },
+      { thinkingLevel: "high", includeThoughts: true },
+    ],
+    [
+      "gemini",
+      "gemini-3.8-flash",
+      "gemini",
+      { reasoning_effort: "none" },
+      { thinkingLevel: "minimal", includeThoughts: false },
+    ],
+  ])(
+    "applyThinking(%s, %s) produces expected thinkingConfig",
+    (provider, model, targetFormat, input, expected) => {
+      const body = structuredClone(input);
+      applyThinking(provider, model, body, targetFormat);
+      expect(body.generationConfig.thinkingConfig).toEqual(expected);
+    },
+  );
 
   it.each([
     ["gemini-4-neon", "none", "low"],
@@ -138,10 +168,17 @@ describe("Gemini 3.x MITM tier extraction", () => {
     ["3.8", "low", "gemini-3.8-flash-low"],
     ["3.8", "unknown", "gemini-3.8-flash-medium"],
   ])("extracts Gemini %s tier %s as %s", (version, tier, expected) => {
-    const body = Buffer.from(JSON.stringify({ request: { generationConfig: { thinkingConfig: { thinkingLevel: tier } } } }));
-    expect(mitmConfig.extractModel(`/v1internal/models/gemini-${version}-flash-tiered:streamGenerateContent`, body)).toBe(
-      expected,
+    const body = Buffer.from(
+      JSON.stringify({
+        request: { generationConfig: { thinkingConfig: { thinkingLevel: tier } } },
+      }),
     );
+    expect(
+      mitmConfig.extractModel(
+        `/v1internal/models/gemini-${version}-flash-tiered:streamGenerateContent`,
+        body,
+      ),
+    ).toBe(expected);
   });
 });
 
@@ -165,28 +202,36 @@ describe("Cloud Code project discovery and tiered pricing pattern resolution", (
   it.each([
     ["gemini-cli", "gemini-project"],
     ["antigravity", "antigravity-project"],
-  ])("discovers projectId via prod cloudcode endpoint for %s", async (provider, expectedProject) => {
-    const connectionId = `${provider}-discovery-test`;
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ cloudaicompanionProject: { id: expectedProject } }),
-    }));
-    vi.stubGlobal("fetch", fetchMock);
-    try {
-      const projectId = await getProjectIdForConnection(connectionId, "token", provider);
-      expect(projectId).toBe(expectedProject);
-      expect(fetchMock.mock.calls[0][0]).toBe("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist");
-    } finally {
-      removeConnection(connectionId);
-    }
-  });
+  ])(
+    "discovers projectId via prod cloudcode endpoint for %s",
+    async (provider, expectedProject) => {
+      const connectionId = `${provider}-discovery-test`;
+      const fetchMock = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ cloudaicompanionProject: { id: expectedProject } }),
+      }));
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const projectId = await getProjectIdForConnection(connectionId, "token", provider);
+        expect(projectId).toBe(expectedProject);
+        expect(fetchMock.mock.calls[0][0]).toBe(
+          "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+        );
+      } finally {
+        removeConnection(connectionId);
+      }
+    },
+  );
 
   it.each([
     ["claude", "claude-opus-5-5-max", "claude-opus-5-5"],
     ["antigravity", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen"],
-  ])("resolves tiered suffix %s/%s to the base model's pricing", (provider, tieredModel, baseModel) => {
-    const tiered = getPricingForModel(provider, tieredModel);
-    expect(tiered).toBeTruthy();
-    expect(tiered).toEqual(getPricingForModel(provider, baseModel));
-  });
+  ])(
+    "resolves tiered suffix %s/%s to the base model's pricing",
+    (provider, tieredModel, baseModel) => {
+      const tiered = getPricingForModel(provider, tieredModel);
+      expect(tiered).toBeTruthy();
+      expect(tiered).toEqual(getPricingForModel(provider, baseModel));
+    },
+  );
 });

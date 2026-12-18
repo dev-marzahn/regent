@@ -51,11 +51,17 @@ afterEach(() => {
 describe("Kiro CreateResponse (/v1/responses) adapter", () => {
   it("builds the CreateResponse URL with region support and rejects unserved or injected regions", () => {
     expect(buildKiroCreateResponseUrl()).toBe("https://runtime.us-east-1.kiro.dev/v1/responses");
-    expect(buildKiroCreateResponseUrl("us-east-1")).toBe("https://runtime.us-east-1.kiro.dev/v1/responses");
-    expect(buildKiroCreateResponseUrl("eu-central-1")).toBe("https://runtime.eu-central-1.kiro.dev/v1/responses");
+    expect(buildKiroCreateResponseUrl("us-east-1")).toBe(
+      "https://runtime.us-east-1.kiro.dev/v1/responses",
+    );
+    expect(buildKiroCreateResponseUrl("eu-central-1")).toBe(
+      "https://runtime.eu-central-1.kiro.dev/v1/responses",
+    );
 
     for (const region of ["ap-south-1", "evil.com/x", "us-east-1@evil.com", "US-EAST-1", ""]) {
-      expect(buildKiroCreateResponseUrl(region)).toBe("https://runtime.us-east-1.kiro.dev/v1/responses");
+      expect(buildKiroCreateResponseUrl(region)).toBe(
+        "https://runtime.us-east-1.kiro.dev/v1/responses",
+      );
     }
   });
 
@@ -71,7 +77,9 @@ describe("Kiro CreateResponse (/v1/responses) adapter", () => {
     expect(headersBearer.Authorization).toBe("Bearer token_123");
     expect(headersBearer["x-amzn-kiro-origin"]).toBe("AI_EDITOR");
     expect(headersBearer["x-amzn-codewhisperer-optout"]).toBe("true");
-    expect(headersBearer["x-amzn-kiro-profile"]).toBe("arn:aws:codewhisperer:us-east-1:12345:profile/TEST");
+    expect(headersBearer["x-amzn-kiro-profile"]).toBe(
+      "arn:aws:codewhisperer:us-east-1:12345:profile/TEST",
+    );
     expect(headersBearer.TokenType).toBeUndefined();
 
     const headersApiKey = buildKiroCreateResponseHeaders({
@@ -81,7 +89,10 @@ describe("Kiro CreateResponse (/v1/responses) adapter", () => {
     expect(headersApiKey.TokenType).toBe("API_KEY");
 
     const headersExt = buildKiroCreateResponseHeaders({
-      credentials: { accessToken: "token_ext", providerSpecificData: { authMethod: "external_idp" } },
+      credentials: {
+        accessToken: "token_ext",
+        providerSpecificData: { authMethod: "external_idp" },
+      },
     });
     expect(headersExt.TokenType).toBe("EXTERNAL_IDP");
   });
@@ -96,7 +107,9 @@ describe("Kiro CreateResponse (/v1/responses) adapter", () => {
             {
               assistantResponseMessage: {
                 content: "Let me check.",
-                toolUses: [{ toolUseId: "tool_call_1", name: "get_weather", input: { location: "Tokyo" } }],
+                toolUses: [
+                  { toolUseId: "tool_call_1", name: "get_weather", input: { location: "Tokyo" } },
+                ],
               },
             },
             {
@@ -152,7 +165,12 @@ describe("Kiro CreateResponse (/v1/responses) adapter", () => {
     expect(crBody.input).toEqual([
       { role: "user", content: "What is the weather?" },
       { role: "assistant", content: "Let me check." },
-      { type: "function_call", call_id: "tool_call_1", name: "get_weather", arguments: JSON.stringify({ location: "Tokyo" }) },
+      {
+        type: "function_call",
+        call_id: "tool_call_1",
+        name: "get_weather",
+        arguments: JSON.stringify({ location: "Tokyo" }),
+      },
       { type: "function_call_output", call_id: "tool_call_1", output: "Sunny, 22C" },
       { role: "user", content: "And in Kyoto?" },
     ]);

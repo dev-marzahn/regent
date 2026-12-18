@@ -42,7 +42,11 @@ describe("parseZedAuthenticatedUserUsage", () => {
       },
     });
     expect(trialStr.plan).toBe("Zed Pro Trial");
-    expect(trialStr.quotas["Edit Predictions"]).toMatchObject({ used: 5, total: 25, remainingPercentage: 80 });
+    expect(trialStr.quotas["Edit Predictions"]).toMatchObject({
+      used: 5,
+      total: 25,
+      remainingPercentage: 80,
+    });
   });
 
   it("parses object-wrapped limited quotas", () => {
@@ -52,23 +56,30 @@ describe("parseZedAuthenticatedUserUsage", () => {
         usage: { edit_predictions: { used: 10, limit: { limited: 40 } } },
       },
     });
-    expect(objLimit.quotas["Edit Predictions"]).toMatchObject({ used: 10, total: 40, remainingPercentage: 75 });
+    expect(objLimit.quotas["Edit Predictions"]).toMatchObject({
+      used: 10,
+      total: 40,
+      remainingPercentage: 75,
+    });
   });
 
-  it.each(["unlimited", { unlimited: true }])("maps unlimited limit form %j to unlimited quota", (unlimitedForm) => {
-    const parsed = parseZedAuthenticatedUserUsage({
-      plan: {
-        plan_v3: "zed_pro",
-        usage: { edit_predictions: { used: 999, limit: unlimitedForm } },
-      },
-    });
-    expect(parsed.quotas["Edit Predictions"]).toMatchObject({
-      used: 999,
-      total: 0,
-      remainingPercentage: 100,
-      unlimited: true,
-    });
-  });
+  it.each(["unlimited", { unlimited: true }])(
+    "maps unlimited limit form %j to unlimited quota",
+    (unlimitedForm) => {
+      const parsed = parseZedAuthenticatedUserUsage({
+        plan: {
+          plan_v3: "zed_pro",
+          usage: { edit_predictions: { used: 999, limit: unlimitedForm } },
+        },
+      });
+      expect(parsed.quotas["Edit Predictions"]).toMatchObject({
+        used: 999,
+        total: 0,
+        remainingPercentage: 100,
+        unlimited: true,
+      });
+    },
+  );
 
   it("skips token-billed model_requests limit=0 and surfaces token billing notice", () => {
     const tokenBilled = parseZedAuthenticatedUserUsage({

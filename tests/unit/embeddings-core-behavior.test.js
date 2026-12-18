@@ -140,17 +140,67 @@ describe("handleEmbeddingsCore — request body, URL, and headers", () => {
   });
 
   it.each([
-    ["openai", "text-embedding-ada-002", { apiKey: "sk-test" }, "https://api.openai.com/v1/embeddings"],
-    ["openrouter", "openai/text-embedding-ada-002", { apiKey: "sk-or-test" }, "https://openrouter.ai/api/v1/embeddings"],
-    ["vercel-ai-gateway", "openai/text-embedding-3-small", { apiKey: "vag-key" }, "https://ai-gateway.vercel.sh/v1/embeddings"],
-    ["openai-compatible-custom", "embed-v1", { apiKey: "sk-c", providerSpecificData: { baseUrl: "https://custom.ai/v1" } }, "https://custom.ai/v1/embeddings"],
-    ["openai-compatible-myhost", "embed-v1", { apiKey: "sk-c", providerSpecificData: { baseUrl: "https://myhost.ai/v1/" } }, "https://myhost.ai/v1/embeddings"],
-    ["openai-compatible-fallback", "embed", { apiKey: "sk-c", providerSpecificData: {} }, "https://api.openai.com/v1/embeddings"],
+    [
+      "openai",
+      "text-embedding-ada-002",
+      { apiKey: "sk-test" },
+      "https://api.openai.com/v1/embeddings",
+    ],
+    [
+      "openrouter",
+      "openai/text-embedding-ada-002",
+      { apiKey: "sk-or-test" },
+      "https://openrouter.ai/api/v1/embeddings",
+    ],
+    [
+      "vercel-ai-gateway",
+      "openai/text-embedding-3-small",
+      { apiKey: "vag-key" },
+      "https://ai-gateway.vercel.sh/v1/embeddings",
+    ],
+    [
+      "openai-compatible-custom",
+      "embed-v1",
+      { apiKey: "sk-c", providerSpecificData: { baseUrl: "https://custom.ai/v1" } },
+      "https://custom.ai/v1/embeddings",
+    ],
+    [
+      "openai-compatible-myhost",
+      "embed-v1",
+      { apiKey: "sk-c", providerSpecificData: { baseUrl: "https://myhost.ai/v1/" } },
+      "https://myhost.ai/v1/embeddings",
+    ],
+    [
+      "openai-compatible-fallback",
+      "embed",
+      { apiKey: "sk-c", providerSpecificData: {} },
+      "https://api.openai.com/v1/embeddings",
+    ],
     ["ollama-local", "nomic-embed-text", {}, "http://localhost:11434/v1/embeddings"],
-    ["ollama-local", "bge-m3", { providerSpecificData: { baseUrl: "http://192.168.1.100:11434///" } }, "http://192.168.1.100:11434/v1/embeddings"],
-    ["ollama-local", "qwen3-embedding", { providerSpecificData: { baseUrl: "http://192.168.1.100:11434/v1" } }, "http://192.168.1.100:11434/v1/embeddings"],
-    ["ollama-local", "qwen3-embedding", { providerSpecificData: { baseUrl: "http://192.168.1.100:11434/v1/embeddings" } }, "http://192.168.1.100:11434/v1/embeddings"],
-    ["github", "text-embedding-3-small", { accessToken: "gho-oauth", copilotToken: "tid=copilot" }, "https://api.githubcopilot.com/embeddings"],
+    [
+      "ollama-local",
+      "bge-m3",
+      { providerSpecificData: { baseUrl: "http://192.168.1.100:11434///" } },
+      "http://192.168.1.100:11434/v1/embeddings",
+    ],
+    [
+      "ollama-local",
+      "qwen3-embedding",
+      { providerSpecificData: { baseUrl: "http://192.168.1.100:11434/v1" } },
+      "http://192.168.1.100:11434/v1/embeddings",
+    ],
+    [
+      "ollama-local",
+      "qwen3-embedding",
+      { providerSpecificData: { baseUrl: "http://192.168.1.100:11434/v1/embeddings" } },
+      "http://192.168.1.100:11434/v1/embeddings",
+    ],
+    [
+      "github",
+      "text-embedding-3-small",
+      { accessToken: "gho-oauth", copilotToken: "tid=copilot" },
+      "https://api.githubcopilot.com/embeddings",
+    ],
   ])("resolves embeddings URL for %s (%s)", async (provider, model, credentials, expectedUrl) => {
     vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
     await handleEmbeddingsCore(makeOptions({ modelInfo: { provider, model }, credentials }));
@@ -312,7 +362,10 @@ describe("handleEmbeddingsCore — validation, responses, errors, and token refr
     vi.mocked(fetch)
       .mockResolvedValueOnce(makeProviderErrorResponse(401, "unauthorized"))
       .mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
-    executor.refreshCredentials.mockResolvedValueOnce({ accessToken: "at-fresh", apiKey: "sk-fresh" });
+    executor.refreshCredentials.mockResolvedValueOnce({
+      accessToken: "at-fresh",
+      apiKey: "sk-fresh",
+    });
     const onCredentialsRefreshed = vi.fn();
     const credentials = { apiKey: "sk-old", accessToken: "at-old", refreshToken: "rt-valid" };
 
@@ -388,7 +441,9 @@ describe("handleEmbeddingsCore — declared input_type", () => {
 
   it("defaults missing, empty, or invalid input_type to query and keeps valid client values", async () => {
     for (const inputType of [undefined, "", "bogus"]) {
-      vi.mocked(fetch).mockReset().mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+      vi.mocked(fetch)
+        .mockReset()
+        .mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
       await handleEmbeddingsCore(
         nvidiaOptions({
           body: {
@@ -401,7 +456,9 @@ describe("handleEmbeddingsCore — declared input_type", () => {
       expect(sentBody().input_type).toBe("query");
     }
 
-    vi.mocked(fetch).mockReset().mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+    vi.mocked(fetch)
+      .mockReset()
+      .mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
     await handleEmbeddingsCore(
       nvidiaOptions({
         body: {
@@ -424,7 +481,9 @@ describe("handleEmbeddingsCore — declared input_type", () => {
     );
     expect("input_type" in sentBody()).toBe(false);
 
-    vi.mocked(fetch).mockReset().mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+    vi.mocked(fetch)
+      .mockReset()
+      .mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
     await handleEmbeddingsCore(
       makeOptions({
         body: { model: "text-embedding-ada-002", input: "Hello world", input_type: "passage" },

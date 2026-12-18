@@ -74,7 +74,12 @@ const SAMPLE_WALLET = {
 
 const PS = { opendesignControlKey: CONTROL_KEY };
 
-function mockRoutes({ workspaces = SAMPLE_WORKSPACES, preflight = SAMPLE_PREFLIGHT, wallet = SAMPLE_WALLET, workspaceId = WS } = {}) {
+function mockRoutes({
+  workspaces = SAMPLE_WORKSPACES,
+  preflight = SAMPLE_PREFLIGHT,
+  wallet = SAMPLE_WALLET,
+  workspaceId = WS,
+} = {}) {
   const preflightUrl = `${API_BASE}/workspaces/${workspaceId}/billing/preflight`;
   const balanceUrl = `${API_BASE}/workspaces/${workspaceId}/wallet/balance`;
   proxyAwareFetch.mockImplementation(async (url) => {
@@ -106,7 +111,9 @@ describe("opendesign-go registry usage flags", () => {
     expect(USAGE_SUPPORTED_PROVIDERS).toContain("opendesign-go");
     expect(USAGE_APIKEY_PROVIDERS).toContain("opendesign-go");
     expect(PROVIDERS["opendesign-go"].usage).toEqual({ url: WORKSPACES_URL });
-    expect(PROVIDERS["opendesign-go"].baseUrl).toBe("https://amr-link.open-design.ai/v1/chat/completions");
+    expect(PROVIDERS["opendesign-go"].baseUrl).toBe(
+      "https://amr-link.open-design.ai/v1/chat/completions",
+    );
     expect(PROVIDERS["opendesign-go"].timeoutMs).toBe(180000);
     expect(PROVIDERS["opendesign-go"].retry).toEqual({ 502: { attempts: 1, delayMs: 2000 } });
   });
@@ -227,7 +234,10 @@ describe("getUsageForProvider(opendesign-go)", () => {
   });
 
   it("returns a message only when both preflight and wallet fail", async () => {
-    mockRoutes({ preflight: jsonResponse({ error: "boom" }, 500), wallet: new Error("ECONNRESET") });
+    mockRoutes({
+      preflight: jsonResponse({ error: "boom" }, 500),
+      wallet: new Error("ECONNRESET"),
+    });
     const bothFailed = await callUsage();
     expect(bothFailed.quotas).toBeUndefined();
     expect(bothFailed.message).toMatch(/Could not read OpenDesign Go quota/i);
@@ -253,7 +263,10 @@ describe("getUsageForProvider(opendesign-go)", () => {
 
   it("shows only the balance when the coding plan is ineligible", async () => {
     mockRoutes({
-      preflight: { ...SAMPLE_PREFLIGHT, codingPlan: { workspaceId: WS, eligible: false, tier: "go", windows: [] } },
+      preflight: {
+        ...SAMPLE_PREFLIGHT,
+        codingPlan: { workspaceId: WS, eligible: false, tier: "go", windows: [] },
+      },
     });
     const usage = await callUsage();
     expect(usage.message).toBeUndefined();
@@ -303,7 +316,9 @@ describe("getUsageForProvider(opendesign-go)", () => {
       wallet: { ...SAMPLE_WALLET, workspaceId: otherWs },
       workspaceId: otherWs,
     });
-    const pinned = await callUsage({ providerSpecificData: { ...PS, opendesignWorkspaceId: otherWs } });
+    const pinned = await callUsage({
+      providerSpecificData: { ...PS, opendesignWorkspaceId: otherWs },
+    });
     expect(Object.keys(pinned.quotas)).toEqual(["Session (5h)", "Weekly (7d)", "Balance ($)"]);
     const fetched = proxyAwareFetch.mock.calls.map(([url]) => url);
     expect(fetched.some((url) => url === WORKSPACES_URL)).toBe(false);
@@ -318,8 +333,18 @@ describe("parseQuotaData(opendesign-go)", () => {
     const usage = await callUsage();
     const rows = parseQuotaData("opendesign-go", usage);
     expect(rows.map((r) => r.name)).toEqual(["Session (5h)", "Weekly (7d)", "Balance ($)"]);
-    expect(rows[0]).toMatchObject({ name: "Session (5h)", used: 32210, total: 50000, remainingPercentage: 35.58 });
+    expect(rows[0]).toMatchObject({
+      name: "Session (5h)",
+      used: 32210,
+      total: 50000,
+      remainingPercentage: 35.58,
+    });
     expect(rows[1]).toMatchObject({ used: 74282, total: 150000, remainingPercentage: 50.48 });
-    expect(rows[2]).toMatchObject({ total: 1.1, remainingPercentage: 100, unit: "USD", unlimited: false });
+    expect(rows[2]).toMatchObject({
+      total: 1.1,
+      remainingPercentage: 100,
+      unit: "USD",
+      unlimited: false,
+    });
   });
 });

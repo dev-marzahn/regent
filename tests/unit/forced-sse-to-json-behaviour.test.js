@@ -11,8 +11,10 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
-const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
-const { translateNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { handleForcedSSEToJson } =
+  await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { translateNonStreamingResponse } =
+  await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
 
 function context(raw, sourceFormat, targetFormat, extra = {}) {
   return {
@@ -36,19 +38,32 @@ function responsesSSE(output) {
   const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
   return (
     event("response.created", { response: { id: "resp_test", created_at: 1700000000 } }) +
-    output.map((item, output_index) => event("response.output_item.done", { item, output_index })).join("") +
-    event("response.completed", { response: { usage: { input_tokens: 12, output_tokens: 7, total_tokens: 19 } } })
+    output
+      .map((item, output_index) => event("response.output_item.done", { item, output_index }))
+      .join("") +
+    event("response.completed", {
+      response: { usage: { input_tokens: 12, output_tokens: 7, total_tokens: 19 } },
+    })
   );
 }
 
-const toolItem = { type: "function_call", call_id: "call_test", name: "lookup", arguments: '{"code":"A"}' };
+const toolItem = {
+  type: "function_call",
+  call_id: "call_test",
+  name: "lookup",
+  arguments: '{"code":"A"}',
+};
 
 describe("handleForcedSSEToJson across client formats", () => {
   it.each(["<decision>allow</decision>", "<decision>block</decision>"])(
     "preserves upstream text verbatim for Claude JSON clients: %s",
     async (text) => {
-      const raw = responsesSSE([{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }]);
-      const result = await handleForcedSSEToJson(context(raw, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES));
+      const raw = responsesSSE([
+        { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+      ]);
+      const result = await handleForcedSSEToJson(
+        context(raw, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES),
+      );
       expect(result.success).toBe(true);
       expect(result.response.headers.get("content-type")).toBe("application/json");
       const json = await result.response.json();
@@ -66,18 +81,30 @@ describe("handleForcedSSEToJson across client formats", () => {
   );
 
   it("returns Responses function calls as Claude tool_use blocks", async () => {
-    const result = await handleForcedSSEToJson(context(responsesSSE([toolItem]), FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES));
+    const result = await handleForcedSSEToJson(
+      context(responsesSSE([toolItem]), FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES),
+    );
     const json = await result.response.json();
-    expect(json.content).toEqual([{ type: "tool_use", id: "call_test", name: "lookup", input: { code: "A" } }]);
+    expect(json.content).toEqual([
+      { type: "tool_use", id: "call_test", name: "lookup", input: { code: "A" } },
+    ]);
     expect(json.stop_reason).toBe("tool_use");
   });
 
   it("returns standard Chat SSE as a Claude message and preserves truncation", async () => {
     const chunks = [
-      { id: "chatcmpl_test", model: "test-model", choices: [{ delta: { content: "partial" }, finish_reason: null }] },
-      { choices: [{ delta: {}, finish_reason: "length" }], usage: { prompt_tokens: 8, completion_tokens: 2 } },
+      {
+        id: "chatcmpl_test",
+        model: "test-model",
+        choices: [{ delta: { content: "partial" }, finish_reason: null }],
+      },
+      {
+        choices: [{ delta: {}, finish_reason: "length" }],
+        usage: { prompt_tokens: 8, completion_tokens: 2 },
+      },
     ];
-    const raw = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+    const raw =
+      chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
     const result = await handleForcedSSEToJson(context(raw, FORMATS.CLAUDE, FORMATS.OPENAI));
     const json = await result.response.json();
     expect(json.content).toEqual([{ type: "text", text: "partial" }]);
@@ -86,7 +113,9 @@ describe("handleForcedSSEToJson across client formats", () => {
   });
 
   it("keeps empty output as empty text rather than inventing content", async () => {
-    const result = await handleForcedSSEToJson(context(responsesSSE([]), FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES));
+    const result = await handleForcedSSEToJson(
+      context(responsesSSE([]), FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES),
+    );
     expect((await result.response.json()).content).toEqual([{ type: "text", text: "" }]);
   });
 
@@ -95,8 +124,12 @@ describe("handleForcedSSEToJson across client formats", () => {
     [FORMATS.OPENAI_RESPONSES, (json) => json.output[0].content[0].text],
     [FORMATS.GEMINI, (json) => json.response.candidates[0].content.parts[0].text],
   ])("preserves the %s client shape", async (sourceFormat, extractText) => {
-    const raw = responsesSSE([{ type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] }]);
-    const result = await handleForcedSSEToJson(context(raw, sourceFormat, FORMATS.OPENAI_RESPONSES));
+    const raw = responsesSSE([
+      { type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] },
+    ]);
+    const result = await handleForcedSSEToJson(
+      context(raw, sourceFormat, FORMATS.OPENAI_RESPONSES),
+    );
     expect(extractText(await result.response.json())).toBe("hello");
   });
 
@@ -134,14 +167,20 @@ describe("handleForcedSSEToJson across client formats", () => {
         provider: "kiro",
         model: "kr/claude-opus-4.8",
         body: { messages: [{ role: "user", content: "I approach the gates." }] },
-        finalBody: { conversationState: { currentMessage: { userInputMessage: { content: "I approach the gates." } } } },
+        finalBody: {
+          conversationState: {
+            currentMessage: { userInputMessage: { content: "I approach the gates." } },
+          },
+        },
       }),
     );
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("The gates open.");
     expect(saveRequestDetail).toHaveBeenCalledWith(
       expect.objectContaining({
-        request: expect.objectContaining({ messages: [{ role: "user", content: "I approach the gates." }] }),
+        request: expect.objectContaining({
+          messages: [{ role: "user", content: "I approach the gates." }],
+        }),
         providerRequest: expect.objectContaining({ conversationState: expect.any(Object) }),
         providerResponse: raw,
         response: expect.objectContaining({ content: "The gates open." }),

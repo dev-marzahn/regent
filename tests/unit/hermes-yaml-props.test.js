@@ -30,41 +30,69 @@ const countOf = (yaml, pattern) => (yaml.match(pattern) || []).length;
 const linesOf = (text) => text.split("\n").filter((line) => line !== "");
 
 const modelArb = fc.stringMatching(/^[a-z][a-z0-9]{0,8}\/[a-z0-9][a-z0-9.-]{0,12}$/);
-const baseUrlArb = fc.integer({ min: 1024, max: 65535 }).map((port) => `http://127.0.0.1:${port}/v1`);
+const baseUrlArb = fc
+  .integer({ min: 1024, max: 65535 })
+  .map((port) => `http://127.0.0.1:${port}/v1`);
 const valueArb = fc.stringMatching(/^[a-z0-9]{1,8}$/);
 const roleArb = fc.constantFrom("vision", "compression", "web_extract", "approval");
 
 const foreignArb = fc
-  .tuple(fc.uniqueArray(fc.constantFrom("agent", "display", "memory", "terminal"), { maxLength: 3 }), valueArb, fc.boolean())
+  .tuple(
+    fc.uniqueArray(fc.constantFrom("agent", "display", "memory", "terminal"), { maxLength: 3 }),
+    valueArb,
+    fc.boolean(),
+  )
   .map(([keys, value, withAliases]) => {
     const sections = keys.map((key) => `${key}:\n  setting: ${value}\n`).join("");
-    const aliases = withAliases ? "model_aliases:\n  fav:\n    model: x\n    provider: anthropic\n" : "";
+    const aliases = withAliases
+      ? "model_aliases:\n  fav:\n    model: x\n    provider: anthropic\n"
+      : "";
     return `${sections}${aliases}`;
   });
 
-const modelStateArb = fc.tuple(foreignArb, fc.constantFrom("none", "sentinel", "mapping")).map(([foreign, state]) => {
-  const head = { none: "", sentinel: 'model: ""\n', mapping: "model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\n  base_url: \"\"\n" }[state];
-  return { foreign, yaml: `${head}${foreign}` };
-});
+const modelStateArb = fc
+  .tuple(foreignArb, fc.constantFrom("none", "sentinel", "mapping"))
+  .map(([foreign, state]) => {
+    const head = {
+      none: "",
+      sentinel: 'model: ""\n',
+      mapping:
+        'model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\n  base_url: ""\n',
+    }[state];
+    return { foreign, yaml: `${head}${foreign}` };
+  });
 
 const sttStates = [
   { yaml: "", kept: [] },
   { yaml: 'stt:\n  enabled: true\n  language: "en"\n', kept: ['  language: "en"'] },
   {
     yaml: 'stt:\n  enabled: true\n  language: "id"\n  echo_transcripts: false\n  local:\n    model: base\n    auto_install: false\n',
-    kept: ['  language: "id"', "  echo_transcripts: false", "    model: base", "    auto_install: false"],
+    kept: [
+      '  language: "id"',
+      "  echo_transcripts: false",
+      "    model: base",
+      "    auto_install: false",
+    ],
   },
-  { yaml: 'stt:\n  provider: "local"\n  openai:\n    model: "old"\n  language: "fr"\n', kept: ['  language: "fr"'] },
-  { yaml: "stt:\n  openai:\n    base_url: \"https://old.example/v1\"", kept: [] },
+  {
+    yaml: 'stt:\n  provider: "local"\n  openai:\n    model: "old"\n  language: "fr"\n',
+    kept: ['  language: "fr"'],
+  },
+  { yaml: 'stt:\n  openai:\n    base_url: "https://old.example/v1"', kept: [] },
 ];
 const sttStateArb = fc.tuple(foreignArb, fc.constantFrom(...sttStates)).map(([foreign, state]) => ({
   yaml: `${foreign}${state.yaml}`,
   kept: [...state.kept, ...linesOf(foreign)],
 }));
 
-const envKeyArb = fc.uniqueArray(fc.constantFrom("TELEGRAM_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "A", "B"), { maxLength: 4 });
+const envKeyArb = fc.uniqueArray(
+  fc.constantFrom("TELEGRAM_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "A", "B"),
+  { maxLength: 4 },
+);
 const envValueArb = fc.stringMatching(/^[A-Za-z0-9_.-]{1,20}$/);
-const envFileArb = fc.tuple(envKeyArb, envValueArb).map(([keys, value]) => keys.map((key) => `${key}=${value}\n`).join(""));
+const envFileArb = fc
+  .tuple(envKeyArb, envValueArb)
+  .map(([keys, value]) => keys.map((key) => `${key}=${value}\n`).join(""));
 
 describe("hermes model block", () => {
   it("writes one parseable block, is stable on re-write, and removes cleanly", async () => {
@@ -72,7 +100,11 @@ describe("hermes model block", () => {
       fc.property(modelStateArb, modelArb, baseUrlArb, ({ foreign, yaml }, model, baseUrl) => {
         const out = upsertModelBlock(yaml, buildModelBlock(model, baseUrl));
         expect(modelKeys(out)).toHaveLength(1);
-        expect(parseModelBlock(out)).toMatchObject({ default: model, provider: "custom", base_url: baseUrl });
+        expect(parseModelBlock(out)).toMatchObject({
+          default: model,
+          provider: "custom",
+          base_url: baseUrl,
+        });
         const settled = upsertModelBlock(out, buildModelBlock(model, baseUrl));
         expect(upsertModelBlock(settled, buildModelBlock(model, baseUrl))).toBe(settled);
         expect(parseModelBlock(settled)).toEqual(parseModelBlock(out));
@@ -99,8 +131,15 @@ describe("hermes model block", () => {
   });
 
   it("prepends the block to a file without a model key and handles an empty file", () => {
-    expect(upsertModelBlock("agent:\n  timeout: 30\n", buildModelBlock("m", "http://127.0.0.1:1/v1")).startsWith("model:")).toBe(true);
-    expect(upsertModelBlock("", buildModelBlock("m", "http://127.0.0.1:1/v1"))).toContain('default: "m"');
+    expect(
+      upsertModelBlock(
+        "agent:\n  timeout: 30\n",
+        buildModelBlock("m", "http://127.0.0.1:1/v1"),
+      ).startsWith("model:"),
+    ).toBe(true);
+    expect(upsertModelBlock("", buildModelBlock("m", "http://127.0.0.1:1/v1"))).toContain(
+      'default: "m"',
+    );
   });
 
   it("reads nothing from the unconfigured sentinel", () => {
@@ -114,7 +153,11 @@ describe("hermes delegation and auxiliary blocks", () => {
     await fc.assert(
       fc.property(foreignArb, modelArb, modelArb, baseUrlArb, (foreign, first, second, baseUrl) => {
         const once = upsertDelegationBlock(foreign, buildDelegationBlock(first, baseUrl));
-        expect(parseDelegationBlock(once)).toMatchObject({ model: first, provider: "custom", base_url: baseUrl });
+        expect(parseDelegationBlock(once)).toMatchObject({
+          model: first,
+          provider: "custom",
+          base_url: baseUrl,
+        });
         const twice = upsertDelegationBlock(once, buildDelegationBlock(second, baseUrl));
         expect(countOf(twice, /^delegation:/gm)).toBe(1);
         expect(parseDelegationBlock(twice).model).toBe(second);
@@ -125,7 +168,10 @@ describe("hermes delegation and auxiliary blocks", () => {
   });
 
   it("appends a newline before the delegation block when the file lacks one", () => {
-    const out = upsertDelegationBlock("agent:\n  timeout: 30", buildDelegationBlock("m", "http://127.0.0.1:1/v1"));
+    const out = upsertDelegationBlock(
+      "agent:\n  timeout: 30",
+      buildDelegationBlock("m", "http://127.0.0.1:1/v1"),
+    );
     expect(out.startsWith("agent:\n  timeout: 30\ndelegation:")).toBe(true);
   });
 
@@ -146,10 +192,16 @@ describe("hermes delegation and auxiliary blocks", () => {
           expect(Object.keys(parsed).sort()).toEqual([...roles].sort());
           roles.forEach((role, index) => expect(parsed[role].model).toBe(models[index]));
 
-          const replaced = upsertAuxRole(yaml, roles[0], buildAuxRoleBlock(roles[0], replacement, baseUrl));
+          const replaced = upsertAuxRole(
+            yaml,
+            roles[0],
+            buildAuxRoleBlock(roles[0], replacement, baseUrl),
+          );
           expect(parseAuxRoles(replaced)[roles[0]].model).toBe(replacement);
           expect(Object.keys(parseAuxRoles(replaced))).toHaveLength(roles.length);
-          expect(upsertAuxRole(replaced, roles[0], buildAuxRoleBlock(roles[0], replacement, baseUrl))).toBe(replaced);
+          expect(
+            upsertAuxRole(replaced, roles[0], buildAuxRoleBlock(roles[0], replacement, baseUrl)),
+          ).toBe(replaced);
 
           let remaining = replaced;
           roles.forEach((role, index) => {
@@ -173,7 +225,13 @@ describe("hermes stt block", () => {
     await fc.assert(
       fc.property(modelArb, baseUrlArb, (model, baseUrl) => {
         const parsed = parseSttBlock(buildSttBlock(model, baseUrl));
-        expect(parsed).toMatchObject({ enabled: "true", provider: "openai", model, base_url: baseUrl, api_key: "${OPENAI_API_KEY}" });
+        expect(parsed).toMatchObject({
+          enabled: "true",
+          provider: "openai",
+          model,
+          base_url: baseUrl,
+          api_key: "${OPENAI_API_KEY}",
+        });
         expect(isRegentStt(parsed)).toBe(true);
       }),
     );
@@ -181,23 +239,34 @@ describe("hermes stt block", () => {
 
   it("writes parseable wiring, is stable on re-write, and removes only what it wrote", async () => {
     await fc.assert(
-      fc.property(sttStateArb, modelArb, modelArb, baseUrlArb, ({ yaml, kept }, model, nextModel, baseUrl) => {
-        const out = upsertSttRegent(yaml, model, baseUrl);
-        expect(countOf(out, /^stt:/gm)).toBe(1);
-        expect(parseSttBlock(out)).toMatchObject({ provider: "openai", model, base_url: baseUrl });
-        expect(isRegentStt(parseSttBlock(out))).toBe(true);
-        expect(upsertSttRegent(out, model, baseUrl)).toBe(out);
-        expect(countOf(out, /^ {4}model: "/gm)).toBe(1);
+      fc.property(
+        sttStateArb,
+        modelArb,
+        modelArb,
+        baseUrlArb,
+        ({ yaml, kept }, model, nextModel, baseUrl) => {
+          const out = upsertSttRegent(yaml, model, baseUrl);
+          expect(countOf(out, /^stt:/gm)).toBe(1);
+          expect(parseSttBlock(out)).toMatchObject({
+            provider: "openai",
+            model,
+            base_url: baseUrl,
+          });
+          expect(isRegentStt(parseSttBlock(out))).toBe(true);
+          expect(upsertSttRegent(out, model, baseUrl)).toBe(out);
+          expect(countOf(out, /^ {4}model: "/gm)).toBe(1);
 
-        const rewritten = upsertSttRegent(out, nextModel, baseUrl);
-        expect(parseSttBlock(rewritten).model).toBe(nextModel);
-        expect(countOf(rewritten, /^stt:/gm)).toBe(1);
+          const rewritten = upsertSttRegent(out, nextModel, baseUrl);
+          expect(parseSttBlock(rewritten).model).toBe(nextModel);
+          expect(countOf(rewritten, /^stt:/gm)).toBe(1);
 
-        const removed = removeSttRegent(out);
-        expect(isRegentStt(parseSttBlock(removed))).toBe(false);
-        for (const line of kept) expect(linesOf(removed)).toContain(line);
-        for (const leaked of [model, baseUrl, "${OPENAI_API_KEY}"]) expect(removed).not.toContain(leaked);
-      }),
+          const removed = removeSttRegent(out);
+          expect(isRegentStt(parseSttBlock(removed))).toBe(false);
+          for (const line of kept) expect(linesOf(removed)).toContain(line);
+          for (const leaked of [model, baseUrl, "${OPENAI_API_KEY}"])
+            expect(removed).not.toContain(leaked);
+        },
+      ),
     );
   });
 
@@ -211,7 +280,11 @@ describe("hermes stt block", () => {
   });
 
   it("keeps stt.local.model out of reach and the fresh-install sentinel intact", () => {
-    const out = upsertSttRegent('model: ""\nstt:\n  local:\n    model: base\n', "groq/whisper-large-v3", "http://127.0.0.1:1/v1");
+    const out = upsertSttRegent(
+      'model: ""\nstt:\n  local:\n    model: base\n',
+      "groq/whisper-large-v3",
+      "http://127.0.0.1:1/v1",
+    );
     expect(out).toContain('model: ""');
     expect(out).toContain("    model: base");
     expect(parseSttBlock(out).model).toBe("groq/whisper-large-v3");
@@ -230,9 +303,18 @@ describe("hermes stt block", () => {
   });
 
   it.each([
-    ["the user's own openai key", 'stt:\n  provider: "openai"\n  openai:\n    base_url: "https://api.openai.com/v1"\n    api_key: sk-user\n'],
-    ["a different backend", 'stt:\n  provider: "local"\n  openai:\n    api_key: ${OPENAI_API_KEY}\n'],
-    ["only foreign settings", 'stt:\n  enabled: true\n  language: "id"\n  local:\n    model: base\n'],
+    [
+      "the user's own openai key",
+      'stt:\n  provider: "openai"\n  openai:\n    base_url: "https://api.openai.com/v1"\n    api_key: sk-user\n',
+    ],
+    [
+      "a different backend",
+      'stt:\n  provider: "local"\n  openai:\n    api_key: ${OPENAI_API_KEY}\n',
+    ],
+    [
+      "only foreign settings",
+      'stt:\n  enabled: true\n  language: "id"\n  local:\n    model: base\n',
+    ],
   ])("does not claim %s as ours", (_label, yaml) => {
     expect(isRegentStt(parseSttBlock(yaml))).toBe(false);
   });
@@ -241,19 +323,25 @@ describe("hermes stt block", () => {
 describe("hermes .env helpers", () => {
   it("upserts one key line, replaces an old value, and removes only that key", async () => {
     await fc.assert(
-      fc.property(envFileArb, envValueArb, envValueArb, fc.boolean(), (env, first, second, trailingNewline) => {
-        const base = trailingNewline ? env : env.replace(/\n$/, "");
-        const once = upsertEnvVar(base, "OPENAI_API_KEY", first);
-        expect(countOf(once, /^OPENAI_API_KEY=/gm)).toBe(1);
-        expect(linesOf(once)).toContain(`OPENAI_API_KEY=${first}`);
-        for (const line of linesOf(base)) expect(linesOf(once)).toContain(line);
-        expect(upsertEnvVar(once, "OPENAI_API_KEY", first)).toBe(once);
+      fc.property(
+        envFileArb,
+        envValueArb,
+        envValueArb,
+        fc.boolean(),
+        (env, first, second, trailingNewline) => {
+          const base = trailingNewline ? env : env.replace(/\n$/, "");
+          const once = upsertEnvVar(base, "OPENAI_API_KEY", first);
+          expect(countOf(once, /^OPENAI_API_KEY=/gm)).toBe(1);
+          expect(linesOf(once)).toContain(`OPENAI_API_KEY=${first}`);
+          for (const line of linesOf(base)) expect(linesOf(once)).toContain(line);
+          expect(upsertEnvVar(once, "OPENAI_API_KEY", first)).toBe(once);
 
-        const twice = upsertEnvVar(once, "OPENAI_API_KEY", second);
-        expect(countOf(twice, /^OPENAI_API_KEY=/gm)).toBe(1);
-        expect(linesOf(twice)).toContain(`OPENAI_API_KEY=${second}`);
-        expect(linesOf(removeEnvVar(twice, "OPENAI_API_KEY"))).toEqual(linesOf(base));
-      }),
+          const twice = upsertEnvVar(once, "OPENAI_API_KEY", second);
+          expect(countOf(twice, /^OPENAI_API_KEY=/gm)).toBe(1);
+          expect(linesOf(twice)).toContain(`OPENAI_API_KEY=${second}`);
+          expect(linesOf(removeEnvVar(twice, "OPENAI_API_KEY"))).toEqual(linesOf(base));
+        },
+      ),
     );
   });
 

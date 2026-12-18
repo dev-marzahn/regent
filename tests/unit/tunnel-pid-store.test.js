@@ -68,9 +68,8 @@ describe("cloudflared PID store and child exit ownership", () => {
       execSync: vi.fn(),
     }));
 
-    const { killCloudflared, spawnQuickTunnel } = await import(
-      "../../src/lib/tunnel/cloudflare/cloudflared.js"
-    );
+    const { killCloudflared, spawnQuickTunnel } =
+      await import("../../src/lib/tunnel/cloudflare/cloudflared.js");
     const { loadPid } = await import("../../src/lib/tunnel/cloudflare/pid.js");
 
     const p1 = spawnQuickTunnel(20128);

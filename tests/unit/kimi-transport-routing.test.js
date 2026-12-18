@@ -28,7 +28,9 @@ describe("Kimi transport routing and DefaultExecutor", () => {
     for (const model of MODELS) {
       for (const format of ["openai-responses", "openai", "claude"]) {
         const runtimeTransport = resolveTransport("kimi", format);
-        expect(executor.buildUrl(model, true, 0, { runtimeTransport })).toBe(urlOf(runtimeTransport));
+        expect(executor.buildUrl(model, true, 0, { runtimeTransport })).toBe(
+          urlOf(runtimeTransport),
+        );
       }
     }
   });

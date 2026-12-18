@@ -1,7 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vite-plus/test";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vite-plus/test";
 import * as fc from "fast-check";
 import {
   COMMANDCODE_MODELS_URL,
@@ -29,7 +38,10 @@ const CATALOG = {
       maxOutputTokens: 262144,
       inputModalities: ["text"],
       reasoningEfforts: null,
-      display: { label: "DeepSeek V4.1 Flash Fast (latest)", description: "High throughput V4.1 Flash" },
+      display: {
+        label: "DeepSeek V4.1 Flash Fast (latest)",
+        description: "High throughput V4.1 Flash",
+      },
     },
     {
       id: "stealth/glyph-cluster:free",
@@ -67,7 +79,9 @@ describe("parseCommandCodeModels", () => {
   });
 
   it("drops hidden aliases the vendor CLI keeps out of its picker", () => {
-    expect(parseCommandCodeModels(CATALOG).map((m) => m.id)).not.toContain("stealth/glyph-cluster:free");
+    expect(parseCommandCodeModels(CATALOG).map((m) => m.id)).not.toContain(
+      "stealth/glyph-cluster:free",
+    );
   });
 
   it("falls back from display label to name to id", () => {
@@ -82,12 +96,16 @@ describe("parseCommandCodeModels", () => {
     expect(names).toEqual(["Label A", "Name B", "c"]);
   });
 
-  it.each([undefined, null, {}, { data: "nope" }, { data: [] }, { data: [null, {}, { hidden: true }] }])(
-    "returns no rows for the unusable catalog %j",
-    (catalog) => {
-      expect(parseCommandCodeModels(catalog)).toEqual([]);
-    },
-  );
+  it.each([
+    undefined,
+    null,
+    {},
+    { data: "nope" },
+    { data: [] },
+    { data: [null, {}, { hidden: true }] },
+  ])("returns no rows for the unusable catalog %j", (catalog) => {
+    expect(parseCommandCodeModels(catalog)).toEqual([]);
+  });
 
   it("keeps exactly the visible rows and derives capability flags from modalities and efforts", () => {
     const rowArb = fc.record(
@@ -95,7 +113,10 @@ describe("parseCommandCodeModels", () => {
         id: fc.stringMatching(/^[a-z0-9/.:-]{1,12}$/),
         hidden: fc.boolean(),
         inputModalities: fc.array(fc.constantFrom("text", "image", "audio"), { maxLength: 3 }),
-        reasoningEfforts: fc.option(fc.array(fc.constantFrom("low", "medium", "high"), { maxLength: 3 }), { nil: null }),
+        reasoningEfforts: fc.option(
+          fc.array(fc.constantFrom("low", "medium", "high"), { maxLength: 3 }),
+          { nil: null },
+        ),
       },
       { requiredKeys: ["id"] },
     );
@@ -121,7 +142,10 @@ describe("resolveCommandCodeModels", () => {
 
     const result = await resolveCommandCodeModels(fetchImpl);
 
-    expect(result.models.map((m) => m.id)).toEqual(["claude-sonnet-5-5", "deepseek/deepseek-v4.1-flash-fast"]);
+    expect(result.models.map((m) => m.id)).toEqual([
+      "claude-sonnet-5-5",
+      "deepseek/deepseek-v4.1-flash-fast",
+    ]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, options] = fetchImpl.mock.calls[0];
     expect(url).toBe(COMMANDCODE_MODELS_URL);
@@ -201,7 +225,10 @@ describe("CommandCode live models over the dashboard and gateway routes", () => 
     expect(res.status).toBe(200);
 
     const data = await res.json();
-    expect(data.models.map((m) => m.id).sort()).toEqual(["claude-sonnet-5-5", "deepseek/deepseek-v4.1-flash-fast"]);
+    expect(data.models.map((m) => m.id).sort()).toEqual([
+      "claude-sonnet-5-5",
+      "deepseek/deepseek-v4.1-flash-fast",
+    ]);
     expect(data.models.find((m) => m.id === "claude-sonnet-5-5")).toMatchObject({
       name: "Claude Sonnet 5.5",
       isVL: true,

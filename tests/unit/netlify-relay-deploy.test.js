@@ -62,7 +62,8 @@ describe("netlifyRelay helpers", () => {
     const textFetch = async () => ({
       status: 200,
       headers: new Headers({ "content-type": "application/json; charset=utf-8" }),
-      arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({ ok: true })).buffer.slice(0),
+      arrayBuffer: async () =>
+        new TextEncoder().encode(JSON.stringify({ ok: true })).buffer.slice(0),
     });
     const text = await runHandler(textFetch, {
       headers: { "x-relay-target": "https://api.example.com", "x-relay-path": "/v1/chat" },
@@ -179,7 +180,11 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
       seen.push({ url, method: init.method });
       if (url === "https://api.netlify.com/api/v1/sites") {
         expect(JSON.parse(init.body).name).toBe("netlify-relay");
-        return { ok: true, status: 201, json: async () => ({ id: "site_1", ssl_url: "https://relay-x.netlify.app" }) };
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ id: "site_1", ssl_url: "https://relay-x.netlify.app" }),
+        };
       }
       if (url === "https://api.netlify.com/api/v1/sites/site_1/deploys") {
         const body = JSON.parse(init.body);
@@ -190,7 +195,11 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ id: "deploy_1", required: [announcedIdxSha], required_functions: [announcedFnSha] }),
+          json: async () => ({
+            id: "deploy_1",
+            required: [announcedIdxSha],
+            required_functions: [announcedFnSha],
+          }),
         };
       }
       if (url.includes("/files/index.html")) {
@@ -230,10 +239,18 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
   it("skips uploads Netlify already has and maps a taken name to 409", async () => {
     stubFetch(async (url) => {
       if (url === "https://api.netlify.com/api/v1/sites") {
-        return { ok: true, status: 201, json: async () => ({ id: "s1", ssl_url: "https://a.netlify.app" }) };
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ id: "s1", ssl_url: "https://a.netlify.app" }),
+        };
       }
       if (url === "https://api.netlify.com/api/v1/sites/s1/deploys") {
-        return { ok: true, status: 200, json: async () => ({ id: "d1", required: [], required_functions: [] }) };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: "d1", required: [], required_functions: [] }),
+        };
       }
       if (url === "https://api.netlify.com/api/v1/deploys/d1") {
         return { ok: true, status: 200, json: async () => ({ state: "ready", id: "d1" }) };

@@ -83,9 +83,7 @@ describe("outbound proxy URL validation", () => {
     const { applyOutboundProxyEnv } = await import("../../src/lib/network/outboundProxy.js");
 
     const badUrls = fc.oneof(
-      fc
-        .constantFrom("\n", "\r", "`", "$")
-        .map((ch) => `http://proxy.example.com:8080/${ch}cmd`),
+      fc.constantFrom("\n", "\r", "`", "$").map((ch) => `http://proxy.example.com:8080/${ch}cmd`),
       fc.constantFrom(
         "file:///etc/passwd",
         "javascript:alert(1)",
@@ -290,7 +288,15 @@ describe("MITM startup lock file and restart guard", () => {
       return pending;
     }
 
-    return { state, firstChild, secondChild, spawnSpy, getSettingsSpy, manager, startInitialServer };
+    return {
+      state,
+      firstChild,
+      secondChild,
+      spawnSpy,
+      getSettingsSpy,
+      manager,
+      startInitialServer,
+    };
   }
 
   it("prevents overlapping restart schedules when exit fires twice", async () => {

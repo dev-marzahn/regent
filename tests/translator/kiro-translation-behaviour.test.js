@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as fc from "fast-check";
 import "./registerAll.js";
-import {
-  translateRequest,
-  translateResponse,
-  initState,
-} from "../../open-sse/translator/index.js";
+import { translateRequest, translateResponse, initState } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { kiroToClaudeNonStreaming } from "../../open-sse/translator/response/kiro-to-claude.js";
 
@@ -74,7 +70,8 @@ describe("OpenAI and Responses to Kiro translation", () => {
     expect(assistantTurn.assistantResponseMessage.toolUses).toEqual([
       { toolUseId: "call_1", name: "get_weather", input: { city: "NYC" } },
     ]);
-    const currentCtx = out.conversationState.currentMessage.userInputMessage.userInputMessageContext;
+    const currentCtx =
+      out.conversationState.currentMessage.userInputMessage.userInputMessageContext;
     expect(currentCtx.tools[0].toolSpecification).toMatchObject({
       name: "get_weather",
       description: "Get weather",
@@ -211,7 +208,8 @@ describe("Claude to Kiro direct translation", () => {
       ],
     });
     expect(
-      noTools.conversationState.currentMessage.userInputMessage.userInputMessageContext?.toolResults,
+      noTools.conversationState.currentMessage.userInputMessage.userInputMessageContext
+        ?.toolResults,
     ).toBeFalsy();
     expect(
       noTools.conversationState.history.every(
@@ -295,7 +293,9 @@ describe("Claude to Kiro direct translation", () => {
     });
     expect(noEffortSupport.additionalModelRequestFields).toBeUndefined();
     expect(noEffortSupport.thinking).toBeUndefined();
-    expect(contentOf(noEffortSupport)).toContain("<max_thinking_length>24576</max_thinking_length>");
+    expect(contentOf(noEffortSupport)).toContain(
+      "<max_thinking_length>24576</max_thinking_length>",
+    );
   });
 
   it("strips thinking-agentic suffix to base modelId and includes chunked write protocol", () => {
@@ -442,7 +442,12 @@ describe("Kiro tool name normalization and response round-trip", () => {
         },
       ],
     };
-    const [restoredChunk] = translateResponse(FORMATS.KIRO, FORMATS.OPENAI, openaiChunk, openaiState);
+    const [restoredChunk] = translateResponse(
+      FORMATS.KIRO,
+      FORMATS.OPENAI,
+      openaiChunk,
+      openaiState,
+    );
     expect(restoredChunk.choices[0].delta.tool_calls[0].function.name).toBe("my.tool/search");
     const [passthroughChunk] = translateResponse(
       FORMATS.KIRO,
@@ -478,12 +483,10 @@ describe("Kiro tool name normalization and response round-trip", () => {
         },
       ],
     };
-    const unknownEvents = translateResponse(
-      FORMATS.KIRO,
-      FORMATS.CLAUDE,
-      unknownChunk,
-      { ...initState(FORMATS.CLAUDE), toolNameMap: claudeOut._toolNameMap },
-    );
+    const unknownEvents = translateResponse(FORMATS.KIRO, FORMATS.CLAUDE, unknownChunk, {
+      ...initState(FORMATS.CLAUDE),
+      toolNameMap: claudeOut._toolNameMap,
+    });
     const unknownStart = unknownEvents.find(
       (e) => e.type === "content_block_start" && e.content_block?.type === "tool_use",
     );
@@ -493,9 +496,7 @@ describe("Kiro tool name normalization and response round-trip", () => {
       choices: [
         {
           message: {
-            tool_calls: [
-              { id: "call_123", function: { name: "my_tool_search", arguments: "{}" } },
-            ],
+            tool_calls: [{ id: "call_123", function: { name: "my_tool_search", arguments: "{}" } }],
           },
         },
       ],
@@ -574,7 +575,12 @@ describe("Kiro tool name normalization and response round-trip", () => {
             index: 0,
             delta: {
               tool_calls: [
-                { index: 0, id: "tu1", type: "function", function: { name: "search", arguments: "" } },
+                {
+                  index: 0,
+                  id: "tu1",
+                  type: "function",
+                  function: { name: "search", arguments: "" },
+                },
               ],
             },
             finish_reason: null,

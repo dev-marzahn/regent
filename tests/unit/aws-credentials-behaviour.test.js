@@ -185,7 +185,12 @@ describe("profile / SSO AWS credentials", () => {
       fromIni: vi.fn(() => async () => {
         attempt += 1;
         if (attempt === 1) throw new Error("Token is expired");
-        return { accessKeyId: "ASIASSO", secretAccessKey: "s", sessionToken: "t", expiration: null };
+        return {
+          accessKeyId: "ASIASSO",
+          secretAccessKey: "s",
+          sessionToken: "t",
+          expiration: null,
+        };
       }),
     };
     await expect(
@@ -274,17 +279,10 @@ describe("profile / SSO AWS credentials", () => {
   });
 
   it("validates profile names against injection patterns and accepts valid AWS shapes", async () => {
-    for (const profile of [
-      "../../etc/passwd",
-      "a/b",
-      "x;y",
-      "$(whoami)",
-      "a`b`",
-      "a".repeat(65),
-    ]) {
-      await expect(
-        resolveAwsCredentials({ providerSpecificData: { profile } }),
-      ).rejects.toThrow(/Invalid AWS profile name/);
+    for (const profile of ["../../etc/passwd", "a/b", "x;y", "$(whoami)", "a`b`", "a".repeat(65)]) {
+      await expect(resolveAwsCredentials({ providerSpecificData: { profile } })).rejects.toThrow(
+        /Invalid AWS profile name/,
+      );
     }
 
     const sdk = expiringSdk(Date.now() + 3_600_000);

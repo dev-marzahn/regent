@@ -1,9 +1,19 @@
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { buildModelGroups, collectModelValues, liveModelCaps } from "@/shared/utils/selectableModels.js";
+import {
+  buildModelGroups,
+  collectModelValues,
+  liveModelCaps,
+} from "@/shared/utils/selectableModels.js";
 import { loadActiveModelValues } from "@/app/(dashboard)/dashboard/cli-tools/connect/activeModels";
 import { initPiExtra, piBody } from "@/app/(dashboard)/dashboard/cli-tools/connect/piCaps";
 
-const noConnections = { connections: [], allConnections: [], modelAliases: {}, customModels: [], disabledModels: {} };
+const noConnections = {
+  connections: [],
+  allConnections: [],
+  modelAliases: {},
+  customModels: [],
+  disabledModels: {},
+};
 const active = (id, provider) => ({ id, provider, isActive: true });
 const valuesFor = (input) => collectModelValues(buildModelGroups({ ...noConnections, ...input }));
 
@@ -29,7 +39,9 @@ describe("buildModelGroups / collectModelValues for Add All Active Models", () =
   });
 
   it("includes user aliases for a passthrough provider", () => {
-    expect(valuesFor({ modelAliases: { "oc/beam-free": "oc/beam-free" } })).toContain("oc/beam-free");
+    expect(valuesFor({ modelAliases: { "oc/beam-free": "oc/beam-free" } })).toContain(
+      "oc/beam-free",
+    );
   });
 
   it("skips models disabled for the provider", () => {
@@ -56,7 +68,9 @@ describe("buildModelGroups / collectModelValues for Add All Active Models", () =
   });
 
   it("drops providers whose connections are all deactivated", () => {
-    const values = valuesFor({ allConnections: [{ id: "c1", provider: "gemini", isActive: false }] });
+    const values = valuesFor({
+      allConnections: [{ id: "c1", provider: "gemini", isActive: false }],
+    });
 
     expect(values.some((value) => value.startsWith("gemini/"))).toBe(false);
   });
@@ -92,7 +106,9 @@ describe("loadActiveModelValues (connect panel's Add all active)", () => {
     vi.stubGlobal("fetch", async (url) => {
       calls.push(url);
       const body = map[url];
-      return body === undefined ? { ok: false, json: async () => ({}) } : { ok: true, json: async () => body };
+      return body === undefined
+        ? { ok: false, json: async () => ({}) }
+        : { ok: true, json: async () => body };
     });
     return calls;
   };
@@ -107,7 +123,12 @@ describe("loadActiveModelValues (connect panel's Add all active)", () => {
     );
     const values = await loadActiveModelValues();
     expect(calls).toEqual(
-      expect.arrayContaining(["/api/providers", "/api/models/alias", "/api/models/custom", "/api/models/disabled"]),
+      expect.arrayContaining([
+        "/api/providers",
+        "/api/models/alias",
+        "/api/models/custom",
+        "/api/models/disabled",
+      ]),
     );
     expect(values).toContain("oc/muse-spark-1.2-contributor-free");
     expect(values).toContain("oc/big-pickle");
@@ -136,11 +157,20 @@ describe("loadActiveModelValues (connect panel's Add all active)", () => {
 });
 
 describe("Pi body keeps per-model caps", () => {
-  const base = { baseUrl: "http://localhost:20128/v1", apiKey: "", slots: {}, options: {}, scope: "" };
+  const base = {
+    baseUrl: "http://localhost:20128/v1",
+    apiKey: "",
+    slots: {},
+    options: {},
+    scope: "",
+  };
 
   it("sends picked caps and leaves unknown models to the route's merge", () => {
     const extra = initPiExtra({
-      modelCaps: { "cc/a": { contextWindow: 1000000, maxTokens: 128000 }, "cc/b": { contextWindow: 16384120000 } },
+      modelCaps: {
+        "cc/a": { contextWindow: 1000000, maxTokens: 128000 },
+        "cc/b": { contextWindow: 16384120000 },
+      },
     });
     const body = piBody({ ...base, models: ["cc/a", "cc/b", "cc/new"], extra });
     expect(body.models).toEqual([
@@ -174,7 +204,12 @@ describe("live per-account catalogs", () => {
     expect(collectModelValues(groups)).toContain("cmc/deepseek/deepseek-v4.1-flash-fast");
 
     const row = groups.commandcode.models.find((m) => m.id === "deepseek/deepseek-v4.1-flash-fast");
-    expect(row.caps).toEqual({ vision: true, reasoning: true, contextWindow: 1000000, maxOutput: undefined });
+    expect(row.caps).toEqual({
+      vision: true,
+      reasoning: true,
+      contextWindow: 1000000,
+      maxOutput: undefined,
+    });
   });
 
   it("keeps providers whose catalog rows carry no capability fields", () => {
@@ -210,7 +245,9 @@ describe("live rows carry the provider's capability data through to caps", () =>
       },
     });
 
-    const row = groups.commandcode.models.find((m) => m.value === "cmc/deepseek/deepseek-v4.1-flash-fast");
+    const row = groups.commandcode.models.find(
+      (m) => m.value === "cmc/deepseek/deepseek-v4.1-flash-fast",
+    );
     expect(row.caps.thinking_levels).toEqual(["none", "low", "high", "max"]);
   });
 

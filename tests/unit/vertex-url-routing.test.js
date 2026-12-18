@@ -2,20 +2,23 @@ import { describe, expect, it } from "vite-plus/test";
 import { VertexExecutor } from "../../open-sse/executors/vertex.js";
 
 describe("VertexExecutor URL and header routing", () => {
-  it.each([false, true])("uses the configured global location for API-key connections (stream=%s)", (stream) => {
-    const url = new URL(
-      new VertexExecutor().buildUrl("gemini-4-argon", stream, 0, {
-        apiKey: "test-key",
-        providerSpecificData: { projectId: "test-project", location: "global" },
-      }),
-    );
-    expect(url.hostname).toBe("aiplatform.googleapis.com");
-    expect(url.pathname).toBe(
-      `/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-argon:${stream ? "streamGenerateContent" : "generateContent"}`,
-    );
-    expect(url.searchParams.get("key")).toBe("test-key");
-    expect(url.searchParams.get("alt")).toBe(stream ? "sse" : null);
-  });
+  it.each([false, true])(
+    "uses the configured global location for API-key connections (stream=%s)",
+    (stream) => {
+      const url = new URL(
+        new VertexExecutor().buildUrl("gemini-4-argon", stream, 0, {
+          apiKey: "test-key",
+          providerSpecificData: { projectId: "test-project", location: "global" },
+        }),
+      );
+      expect(url.hostname).toBe("aiplatform.googleapis.com");
+      expect(url.pathname).toBe(
+        `/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-argon:${stream ? "streamGenerateContent" : "generateContent"}`,
+      );
+      expect(url.searchParams.get("key")).toBe("test-key");
+      expect(url.searchParams.get("alt")).toBe(stream ? "sse" : null);
+    },
+  );
 
   it("defaults scoped API-key connections to global, honors explicit regions, and preserves projectless endpoints", () => {
     const executor = new VertexExecutor();

@@ -119,39 +119,36 @@ describe("Codex GPT-6 Sol/Luna/Terra transport", () => {
     expect(body.reasoning).toEqual({ effort: "high", context: "all_turns" });
   });
 
-  it.each(["gpt-6-sol", "gpt-6-luna"])(
-    "keeps hosted web_search available on %s",
-    async (model) => {
-      const fetchMock = vi.spyOn(proxyFetchModule, "proxyAwareFetch").mockResolvedValue({
-        ok: true,
-        status: 200,
-        headers: new Map(),
-      });
-      await new CodexExecutor().execute({
+  it.each(["gpt-6-sol", "gpt-6-luna"])("keeps hosted web_search available on %s", async (model) => {
+    const fetchMock = vi.spyOn(proxyFetchModule, "proxyAwareFetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Map(),
+    });
+    await new CodexExecutor().execute({
+      model,
+      body: {
         model,
-        body: {
-          model,
-          input: "Search the web",
-          tools: [
-            { type: "function", name: "run", parameters: { type: "object", properties: {} } },
-            { type: "web_search" },
-          ],
-          tool_choice: "none",
-        },
-        stream: true,
-        credentials,
-      });
-      const [, options] = fetchMock.mock.calls[0];
-      const body = JSON.parse(options.body);
-      expect(options.headers["x-openai-internal-codex-responses-lite"]).toBeUndefined();
-      expect(body.tools).toEqual([
-        { type: "function", name: "run", parameters: { type: "object", properties: {} } },
-        { type: "web_search" },
-      ]);
-      expect(body.input.some((item) => item.type === "additional_tools")).toBe(false);
-      expect(body.tool_choice).toBe("none");
-    },
-  );
+        input: "Search the web",
+        tools: [
+          { type: "function", name: "run", parameters: { type: "object", properties: {} } },
+          { type: "web_search" },
+        ],
+        tool_choice: "none",
+      },
+      stream: true,
+      credentials,
+    });
+    const [, options] = fetchMock.mock.calls[0];
+    const body = JSON.parse(options.body);
+    expect(options.headers["x-openai-internal-codex-responses-lite"]).toBeUndefined();
+    expect(body.tools).toEqual([
+      { type: "function", name: "run", parameters: { type: "object", properties: {} } },
+      { type: "web_search" },
+    ]);
+    expect(body.input.some((item) => item.type === "additional_tools")).toBe(false);
+    expect(body.tool_choice).toBe("none");
+  });
 
   it.each(["gpt-6-sol", "gpt-6-luna"])(
     "registers auto-injected hosted search on %s",

@@ -24,7 +24,9 @@ async function execute(executor = new KiroExecutor(), overrides = {}) {
   return executor.execute({
     model: "kr/claude-opus-4.8",
     body: {
-      conversationState: { currentMessage: { userInputMessage: { content: "base", modelId: "m" } } },
+      conversationState: {
+        currentMessage: { userInputMessage: { content: "base", modelId: "m" } },
+      },
     },
     stream: false,
     credentials,
@@ -138,8 +140,12 @@ describe("Kiro terminal integrity recovery", () => {
 
   it.each(["...", "…"])("repairs exact ellipsis final %s without leaking it", async (ellipsis) => {
     fetchMock
-      .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: ellipsis })]))
-      .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered answer." })]));
+      .mockResolvedValueOnce(
+        kiroResponse([kiroFrame("assistantResponseEvent", { content: ellipsis })]),
+      )
+      .mockResolvedValueOnce(
+        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered answer." })]),
+      );
 
     const body = await (await execute()).response.text();
 
@@ -156,8 +162,12 @@ describe("Kiro terminal integrity recovery", () => {
     "Let me check the remaining failures.",
   ])("repairs conservative future-action final: %s", async (progress) => {
     fetchMock
-      .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: progress })]))
-      .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: "Verification completed." })]));
+      .mockResolvedValueOnce(
+        kiroResponse([kiroFrame("assistantResponseEvent", { content: progress })]),
+      )
+      .mockResolvedValueOnce(
+        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Verification completed." })]),
+      );
 
     const body = await (await execute()).response.text();
 
@@ -183,7 +193,9 @@ describe("Kiro terminal integrity recovery", () => {
     "目前證據顯示只有少量 504。最後補充兩點已確認的結果。",
     "The verification is complete and all tests passed.",
   ])("does not retry legitimate final: %s", async (finalText) => {
-    fetchMock.mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: finalText })]));
+    fetchMock.mockResolvedValueOnce(
+      kiroResponse([kiroFrame("assistantResponseEvent", { content: finalText })]),
+    );
 
     const body = await (await execute()).response.text();
 
@@ -193,7 +205,9 @@ describe("Kiro terminal integrity recovery", () => {
 
   it("bounds incomplete-final repair to one retry", async () => {
     fetchMock
-      .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: "..." })]))
+      .mockResolvedValueOnce(
+        kiroResponse([kiroFrame("assistantResponseEvent", { content: "..." })]),
+      )
       .mockResolvedValueOnce(kiroResponse([kiroFrame("assistantResponseEvent", { content: "…" })]));
 
     const body = await (await execute()).response.text();
@@ -250,7 +264,9 @@ describe("Kiro terminal integrity recovery", () => {
 
   it("requires complete direct tool input and keeps the failure private", async () => {
     const pending = kiroFrame("toolUseEvent", { toolUseId: "pending", name: "read_file" });
-    fetchMock.mockResolvedValueOnce(kiroResponse([pending])).mockResolvedValueOnce(kiroResponse([pending]));
+    fetchMock
+      .mockResolvedValueOnce(kiroResponse([pending]))
+      .mockResolvedValueOnce(kiroResponse([pending]));
 
     const body = await (await execute()).response.text();
 
@@ -263,12 +279,20 @@ describe("Kiro terminal integrity recovery", () => {
     fetchMock
       .mockResolvedValueOnce(
         kiroResponse([
-          kiroFrame("toolUseEvent", { toolUseId: 123, name: "read_file", input: { path: "bad.txt" } }),
+          kiroFrame("toolUseEvent", {
+            toolUseId: 123,
+            name: "read_file",
+            input: { path: "bad.txt" },
+          }),
         ]),
       )
       .mockResolvedValueOnce(
         kiroResponse([
-          kiroFrame("toolUseEvent", { toolUseId: "valid-tool-id", name: "read_file", input: { path: "safe.txt" } }),
+          kiroFrame("toolUseEvent", {
+            toolUseId: "valid-tool-id",
+            name: "read_file",
+            input: { path: "safe.txt" },
+          }),
         ]),
       );
 
@@ -307,7 +331,11 @@ describe("Kiro terminal integrity recovery", () => {
   it("lets a complete tool call override metadata end_turn", async () => {
     fetchMock.mockResolvedValueOnce(
       kiroResponse([
-        kiroFrame("toolUseEvent", { toolUseId: "tool", name: "read_file", input: { path: "safe.txt" } }),
+        kiroFrame("toolUseEvent", {
+          toolUseId: "tool",
+          name: "read_file",
+          input: { path: "safe.txt" },
+        }),
         kiroFrame("metadataEvent", { stopReason: "end_turn" }),
       ]),
     );
@@ -343,7 +371,9 @@ describe("Kiro terminal integrity recovery", () => {
         ]),
       )
       .mockResolvedValueOnce(
-        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered protocol output." })]),
+        kiroResponse([
+          kiroFrame("assistantResponseEvent", { content: "Recovered protocol output." }),
+        ]),
       );
 
     const body = await (await execute()).response.text();
@@ -441,7 +471,11 @@ describe("Kiro terminal integrity recovery", () => {
   ])("does not let a valid tool override failure stop reason %s", async (stopReason, code) => {
     fetchMock.mockResolvedValueOnce(
       kiroResponse([
-        kiroFrame("toolUseEvent", { toolUseId: "blocked-tool", name: "read_file", input: { path: "secret.txt" } }),
+        kiroFrame("toolUseEvent", {
+          toolUseId: "blocked-tool",
+          name: "read_file",
+          input: { path: "secret.txt" },
+        }),
         kiroFrame("metadataEvent", { stopReason }),
       ]),
     );
@@ -479,7 +513,13 @@ describe("Kiro terminal integrity recovery", () => {
   it.each([
     [
       "content_filtered",
-      [kiroFrame("toolUseEvent", { toolUseId: 123, name: "read_file", input: { path: "bad.txt" } })],
+      [
+        kiroFrame("toolUseEvent", {
+          toolUseId: 123,
+          name: "read_file",
+          input: { path: "bad.txt" },
+        }),
+      ],
       "kiro_terminal_refusal",
     ],
     [
@@ -495,18 +535,21 @@ describe("Kiro terminal integrity recovery", () => {
       ],
       "kiro_terminal_incomplete",
     ],
-  ])("continues past eager tool-shape errors to authoritative stop %s", async (stopReason, toolFrames, code) => {
-    fetchMock.mockResolvedValueOnce(
-      kiroResponse([...toolFrames, kiroFrame("metadataEvent", { stopReason })]),
-    );
+  ])(
+    "continues past eager tool-shape errors to authoritative stop %s",
+    async (stopReason, toolFrames, code) => {
+      fetchMock.mockResolvedValueOnce(
+        kiroResponse([...toolFrames, kiroFrame("metadataEvent", { stopReason })]),
+      );
 
-    const body = await (await execute()).response.text();
+      const body = await (await execute()).response.text();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(body).toContain(code);
-    expect(body).not.toContain("kiro_tool_call_repair_retry_failed");
-    expect(body).not.toContain('"tool_calls"');
-  });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(body).toContain(code);
+      expect(body).not.toContain("kiro_tool_call_repair_retry_failed");
+      expect(body).not.toContain('"tool_calls"');
+    },
+  );
 
   it("retries a TTFT timeout once under fake timers", async () => {
     vi.useFakeTimers();
@@ -514,7 +557,9 @@ describe("Kiro terminal integrity recovery", () => {
     fetchMock
       .mockResolvedValueOnce(controlledKiroResponse().value)
       .mockResolvedValueOnce(
-        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered after timeout." })]),
+        kiroResponse([
+          kiroFrame("assistantResponseEvent", { content: "Recovered after timeout." }),
+        ]),
       );
 
     const result = await execute();
@@ -541,7 +586,9 @@ describe("Kiro terminal integrity recovery", () => {
     await vi.advanceTimersByTimeAsync(20);
     upstream.enqueue(kiroFrame("contextUsageEvent", { contextUsagePercentage: 5 }));
     await vi.advanceTimersByTimeAsync(20);
-    upstream.enqueue(kiroFrame("assistantResponseEvent", { content: "Completed after active frames." }));
+    upstream.enqueue(
+      kiroFrame("assistantResponseEvent", { content: "Completed after active frames." }),
+    );
     upstream.close();
 
     const body = await pending;
@@ -562,7 +609,9 @@ describe("Kiro terminal integrity recovery", () => {
         ),
       )
       .mockResolvedValueOnce(
-        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered after read failure." })]),
+        kiroResponse([
+          kiroFrame("assistantResponseEvent", { content: "Recovered after read failure." }),
+        ]),
       );
 
     const body = await (await execute()).response.text();
@@ -625,7 +674,9 @@ describe("Kiro terminal integrity recovery", () => {
         ]),
       )
       .mockResolvedValueOnce(
-        kiroResponse([kiroFrame("assistantResponseEvent", { content: "Recovered after validation." })]),
+        kiroResponse([
+          kiroFrame("assistantResponseEvent", { content: "Recovered after validation." }),
+        ]),
       );
 
     const body = await (await execute()).response.text();
@@ -659,11 +710,15 @@ describe("Kiro terminal integrity recovery", () => {
       kiroFrame(`unknownEvent${index}`, { index }),
     );
     frames.push(kiroFrame("assistantResponseEvent", { content: "done" }));
-    const transformed = executor.transformEventStreamToSSE(kiroResponse(frames), "kr/claude-opus-4.8", {
-      onTerminalState: (value) => {
-        terminal = value;
+    const transformed = executor.transformEventStreamToSSE(
+      kiroResponse(frames),
+      "kr/claude-opus-4.8",
+      {
+        onTerminalState: (value) => {
+          terminal = value;
+        },
       },
-    });
+    );
     await transformed.text();
     expect(terminal.event_counts).toEqual({ other: 100, assistantResponseEvent: 1 });
 
@@ -682,38 +737,41 @@ describe("Kiro terminal integrity recovery", () => {
     expect(boundedTerminal.terminal_provenance).toBe("corrupt_eventstream_frame");
   });
 
-  it.each(["error", "exception"])("propagates EventStream %s without retry or leakage", async (messageType) => {
-    fetchMock.mockResolvedValueOnce(
-      kiroResponse([
-        kiroFrame("assistantResponseEvent", { content: "must stay private" }),
-        kiroFrameFromEntries(
-          [
-            [":message-type", messageType],
-            ...(messageType === "exception" ? [[":exception-type", "InternalServerException"]] : []),
-          ],
-          { message: "upstream failed" },
-        ),
-      ]),
-    );
+  it.each(["error", "exception"])(
+    "propagates EventStream %s without retry or leakage",
+    async (messageType) => {
+      fetchMock.mockResolvedValueOnce(
+        kiroResponse([
+          kiroFrame("assistantResponseEvent", { content: "must stay private" }),
+          kiroFrameFromEntries(
+            [
+              [":message-type", messageType],
+              ...(messageType === "exception"
+                ? [[":exception-type", "InternalServerException"]]
+                : []),
+            ],
+            { message: "upstream failed" },
+          ),
+        ]),
+      );
 
-    const body = await (await execute()).response.text();
+      const body = await (await execute()).response.text();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(body).toContain("kiro_upstream_eventstream_error");
-    expect(body).toContain("upstream failed");
-    expect(body).not.toContain("must stay private");
-  });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(body).toContain("kiro_upstream_eventstream_error");
+      expect(body).toContain("upstream failed");
+      expect(body).not.toContain("must stay private");
+    },
+  );
 
   it("surfaces retry HTTP failures as SSE and bounds the retry error body", async () => {
-    fetchMock
-      .mockResolvedValueOnce(kiroResponse([]))
-      .mockImplementation(
-        async () =>
-          new Response(`error-start-${"x".repeat(10_000)}-error-tail`, {
-            status: 401,
-            statusText: "Unauthorized",
-          }),
-      );
+    fetchMock.mockResolvedValueOnce(kiroResponse([])).mockImplementation(
+      async () =>
+        new Response(`error-start-${"x".repeat(10_000)}-error-tail`, {
+          status: 401,
+          statusText: "Unauthorized",
+        }),
+    );
 
     const result = await execute();
     const body = await result.response.text();
@@ -755,7 +813,11 @@ describe("Kiro terminal integrity recovery", () => {
     process.env.KIRO_TOOL_CALL_REPAIR_BUFFER_MAX_BYTES = "128";
     fetchMock.mockResolvedValueOnce(
       kiroResponse([
-        kiroFrame("toolUseEvent", { toolUseId: "large-tool", name: "read_file", input: { path: "x".repeat(200) } }),
+        kiroFrame("toolUseEvent", {
+          toolUseId: "large-tool",
+          name: "read_file",
+          input: { path: "x".repeat(200) },
+        }),
       ]),
     );
     const toolBody = await (await execute()).response.text();

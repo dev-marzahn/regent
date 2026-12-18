@@ -7,12 +7,10 @@ vi.mock("undici", async (importOriginal) => {
 });
 
 const { CodexExecutor } = await import("../../open-sse/executors/codex.js");
-const { refreshProviderCredentials } = await import(
-  "../../open-sse/services/oauthCredentialManager.js"
-);
-const { getRefreshLeadMs, refreshCodexToken, TOKEN_EXPIRY_BUFFER_MS } = await import(
-  "../../open-sse/services/tokenRefresh.js"
-);
+const { refreshProviderCredentials } =
+  await import("../../open-sse/services/oauthCredentialManager.js");
+const { getRefreshLeadMs, refreshCodexToken, TOKEN_EXPIRY_BUFFER_MS } =
+  await import("../../open-sse/services/tokenRefresh.js");
 
 function mockJsonFetch(payload) {
   const fetchMock = vi.fn().mockResolvedValue({

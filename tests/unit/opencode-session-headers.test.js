@@ -30,7 +30,8 @@ function sessionHeader(executor, overrides = {}) {
       input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] }],
     },
     credentials,
-    providerSessionId: overrides.providerSessionId === undefined ? "conversation-a" : overrides.providerSessionId,
+    providerSessionId:
+      overrides.providerSessionId === undefined ? "conversation-a" : overrides.providerSessionId,
     clientTool: overrides.clientTool ?? "claude",
   });
   return {
@@ -119,7 +120,9 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
     ).toBe(valid);
 
     const replaced = sessionHeader(executor, {
-      credentials: makeCredentials({ rawHeaders: { "x-opencode-session": "invalid-session-uuid" } }),
+      credentials: makeCredentials({
+        rawHeaders: { "x-opencode-session": "invalid-session-uuid" },
+      }),
     }).session;
     expect(replaced).toMatch(OPENCODE_SESSION_RE);
     expect(replaced).not.toBe("invalid-session-uuid");
@@ -127,10 +130,22 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
 
   it("keeps one conversation stable while isolating conversations and client tools", () => {
     const executor = getExecutor("opencode");
-    const convA1 = sessionHeader(executor, { providerSessionId: "conv-a", clientTool: "claude" }).session;
-    const convA2 = sessionHeader(executor, { providerSessionId: "conv-a", clientTool: "claude" }).session;
-    const convB = sessionHeader(executor, { providerSessionId: "conv-b", clientTool: "claude" }).session;
-    const codex = sessionHeader(executor, { providerSessionId: "conv-a", clientTool: "codex" }).session;
+    const convA1 = sessionHeader(executor, {
+      providerSessionId: "conv-a",
+      clientTool: "claude",
+    }).session;
+    const convA2 = sessionHeader(executor, {
+      providerSessionId: "conv-a",
+      clientTool: "claude",
+    }).session;
+    const convB = sessionHeader(executor, {
+      providerSessionId: "conv-b",
+      clientTool: "claude",
+    }).session;
+    const codex = sessionHeader(executor, {
+      providerSessionId: "conv-a",
+      clientTool: "codex",
+    }).session;
     expect(convA1).toBe(convA2);
     expect(convA1).not.toBe(convB);
     expect(convA1).not.toBe(codex);
@@ -140,7 +155,10 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
     const executor = getExecutor("opencode");
     const anon = (auth) =>
       sessionHeader(executor, {
-        credentials: makeCredentials({ connectionId: undefined, rawHeaders: { authorization: `Bearer ${auth}` } }),
+        credentials: makeCredentials({
+          connectionId: undefined,
+          rawHeaders: { authorization: `Bearer ${auth}` },
+        }),
         providerSessionId: null,
       }).session;
     expect(anon("stable-key-1")).toBe(anon("stable-key-1"));
@@ -160,16 +178,22 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
     const executor = getExecutor("opencode");
 
     expect(executor.buildHeaders({})["User-Agent"]).toBe("opencode/latest/2.0.26/cli");
-    expect(executor.buildHeaders({ rawHeaders: { "user-agent": "Claude-Code/1.0" } })["User-Agent"]).toBe(
-      "opencode/latest/2.0.26/cli",
-    );
-    for (const ua of ["opencode", "opencode/1.15.0", "opencode/1.18.31 ai-sdk/provider-utils/4.0.40 runtime/bun/1.3.14"]) {
+    expect(
+      executor.buildHeaders({ rawHeaders: { "user-agent": "Claude-Code/1.0" } })["User-Agent"],
+    ).toBe("opencode/latest/2.0.26/cli");
+    for (const ua of [
+      "opencode",
+      "opencode/1.15.0",
+      "opencode/1.18.31 ai-sdk/provider-utils/4.0.40 runtime/bun/1.3.14",
+    ]) {
       expect(executor.buildHeaders({ rawHeaders: { "user-agent": ua } })["User-Agent"]).toBe(
         "opencode/latest/2.0.26/cli",
       );
     }
     expect(
-      executor.buildHeaders({ rawHeaders: { "user-agent": "opencode/latest/2.0.29/desktop" } })["User-Agent"],
+      executor.buildHeaders({ rawHeaders: { "user-agent": "opencode/latest/2.0.29/desktop" } })[
+        "User-Agent"
+      ],
     ).toBe("opencode/latest/2.0.29/desktop");
   });
 
@@ -190,7 +214,11 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
     const executor = getExecutor("opencode");
     const result = await executor.execute({
       model: "muse-spark-1.3-contributor-free",
-      body: { input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] }] },
+      body: {
+        input: [
+          { type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] },
+        ],
+      },
       stream: false,
       credentials: makeCredentials(),
       providerSessionId: "conversation-fetch-test",
@@ -204,7 +232,9 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
   it("applies free-tier read/shell fingerprint on Chat and Responses bodies and handles null bodies", () => {
     const executor = getExecutor("opencode");
     expect(PROVIDERS.opencode?.forceStream).toBe(true);
-    expect(() => executor.transformRequest("muse-spark-1.3-contributor-free", null, false, {})).not.toThrow();
+    expect(() =>
+      executor.transformRequest("muse-spark-1.3-contributor-free", null, false, {}),
+    ).not.toThrow();
     expect(() => executor.transformRequest("big-pickle", undefined, false, {})).not.toThrow();
 
     const chatNoTools = executor.transformRequest("nemotron-3-ultra-free", {
@@ -226,7 +256,14 @@ describe("OpenCode Free executor session and User-Agent headers", () => {
       "muse-spark-1.3-contributor-free(xhigh)",
       {
         input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] }],
-        tools: [{ type: "function", name: "zcode_search", description: "client", parameters: { type: "object", properties: {} } }],
+        tools: [
+          {
+            type: "function",
+            name: "zcode_search",
+            description: "client",
+            parameters: { type: "object", properties: {} },
+          },
+        ],
         tool_choice: "auto",
         reasoning_effort: "xhigh",
       },

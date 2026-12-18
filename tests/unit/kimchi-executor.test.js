@@ -18,7 +18,9 @@ describe("kimchi registry entry", () => {
     });
     expect(kimchiEntry.passthroughModels).toBe(true);
     const ids = kimchiEntry.models.map((m) => m.id);
-    expect(ids).toEqual(expect.arrayContaining(["kimi-k2.7", "minimax-m3", "nemotron-3-ultra-fp4"]));
+    expect(ids).toEqual(
+      expect.arrayContaining(["kimi-k2.7", "minimax-m3", "nemotron-3-ultra-fp4"]),
+    );
     expect(ids.length).toBeGreaterThanOrEqual(5);
   });
 });
@@ -72,7 +74,9 @@ describe("KimchiExecutor.transformRequest", () => {
     expect(out.messages[2]).toEqual({ role: "assistant", content: "hello" });
 
     expect(() => executor.transformRequest("kimi-k2.7", {}, false, {})).not.toThrow();
-    expect(() => executor.transformRequest("kimi-k2.7", { messages: null }, false, {})).not.toThrow();
+    expect(() =>
+      executor.transformRequest("kimi-k2.7", { messages: null }, false, {}),
+    ).not.toThrow();
     expect(() => executor.transformRequest("kimi-k2.7", { messages: [] }, false, {})).not.toThrow();
   });
 });

@@ -99,9 +99,7 @@ describe("DefaultExecutor URL and header contracts", () => {
   it("applies custom provider header hooks and compatible-node URL/header rules", () => {
     for (const baseUrl of ["https://custom.example.com/v1", "https://custom.example.com/v1/"]) {
       for (const isResponses of [false, true]) {
-        const id = isResponses
-          ? "openai-compatible-responses-test"
-          : "openai-compatible-chat-test";
+        const id = isResponses ? "openai-compatible-responses-test" : "openai-compatible-chat-test";
         const ex = new DefaultExecutor(id);
         const url = ex.buildUrl("m", true, 0, {
           apiKey: "sk-x",

@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { openIsolatedDb, saveAndFlushRequestDetailAssumingSyncSqlite } from "./helpers/libSharedDb.js";
+import {
+  openIsolatedDb,
+  saveAndFlushRequestDetailAssumingSyncSqlite,
+} from "./helpers/libSharedDb.js";
 
 let handle;
 let sqliteDb;

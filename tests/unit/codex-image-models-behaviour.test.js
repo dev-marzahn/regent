@@ -31,14 +31,16 @@ describe("Codex GPT-6 image models", () => {
         },
       },
     ];
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        events
-          .map(({ event, data }) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-          .join(""),
-        { headers: { "Content-Type": "text/event-stream" } },
-      ),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          events
+            .map(({ event, data }) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     vi.stubGlobal("fetch", fetchMock);
     const onRequestSuccess = vi.fn();
     const onUsage = vi.fn();

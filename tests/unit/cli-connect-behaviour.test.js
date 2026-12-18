@@ -27,7 +27,10 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 
 describe("connect tool resolution", () => {
   it("resolveTools handles aliases, all, and unknown names", () => {
-    expect(tools.resolveTools(["claude-code", "factory"]).map((t) => t.id)).toEqual(["claude", "droid"]);
+    expect(tools.resolveTools(["claude-code", "factory"]).map((t) => t.id)).toEqual([
+      "claude",
+      "droid",
+    ]);
     expect(tools.resolveTools(["all"]).map((t) => t.id)).toEqual(tools.TOOL_IDS);
     expect(() => tools.resolveTools(["bogus"])).toThrow(/Unknown tool/);
   });
@@ -73,7 +76,11 @@ describe("connect tool writers", () => {
     });
     expect(fs.existsSync(`${f}.bak-regent`)).toBe(true);
     await tool("claude").reset();
-    expect(readJson(f)).toEqual({ theme: "dark", hasCompletedOnboarding: true, env: { KEEP: "1" } });
+    expect(readJson(f)).toEqual({
+      theme: "dark",
+      hasCompletedOnboarding: true,
+      env: { KEEP: "1" },
+    });
   });
 
   it("claude reads JSON with trailing commas while preserving commas inside strings", async () => {
@@ -133,24 +140,38 @@ describe("connect tool writers", () => {
     ).toBeNull();
     expect(await tool("codex").serverModel(wrap(null))).toBeNull();
     expect(
-      tool("opencode").serverModel(wrap(opencodeCurrent({ model: "9router/b", provider: { "9router": {} } }))),
+      tool("opencode").serverModel(
+        wrap(opencodeCurrent({ model: "9router/b", provider: { "9router": {} } })),
+      ),
     ).toBe("b");
     expect(
-      tool("opencode").serverModel(wrap(opencodeCurrent({ model: "anthropic/c", provider: { "9router": {} } }))),
+      tool("opencode").serverModel(
+        wrap(opencodeCurrent({ model: "anthropic/c", provider: { "9router": {} } })),
+      ),
     ).toBeNull();
-    expect(tool("droid").serverModel(wrap(droidCurrent({ customModels: [{ id: "x", model: "n" }] })))).toBeNull();
+    expect(
+      tool("droid").serverModel(wrap(droidCurrent({ customModels: [{ id: "x", model: "n" }] }))),
+    ).toBeNull();
     expect(
       tool("crush").serverModel(
-        wrap(crushCurrent({ providers: { "9router": { base_url: "http://x", models: [{ id: "d" }] } } })),
+        wrap(
+          crushCurrent({
+            providers: { "9router": { base_url: "http://x", models: [{ id: "d" }] } },
+          }),
+        ),
       ),
     ).toBe("d");
     expect(
-      tool("cline").serverModel(wrap(clineCurrent({ actModeApiProvider: "cline", openAiModelId: "e" }))),
+      tool("cline").serverModel(
+        wrap(clineCurrent({ actModeApiProvider: "cline", openAiModelId: "e" })),
+      ),
     ).toBeNull();
     expect(tool("kilo").serverModel).toBeUndefined();
     expect(
       tool("pi").serverModel(
-        wrap(piCurrent({ providers: { "9router": { baseUrl: "http://x", models: [{ id: "f" }] } } })),
+        wrap(
+          piCurrent({ providers: { "9router": { baseUrl: "http://x", models: [{ id: "f" }] } } }),
+        ),
       ),
     ).toBe("f");
     expect(
@@ -234,7 +255,8 @@ describe("connect run()", () => {
     return vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
       const u = String(url);
       if (u.endsWith("/api/auth/login")) return json({ success: true });
-      if (u.endsWith("/api/keys")) return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
+      if (u.endsWith("/api/keys"))
+        return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
       if (u.endsWith("/api/cli-tools/claude-settings")) {
         return json({
           installed: true,
@@ -255,7 +277,8 @@ describe("connect run()", () => {
           },
         });
       }
-      if (u.endsWith("/v1/models")) return json({ data: [{ id: "srv/opus" }, { id: "srv/sonnet" }, { id: "srv/default" }] });
+      if (u.endsWith("/v1/models"))
+        return json({ data: [{ id: "srv/opus" }, { id: "srv/sonnet" }, { id: "srv/default" }] });
       return json({});
     });
   }
@@ -265,11 +288,17 @@ describe("connect run()", () => {
       const u = String(url);
       const json = (b, h) =>
         Promise.resolve(
-          new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json", ...h } }),
+          new Response(JSON.stringify(b), {
+            status: 200,
+            headers: { "content-type": "application/json", ...h },
+          }),
         );
-      if (u.endsWith("/api/auth/login")) return json({ success: true }, { "set-cookie": "auth_token=t" });
-      if (u.endsWith("/api/keys")) return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
-      if (u.includes("/api/cli-tools/")) return Promise.resolve(new Response("nope", { status: 500 }));
+      if (u.endsWith("/api/auth/login"))
+        return json({ success: true }, { "set-cookie": "auth_token=t" });
+      if (u.endsWith("/api/keys"))
+        return json({ keys: [{ name: `cli-${os.hostname()}`, key: MY_KEY, isActive: true }] });
+      if (u.includes("/api/cli-tools/"))
+        return Promise.resolve(new Response("nope", { status: 500 }));
       return json({ data: [] });
     });
   }
@@ -279,9 +308,9 @@ describe("connect run()", () => {
     await expect(connect.run(["--nope"])).rejects.toThrow(/Unknown option/);
     await expect(connect.run(["--tools"])).rejects.toThrow(/Missing value/);
     await expect(connect.run(["http://gw.test", "--no-inherit"])).rejects.toThrow(/Unknown option/);
-    await expect(connect.run(["http://gw.test", "--tools", "bogus", "--password", "x"])).rejects.toThrow(
-      /Unknown tool/,
-    );
+    await expect(
+      connect.run(["http://gw.test", "--tools", "bogus", "--password", "x"]),
+    ).rejects.toThrow(/Unknown tool/);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -340,7 +369,9 @@ describe("connect run()", () => {
         const headers = new Headers({ "content-type": "application/json" });
         headers.append("set-cookie", "other=1; Path=/");
         headers.append("set-cookie", "auth_token=abc.def.ghi; Path=/; HttpOnly");
-        return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200, headers }));
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true }), { status: 200, headers }),
+        );
       }
       if (u.endsWith("/api/keys")) {
         keyHeaders.push(init?.headers?.cookie || init?.headers?.Cookie);
@@ -348,7 +379,9 @@ describe("connect run()", () => {
       return base(url, init);
     });
 
-    expect(await connect.run(["gw.test:20128/extra/path/", "--password", "x", "--tools", "claude"])).toBe(0);
+    expect(
+      await connect.run(["gw.test:20128/extra/path/", "--password", "x", "--tools", "claude"]),
+    ).toBe(0);
     expect(fetchSpy.mock.calls[0][0]).toBe("http://gw.test:20128/api/auth/login");
     expect(keyHeaders).toEqual(["auth_token=abc.def.ghi"]);
     expect(readJson(path.join(home, ".claude", "settings.json")).env.ANTHROPIC_BASE_URL).toBe(
@@ -364,14 +397,18 @@ describe("connect run()", () => {
       if (String(url).endsWith("/api/keys")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ keys: [{ name: `cli-${os.hostname()}`, key: "shortkey", isActive: true }] }),
+            JSON.stringify({
+              keys: [{ name: `cli-${os.hostname()}`, key: "shortkey", isActive: true }],
+            }),
             { status: 200, headers: { "content-type": "application/json" } },
           ),
         );
       }
       return base(url, init);
     });
-    expect(await connect.run(["https://gw.test:20128/a/b/", "--password", "x", "--tools", "claude"])).toBe(0);
+    expect(
+      await connect.run(["https://gw.test:20128/a/b/", "--password", "x", "--tools", "claude"]),
+    ).toBe(0);
     expect(readJson(path.join(home, ".claude", "settings.json")).env.ANTHROPIC_BASE_URL).toBe(
       "https://gw.test:20128/v1",
     );
@@ -382,14 +419,18 @@ describe("connect run()", () => {
 
   it("takes models from the server — nothing hardcoded", async () => {
     mockServer();
-    expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "claude,opencode"])).toBe(0);
+    expect(
+      await connect.run(["http://gw.test", "--password", "x", "--tools", "claude,opencode"]),
+    ).toBe(0);
 
     const env = readJson(path.join(home, ".claude", "settings.json")).env;
     expect(env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe("srv/opus");
     expect(env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe("srv/sonnet[1m]");
     expect(env).not.toHaveProperty("ANTHROPIC_DEFAULT_HAIKU_MODEL");
     expect(env).not.toHaveProperty("ANTHROPIC_DEFAULT_FABLE_MODEL");
-    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe("regent/srv/default");
+    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe(
+      "regent/srv/default",
+    );
 
     const written = fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8");
     expect(written).toContain(MY_KEY);
@@ -404,7 +445,10 @@ describe("connect run()", () => {
   it("clears a stale Claude tier the server no longer sets", async () => {
     const f = path.join(home, ".claude", "settings.json");
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.stringify({ env: { ANTHROPIC_DEFAULT_HAIKU_MODEL: "old/haiku", KEEP: "1" } }));
+    fs.writeFileSync(
+      f,
+      JSON.stringify({ env: { ANTHROPIC_DEFAULT_HAIKU_MODEL: "old/haiku", KEEP: "1" } }),
+    );
     mockServer();
     await connect.run(["http://gw.test", "--password", "x", "--tools", "claude"]);
     const env = readJson(f).env;
@@ -416,31 +460,53 @@ describe("connect run()", () => {
     const fetchSpy = mockServer();
     const base = fetchSpy.getMockImplementation();
     const json = (b) =>
-      Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } }));
+      Promise.resolve(
+        new Response(JSON.stringify(b), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
     fetchSpy.mockImplementation((url) => {
       const u = String(url);
       const cur = (models) => ({
         installed: true,
         current: { baseUrl: "http://127.0.0.1:20128/v1", hasKey: true, models },
       });
-      if (u.endsWith("/api/cli-tools/codex-settings")) return json(cur({ model: "srv/codex", subagent: null }));
-      if (u.endsWith("/api/cli-tools/droid-settings")) return json(cur({ models: ["srv/droid"], active: "srv/droid" }));
+      if (u.endsWith("/api/cli-tools/codex-settings"))
+        return json(cur({ model: "srv/codex", subagent: null }));
+      if (u.endsWith("/api/cli-tools/droid-settings"))
+        return json(cur({ models: ["srv/droid"], active: "srv/droid" }));
       if (u.endsWith("/api/cli-tools/cline-settings")) return json(cur({ model: "srv/cline" }));
-      if (u.endsWith("/api/cli-tools/crush-settings")) return json({ installed: false, config: null });
+      if (u.endsWith("/api/cli-tools/crush-settings"))
+        return json({ installed: false, config: null });
       return base(url);
     });
 
-    expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "codex,droid,cline,crush,kilo"])).toBe(0);
+    expect(
+      await connect.run([
+        "http://gw.test",
+        "--password",
+        "x",
+        "--tools",
+        "codex,droid,cline,crush,kilo",
+      ]),
+    ).toBe(0);
 
-    expect(fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8")).toContain('model = "srv/codex"');
-    expect(readJson(path.join(home, ".factory", "settings.json")).customModels[0].model).toBe("srv/droid");
-    expect(readJson(path.join(home, ".cline", "data", "globalState.json")).openAiModelId).toBe("srv/cline");
-    expect(readJson(path.join(home, ".config", "crush", "crush.json")).providers.regent.models[0].id).toBe(
-      "srv/default",
+    expect(fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8")).toContain(
+      'model = "srv/codex"',
     );
-    expect(readJson(path.join(home, ".local", "share", "kilo", "auth.json"))["openai-compatible"].model).toBe(
-      "srv/default",
+    expect(readJson(path.join(home, ".factory", "settings.json")).customModels[0].model).toBe(
+      "srv/droid",
     );
+    expect(readJson(path.join(home, ".cline", "data", "globalState.json")).openAiModelId).toBe(
+      "srv/cline",
+    );
+    expect(
+      readJson(path.join(home, ".config", "crush", "crush.json")).providers.regent.models[0].id,
+    ).toBe("srv/default");
+    expect(
+      readJson(path.join(home, ".local", "share", "kilo", "auth.json"))["openai-compatible"].model,
+    ).toBe("srv/default");
 
     for (const f of [
       path.join(home, ".codex", "config.toml"),
@@ -463,17 +529,37 @@ describe("connect run()", () => {
 
   it("--model overrides every non-Claude tool's server value", async () => {
     mockServer();
-    await connect.run(["http://gw.test", "--password", "x", "--tools", "opencode,kilo", "--model", "mine/all"]);
-    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe("regent/mine/all");
-    expect(readJson(path.join(home, ".local", "share", "kilo", "auth.json"))["openai-compatible"].model).toBe(
+    await connect.run([
+      "http://gw.test",
+      "--password",
+      "x",
+      "--tools",
+      "opencode,kilo",
+      "--model",
       "mine/all",
+    ]);
+    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe(
+      "regent/mine/all",
     );
+    expect(
+      readJson(path.join(home, ".local", "share", "kilo", "auth.json"))["openai-compatible"].model,
+    ).toBe("mine/all");
   });
 
   it("an explicit tier flag beats the server's value", async () => {
     mockServer();
-    await connect.run(["http://gw.test", "--password", "x", "--tools", "claude", "--opus", "mine/opus"]);
-    expect(readJson(path.join(home, ".claude", "settings.json")).env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe("mine/opus");
+    await connect.run([
+      "http://gw.test",
+      "--password",
+      "x",
+      "--tools",
+      "claude",
+      "--opus",
+      "mine/opus",
+    ]);
+    expect(
+      readJson(path.join(home, ".claude", "settings.json")).env.ANTHROPIC_DEFAULT_OPUS_MODEL,
+    ).toBe("mine/opus");
   });
 
   it("server config unreadable: Claude still gets URL + key, tiers left unset", async () => {
@@ -489,9 +575,23 @@ describe("connect run()", () => {
     unreadableServer();
     expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "opencode"])).toBe(1);
     expect(fs.existsSync(path.join(home, ".config", "opencode", "opencode.json"))).toBe(false);
-    expect(console.log.mock.calls.map((c) => c[0]).some((l) => String(l).includes("skipped"))).toBe(true);
-    expect(await connect.run(["http://gw.test", "--password", "x", "--tools", "opencode", "--model", "mine/m"])).toBe(0);
-    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe("regent/mine/m");
+    expect(console.log.mock.calls.map((c) => c[0]).some((l) => String(l).includes("skipped"))).toBe(
+      true,
+    );
+    expect(
+      await connect.run([
+        "http://gw.test",
+        "--password",
+        "x",
+        "--tools",
+        "opencode",
+        "--model",
+        "mine/m",
+      ]),
+    ).toBe(0);
+    expect(readJson(path.join(home, ".config", "opencode", "opencode.json")).model).toBe(
+      "regent/mine/m",
+    );
   });
 
   describe("saved password", () => {
@@ -522,19 +622,31 @@ describe("connect run()", () => {
         .filter(([u]) => String(u).endsWith("/api/auth/login"))
         .map(([, init]) => JSON.parse(init.body).password);
 
-    it.each(storage)("--save stores the password owner-only under $name and later runs reuse it", async (where) => {
-      selectStorage(where);
-      const fetchSpy = mockServer();
-      expect(await connect.run(["http://gw.test", "--password", 's3cr"et', "--save", "--tools", "claude"])).toBe(0);
+    it.each(storage)(
+      "--save stores the password owner-only under $name and later runs reuse it",
+      async (where) => {
+        selectStorage(where);
+        const fetchSpy = mockServer();
+        expect(
+          await connect.run([
+            "http://gw.test",
+            "--password",
+            's3cr"et',
+            "--save",
+            "--tools",
+            "claude",
+          ]),
+        ).toBe(0);
 
-      const files = savedFiles(where.root());
-      expect(files).toHaveLength(1);
-      if (process.platform !== "win32") expect(fs.statSync(files[0]).mode & 0o777).toBe(0o600);
+        const files = savedFiles(where.root());
+        expect(files).toHaveLength(1);
+        if (process.platform !== "win32") expect(fs.statSync(files[0]).mode & 0o777).toBe(0o600);
 
-      fetchSpy.mockClear();
-      expect(await connect.run(["http://gw.test", "--tools", "claude"])).toBe(0);
-      expect(loginPasswords(fetchSpy)).toEqual(['s3cr"et']);
-    });
+        fetchSpy.mockClear();
+        expect(await connect.run(["http://gw.test", "--tools", "claude"])).toBe(0);
+        expect(loginPasswords(fetchSpy)).toEqual(['s3cr"et']);
+      },
+    );
 
     it("a saved password is bound to its server and never offered to another host", async () => {
       selectStorage(storage[0]);
@@ -542,7 +654,9 @@ describe("connect run()", () => {
       await connect.run(["http://gw.test", "--password", "s3cret", "--save", "--tools", "claude"]);
 
       fetchSpy.mockClear();
-      await expect(connect.run(["http://evil.test", "--tools", "claude"])).rejects.toThrow(/Password required/);
+      await expect(connect.run(["http://evil.test", "--tools", "claude"])).rejects.toThrow(
+        /Password required/,
+      );
       expect(loginPasswords(fetchSpy)).toEqual([]);
     });
 
@@ -558,7 +672,10 @@ describe("connect run()", () => {
       const fetchSpy = mockServer();
       await connect.run(["http://gw.test", "--password", "x", "--save", "--tools", "claude"]);
       const [file] = savedFiles(dataDir);
-      fs.writeFileSync(file, "NINE_ROUTER_SERVER=http://gw.test\nNINE_ROUTER_PASSWORD=bare-value\n");
+      fs.writeFileSync(
+        file,
+        "NINE_ROUTER_SERVER=http://gw.test\nNINE_ROUTER_PASSWORD=bare-value\n",
+      );
 
       fetchSpy.mockClear();
       expect(await connect.run(["http://gw.test", "--tools", "claude"])).toBe(0);

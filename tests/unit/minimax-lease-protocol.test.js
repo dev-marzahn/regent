@@ -57,7 +57,9 @@ describe("lease wire protocol: frame codec", () => {
   });
 
   it("rejects out-of-bounds payloads and non-JSON frames", () => {
-    expect(() => encodeFrame({ big: "x".repeat(AUTH_LEASE_MAX_FRAME_BYTES) })).toThrow(AuthLeaseError);
+    expect(() => encodeFrame({ big: "x".repeat(AUTH_LEASE_MAX_FRAME_BYTES) })).toThrow(
+      AuthLeaseError,
+    );
 
     const bad = Buffer.alloc(8);
     bad.writeUInt32BE(0, 0);
@@ -105,7 +107,9 @@ describe("lease platform gate", () => {
     const readSpy = vi.spyOn(fs, "readFileSync");
     const connectSpy = vi.spyOn(net, "connect");
     Object.defineProperty(process, "platform", { ...realPlatform, value: "win32" });
-    await expect(requestLease("C:\\Users\\u\\.minimax")).rejects.toMatchObject({ code: "UNSUPPORTED_PLATFORM" });
+    await expect(requestLease("C:\\Users\\u\\.minimax")).rejects.toMatchObject({
+      code: "UNSUPPORTED_PLATFORM",
+    });
     expect(readSpy).not.toHaveBeenCalled();
     expect(connectSpy).not.toHaveBeenCalled();
     readSpy.mockRestore();
@@ -116,7 +120,11 @@ describe("lease platform gate", () => {
 describe("lease token manager", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const fresh = (token) => ({ accessToken: token, expiresAtMs: Date.now() + 5 * 60 * 1000, generation: 1 });
+  const fresh = (token) => ({
+    accessToken: token,
+    expiresAtMs: Date.now() + 5 * 60 * 1000,
+    generation: 1,
+  });
 
   it("caches fresh leases, re-leases inside 60s margin, and drops cache on invalidate", async () => {
     const seq = [fresh("t1"), fresh("t2")];
@@ -131,7 +139,10 @@ describe("lease token manager", () => {
     expect((await manager.getToken("/data")).accessToken).toBe("t2");
     expect(leaseFn).toHaveBeenCalledTimes(2);
 
-    const expiringSeq = [{ accessToken: "e1", expiresAtMs: Date.now() + 30 * 1000, generation: 1 }, fresh("e2")];
+    const expiringSeq = [
+      { accessToken: "e1", expiresAtMs: Date.now() + 30 * 1000, generation: 1 },
+      fresh("e2"),
+    ];
     const expiringFn = vi.fn(async () => expiringSeq.shift());
     const expiringManager = createTokenManager({ requestLease: expiringFn });
     await expiringManager.getToken("/data");
@@ -174,10 +185,14 @@ describe("mcode data dir, broker trust, and reply validation", () => {
     expect(isLeaseConnection(null)).toBe(false);
 
     process.env.MINIMAX_DESKTOP_DATA_DIR = "/env/dir";
-    expect(resolveMcodeDataDir({ providerSpecificData: { mcodeDataDir: "/conn/dir" } })).toBe(path.resolve("/env/dir"));
+    expect(resolveMcodeDataDir({ providerSpecificData: { mcodeDataDir: "/conn/dir" } })).toBe(
+      path.resolve("/env/dir"),
+    );
     expect(resolveMcodeDataDir({ providerSpecificData: {} })).toBe(path.resolve("/env/dir"));
     delete process.env.MINIMAX_DESKTOP_DATA_DIR;
-    expect(resolveMcodeDataDir({ providerSpecificData: { mcodeDataDir: "/var/run" } })).toBe(DEFAULT_MCODE_DATA_DIR);
+    expect(resolveMcodeDataDir({ providerSpecificData: { mcodeDataDir: "/var/run" } })).toBe(
+      DEFAULT_MCODE_DATA_DIR,
+    );
     expect(resolveMcodeDataDir({})).toBe(DEFAULT_MCODE_DATA_DIR);
   });
 
@@ -190,13 +205,16 @@ describe("mcode data dir, broker trust, and reply validation", () => {
       isFile: () => over.kind === "file",
       ...over,
     });
-    const check = (entry, kind, s) => assertOwnedByCurrentUser(entry, kind, { uid: 501, lstat: () => s });
+    const check = (entry, kind, s) =>
+      assertOwnedByCurrentUser(entry, kind, { uid: 501, lstat: () => s });
 
     expect(() => check("/d", "dir", stat({ kind: "dir" }))).not.toThrow();
     expect(() => check("/s", "socket", stat({ kind: "socket", mode: 0o755 }))).not.toThrow();
     expect(() => check("/c", "file", stat({ kind: "file", mode: 0o600 }))).not.toThrow();
 
-    expect(() => check("/s", "socket", stat({ kind: "socket", uid: 0 }))).toThrow(/not owned by this user/);
+    expect(() => check("/s", "socket", stat({ kind: "socket", uid: 0 }))).toThrow(
+      /not owned by this user/,
+    );
     expect(() => check("/d", "dir", stat({ kind: "dir", mode: 0o777 }))).toThrow(AuthLeaseError);
     expect(() => check("/d", "dir", stat({ kind: "dir", mode: 0o720 }))).toThrow(AuthLeaseError);
     expect(() => check("/c", "file", stat({ kind: "symlink" }))).toThrow(AuthLeaseError);
@@ -220,7 +238,9 @@ describe("mcode data dir, broker trust, and reply validation", () => {
 
   it("accepts printable tokens with numeric expiry and rejects invalid tokens or expiries", () => {
     const exp = Date.now() + 300000;
-    expect(validateLeaseResult({ accessToken: "eyJ.abc-_", expiresAtMs: exp, generation: 2 })).toEqual({
+    expect(
+      validateLeaseResult({ accessToken: "eyJ.abc-_", expiresAtMs: exp, generation: 2 }),
+    ).toEqual({
       accessToken: "eyJ.abc-_",
       expiresAtMs: exp,
       generation: 2,
@@ -239,33 +259,51 @@ describe("mcode data dir, broker trust, and reply validation", () => {
       ),
       { numRuns: 30 },
     );
-    expect(() => validateLeaseResult({ accessToken: "x".repeat(16 * 1024 + 1), expiresAtMs: exp })).toThrow(
-      AuthLeaseError,
-    );
+    expect(() =>
+      validateLeaseResult({ accessToken: "x".repeat(16 * 1024 + 1), expiresAtMs: exp }),
+    ).toThrow(AuthLeaseError);
     expect(() => validateLeaseResult({ accessToken: "t", expiresAtMs: "soon" })).toThrow(/expiry/);
   });
 
   it.each([undefined, "", 42])("rejects non-token value %o", (accessToken) => {
-    expect(() => validateLeaseResult({ accessToken, expiresAtMs: Date.now() + 300000 })).toThrow(AuthLeaseError);
+    expect(() => validateLeaseResult({ accessToken, expiresAtMs: Date.now() + 300000 })).toThrow(
+      AuthLeaseError,
+    );
   });
 });
 
 describe("MinimaxCodeExecutor lease wiring", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    fetchMock.mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    fetchMock.mockResolvedValue(
+      new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+    );
   });
 
   it("borrows a leased token for mcode-lease connections and leaves oauth credentials untouched", async () => {
-    getLeaseTokenMock.mockResolvedValue({ accessToken: "leased-1", expiresAtMs: Date.now() + 300000, generation: 3 });
+    getLeaseTokenMock.mockResolvedValue({
+      accessToken: "leased-1",
+      expiresAtMs: Date.now() + 300000,
+      generation: 3,
+    });
     const ex = new MinimaxCodeExecutor("minimax-code");
 
-    await ex.execute({ model: "MiniMax-M3", body: { messages: [] }, stream: false, credentials: { authType: "mcode-lease" } });
-    expect(getLeaseTokenMock).toHaveBeenCalledWith(expect.objectContaining({ authType: "mcode-lease" }), undefined);
+    await ex.execute({
+      model: "MiniMax-M3",
+      body: { messages: [] },
+      stream: false,
+      credentials: { authType: "mcode-lease" },
+    });
+    expect(getLeaseTokenMock).toHaveBeenCalledWith(
+      expect.objectContaining({ authType: "mcode-lease" }),
+      undefined,
+    );
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer leased-1");
 
     vi.clearAllMocks();
-    fetchMock.mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    fetchMock.mockResolvedValue(
+      new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+    );
     await ex.execute({
       model: "MiniMax-M3",
       body: { messages: [] },
@@ -279,8 +317,15 @@ describe("MinimaxCodeExecutor lease wiring", () => {
   it("refreshes lease connections via invalidate+lease, fails over on unavailable broker, and keeps oauth refresh", async () => {
     const ex = new MinimaxCodeExecutor("minimax-code");
 
-    getLeaseTokenMock.mockResolvedValueOnce({ accessToken: "leased-2", expiresAtMs: Date.now() + 300000, generation: 4 });
-    expect(await ex.refreshCredentials({ authType: "mcode-lease" })).toEqual({ accessToken: "leased-2", leasedToken: true });
+    getLeaseTokenMock.mockResolvedValueOnce({
+      accessToken: "leased-2",
+      expiresAtMs: Date.now() + 300000,
+      generation: 4,
+    });
+    expect(await ex.refreshCredentials({ authType: "mcode-lease" })).toEqual({
+      accessToken: "leased-2",
+      leasedToken: true,
+    });
     expect(invalidateLeaseTokenMock).toHaveBeenCalled();
     expect(refreshMiniMaxMock).not.toHaveBeenCalled();
 
@@ -288,7 +333,10 @@ describe("MinimaxCodeExecutor lease wiring", () => {
     expect(await ex.refreshCredentials({ authType: "mcode-lease" })).toBeNull();
 
     refreshMiniMaxMock.mockResolvedValueOnce({ accessToken: "a", refreshToken: "r2" });
-    expect(await ex.refreshCredentials({ authType: "oauth", refreshToken: "r1" })).toEqual({ accessToken: "a", refreshToken: "r2" });
+    expect(await ex.refreshCredentials({ authType: "oauth", refreshToken: "r1" })).toEqual({
+      accessToken: "a",
+      refreshToken: "r2",
+    });
     expect(refreshMiniMaxMock).toHaveBeenCalledWith("minimax-code", "r1", undefined);
   });
 });
@@ -328,7 +376,10 @@ describe.skipIf(process.platform === "win32")("requestLease over a unix socket",
     let seen;
     await startBroker((req) => {
       seen = req;
-      return encodeFrame({ ok: true, result: { accessToken: "tok-1", expiresAtMs: Date.now() + 300000, generation: 7 } });
+      return encodeFrame({
+        ok: true,
+        result: { accessToken: "tok-1", expiresAtMs: Date.now() + 300000, generation: 7 },
+      });
     });
     const lease = await requestLease(dataDir);
     expect(lease).toMatchObject({ accessToken: "tok-1", generation: 7 });
@@ -353,7 +404,9 @@ describe.skipIf(process.platform === "win32")("requestLease over a unix socket",
     await expect(requestLease(dataDir)).rejects.toMatchObject({ code: "PROTOCOL_MISMATCH" });
     await stopBroker();
 
-    await startBroker(() => encodeFrame({ ok: true, result: { accessToken: "t", expiresAtMs: Date.now() + 300000 } }));
+    await startBroker(() =>
+      encodeFrame({ ok: true, result: { accessToken: "t", expiresAtMs: Date.now() + 300000 } }),
+    );
     fs.chmodSync(path.join(dataDir, "run"), 0o777);
     await expect(requestLease(dataDir)).rejects.toMatchObject({ code: "BROKER_UNTRUSTED" });
   });

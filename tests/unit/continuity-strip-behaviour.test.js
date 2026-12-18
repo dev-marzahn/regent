@@ -13,7 +13,9 @@ describe("stripContinuityFields (outbound boundary)", () => {
           reasoning_content: "thinking",
           encrypted_content: "B".repeat(500),
           reasoning_encrypted_content: "alias",
-          tool_calls: [{ id: "call_1", type: "function", function: { name: "shell", arguments: "{}" } }],
+          tool_calls: [
+            { id: "call_1", type: "function", function: { name: "shell", arguments: "{}" } },
+          ],
         },
       ],
     };
@@ -48,7 +50,13 @@ describe("stripContinuityFields (outbound boundary)", () => {
             summary: [{ type: "summary_text", text: "thinking" }],
             encrypted_content: "B".repeat(256),
           },
-          { type: "function_call", id: "fc_1", call_id: "call_1", name: "shell", arguments: '{"command":"echo hi"}' },
+          {
+            type: "function_call",
+            id: "fc_1",
+            call_id: "call_1",
+            name: "shell",
+            arguments: '{"command":"echo hi"}',
+          },
           { type: "function_call_output", call_id: "call_1", output: "hi" },
           { role: "user", content: [{ type: "input_text", text: "Now run: echo bye" }] },
         ],
@@ -57,7 +65,11 @@ describe("stripContinuityFields (outbound boundary)", () => {
             type: "function",
             name: "shell",
             description: "Run a shell command",
-            parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+            parameters: {
+              type: "object",
+              properties: { command: { type: "string" } },
+              required: ["command"],
+            },
           },
         ],
       },
@@ -66,6 +78,12 @@ describe("stripContinuityFields (outbound boundary)", () => {
     );
     stripContinuityFields(translated);
     expect(JSON.stringify(translated)).not.toContain("encrypted_content");
-    expect(translated.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "user"]);
+    expect(translated.messages.map((m) => m.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+      "user",
+    ]);
   });
 });

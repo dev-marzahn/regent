@@ -95,9 +95,9 @@ describe("Windsurf protocol and executor", () => {
         const frame = grpcWebFrame(payload);
         expect(frame.length).toBe(5 + payload.length);
         expect(frame[0]).toBe(0x00);
-        expect(new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(1, false)).toBe(
-          payload.length,
-        );
+        expect(
+          new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(1, false),
+        ).toBe(payload.length);
         expect(Array.from(frame.slice(5))).toEqual(Array.from(payload));
       }),
     );
@@ -127,7 +127,9 @@ describe("Windsurf protocol and executor", () => {
       kind: "content",
       text: "hello world",
     });
-    expect(decodeCompletionChunk(encodeLenField(4, encodeStringField(1, "quota exhausted")))).toEqual({
+    expect(
+      decodeCompletionChunk(encodeLenField(4, encodeStringField(1, "quota exhausted"))),
+    ).toEqual({
       kind: "error",
       message: "quota exhausted",
     });

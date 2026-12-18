@@ -178,14 +178,15 @@ describe("Gemini native v1beta endpoint", () => {
         providerSpecificData: {},
       });
     mocks.markAccountUnavailable.mockResolvedValueOnce({ shouldFallback: true });
-    global.fetch
-      .mockRejectedValueOnce(timeoutError)
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: "pcm" } }] } }] }), {
+    global.fetch.mockRejectedValueOnce(timeoutError).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: "pcm" } }] } }] }),
+        {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        }),
-      );
+        },
+      ),
+    );
 
     const response = await post(TTS_PATH, audioBody());
 
@@ -252,18 +253,21 @@ describe("Gemini native v1beta endpoint", () => {
       body: audioBody(),
       routedModel: "openai/gpt-4o-mini-tts",
     },
-  ])("routes $name through chat conversion and returns a Gemini response", async ({ requestPath, segments, body, routedModel }) => {
-    const response = await post(requestPath, body, segments);
-    const json = await response.json();
+  ])(
+    "routes $name through chat conversion and returns a Gemini response",
+    async ({ requestPath, segments, body, routedModel }) => {
+      const response = await post(requestPath, body, segments);
+      const json = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(json.candidates[0].content.parts).toEqual([{ text: "chat" }]);
-    expect(json.candidates[0].finishReason).toBe("STOP");
-    expect(mocks.handleChat).toHaveBeenCalledTimes(1);
-    const forwarded = await mocks.handleChat.mock.calls[0][0].json();
-    expect(forwarded.model).toBe(routedModel);
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(200);
+      expect(json.candidates[0].content.parts).toEqual([{ text: "chat" }]);
+      expect(json.candidates[0].finishReason).toBe("STOP");
+      expect(mocks.handleChat).toHaveBeenCalledTimes(1);
+      const forwarded = await mocks.handleChat.mock.calls[0][0].json();
+      expect(forwarded.model).toBe(routedModel);
+      expect(global.fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it("converts an OpenAI SSE stream into Gemini SSE with reasoning parts and usage metadata", async () => {
     const usage = {
@@ -277,14 +281,19 @@ describe("Gemini native v1beta endpoint", () => {
       { choices: [{ delta: { content: "hi" }, finish_reason: "stop" }], usage },
     ];
     mocks.handleChat.mockResolvedValueOnce(
-      new Response(`${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("")}data: [DONE]\n\n`, {
-        headers: { "Content-Type": "text/event-stream" },
-      }),
+      new Response(
+        `${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("")}data: [DONE]\n\n`,
+        {
+          headers: { "Content-Type": "text/event-stream" },
+        },
+      ),
     );
 
-    const stream = await post("gemini-2.5-flash:streamGenerateContent?alt=sse", { contents: [{ parts: [{ text: "hello" }] }] }, [
-      "gemini-2.5-flash:streamGenerateContent",
-    ]);
+    const stream = await post(
+      "gemini-2.5-flash:streamGenerateContent?alt=sse",
+      { contents: [{ parts: [{ text: "hello" }] }] },
+      ["gemini-2.5-flash:streamGenerateContent"],
+    );
     const events = (await stream.text())
       .split(/\r?\n/)
       .filter((l) => l.startsWith("data: "))
@@ -310,7 +319,9 @@ describe("Gemini native v1beta endpoint", () => {
     };
     mocks.handleChat.mockResolvedValueOnce(openAIChatResponse({ usage }));
 
-    const response = await post("gemini-2.5-flash:generateContent", { contents: [{ parts: [{ text: "hello" }] }] });
+    const response = await post("gemini-2.5-flash:generateContent", {
+      contents: [{ parts: [{ text: "hello" }] }],
+    });
 
     expect((await response.json()).usageMetadata).toEqual({
       promptTokenCount: 10,

@@ -4,7 +4,10 @@ import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.j
 import { getThinkingLevels } from "../../open-sse/providers/thinkingLevels.js";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { createMinimaxCodeProvider } from "../../src/lib/oauth/providers/minimax-code-shared.js";
-import { MinimaxCodeExecutor, normalizeQuotaResponse } from "../../open-sse/executors/minimax-code.js";
+import {
+  MinimaxCodeExecutor,
+  normalizeQuotaResponse,
+} from "../../open-sse/executors/minimax-code.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { refreshMiniMaxCodeToken } from "../../open-sse/services/tokenRefresh.js";
 
@@ -27,7 +30,9 @@ describe("minimax-code registry wiring", () => {
     expect(t.baseUrl).toBe("https://agent.minimax.io/mavis/api/v1/llm/v1/messages");
     expect(t.thinkingFormat).toBe("claude-adaptive");
     expect(PROVIDER_OAUTH["minimax-code"].tokenUrl).toBe("https://account.minimax.cn/oauth2/token");
-    expect(PROVIDER_OAUTH["minimax-code-global"].tokenUrl).toBe("https://account.minimax.io/oauth2/token");
+    expect(PROVIDER_OAUTH["minimax-code-global"].tokenUrl).toBe(
+      "https://account.minimax.io/oauth2/token",
+    );
     expect(PROVIDER_OAUTH["minimax-code"].refreshLeadMs).toBe(10 * 60 * 1000);
   });
 });
@@ -157,16 +162,22 @@ describe("minimax-code OAuth device flow", () => {
   });
 
   it("maps MiniMax poll status envelopes to OAuth error fields", async () => {
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ status: "pending" }), { status: 200 }));
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ status: "pending" }), { status: 200 }),
+    );
     let r = await provider.pollToken(provider.config, "dev-1", "verifier", {});
     expect(r.ok).toBe(true);
     expect(r.data.error).toBe("authorization_pending");
 
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ status: "slow_down" }), { status: 200 }));
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ status: "slow_down" }), { status: 200 }),
+    );
     r = await provider.pollToken(provider.config, "dev-1", "verifier", {});
     expect(r.data.error).toBe("slow_down");
 
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: "authorization_pending" }), { status: 400 }));
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ error: "authorization_pending" }), { status: 400 }),
+    );
     r = await provider.pollToken(provider.config, "dev-1", "verifier", {});
     expect(r.data.error).toBe("authorization_pending");
   });
@@ -223,8 +234,12 @@ describe("minimax-code refresh handler and executor", () => {
   });
 
   it("returns invalid_grant on 400 reuse and null on transient 5xx failures", async () => {
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
-    expect(await refreshMiniMaxCodeToken("minimax-code", "spent")).toEqual({ error: "invalid_grant" });
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }),
+    );
+    expect(await refreshMiniMaxCodeToken("minimax-code", "spent")).toEqual({
+      error: "invalid_grant",
+    });
 
     globalThis.fetch = vi.fn(async () => new Response("boom", { status: 502 }));
     expect(await refreshMiniMaxCodeToken("minimax-code", "r-transient")).toBeNull();
@@ -284,11 +299,17 @@ describe("minimax-code executor quota normalization", () => {
   });
 
   it("passes non-quota 403, 429, and 500 statuses through intact", async () => {
-    const authRes = await normalizeQuotaResponse(jsonResponse(403, { error: { message: "invalid token" } }));
+    const authRes = await normalizeQuotaResponse(
+      jsonResponse(403, { error: { message: "invalid token" } }),
+    );
     expect(authRes.status).toBe(403);
     expect((await authRes.json()).error.message).toBe("invalid token");
 
-    expect((await normalizeQuotaResponse(jsonResponse(429, { error: { message: "slow down" } }))).status).toBe(429);
-    expect((await normalizeQuotaResponse(jsonResponse(500, { error: { message: "x" } }))).status).toBe(500);
+    expect(
+      (await normalizeQuotaResponse(jsonResponse(429, { error: { message: "slow down" } }))).status,
+    ).toBe(429);
+    expect(
+      (await normalizeQuotaResponse(jsonResponse(500, { error: { message: "x" } }))).status,
+    ).toBe(500);
   });
 });

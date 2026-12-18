@@ -30,9 +30,7 @@ import {
 } from "../../open-sse/shared/qoder/attachments.js";
 import { qoderInferenceBase } from "../../open-sse/shared/qoder/constants.js";
 
-const ALLOWED_CHARS = new Set(
-  "_doRTgHZBKcGVjlvpC,@aFSx#DPuNJme&i*MzLOEn)sUrthbf%Y^w.(kIQyXqWA!$",
-);
+const ALLOWED_CHARS = new Set("_doRTgHZBKcGVjlvpC,@aFSx#DPuNJme&i*MzLOEn)sUrthbf%Y^w.(kIQyXqWA!$");
 
 describe("Qoder model map, encoding, and inference base", () => {
   it("exposes qmodel_latest in QODER_MODEL_MAP and PROVIDER_MODELS.qd", () => {
@@ -98,7 +96,9 @@ describe("QoderService PKCE, device flow, and expiry parsing", () => {
     const future = Date.now() + 60_000;
     expect(QoderService.parseExpiry(future, undefined)).toBe(future);
     expect(QoderService.parseExpiry(String(future), undefined)).toBe(future);
-    expect(QoderService.parseExpiry("2030-01-02T03:04:05Z", undefined)).toBe(Date.parse("2030-01-02T03:04:05Z"));
+    expect(QoderService.parseExpiry("2030-01-02T03:04:05Z", undefined)).toBe(
+      Date.parse("2030-01-02T03:04:05Z"),
+    );
     expect(QoderService.parseExpiry("1700000000", undefined)).toBe(1_700_000_000);
 
     const before = Date.now();
@@ -130,10 +130,23 @@ describe("buildCosyHeaders", () => {
   it("emits all required Cosy headers, MD5 body hash, stripped sigPath, and fresh request id", () => {
     const emptyHeaders = buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, creds);
     for (const key of [
-      "Authorization", "Cosy-Key", "Cosy-User", "Cosy-Date", "Cosy-Version",
-      "Cosy-Machineid", "Cosy-Machinetoken", "Cosy-Machinetype", "Cosy-Machineos",
-      "Cosy-Clienttype", "Cosy-Clientip", "Cosy-Bodyhash", "Cosy-Bodylength",
-      "Cosy-Sigpath", "Cosy-Data-Policy", "Login-Version", "X-Request-Id",
+      "Authorization",
+      "Cosy-Key",
+      "Cosy-User",
+      "Cosy-Date",
+      "Cosy-Version",
+      "Cosy-Machineid",
+      "Cosy-Machinetoken",
+      "Cosy-Machinetype",
+      "Cosy-Machineos",
+      "Cosy-Clienttype",
+      "Cosy-Clientip",
+      "Cosy-Bodyhash",
+      "Cosy-Bodylength",
+      "Cosy-Sigpath",
+      "Cosy-Data-Policy",
+      "Login-Version",
+      "X-Request-Id",
     ]) {
       expect(emptyHeaders[key], `missing header ${key}`).toBeDefined();
     }
@@ -199,16 +212,19 @@ describe("buildCosyHeaders", () => {
     expect(headers.Authorization.split(".")[2]).toBe("2a897e2958a0b35a8032f2e0ecd5f318");
     expect(defaultHeaders.Authorization.split(".")[2]).toBe("c920017364f20ba77c2a18c4ed276e75");
 
-    const autoMachine = buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, { ...creds, machineId: "" });
+    const autoMachine = buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, {
+      ...creds,
+      machineId: "",
+    });
     expect(autoMachine["Cosy-Machineid"]).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
-    expect(() => buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, { ...creds, userId: "" })).toThrow(
-      /user id is empty/,
-    );
-    expect(() => buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, { ...creds, authToken: "" })).toThrow(
-      /auth token is empty/,
-    );
+    expect(() =>
+      buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, { ...creds, userId: "" }),
+    ).toThrow(/user id is empty/);
+    expect(() =>
+      buildCosyHeaders(Buffer.alloc(0), QODER_MODEL_LIST_URL, { ...creds, authToken: "" }),
+    ).toThrow(/auth token is empty/);
   });
 });
 
@@ -266,7 +282,10 @@ describe("Qoder usage canonicalization and attachment rewriting", () => {
         role: "user",
         content: [
           { type: "text", text: "read this" },
-          { type: "file", file: { filename: "big.pdf", file_data: `data:application/pdf;base64,${pdfB64}` } },
+          {
+            type: "file",
+            file: { filename: "big.pdf", file_data: `data:application/pdf;base64,${pdfB64}` },
+          },
         ],
       },
     ];
@@ -279,7 +298,12 @@ describe("Qoder usage canonicalization and attachment rewriting", () => {
     expect(JSON.stringify(fileMessages)).not.toContain(pdfB64);
 
     const big = "A".repeat(700_000);
-    const bigMessages = [{ role: "user", content: [{ type: "image_url", image_url: { url: `data:image/png;base64,${big}` } }] }];
+    const bigMessages = [
+      {
+        role: "user",
+        content: [{ type: "image_url", image_url: { url: `data:image/png;base64,${big}` } }],
+      },
+    ];
     await rewriteQoderMessageAttachments(bigMessages, {
       uploadFn: async () => {
         throw new Error("upstream 413");

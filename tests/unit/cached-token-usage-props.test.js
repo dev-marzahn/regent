@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
-import { canonicalizeUsage, extractUsage, filterUsageForFormat, mergeUsage } from "../../open-sse/utils/usageTracking.js";
+import {
+  canonicalizeUsage,
+  extractUsage,
+  filterUsageForFormat,
+  mergeUsage,
+} from "../../open-sse/utils/usageTracking.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { calculateCostFromTokens } from "../../open-sse/providers/pricing.js";
 import { buildUsage, toOpenAIUsage } from "../../open-sse/translator/concerns/usage.js";
@@ -10,49 +15,61 @@ const tokenArb = fc.integer({ min: 0, max: 100_000 });
 describe("canonicalizeUsage properties", () => {
   it("folds Claude exclusive cache into an inclusive prompt and is idempotent", async () => {
     await fc.assert(
-      fc.property(tokenArb, tokenArb, tokenArb, tokenArb, (input, completion, cacheRead, cacheCreate) => {
-        const once = canonicalizeUsage({
-          prompt_tokens: input,
-          completion_tokens: completion,
-          cache_read_input_tokens: cacheRead,
-          cache_creation_input_tokens: cacheCreate,
-        });
-        expect(once.prompt_tokens).toBe(input + cacheRead + cacheCreate);
-        expect(once.cached_tokens).toBe(cacheRead);
-        expect(once.cache_creation_input_tokens).toBe(cacheCreate);
-        expect(once.completion_tokens).toBe(completion);
-        expect(once.cached_tokens).toBeLessThanOrEqual(once.prompt_tokens);
-        expect(canonicalizeUsage(once)).toEqual(once);
+      fc.property(
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        (input, completion, cacheRead, cacheCreate) => {
+          const once = canonicalizeUsage({
+            prompt_tokens: input,
+            completion_tokens: completion,
+            cache_read_input_tokens: cacheRead,
+            cache_creation_input_tokens: cacheCreate,
+          });
+          expect(once.prompt_tokens).toBe(input + cacheRead + cacheCreate);
+          expect(once.cached_tokens).toBe(cacheRead);
+          expect(once.cache_creation_input_tokens).toBe(cacheCreate);
+          expect(once.completion_tokens).toBe(completion);
+          expect(once.cached_tokens).toBeLessThanOrEqual(once.prompt_tokens);
+          expect(canonicalizeUsage(once)).toEqual(once);
 
-        const firstWrite = canonicalizeUsage({
-          prompt_tokens: input,
-          completion_tokens: completion,
-          cache_creation_input_tokens: cacheCreate,
-        });
-        expect(firstWrite.prompt_tokens).toBe(input + cacheCreate);
-        expect(firstWrite.cached_tokens).toBe(0);
-        expect(firstWrite.cache_creation_input_tokens).toBe(cacheCreate);
-      }),
+          const firstWrite = canonicalizeUsage({
+            prompt_tokens: input,
+            completion_tokens: completion,
+            cache_creation_input_tokens: cacheCreate,
+          });
+          expect(firstWrite.prompt_tokens).toBe(input + cacheCreate);
+          expect(firstWrite.cached_tokens).toBe(0);
+          expect(firstWrite.cache_creation_input_tokens).toBe(cacheCreate);
+        },
+      ),
     );
   });
 
   it("passes through OpenAI and Gemini inclusive prompts without double-counting", async () => {
     await fc.assert(
-      fc.property(tokenArb, tokenArb, tokenArb, tokenArb, (uncached, cached, completion, reasoning) => {
-        const prompt = uncached + cached;
-        const out = canonicalizeUsage({
-          prompt_tokens: prompt,
-          completion_tokens: completion,
-          cached_tokens: cached,
-          reasoning_tokens: reasoning,
-        });
-        expect(out.prompt_tokens).toBe(prompt);
-        expect(out.cached_tokens).toBe(cached);
-        expect(out.cache_creation_input_tokens).toBe(0);
-        if (reasoning > 0) expect(out.reasoning_tokens).toBe(reasoning);
-        else expect(out.reasoning_tokens).toBeUndefined();
-        expect(canonicalizeUsage(out)).toEqual(out);
-      }),
+      fc.property(
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        (uncached, cached, completion, reasoning) => {
+          const prompt = uncached + cached;
+          const out = canonicalizeUsage({
+            prompt_tokens: prompt,
+            completion_tokens: completion,
+            cached_tokens: cached,
+            reasoning_tokens: reasoning,
+          });
+          expect(out.prompt_tokens).toBe(prompt);
+          expect(out.cached_tokens).toBe(cached);
+          expect(out.cache_creation_input_tokens).toBe(0);
+          if (reasoning > 0) expect(out.reasoning_tokens).toBe(reasoning);
+          else expect(out.reasoning_tokens).toBeUndefined();
+          expect(canonicalizeUsage(out)).toEqual(out);
+        },
+      ),
     );
   });
 
@@ -72,38 +89,62 @@ describe("calculateCostFromTokens properties", () => {
 
   it("prices cached and cache_creation as subsets of an inclusive prompt, never negative", async () => {
     await fc.assert(
-      fc.property(tokenArb, tokenArb, tokenArb, tokenArb, (prompt, completion, cached, cacheCreation) => {
-        const cost = calculateCostFromTokens(
-          {
-            prompt_tokens: prompt,
-            completion_tokens: completion,
-            cached_tokens: cached,
-            cache_creation_input_tokens: cacheCreation,
-          },
-          pricing,
-        );
-        expect(cost).toBeGreaterThanOrEqual(0);
-        expect(Number.isFinite(cost)).toBe(true);
+      fc.property(
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        tokenArb,
+        (prompt, completion, cached, cacheCreation) => {
+          const cost = calculateCostFromTokens(
+            {
+              prompt_tokens: prompt,
+              completion_tokens: completion,
+              cached_tokens: cached,
+              cache_creation_input_tokens: cacheCreation,
+            },
+            pricing,
+          );
+          expect(cost).toBeGreaterThanOrEqual(0);
+          expect(Number.isFinite(cost)).toBe(true);
 
-        const plainCost = calculateCostFromTokens({ prompt_tokens: prompt, completion_tokens: completion }, pricing);
-        const zeroCacheCost = calculateCostFromTokens(
-          { prompt_tokens: prompt, completion_tokens: completion, cached_tokens: 0, cache_creation_input_tokens: 0 },
-          pricing,
-        );
-        expect(zeroCacheCost).toBeCloseTo(plainCost, 12);
-      }),
+          const plainCost = calculateCostFromTokens(
+            { prompt_tokens: prompt, completion_tokens: completion },
+            pricing,
+          );
+          const zeroCacheCost = calculateCostFromTokens(
+            {
+              prompt_tokens: prompt,
+              completion_tokens: completion,
+              cached_tokens: 0,
+              cache_creation_input_tokens: 0,
+            },
+            pricing,
+          );
+          expect(zeroCacheCost).toBeCloseTo(plainCost, 12);
+        },
+      ),
     );
   });
 
   it("charges exact non-cached, cached, cache_creation, and output shares on a known fixture", () => {
     const cost = calculateCostFromTokens(
-      { prompt_tokens: 330, completion_tokens: 50, cached_tokens: 200, cache_creation_input_tokens: 30 },
+      {
+        prompt_tokens: 330,
+        completion_tokens: 50,
+        cached_tokens: 200,
+        cache_creation_input_tokens: 30,
+      },
       pricing,
     );
     expect(cost).toBeCloseTo(0.0012225, 12);
 
     const clamped = calculateCostFromTokens(
-      { prompt_tokens: 100, completion_tokens: 0, cached_tokens: 80, cache_creation_input_tokens: 40 },
+      {
+        prompt_tokens: 100,
+        completion_tokens: 0,
+        cached_tokens: 80,
+        cache_creation_input_tokens: 40,
+      },
       pricing,
     );
     expect(clamped).toBeCloseTo(0.000174, 12);
@@ -138,7 +179,10 @@ describe("Anthropic streaming usage merge properties", () => {
           expect(canon.cache_creation_input_tokens).toBe(cacheCreate);
           expect(canon.completion_tokens).toBe(output);
 
-          const afterBad = mergeUsage(merged, { prompt_tokens: NaN, completion_tokens: output + 1 });
+          const afterBad = mergeUsage(merged, {
+            prompt_tokens: NaN,
+            completion_tokens: output + 1,
+          });
           expect(afterBad.prompt_tokens).toBe(input);
           expect(afterBad.completion_tokens).toBe(output + 1);
         },
@@ -147,7 +191,10 @@ describe("Anthropic streaming usage merge properties", () => {
   });
 
   it("handles cache-bearing message_delta with and without non-cached input_tokens", () => {
-    const start = extractUsage({ type: "message_start", message: { usage: { input_tokens: 5000, output_tokens: 1 } } });
+    const start = extractUsage({
+      type: "message_start",
+      message: { usage: { input_tokens: 5000, output_tokens: 1 } },
+    });
     const deltaNoInput = extractUsage({
       type: "message_delta",
       usage: { output_tokens: 200, cache_read_input_tokens: 4000 },
@@ -174,7 +221,12 @@ describe("Anthropic streaming usage merge properties", () => {
     expect(plain.prompt_tokens_details).toBeUndefined();
 
     const cached = toOpenAIUsage(
-      { inputTokens: 500, outputTokens: 100, cache_read_input_tokens: 200, cache_creation_input_tokens: 50 },
+      {
+        inputTokens: 500,
+        outputTokens: 100,
+        cache_read_input_tokens: 200,
+        cache_creation_input_tokens: 50,
+      },
       "kiro",
     );
     expect(cached.prompt_tokens_details).toEqual({ cached_tokens: 200, cache_creation_tokens: 50 });
@@ -182,7 +234,12 @@ describe("Anthropic streaming usage merge properties", () => {
 
   it("extracts cached and reasoning usage from Gemini, OpenAI, Responses, and credit/cost payloads", () => {
     const geminiExtracted = extractUsage({
-      usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 80, cachedContentTokenCount: 120, thoughtsTokenCount: 40 },
+      usageMetadata: {
+        promptTokenCount: 500,
+        candidatesTokenCount: 80,
+        cachedContentTokenCount: 120,
+        thoughtsTokenCount: 40,
+      },
     });
     expect(canonicalizeUsage(geminiExtracted)).toMatchObject({
       prompt_tokens: 500,

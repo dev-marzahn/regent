@@ -145,9 +145,9 @@ describe("Cursor AgentService protobuf codec", () => {
 
   it("encodes McpResult text, image, mixed, error, and toolNotFound payloads", () => {
     const ok = decodeMessage(
-      decodeMessage(encodeMcpResultSuccess({ textItems: ['{"temp":32}', "line2"], isError: false }))
-        .get(1)[0]
-        .value,
+      decodeMessage(
+        encodeMcpResultSuccess({ textItems: ['{"temp":32}', "line2"], isError: false }),
+      ).get(1)[0].value,
     );
     expect(ok.get(1).length).toBe(2);
     expect(ok.get(2)[0].value).toBe(0);
@@ -172,9 +172,9 @@ describe("Cursor AgentService protobuf codec", () => {
     expect(Buffer.from(imgItem.get(2)[0].value).toString("utf8")).toBe("image/png");
 
     const errMsg = decodeMessage(encodeMcpResultError("tool crashed"));
-    expect(Buffer.from(decodeMessage(errMsg.get(2)[0].value).get(1)[0].value).toString("utf8")).toBe(
-      "tool crashed",
-    );
+    expect(
+      Buffer.from(decodeMessage(errMsg.get(2)[0].value).get(1)[0].value).toString("utf8"),
+    ).toBe("tool crashed");
 
     const notFound = decodeMessage(encodeMcpResultToolNotFound("missing_tool"));
     expect(
@@ -199,7 +199,9 @@ describe("Cursor AgentService request classification and frame building", () => 
           {
             role: "assistant",
             content: null,
-            tool_calls: [{ id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } }],
+            tool_calls: [
+              { id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } },
+            ],
           },
           { role: "tool", tool_call_id: "c1", content: "sunny" },
           { role: "user", content: "thanks" },
@@ -240,7 +242,11 @@ describe("Cursor AgentService request classification and frame building", () => 
           role: "assistant",
           content: null,
           tool_calls: [
-            { id: "c1", type: "function", function: { name: "get_weather", arguments: '{"city":"Tokyo"}' } },
+            {
+              id: "c1",
+              type: "function",
+              function: { name: "get_weather", arguments: '{"city":"Tokyo"}' },
+            },
           ],
         },
         { role: "tool", tool_call_id: "c1", content: "18C cloudy" },

@@ -26,7 +26,10 @@ describe("compressWithHeadroom", () => {
     const fetchMock = stubCompressResponse();
     const body = { messages: [{ role: "user", content: "hello" }] };
 
-    const stats = await compressWithHeadroom(body, { enabled: false, url: "http://localhost:8787" });
+    const stats = await compressWithHeadroom(body, {
+      enabled: false,
+      url: "http://localhost:8787",
+    });
 
     expect(stats).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();

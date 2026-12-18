@@ -12,7 +12,13 @@ const REQUIRED = [
 const CREDS = { accessToken: "TESTTOKEN", apiKey: null };
 
 function buildHeaders(id) {
-  return getExecutor(id).buildHeaders(CREDS, true, PROVIDERS[id].baseUrl, "deepseek-v4.1-flash", {});
+  return getExecutor(id).buildHeaders(
+    CREDS,
+    true,
+    PROVIDERS[id].baseUrl,
+    "deepseek-v4.1-flash",
+    {},
+  );
 }
 
 describe("codebuddy channel headers", () => {

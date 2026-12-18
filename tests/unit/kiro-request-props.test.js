@@ -16,7 +16,8 @@ const tool = (name, schema = { type: "object", properties: {} }) => ({
   description: `Tool ${name}`,
   input_schema: schema,
 });
-const specState = (names = ["first", "second", "third"]) => normalizeKiroToolSpecs(names.map((n) => tool(n)));
+const specState = (names = ["first", "second", "third"]) =>
+  normalizeKiroToolSpecs(names.map((n) => tool(n)));
 const user = (content, toolResults = []) => ({
   userInputMessage: {
     content,
@@ -30,7 +31,11 @@ const assistant = (content, toolUses = []) => ({
     ...(toolUses.length > 0 && { toolUses }),
   },
 });
-const result = (toolUseId, value, status = "success") => ({ toolUseId, status, content: [{ text: value }] });
+const result = (toolUseId, value, status = "success") => ({
+  toolUseId,
+  status,
+  content: [{ text: value }],
+});
 
 describe("Kiro conversation canonicalizer properties", () => {
   beforeEach(() => {
@@ -70,7 +75,8 @@ describe("Kiro conversation canonicalizer properties", () => {
         expect(canonical.valid).toBe(true);
 
         const keptCalls = canonical.history[1]?.assistantResponseMessage?.toolUses || [];
-        const keptResults = canonical.currentMessage.userInputMessage?.userInputMessageContext?.toolResults || [];
+        const keptResults =
+          canonical.currentMessage.userInputMessage?.userInputMessageContext?.toolResults || [];
         expect(new Set(keptCalls.map((c) => c.toolUseId)).size).toBe(keptCalls.length);
         expect(keptResults.map((r) => r.toolUseId)).toEqual(keptCalls.map((c) => c.toolUseId));
 
@@ -87,7 +93,12 @@ describe("Kiro conversation canonicalizer properties", () => {
     const { specs, nameMap } = specState(["first"]);
 
     const nonAdjacent = canonicalizeKiroConversation({
-      history: [user("start"), assistant("run", [{ toolUseId: "t1", name: "first", input: {} }]), user("gap"), assistant("later")],
+      history: [
+        user("start"),
+        assistant("run", [{ toolUseId: "t1", name: "first", input: {} }]),
+        user("gap"),
+        assistant("later"),
+      ],
       currentMessage: user("late result", [result("t1", "too late")]),
       modelId,
       toolSpecs: specs,
@@ -164,14 +175,25 @@ describe("Kiro conversation canonicalizer properties", () => {
         tools: [tool("first")],
         messages: [
           { role: "user", content: "start" },
-          { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "first", input: {} }] },
-          { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", is_error: true, content: "failed" }] },
+          {
+            role: "assistant",
+            content: [{ type: "tool_use", id: "t1", name: "first", input: {} }],
+          },
+          {
+            role: "user",
+            content: [
+              { type: "tool_result", tool_use_id: "t1", is_error: true, content: "failed" },
+            ],
+          },
         ],
       },
       true,
       {},
     );
-    expect(errOut.conversationState.currentMessage.userInputMessage.userInputMessageContext.toolResults[0].status).toBe("error");
+    expect(
+      errOut.conversationState.currentMessage.userInputMessage.userInputMessageContext
+        .toolResults[0].status,
+    ).toBe("error");
 
     const claudePartial = claudeToKiroRequest(
       modelId,
@@ -196,8 +218,14 @@ describe("Kiro conversation canonicalizer properties", () => {
       modelId,
       {
         tools: [
-          { type: "function", function: { name: "first", parameters: { type: "object", properties: {} } } },
-          { type: "function", function: { name: "second", parameters: { type: "object", properties: {} } } },
+          {
+            type: "function",
+            function: { name: "first", parameters: { type: "object", properties: {} } },
+          },
+          {
+            type: "function",
+            function: { name: "second", parameters: { type: "object", properties: {} } },
+          },
         ],
         messages: [
           { role: "user", content: "start" },
@@ -227,14 +255,25 @@ describe("Kiro conversation canonicalizer properties", () => {
       expect(state.history[1].assistantResponseMessage.toolUses).toHaveLength(1);
     }
 
-    const credentials = { rawHeaders: { "x-session-id": "kiro-replay-tool-result-regression" }, connectionId: "kiro-account" };
-    claudeToKiroRequest(modelId, { messages: [{ role: "user", content: "frozen session start" }] }, true, credentials);
+    const credentials = {
+      rawHeaders: { "x-session-id": "kiro-replay-tool-result-regression" },
+      connectionId: "kiro-account",
+    };
+    claudeToKiroRequest(
+      modelId,
+      { messages: [{ role: "user", content: "frozen session start" }] },
+      true,
+      credentials,
+    );
     const replayed = claudeToKiroRequest(
       modelId,
       {
         tools: [tool("first")],
         messages: [
-          { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "first", input: {} }] },
+          {
+            role: "assistant",
+            content: [{ type: "tool_use", id: "t1", name: "first", input: {} }],
+          },
           { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "kept" }] },
         ],
       },
@@ -249,13 +288,23 @@ describe("Kiro conversation canonicalizer properties", () => {
   it.each([
     ["OpenAI", openaiToKiroRequest],
     ["Claude", claudeToKiroRequest],
-  ])("%s Kiro translator emits minimal wire payload without unsupported fields", (_name, translate) => {
-    const payload = translate("kiro/claude-sonnet-4.5-thinking-agentic", { messages: [{ role: "user", content: "hello" }] }, true, {});
-    expect(payload).not.toHaveProperty("systemPrompt");
-    expect(payload).not.toHaveProperty("agentMode");
-    expect(payload.conversationState).not.toHaveProperty("agentContinuationId");
-    expect(payload.conversationState).not.toHaveProperty("agentTaskType");
-    expect(payload.conversationState.conversationId.length).toBeGreaterThan(0);
-    expect(payload.conversationState.currentMessage.userInputMessage).not.toHaveProperty("systemInstruction");
-  });
+  ])(
+    "%s Kiro translator emits minimal wire payload without unsupported fields",
+    (_name, translate) => {
+      const payload = translate(
+        "kiro/claude-sonnet-4.5-thinking-agentic",
+        { messages: [{ role: "user", content: "hello" }] },
+        true,
+        {},
+      );
+      expect(payload).not.toHaveProperty("systemPrompt");
+      expect(payload).not.toHaveProperty("agentMode");
+      expect(payload.conversationState).not.toHaveProperty("agentContinuationId");
+      expect(payload.conversationState).not.toHaveProperty("agentTaskType");
+      expect(payload.conversationState.conversationId.length).toBeGreaterThan(0);
+      expect(payload.conversationState.currentMessage.userInputMessage).not.toHaveProperty(
+        "systemInstruction",
+      );
+    },
+  );
 });

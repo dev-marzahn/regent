@@ -17,7 +17,12 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
     const data = {
       quotas: {
         "gemini-pro-agent": entry("Gemini 3.1 Pro (High)", 200, "2026-09-08T00:00:00Z", 80),
-        "claude-opus-4-6-thinking": entry("Claude Opus 4.6 (Thinking)", 100, "2026-09-08T00:00:00Z", 90),
+        "claude-opus-4-6-thinking": entry(
+          "Claude Opus 4.6 (Thinking)",
+          100,
+          "2026-09-08T00:00:00Z",
+          90,
+        ),
         "gemini-4-argon-high": entry("Gemini 4 Argon (High)", 570, "2026-11-04T20:20:52.000Z", 43),
         gemini_weekly: entry("Gemini (Weekly)", 250, "2026-09-15T00:00:00Z", 75),
         claude_gpt_weekly: entry("Claude & GPT (Weekly)", 500, "2026-09-14T00:00:00Z", 50),
@@ -34,7 +39,9 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
       "Gemini 4 Argon (Weekly)",
       "Claude & GPT (Weekly)",
     ]);
-    expect(keysOf(quotas)).toEqual(expect.arrayContaining(["gemini_weekly", "claude_gpt_weekly", "gemini_argon_weekly"]));
+    expect(keysOf(quotas)).toEqual(
+      expect.arrayContaining(["gemini_weekly", "claude_gpt_weekly", "gemini_argon_weekly"]),
+    );
     expect(keysOf(quotas)).not.toContain("gemini_argon");
 
     const weeklyRows = quotas.filter((q) => q.modelKey.endsWith("_weekly"));
@@ -42,8 +49,18 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
     for (const row of weeklyRows) expect(row.name).toMatch(/Weekly/);
 
     const byKey = Object.fromEntries(quotas.map((q) => [q.modelKey, q]));
-    expect(byKey.gemini_weekly).toMatchObject({ used: 250, total: 1000, remainingPercentage: 75, resetAt: "2026-09-15T00:00:00Z" });
-    expect(byKey.claude_gpt_weekly).toMatchObject({ used: 500, total: 1000, remainingPercentage: 50, resetAt: "2026-09-14T00:00:00Z" });
+    expect(byKey.gemini_weekly).toMatchObject({
+      used: 250,
+      total: 1000,
+      remainingPercentage: 75,
+      resetAt: "2026-09-15T00:00:00Z",
+    });
+    expect(byKey.claude_gpt_weekly).toMatchObject({
+      used: 500,
+      total: 1000,
+      remainingPercentage: 50,
+      resetAt: "2026-09-14T00:00:00Z",
+    });
     expect(byKey.gemini_argon_weekly).toMatchObject({
       name: "Gemini 4 Argon (Weekly)",
       used: 570,
@@ -87,7 +104,12 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
     const names = namesOf(quotas);
 
     expect(names).toEqual(
-      expect.arrayContaining(["Claude & GPT (5h)", "Claude & GPT (Weekly)", "Gemini (Weekly)", "Gemini 3.1 Flash Image"]),
+      expect.arrayContaining([
+        "Claude & GPT (5h)",
+        "Claude & GPT (Weekly)",
+        "Gemini (Weekly)",
+        "Gemini 3.1 Flash Image",
+      ]),
     );
     expect(names).not.toContain("Gemini (Flash / Pro)");
     expect(names).not.toContain("Claude (Sonnet / Opus)");
@@ -97,7 +119,14 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
 
   it("works with no weekly keys present (backward compat)", () => {
     const quotas = parseQuotaData("antigravity", {
-      quotas: { "gemini-pro-agent": { displayName: "Gemini 3.1 Pro (High)", used: 200, total: 1000, remainingPercentage: 80 } },
+      quotas: {
+        "gemini-pro-agent": {
+          displayName: "Gemini 3.1 Pro (High)",
+          used: 200,
+          total: 1000,
+          remainingPercentage: 80,
+        },
+      },
     });
     expect(quotas).toHaveLength(1);
     expect(quotas[0].name).toBe("Gemini (Flash / Pro)");
@@ -107,7 +136,12 @@ describe("Antigravity dashboard normalization with weekly quotas", () => {
     const quotas = parseQuotaData("antigravity", {
       quotas: {
         "gemini-4-argon-high": entry("Gemini 4 Argon (High)", 570, "2026-11-04T20:20:52.000Z", 43),
-        "gemini-3.8-flash-high": entry("Gemini 3.8 Flash (High)", 0, "2026-11-04T17:23:23.000Z", 100),
+        "gemini-3.8-flash-high": entry(
+          "Gemini 3.8 Flash (High)",
+          0,
+          "2026-11-04T17:23:23.000Z",
+          100,
+        ),
       },
     });
 

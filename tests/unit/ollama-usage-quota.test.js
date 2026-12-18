@@ -169,13 +169,23 @@ describe("getUsageForProvider(ollama)", () => {
       vi.useFakeTimers();
       await fc.assert(
         fc.asyncProperty(
-          fc.date({ min: new Date("2024-01-01T00:00:00Z"), max: new Date("2026-06-30T23:59:59Z"), noInvalidDate: true }),
-          fc.date({ min: new Date("2026-07-01T00:00:00Z"), max: new Date("2027-12-31T23:59:59Z"), noInvalidDate: true }),
+          fc.date({
+            min: new Date("2024-01-01T00:00:00Z"),
+            max: new Date("2026-06-30T23:59:59Z"),
+            noInvalidDate: true,
+          }),
+          fc.date({
+            min: new Date("2026-07-01T00:00:00Z"),
+            max: new Date("2027-12-31T23:59:59Z"),
+            noInvalidDate: true,
+          }),
           async (created, now) => {
             vi.setSystemTime(now);
             proxyAwareFetch
               .mockResolvedValueOnce(jsonResponse(SAMPLE_FREE_USAGE))
-              .mockResolvedValueOnce(jsonResponse({ Plan: "free", CreatedAt: created.toISOString() }));
+              .mockResolvedValueOnce(
+                jsonResponse({ Plan: "free", CreatedAt: created.toISOString() }),
+              );
 
             const usage = await getUsageForProvider({
               provider: "ollama",
@@ -189,7 +199,9 @@ describe("getUsageForProvider(ollama)", () => {
               (reset.getUTCMonth() - now.getUTCMonth());
             expect(monthDelta).toBeGreaterThanOrEqual(0);
             expect(monthDelta).toBeLessThanOrEqual(1);
-            const daysInResetMonth = new Date(Date.UTC(reset.getUTCFullYear(), reset.getUTCMonth() + 1, 0)).getUTCDate();
+            const daysInResetMonth = new Date(
+              Date.UTC(reset.getUTCFullYear(), reset.getUTCMonth() + 1, 0),
+            ).getUTCDate();
             expect(reset.getUTCDate()).toBe(Math.min(created.getUTCDate(), daysInResetMonth));
             expect(reset.getUTCHours()).toBe(created.getUTCHours());
             expect(reset.getUTCMinutes()).toBe(created.getUTCMinutes());
@@ -199,14 +211,18 @@ describe("getUsageForProvider(ollama)", () => {
         { numRuns: 30 },
       );
 
-      expect(await monthlyResetAt("2025-09-06T22:15:39.871687Z", "2026-09-18T15:03:00Z"))
-        .toBe("2026-10-06T22:15:39.000Z");
-      expect(await monthlyResetAt("2026-09-18T09:50:49.514335Z", "2026-09-18T15:33:33Z"))
-        .toBe("2026-10-18T09:50:49.000Z");
-      expect(await monthlyResetAt("2025-09-25T10:00:00Z", "2026-09-18T15:33:33Z"))
-        .toBe("2026-09-25T10:00:00.000Z");
-      expect(await monthlyResetAt("2026-01-31T12:00:00Z", "2026-02-10T00:00:00Z"))
-        .toBe("2026-02-28T12:00:00.000Z");
+      expect(await monthlyResetAt("2025-09-06T22:15:39.871687Z", "2026-09-18T15:03:00Z")).toBe(
+        "2026-10-06T22:15:39.000Z",
+      );
+      expect(await monthlyResetAt("2026-09-18T09:50:49.514335Z", "2026-09-18T15:33:33Z")).toBe(
+        "2026-10-18T09:50:49.000Z",
+      );
+      expect(await monthlyResetAt("2025-09-25T10:00:00Z", "2026-09-18T15:33:33Z")).toBe(
+        "2026-09-25T10:00:00.000Z",
+      );
+      expect(await monthlyResetAt("2026-01-31T12:00:00Z", "2026-02-10T00:00:00Z")).toBe(
+        "2026-02-28T12:00:00.000Z",
+      );
     });
 
     it("skips the reset when the plan is not free", async () => {
@@ -348,14 +364,39 @@ describe("parseQuotaData(ollama)", () => {
       plan: "Free",
       quotas: {
         "Session (5h)": { used: 0, total: 100, remainingPercentage: 100, resetAt: null },
-        "Allowance ($)": { used: 1.25, total: 2.5, remainingPercentage: 50, resetAt: "2026-11-01T00:00:00Z", unlimited: false, unit: "USD" },
-        "Purchased Credits": { used: 0, total: 10, remainingPercentage: 100, isCreditBalance: true, currency: "$" },
+        "Allowance ($)": {
+          used: 1.25,
+          total: 2.5,
+          remainingPercentage: 50,
+          resetAt: "2026-11-01T00:00:00Z",
+          unlimited: false,
+          unit: "USD",
+        },
+        "Purchased Credits": {
+          used: 0,
+          total: 10,
+          remainingPercentage: 100,
+          isCreditBalance: true,
+          currency: "$",
+        },
       },
     });
 
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ name: "Session (5h)", remainingPercentage: 100 });
-    expect(rows[1]).toMatchObject({ name: "Allowance ($)", used: 1.25, total: 2.5, remainingPercentage: 50, unit: "USD" });
-    expect(rows[2]).toMatchObject({ name: "Purchased Credits", total: 10, remainingPercentage: 100, isCreditBalance: true, currency: "$" });
+    expect(rows[1]).toMatchObject({
+      name: "Allowance ($)",
+      used: 1.25,
+      total: 2.5,
+      remainingPercentage: 50,
+      unit: "USD",
+    });
+    expect(rows[2]).toMatchObject({
+      name: "Purchased Credits",
+      total: 10,
+      remainingPercentage: 100,
+      isCreditBalance: true,
+      currency: "$",
+    });
   });
 });

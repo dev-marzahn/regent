@@ -39,7 +39,9 @@ describe("KiroExecutor thinking tag stripping", () => {
             },
           });
 
-          const output = await executor.transformEventStreamToSSE({ body: readableStream }, "claude-test").text();
+          const output = await executor
+            .transformEventStreamToSSE({ body: readableStream }, "claude-test")
+            .text();
           const reasoning = parseSseData(output)
             .map((obj) => obj.choices[0].delta.reasoning_content || "")
             .join("");
@@ -55,7 +57,9 @@ describe("KiroExecutor thinking tag stripping", () => {
     const output = await executor
       .transformEventStreamToSSE(
         kiroResponse([
-          kiroFrame("assistantResponseEvent", { content: "Here is my answer. <thinking>Let me think..." }),
+          kiroFrame("assistantResponseEvent", {
+            content: "Here is my answer. <thinking>Let me think...",
+          }),
           kiroFrame("assistantResponseEvent", { content: "still thinking...</thinking> Yes, 42." }),
         ]),
         "claude-test",
@@ -79,7 +83,9 @@ describe("KiroExecutor thinking tag stripping", () => {
       .transformEventStreamToSSE(
         kiroResponse([
           kiroFrame("reasoningContentEvent", { text: "I am reasoning" }),
-          kiroFrame("assistantResponseEvent", { content: "<thinking>purely thinking...</thinking>" }),
+          kiroFrame("assistantResponseEvent", {
+            content: "<thinking>purely thinking...</thinking>",
+          }),
         ]),
         "claude-test",
       )
@@ -118,7 +124,11 @@ describe("KiroExecutor thinking tag stripping", () => {
     const output = await executor
       .transformEventStreamToSSE(
         kiroResponse([
-          kiroFrame("toolUseEvent", { toolUseId: "tool-1", name: "read_file", input: { path: "a.txt" } }),
+          kiroFrame("toolUseEvent", {
+            toolUseId: "tool-1",
+            name: "read_file",
+            input: { path: "a.txt" },
+          }),
         ]),
         "claude-test",
       )

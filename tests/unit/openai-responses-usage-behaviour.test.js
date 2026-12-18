@@ -71,10 +71,22 @@ describe("Responses response.completed token usage", () => {
               },
             },
           }),
-          ...claudeSse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
-          ...claudeSse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hello" } }),
+          ...claudeSse({
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "text", text: "" },
+          }),
+          ...claudeSse({
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "text_delta", text: "Hello" },
+          }),
           ...claudeSse({ type: "content_block_stop", index: 0 }),
-          ...claudeSse({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 42 } }),
+          ...claudeSse({
+            type: "message_delta",
+            delta: { stop_reason: "end_turn" },
+            usage: { output_tokens: 42 },
+          }),
           ...claudeSse({ type: "message_stop" }),
         ],
         "claude",
@@ -97,8 +109,16 @@ describe("Responses response.completed token usage", () => {
         FORMATS.CLAUDE,
         [
           ...claudeSse({ type: "message_start", message: { id: "msg_1", model: "claude-x" } }),
-          ...claudeSse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
-          ...claudeSse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi" } }),
+          ...claudeSse({
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "text", text: "" },
+          }),
+          ...claudeSse({
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "text_delta", text: "hi" },
+          }),
           ...claudeSse({ type: "content_block_stop", index: 0 }),
           ...claudeSse({ type: "message_delta", delta: { stop_reason: "end_turn" } }),
           ...claudeSse({ type: "message_stop" }),
@@ -115,7 +135,11 @@ describe("Responses response.completed token usage", () => {
   it("maps usage reported directly on the finish chunk", async () => {
     const events = parseEvents(
       await runTransform(FORMATS.OPENAI, [
-        ...sse({ id: "c0", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
+        ...sse({
+          id: "c0",
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+        }),
         ...sse({
           id: "c0",
           object: "chat.completion.chunk",
@@ -147,8 +171,16 @@ describe("Responses response.completed token usage", () => {
   it("waits for a trailing usage-only chunk instead of completing on finish_reason", async () => {
     const events = parseEvents(
       await runTransform(FORMATS.OPENAI, [
-        ...sse({ id: "c1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
-        ...sse({ id: "c1", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
+        ...sse({
+          id: "c1",
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+        }),
+        ...sse({
+          id: "c1",
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+        }),
         ...sse({
           id: "c1",
           object: "chat.completion.chunk",
@@ -182,9 +214,24 @@ describe("Responses response.completed token usage", () => {
     const placeholder = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
     const events = parseEvents(
       await runTransform(FORMATS.OPENAI, [
-        ...sse({ id: "c3", object: "chat.completion.chunk", usage: placeholder, choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
-        ...sse({ id: "c3", object: "chat.completion.chunk", usage: placeholder, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
-        ...sse({ id: "c3", object: "chat.completion.chunk", choices: [], usage: { prompt_tokens: 300, completion_tokens: 20, total_tokens: 320 } }),
+        ...sse({
+          id: "c3",
+          object: "chat.completion.chunk",
+          usage: placeholder,
+          choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+        }),
+        ...sse({
+          id: "c3",
+          object: "chat.completion.chunk",
+          usage: placeholder,
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+        }),
+        ...sse({
+          id: "c3",
+          object: "chat.completion.chunk",
+          choices: [],
+          usage: { prompt_tokens: 300, completion_tokens: 20, total_tokens: 320 },
+        }),
         "data: [DONE]",
         "",
       ]),
@@ -192,7 +239,11 @@ describe("Responses response.completed token usage", () => {
 
     const completed = events.filter((e) => e.event === "response.completed");
     expect(completed).toHaveLength(1);
-    expect(completed[0].data.response.usage).toEqual({ input_tokens: 300, output_tokens: 20, total_tokens: 320 });
+    expect(completed[0].data.response.usage).toEqual({
+      input_tokens: 300,
+      output_tokens: 20,
+      total_tokens: 320,
+    });
   });
 
   it("derives total_tokens as input plus output regardless of inconsistent upstream total_tokens", async () => {
@@ -204,7 +255,11 @@ describe("Responses response.completed token usage", () => {
         async (promptTokens, completionTokens, reportedTotal) => {
           const events = parseEvents(
             await runTransform(FORMATS.OPENAI, [
-              ...sse({ id: "c4", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
+              ...sse({
+                id: "c4",
+                object: "chat.completion.chunk",
+                choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+              }),
               ...sse({
                 id: "c4",
                 object: "chat.completion.chunk",
@@ -251,8 +306,16 @@ describe("Responses response.completed token usage", () => {
     })();
 
     const frames = [
-      ...sse({ id: "c5", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
-      ...sse({ id: "c5", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
+      ...sse({
+        id: "c5",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+      }),
+      ...sse({
+        id: "c5",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+      }),
       "data: [DONE]",
       "",
     ];
@@ -270,8 +333,16 @@ describe("Responses response.completed token usage", () => {
   it("completes once without inventing usage when the upstream reports none", async () => {
     const events = parseEvents(
       await runTransform(FORMATS.OPENAI, [
-        ...sse({ id: "c2", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }] }),
-        ...sse({ id: "c2", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
+        ...sse({
+          id: "c2",
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: { role: "assistant", content: "Hi" } }],
+        }),
+        ...sse({
+          id: "c2",
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+        }),
         "data: [DONE]",
         "",
       ]),

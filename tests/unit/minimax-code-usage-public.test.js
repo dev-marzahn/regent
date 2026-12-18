@@ -119,17 +119,23 @@ describe("minimax-code usage handler", () => {
       const u = String(url);
       seenUrls.push(u);
       if (u.includes("/v1/api/user/info")) {
-        return new Response(JSON.stringify({ data: { userInfo: { realUserID: "77" } } }), { status: 200 });
+        return new Response(JSON.stringify({ data: { userInfo: { realUserID: "77" } } }), {
+          status: 200,
+        });
       }
       if (u.includes("get_user_extra_info")) {
         return new Response(
-          JSON.stringify({ workspaces: [{ workspace_type: 0, workspace_id: 7, has_token_plan: true }] }),
+          JSON.stringify({
+            workspaces: [{ workspace_type: 0, workspace_id: 7, has_token_plan: true }],
+          }),
           { status: 200 },
         );
       }
       if (u.includes("get_membership_info")) {
         return new Response(
-          JSON.stringify({ data: { has_token_plan: true, token_plan_tier: "starter", op_group_id: "g-1" } }),
+          JSON.stringify({
+            data: { has_token_plan: true, token_plan_tier: "starter", op_group_id: "g-1" },
+          }),
           { status: 200 },
         );
       }
@@ -137,7 +143,12 @@ describe("minimax-code usage handler", () => {
         return new Response(
           JSON.stringify({
             model_remains: [
-              { model_name: "general", current_interval_status: 2, current_interval_remaining_percent: 0, current_weekly_status: 3 },
+              {
+                model_name: "general",
+                current_interval_status: 2,
+                current_interval_remaining_percent: 0,
+                current_weekly_status: 3,
+              },
             ],
           }),
           { status: 200 },
@@ -177,7 +188,10 @@ describe("minimax-code suggested-models filter", () => {
             config: {
               model_order: ["MiniMax-M3"],
               models: {
-                "MiniMax-M3.1-Flash-Preview": { name: "M3.1 Flash", limit: { context: 512000, output: 128000 } },
+                "MiniMax-M3.1-Flash-Preview": {
+                  name: "M3.1 Flash",
+                  limit: { context: 512000, output: 128000 },
+                },
                 "MiniMax-M3": { name: "MiniMax M3", limit: { context: 512000, output: 128000 } },
                 bad: null,
               },
@@ -203,7 +217,13 @@ describe("dashboard parseQuotaData minimax case", () => {
     const rows = parseQuotaData("minimax-code", {
       quotas: {
         Credits: { used: 0, total: 1234.5, isCreditBalance: true, currency: "credits" },
-        "General · 5 hours": { used: 50, total: 100, remaining: 50, remainingPercentage: 50, resetAt: "2026-10-06T20:00:00Z" },
+        "General · 5 hours": {
+          used: 50,
+          total: 100,
+          remaining: 50,
+          remainingPercentage: 50,
+          resetAt: "2026-10-06T20:00:00Z",
+        },
       },
     });
     expect(rows).toHaveLength(2);

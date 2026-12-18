@@ -17,7 +17,8 @@ vi.mock("../../open-sse/utils/opencodeCliRunner.js", () => ({
   executeOpencodeCli: vi.fn(),
 }));
 
-const { OpenCodeExecutor, forgetOpencodeSession } = await import("../../open-sse/executors/opencode.js");
+const { OpenCodeExecutor, forgetOpencodeSession } =
+  await import("../../open-sse/executors/opencode.js");
 
 const OVERLOAD = JSON.stringify({
   error: {
@@ -28,7 +29,10 @@ const OVERLOAD = JSON.stringify({
 
 const FREE_USAGE = JSON.stringify({
   type: "error",
-  error: { type: "FreeUsageLimitError", message: "Free usage limit reached. Please try again later." },
+  error: {
+    type: "FreeUsageLimitError",
+    message: "Free usage limit reached. Please try again later.",
+  },
 });
 
 function upstream(status, body) {
@@ -124,7 +128,10 @@ describe("OpenCodeExecutor overload retry", () => {
       credentials: {},
       signal: controller.signal,
     });
-    const settled = pending.then(() => "resolved", (e) => e.name);
+    const settled = pending.then(
+      () => "resolved",
+      (e) => e.name,
+    );
     await vi.advanceTimersByTimeAsync(100);
     controller.abort();
     await vi.advanceTimersByTimeAsync(0);

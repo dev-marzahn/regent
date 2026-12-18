@@ -160,7 +160,9 @@ describe("decodeGrokCreditsFrame", () => {
     ["top-level field 1 not length-delimited", frameData(encodeVarintField(1, 42))],
     [
       "nested usage-ratio with unexpected wire type",
-      frameData(encodeTopLevelMessage(encodeLengthDelimited(1, Buffer.from("not-a-float", "utf8")))),
+      frameData(
+        encodeTopLevelMessage(encodeLengthDelimited(1, Buffer.from("not-a-float", "utf8"))),
+      ),
     ],
     ["top-level missing field 1", frameData(encodeVarintField(9, 1))],
     [
@@ -216,10 +218,7 @@ describe("probeFrameHeader", () => {
 
   it("reads frame header at non-zero offset", () => {
     const creditsInfo = encodeCreditsInfo({ usageRatio: 0.5 });
-    const buffer = Buffer.concat([
-      frameData(encodeTopLevelMessage(creditsInfo)),
-      frameTrailer(),
-    ]);
+    const buffer = Buffer.concat([frameData(encodeTopLevelMessage(creditsInfo)), frameTrailer()]);
     const first = probeFrameHeader(buffer);
     expect(first).toBeTruthy();
     const second = probeFrameHeader(buffer, first.payloadStart + first.payloadLength);

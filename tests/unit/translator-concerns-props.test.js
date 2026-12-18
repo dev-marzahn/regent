@@ -5,7 +5,10 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { ROLE } from "../../open-sse/translator/schema/roles.js";
 import { convertOpenAIContentToParts } from "../../open-sse/translator/formats/gemini.js";
 import { openaiToClaudeRequest } from "../../open-sse/translator/request/openai-to-claude.js";
-import { toOpenAIFinish, fromOpenAIFinish } from "../../open-sse/translator/concerns/finishReason.js";
+import {
+  toOpenAIFinish,
+  fromOpenAIFinish,
+} from "../../open-sse/translator/concerns/finishReason.js";
 import { detectRequiredCapabilities } from "../../open-sse/services/combo.js";
 import { augmentModelsWithCapacityAdapter } from "../../open-sse/services/capacityAdapter.js";
 import { stripUnsupportedModalities } from "../../open-sse/translator/concerns/modality.js";
@@ -31,10 +34,35 @@ describe("injectCustomPrompt", () => {
   });
 
   it.each([
-    [FORMATS.OPENAI, { messages: [{ role: ROLE.SYSTEM, content: "hello" }, { role: ROLE.USER, content: "hi" }] }, (b) => b.messages[0].content, `hello${SEP}MY PROMPT`],
-    [FORMATS.CLAUDE, { system: "hello", messages: [{ role: ROLE.USER, content: "hi" }] }, (b) => b.system, `hello${SEP}MY PROMPT`],
-    [FORMATS.GEMINI, { contents: [{ role: ROLE.USER, parts: [{ text: "hi" }] }] }, (b) => b.systemInstruction, { parts: [{ text: "MY PROMPT" }] }],
-    [FORMATS.OPENAI_RESPONSES, { instructions: "hello", input: [] }, (b) => b.instructions, `hello${SEP}MY PROMPT`],
+    [
+      FORMATS.OPENAI,
+      {
+        messages: [
+          { role: ROLE.SYSTEM, content: "hello" },
+          { role: ROLE.USER, content: "hi" },
+        ],
+      },
+      (b) => b.messages[0].content,
+      `hello${SEP}MY PROMPT`,
+    ],
+    [
+      FORMATS.CLAUDE,
+      { system: "hello", messages: [{ role: ROLE.USER, content: "hi" }] },
+      (b) => b.system,
+      `hello${SEP}MY PROMPT`,
+    ],
+    [
+      FORMATS.GEMINI,
+      { contents: [{ role: ROLE.USER, parts: [{ text: "hi" }] }] },
+      (b) => b.systemInstruction,
+      { parts: [{ text: "MY PROMPT" }] },
+    ],
+    [
+      FORMATS.OPENAI_RESPONSES,
+      { instructions: "hello", input: [] },
+      (b) => b.instructions,
+      `hello${SEP}MY PROMPT`,
+    ],
   ])("places custom prompt in the %s system slot", (format, body, readSlot, expected) => {
     const clone = structuredClone(body);
     expect(injectCustomPrompt(clone, format, "MY PROMPT")).toBe(true);
@@ -65,18 +93,32 @@ describe("file/document block routing", () => {
       "claude-x",
       {
         messages: [
-          { role: "user", content: [{ type: "text", text: "read" }, { type: "file", file: { filename: "d.pdf", file_data: PDF_DATA } }] },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "read" },
+              { type: "file", file: { filename: "d.pdf", file_data: PDF_DATA } },
+            ],
+          },
         ],
       },
       false,
     );
-    expect(pdfOut.messages[0].content.find((b) => b.type === "document")?.source.media_type).toBe("application/pdf");
+    expect(pdfOut.messages[0].content.find((b) => b.type === "document")?.source.media_type).toBe(
+      "application/pdf",
+    );
 
     const pngOut = openaiToClaudeRequest(
       "claude-x",
       {
         messages: [
-          { role: "user", content: [{ type: "text", text: "read" }, { type: "file", file: { filename: "i.png", file_data: PNG_DATA } }] },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "read" },
+              { type: "file", file: { filename: "i.png", file_data: PNG_DATA } },
+            ],
+          },
         ],
       },
       false,
@@ -89,12 +131,33 @@ describe("finishReason translation", () => {
   it("round-trips known Claude finish reasons and defaults unknown reasons to stop on gemini, ollama, and claude", async () => {
     const unknownArb = fc
       .string({ minLength: 1, maxLength: 20 })
-      .filter((s) => !["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "STOP", "MAX_TOKENS", "length", "max_tokens", "tool_calls", "end_turn", "tool_use", "stop_sequence", "refusal"].includes(s));
+      .filter(
+        (s) =>
+          ![
+            "SAFETY",
+            "RECITATION",
+            "BLOCKLIST",
+            "PROHIBITED_CONTENT",
+            "STOP",
+            "MAX_TOKENS",
+            "length",
+            "max_tokens",
+            "tool_calls",
+            "end_turn",
+            "tool_use",
+            "stop_sequence",
+            "refusal",
+          ].includes(s),
+      );
 
     await fc.assert(
-      fc.property(fc.constantFrom("gemini", "ollama", "claude"), unknownArb, (provider, unknown) => {
-        expect(toOpenAIFinish(unknown, provider)).toBe("stop");
-      }),
+      fc.property(
+        fc.constantFrom("gemini", "ollama", "claude"),
+        unknownArb,
+        (provider, unknown) => {
+          expect(toOpenAIFinish(unknown, provider)).toBe("stop");
+        },
+      ),
     );
 
     for (const openaiReason of ["stop", "length", "tool_calls", "content_filter"]) {
@@ -121,13 +184,33 @@ describe("finishReason translation", () => {
 });
 
 describe("Hermes vision detection and modality stripping", () => {
-  const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const PNG_B64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
   it.each([
     ["Ollama/Hermes images array", { role: "user", content: "Analyze", images: [PNG_B64] }],
-    ["experimental_attachments", { role: "user", content: "Describe", experimental_attachments: [{ contentType: "image/png", url: `data:image/png;base64,${PNG_B64}` }] }],
-    ["attachments array", { role: "user", content: "Look", attachments: [{ mediaType: "image/jpeg", url: "https://example.com/photo.jpg" }] }],
-    ["inline data:image URI", { role: "user", content: `Inline: data:image/png;base64,${PNG_B64}` }],
+    [
+      "experimental_attachments",
+      {
+        role: "user",
+        content: "Describe",
+        experimental_attachments: [
+          { contentType: "image/png", url: `data:image/png;base64,${PNG_B64}` },
+        ],
+      },
+    ],
+    [
+      "attachments array",
+      {
+        role: "user",
+        content: "Look",
+        attachments: [{ mediaType: "image/jpeg", url: "https://example.com/photo.jpg" }],
+      },
+    ],
+    [
+      "inline data:image URI",
+      { role: "user", content: `Inline: data:image/png;base64,${PNG_B64}` },
+    ],
   ])("detects vision requirement from %s", (_label, message) => {
     expect(detectRequiredCapabilities({ messages: [message] }).has("vision")).toBe(true);
   });
@@ -146,11 +229,17 @@ describe("Hermes vision detection and modality stripping", () => {
           role: "user",
           content: "Test text",
           images: [PNG_B64],
-          experimental_attachments: [{ contentType: "image/png", url: `data:image/png;base64,${PNG_B64}` }],
+          experimental_attachments: [
+            { contentType: "image/png", url: `data:image/png;base64,${PNG_B64}` },
+          ],
         },
       ],
     };
-    stripUnsupportedModalities(body, FORMATS.OPENAI, { vision: false, pdf: false, audioInput: false });
+    stripUnsupportedModalities(body, FORMATS.OPENAI, {
+      vision: false,
+      pdf: false,
+      audioInput: false,
+    });
     expect(body.messages[0].images).toBeUndefined();
     expect(body.messages[0].experimental_attachments).toHaveLength(0);
   });

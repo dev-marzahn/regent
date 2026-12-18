@@ -100,7 +100,15 @@ describe("request details repo edge cases", () => {
   it("handles sparse rows without tokens cleanly through getInputTokens", async () => {
     adapter.run(
       `INSERT INTO requestDetails(id, timestamp, provider, model, connectionId, status, data) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-      ["sparse-1", new Date().toISOString(), "openai", null, null, null, JSON.stringify({ id: "sparse-1" })],
+      [
+        "sparse-1",
+        new Date().toISOString(),
+        "openai",
+        null,
+        null,
+        null,
+        JSON.stringify({ id: "sparse-1" }),
+      ],
     );
     const got = await db.getRequestDetailById("sparse-1");
     expect(got.tokens).toBeUndefined();
@@ -111,7 +119,15 @@ describe("request details repo edge cases", () => {
 describe("backupDbLite", () => {
   it("omits requestDetails while preserving settings", async () => {
     const { backupDbLite } = await import("@/lib/db/backup.js");
-    await saveDetail({ id: "bk-1", provider: "openai", model: "m", status: "ok", tokens: {}, request: {}, response: {} });
+    await saveDetail({
+      id: "bk-1",
+      provider: "openai",
+      model: "m",
+      status: "ok",
+      tokens: {},
+      request: {},
+      response: {},
+    });
 
     const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-bklite-"));
     const dest = backupDbLite(adapter, backupDir);
@@ -120,7 +136,9 @@ describe("backupDbLite", () => {
     const Database = (await import("better-sqlite3")).default;
     const bak = new Database(dest);
     try {
-      const rdTable = bak.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='requestDetails'").get();
+      const rdTable = bak
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='requestDetails'")
+        .get();
       expect(rdTable).toBeUndefined();
       const st = bak.prepare("SELECT COUNT(*) c FROM settings").get();
       expect(st.c).toBeGreaterThanOrEqual(1);
@@ -133,9 +151,33 @@ describe("backupDbLite", () => {
 
 describe("getDistinctProviders", () => {
   it("returns sorted, deduplicated non-null providers", async () => {
-    await saveDetail({ id: "dp-1", provider: "openai", model: "m", status: "ok", tokens: {}, request: {}, response: {} });
-    await saveDetail({ id: "dp-2", provider: "anthropic", model: "m", status: "ok", tokens: {}, request: {}, response: {} });
-    await saveDetail({ id: "dp-3", provider: "openai", model: "m", status: "ok", tokens: {}, request: {}, response: {} });
+    await saveDetail({
+      id: "dp-1",
+      provider: "openai",
+      model: "m",
+      status: "ok",
+      tokens: {},
+      request: {},
+      response: {},
+    });
+    await saveDetail({
+      id: "dp-2",
+      provider: "anthropic",
+      model: "m",
+      status: "ok",
+      tokens: {},
+      request: {},
+      response: {},
+    });
+    await saveDetail({
+      id: "dp-3",
+      provider: "openai",
+      model: "m",
+      status: "ok",
+      tokens: {},
+      request: {},
+      response: {},
+    });
 
     const list = await db.getDistinctProviders();
     expect(list).toContain("openai");

@@ -113,9 +113,9 @@ describe("Bedrock request shaping and model family guards", () => {
   it("rejects malformed regions that could redirect the host", async () => {
     await fc.assert(
       fc.property(fc.constantFrom("evil.com/x", "foo@evil.com"), (region) => {
-        expect(() => executor.buildUrl(MODEL, true, 0, { providerSpecificData: { region } })).toThrow(
-          /Invalid AWS region/,
-        );
+        expect(() =>
+          executor.buildUrl(MODEL, true, 0, { providerSpecificData: { region } }),
+        ).toThrow(/Invalid AWS region/);
       }),
     );
   });
@@ -234,14 +234,21 @@ describe("Bedrock EventStream to SSE", () => {
       { message: "Too many tokens, please wait" },
     );
     const excSse = await readAll(
-      executor.eventStreamToSse(streamOf(chunkFrame({ type: "message_start", message: {} }), exception)),
+      executor.eventStreamToSse(
+        streamOf(chunkFrame({ type: "message_start", message: {} }), exception),
+      ),
     );
     expect(excSse).toContain("event: error");
     expect(excSse).toContain("throttlingException");
     expect(excSse).toContain("Too many tokens, please wait");
 
-    const frame = chunkFrame({ type: "content_block_delta", delta: { type: "text_delta", text: "x" } });
-    const midSse = await readAll(executor.eventStreamToSse(streamOf(frame.slice(0, frame.length - 4))));
+    const frame = chunkFrame({
+      type: "content_block_delta",
+      delta: { type: "text_delta", text: "x" },
+    });
+    const midSse = await readAll(
+      executor.eventStreamToSse(streamOf(frame.slice(0, frame.length - 4))),
+    );
     expect(midSse).toContain("ended mid-frame");
 
     const corrupted = Uint8Array.from(chunkFrame({ type: "message_stop" }));
@@ -316,7 +323,9 @@ describe("Bedrock EventStream to SSE", () => {
     const okSse = await readAll(
       xai.eventStreamToSse(
         streamOf(
-          chunkFrame({ choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] }),
+          chunkFrame({
+            choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+          }),
           chunkFrame({ choices: [{ index: 0, delta: { content: "GROK" }, finish_reason: null }] }),
           chunkFrame({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
         ),
@@ -329,7 +338,9 @@ describe("Bedrock EventStream to SSE", () => {
 
     const trunc = await readAll(
       xai.eventStreamToSse(
-        streamOf(chunkFrame({ choices: [{ index: 0, delta: { content: "half" }, finish_reason: null }] })),
+        streamOf(
+          chunkFrame({ choices: [{ index: 0, delta: { content: "half" }, finish_reason: null }] }),
+        ),
       ),
     );
     expect(trunc).toContain("finish_reason");

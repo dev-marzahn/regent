@@ -60,7 +60,11 @@ describe("parseGrokCliBilling", () => {
     const parsed = parseGrokCliBilling(ACTIVE_BILLING, USER_PROFILE);
 
     expect(parsed.plan).toBe("Grok Code");
-    expect(parsed.quotas["On-demand"]).toMatchObject({ used: 35, total: 100, remainingPercentage: 65 });
+    expect(parsed.quotas["On-demand"]).toMatchObject({
+      used: 35,
+      total: 100,
+      remainingPercentage: 65,
+    });
     expect(parsed.quotas.Prepaid).toMatchObject({ used: 0, total: 12.5, remainingPercentage: 100 });
     expect(parsed.exhausted).toBe(false);
   });
@@ -237,7 +241,11 @@ describe("getUsageForProvider(grok-cli)", () => {
     const [billingUrl, billingOpts] = proxyAwareFetch.mock.calls[0];
     expect(usage.message).toBeUndefined();
     expect(usage.plan).toBe("Grok Code");
-    expect(usage.quotas["On-demand"]).toMatchObject({ used: 35, total: 100, remainingPercentage: 65 });
+    expect(usage.quotas["On-demand"]).toMatchObject({
+      used: 35,
+      total: 100,
+      remainingPercentage: 65,
+    });
     expect(usage.quotas.Prepaid).toMatchObject({ used: 0, total: 12.5, remainingPercentage: 100 });
     expect(billingUrl).toContain("/v1/billing");
     expect(billingOpts.headers.Authorization).toBe("Bearer test-token");
@@ -277,7 +285,9 @@ describe("getUsageForProvider(grok-cli)", () => {
     proxyAwareFetch
       .mockResolvedValueOnce(jsonResponse(EXHAUSTED_BILLING))
       .mockResolvedValueOnce(jsonResponse(PAID_PROFILE))
-      .mockResolvedValueOnce(binaryResponse(buildCreditsResponseBuffer(0.35, 1784825940, 867850000)));
+      .mockResolvedValueOnce(
+        binaryResponse(buildCreditsResponseBuffer(0.35, 1784825940, 867850000)),
+      );
 
     const usage = await getUsageForProvider({ provider: "grok-cli", accessToken });
 

@@ -22,7 +22,9 @@ vi.mock("@/lib/localDb", () => ({
 }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }));
 vi.mock("@/lib/db/repos/combosRepo.js", () => ({ getCombos: async () => fx.combos }));
-vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({ getApiKeyByKey: async (k) => fx.keys[k] || null }));
+vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({
+  getApiKeyByKey: async (k) => fx.keys[k] || null,
+}));
 vi.mock("@/lib/usageDb.js", () => ({ saveRequestUsage: vi.fn() }));
 vi.mock("@/sse/services/auth.js", async (importOriginal) => ({
   getProviderCredentials: mocks.getProviderCredentials,
@@ -50,9 +52,8 @@ const geminiRoute = await import("../../src/app/api/v1beta/models/[...path]/rout
 const modelsRoute = await import("../../src/app/api/v1/models/route.js");
 const modelsKindRoute = await import("../../src/app/api/v1/models/[...model]/route.js");
 const keyAccess = await import("../../src/sse/services/keyAccess.js");
-const { KEY_ACCESS_COMBO_OWNER, KEY_ACCESS_PROVIDER_AS_MODEL_KINDS, keyAccessDeniedMessage } = await import(
-  "../../src/shared/constants/keyAccess.js"
-);
+const { KEY_ACCESS_COMBO_OWNER, KEY_ACCESS_PROVIDER_AS_MODEL_KINDS, keyAccessDeniedMessage } =
+  await import("../../src/shared/constants/keyAccess.js");
 
 const enc = new TextEncoder();
 const sse = (frames) =>
@@ -66,7 +67,8 @@ const sse = (frames) =>
     { status: 200, headers: { "Content-Type": "text/event-stream" } },
   );
 const ROLE = `data: {"id":"x","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}\n\n`;
-const CONTENT = (t) => `data: {"id":"x","choices":[{"index":0,"delta":{"content":"${t}"},"finish_reason":null}]}\n\n`;
+const CONTENT = (t) =>
+  `data: {"id":"x","choices":[{"index":0,"delta":{"content":"${t}"},"finish_reason":null}]}\n\n`;
 const DONE = `data: [DONE]\n\n`;
 
 const auth = (k) => (k ? { Authorization: `Bearer ${k}` } : {});
@@ -81,8 +83,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   fx.keys = {
     "sk-open": { id: "o", name: "open", isActive: true, access: { restricted: false, allow: [] } },
-    "sk-combo": { id: "c", name: "combo", isActive: true, access: { restricted: true, allow: ["Main"] } },
-    "sk-b": { id: "b", name: "b", isActive: true, access: { restricted: true, allow: ["openai/model-b"] } },
+    "sk-combo": {
+      id: "c",
+      name: "combo",
+      isActive: true,
+      access: { restricted: true, allow: ["Main"] },
+    },
+    "sk-b": {
+      id: "b",
+      name: "b",
+      isActive: true,
+      access: { restricted: true, allow: ["openai/model-b"] },
+    },
     "sk-empty": { id: "e", name: "empty", isActive: true, access: { restricted: true, allow: [] } },
     "sk-media": {
       id: "m",
@@ -119,7 +131,13 @@ beforeEach(() => {
   );
 });
 
-const POOL = ["openai/model-a", "openai/model-b", "openai/gpt-4o", "openai/text-embedding-3-small", "Main"];
+const POOL = [
+  "openai/model-a",
+  "openai/model-b",
+  "openai/gpt-4o",
+  "openai/text-embedding-3-small",
+  "Main",
+];
 const ctxFor = (allow) => ({ keyId: "k", keyName: "k", allow, _sets: null });
 
 describe("key access policy", () => {
@@ -148,7 +166,9 @@ describe("key access policy", () => {
     await fc.assert(
       fc.asyncProperty(fc.oneof(fc.string(), fc.constantFrom(...POOL)), async (requested) => {
         expect(await keyAccess.enforceKeyAccess(null, requested)).toBeNull();
-        expect(await keyAccess.enforceKeyAccessResolved(null, requested, "openai", requested)).toBeNull();
+        expect(
+          await keyAccess.enforceKeyAccessResolved(null, requested, "openai", requested),
+        ).toBeNull();
         expect(await keyAccess.enforceKeyAccessProvider(null, requested, null)).toBeNull();
       }),
     );
@@ -185,10 +205,16 @@ describe("key access policy", () => {
   it("resolved-model gate allows only listed provider/model pairs and denies unverifiable targets", async () => {
     const ctx = ctxFor(["openai/whisper-1"]);
 
-    expect(await keyAccess.enforceKeyAccessResolved(ctx, "openai/whisper-1", "openai", "whisper-1")).toBeNull();
+    expect(
+      await keyAccess.enforceKeyAccessResolved(ctx, "openai/whisper-1", "openai", "whisper-1"),
+    ).toBeNull();
     expect((await keyAccess.enforceKeyAccessResolved(ctx, "groq/x", "groq", "x")).status).toBe(403);
-    expect((await keyAccess.enforceKeyAccessResolved(ctx, undefined, undefined, undefined)).status).toBe(403);
-    expect((await keyAccess.enforceKeyAccessResolved(ctx, "openai/", "openai", "")).status).toBe(403);
+    expect(
+      (await keyAccess.enforceKeyAccessResolved(ctx, undefined, undefined, undefined)).status,
+    ).toBe(403);
+    expect((await keyAccess.enforceKeyAccessResolved(ctx, "openai/", "openai", "")).status).toBe(
+      403,
+    );
   });
 
   it("provider-as-model gate allows a listed provider or a listed combo and nothing else", async () => {
@@ -197,9 +223,10 @@ describe("key access policy", () => {
     expect(await keyAccess.enforceKeyAccessProvider(ctx, "tavily", null)).toBeNull();
     expect(await keyAccess.enforceKeyAccessProvider(ctx, "Main", ["openai/model-a"])).toBeNull();
     expect((await keyAccess.enforceKeyAccessProvider(ctx, "exa", null)).status).toBe(403);
-    expect((await keyAccess.enforceKeyAccessProvider(ctxFor(["tavily"]), "Main", ["openai/model-a"])).status).toBe(
-      403,
-    );
+    expect(
+      (await keyAccess.enforceKeyAccessProvider(ctxFor(["tavily"]), "Main", ["openai/model-a"]))
+        .status,
+    ).toBe(403);
   });
 
   it("the empty list denies everything in the pool", async () => {
@@ -220,15 +247,24 @@ describe("key access policy", () => {
       { owned_by: "openai" },
     ];
 
-    const visible = async (allow) => (await keyAccess.filterModelsListForKey(ctxFor(allow), list)).map((e) => e.id);
+    const visible = async (allow) =>
+      (await keyAccess.filterModelsListForKey(ctxFor(allow), list)).map((e) => e.id);
 
-    expect(await visible(["Main", "openai/model-b", "tavily"])).toEqual(["Main", "openai/model-b", "tavily/search"]);
+    expect(await visible(["Main", "openai/model-b", "tavily"])).toEqual([
+      "Main",
+      "openai/model-b",
+      "tavily/search",
+    ]);
     expect(await visible([])).toEqual([]);
     expect(await keyAccess.filterModelsListForKey(null, list)).toBe(list);
   });
 
   it.each([
-    { name: "a Bearer token", headers: { Authorization: "Bearer sk-b" }, url: "http://localhost/x" },
+    {
+      name: "a Bearer token",
+      headers: { Authorization: "Bearer sk-b" },
+      url: "http://localhost/x",
+    },
     { name: "x-api-key", headers: { "x-api-key": "sk-b" }, url: "http://localhost/x" },
     { name: "x-goog-api-key", headers: { "x-goog-api-key": "sk-b" }, url: "http://localhost/x" },
     { name: "the key query parameter", headers: {}, url: "http://localhost/x?key=sk-b" },
@@ -243,15 +279,30 @@ describe("key access policy", () => {
     { name: "an unknown key", key: "sk-unknown" },
     { name: "an unrestricted key", key: "sk-open" },
   ])("treats $name as unrestricted", async ({ key }) => {
-    expect(await keyAccess.getKeyAccessContext(new Request("http://localhost/x", { headers: auth(key) }))).toBeNull();
+    expect(
+      await keyAccess.getKeyAccessContext(
+        new Request("http://localhost/x", { headers: auth(key) }),
+      ),
+    ).toBeNull();
   });
 });
 
 const chat = (model, k) =>
-  handleChat(post("/v1/chat/completions", { model, stream: true, messages: [{ role: "user", content: "hi" }] }, k));
+  handleChat(
+    post(
+      "/v1/chat/completions",
+      { model, stream: true, messages: [{ role: "user", content: "hi" }] },
+      k,
+    ),
+  );
 
 describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handleChat)", () => {
-  beforeEach(() => mocks.getProviderCredentials.mockResolvedValue({ connectionId: "conn", connectionName: "mock" }));
+  beforeEach(() =>
+    mocks.getProviderCredentials.mockResolvedValue({
+      connectionId: "conn",
+      connectionName: "mock",
+    }),
+  );
 
   it("unrestricted key reaches the provider for the combo and models", async () => {
     for (const m of ["Main", "openai/model-b"]) {
@@ -327,7 +378,11 @@ const handlers = [
       fd.set("model", m);
       fd.set("file", new Blob([new Uint8Array(4)], { type: "audio/wav" }), "a.wav");
       return handleStt(
-        new Request("http://localhost/v1/audio/transcriptions", { method: "POST", headers: auth(k), body: fd }),
+        new Request("http://localhost/v1/audio/transcriptions", {
+          method: "POST",
+          headers: auth(k),
+          body: fd,
+        }),
       );
     },
     "openai/whisper-1",
@@ -335,11 +390,20 @@ const handlers = [
   ],
   [
     "video",
-    (m, k) => handleVideoCreate(post("/v1/videos/generations", { model: m, prompt: "x" }, k), "generations"),
+    (m, k) =>
+      handleVideoCreate(
+        post("/v1/videos/generations", { model: m, prompt: "x" }, k),
+        "generations",
+      ),
     "xai/grok-imagine-video",
     "xai/grok-imagine-video-pro",
   ],
-  ["search", (m, k) => handleSearch(post("/v1/search", { model: m, query: "x" }, k)), "tavily", "exa"],
+  [
+    "search",
+    (m, k) => handleSearch(post("/v1/search", { model: m, query: "x" }, k)),
+    "tavily",
+    "exa",
+  ],
   [
     "fetch",
     (m, k) => handleFetch(post("/v1/web/fetch", { model: m, url: "https://example.com" }, k)),
@@ -348,7 +412,8 @@ const handlers = [
   ],
   [
     "systemone",
-    (m, k) => handleSystemone(post("/v1/systemone", { model: m, state: {}, questions: { q: "?" } }, k)),
+    (m, k) =>
+      handleSystemone(post("/v1/systemone", { model: m, state: {}, questions: { q: "?" } }, k)),
     "openai/gpt-4o",
     "openai/gpt-4.1",
   ],
@@ -399,7 +464,8 @@ describe.each(handlers)("%s handler is wired", (_name, call, allowed, denied) =>
 
 describe("video: a body without a readable model is denied for restricted keys", () => {
   it("no model -> 403 for restricted, untouched for unrestricted", async () => {
-    const noModel = (k) => handleVideoCreate(post("/v1/videos/generations", { prompt: "x" }, k), "generations");
+    const noModel = (k) =>
+      handleVideoCreate(post("/v1/videos/generations", { prompt: "x" }, k), "generations");
     expect((await noModel("sk-media")).status).toBe(403);
     expect((await noModel("sk-open")).status).not.toBe(403);
   });
@@ -432,13 +498,17 @@ describe("/v1/models routes filter by key", () => {
 
   it("/v1/models/{kind} and single-model lookup are filtered too", async () => {
     const kind = async (k, path) =>
-      modelsKindRoute.GET(new Request(`http://localhost/v1/models/${path.join("/")}`, { headers: auth(k) }), {
-        params: Promise.resolve({ model: path }),
-      });
+      modelsKindRoute.GET(
+        new Request(`http://localhost/v1/models/${path.join("/")}`, { headers: auth(k) }),
+        {
+          params: Promise.resolve({ model: path }),
+        },
+      );
     const emb = await (await kind("sk-open", ["embedding"])).json();
     expect(emb.data.length).toBeGreaterThan(0);
     expect((await (await kind("sk-empty", ["embedding"])).json()).data).toEqual([]);
-    const all = (await (await modelsRoute.GET(new Request("http://localhost/v1/models"))).json()).data;
+    const all = (await (await modelsRoute.GET(new Request("http://localhost/v1/models"))).json())
+      .data;
     const one = all.find((m) => m.owned_by !== "combo").id;
     expect((await kind("sk-open", one.split("/"))).status).toBe(200);
     expect((await kind("sk-empty", one.split("/"))).status).toBe(404);

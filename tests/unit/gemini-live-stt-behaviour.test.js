@@ -107,7 +107,11 @@ async function until(predicate) {
   while (!predicate()) await new Promise((resolve) => setImmediate(resolve));
 }
 
-async function liveSession({ model = LIVE_ID, formData = mkFormData(), transport = "gemini-live" } = {}) {
+async function liveSession({
+  model = LIVE_ID,
+  formData = mkFormData(),
+  transport = "gemini-live",
+} = {}) {
   stubWs();
   const fetchCalls = stubFetch();
   const pending = handleSttCore({
@@ -123,7 +127,9 @@ async function liveSession({ model = LIVE_ID, formData = mkFormData(), transport
 }
 
 function registryLiveModelId() {
-  return (PROVIDER_MODELS.gemini || []).find((m) => m && m.kind === "stt" && m.transport === "gemini-live")?.id;
+  return (PROVIDER_MODELS.gemini || []).find(
+    (m) => m && m.kind === "stt" && m.transport === "gemini-live",
+  )?.id;
 }
 
 function expectGatewayError(result) {
@@ -144,7 +150,8 @@ describe("Live transport dispatch", () => {
     stubFetch(() => ({
       ok: false,
       status: 400,
-      text: async () => JSON.stringify({ error: { message: "live models require the streaming endpoint" } }),
+      text: async () =>
+        JSON.stringify({ error: { message: "live models require the streaming endpoint" } }),
     }));
     const result = await handleSttCore({
       provider: "gemini",
@@ -297,7 +304,9 @@ describe("Setup frame knobs", () => {
   });
 
   it("response_format is client-only and never reaches the session setup", async () => {
-    const { pending, ws } = await liveSession({ formData: mkFormData({ response_format: "verbose_json" }) });
+    const { pending, ws } = await liveSession({
+      formData: mkFormData({ response_format: "verbose_json" }),
+    });
     expect(JSON.stringify(ws.sent[0])).not.toContain("response_format");
     serverScript(ws, ["a", "b"]);
     const result = await pending;
@@ -307,7 +316,9 @@ describe("Setup frame knobs", () => {
 
 describe("Response shaping", () => {
   it("verbose_json adds {id,text} segments in arrival order with no timing fields", async () => {
-    const { pending, ws } = await liveSession({ formData: mkFormData({ response_format: "verbose_json" }) });
+    const { pending, ws } = await liveSession({
+      formData: mkFormData({ response_format: "verbose_json" }),
+    });
     serverScript(ws, ["hello ", "world"]);
     const result = await pending;
     const body = await result.response.json();
@@ -371,24 +382,28 @@ describe("Custom-model transport persistence via POST /api/models/custom", () =>
     expect(row.transport).toBe("gemini-live");
   });
 
-  it("an unknown transport is silently dropped and the prior whitelisted transport survives a re-save", { timeout: 30000 }, async () => {
-    const first = await postCustom({
-      providerAlias: "gemini",
-      id: "probe-custom-capability-10",
-      type: "stt",
-      transport: "gemini-live",
-    });
-    expect(first.success).toBe(true);
-    const second = await postCustom({
-      providerAlias: "gemini",
-      id: "probe-custom-capability-10",
-      type: "stt",
-      transport: "nope",
-    });
-    expect(second.success).toBe(true);
-    const row = await customRow("probe-custom-capability-10");
-    expect(row.transport).toBe("gemini-live");
-  });
+  it(
+    "an unknown transport is silently dropped and the prior whitelisted transport survives a re-save",
+    { timeout: 30000 },
+    async () => {
+      const first = await postCustom({
+        providerAlias: "gemini",
+        id: "probe-custom-capability-10",
+        type: "stt",
+        transport: "gemini-live",
+      });
+      expect(first.success).toBe(true);
+      const second = await postCustom({
+        providerAlias: "gemini",
+        id: "probe-custom-capability-10",
+        type: "stt",
+        transport: "nope",
+      });
+      expect(second.success).toBe(true);
+      const row = await customRow("probe-custom-capability-10");
+      expect(row.transport).toBe("gemini-live");
+    },
+  );
 });
 
 describe("App-layer custom transport resolution (stt.js)", () => {

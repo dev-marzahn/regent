@@ -116,7 +116,12 @@ describe("BaseExecutor.execute retry and fallback", () => {
       () => false,
     );
     fetchMock.mockResolvedValueOnce(statusResponse(429));
-    const res429 = await exVeto.execute({ model: "m", body: {}, stream: false, credentials: creds });
+    const res429 = await exVeto.execute({
+      model: "m",
+      body: {},
+      stream: false,
+      credentials: creds,
+    });
     expect(res429.response.status).toBe(429);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

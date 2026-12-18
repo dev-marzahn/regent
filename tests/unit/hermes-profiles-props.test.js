@@ -20,7 +20,11 @@ const validNameArb = fc
   .filter((name) => name.toLowerCase() !== "default");
 
 const hostileNameArb = fc
-  .tuple(fc.string({ maxLength: 8 }), fc.constantFrom("/", "\\", ".", "..", "../"), fc.string({ maxLength: 8 }))
+  .tuple(
+    fc.string({ maxLength: 8 }),
+    fc.constantFrom("/", "\\", ".", "..", "../"),
+    fc.string({ maxLength: 8 }),
+  )
   .map(([head, separator, tail]) => `${head}${separator}${tail}`);
 
 const writeFile = (dir, file, content) => fs.writeFile(path.join(dir, file), content, "utf-8");
@@ -79,16 +83,22 @@ describe("hermes profile names", () => {
     }
   });
 
-  it.each([[null], [undefined], [42], [{}], [""], ["  "]])("rejects %j as a profile name", (name) => {
-    expect(isValidProfileName(name)).toBe(false);
-  });
+  it.each([[null], [undefined], [42], [{}], [""], ["  "]])(
+    "rejects %j as a profile name",
+    (name) => {
+      expect(isValidProfileName(name)).toBe(false);
+    },
+  );
 
-  it.each([[null], [undefined], [""], ["  "], ["default"]])("maps %j to the install root", (input) => {
-    const home = resolveHermesHome(input, tmpRoot);
-    expect(home).toMatchObject({ name: "default", dir: tmpRoot, isDefault: true });
-    expect(home.configPath).toBe(path.join(tmpRoot, "config.yaml"));
-    expect(home.envPath).toBe(path.join(tmpRoot, ".env"));
-  });
+  it.each([[null], [undefined], [""], ["  "], ["default"]])(
+    "maps %j to the install root",
+    (input) => {
+      const home = resolveHermesHome(input, tmpRoot);
+      expect(home).toMatchObject({ name: "default", dir: tmpRoot, isDefault: true });
+      expect(home.configPath).toBe(path.join(tmpRoot, "config.yaml"));
+      expect(home.envPath).toBe(path.join(tmpRoot, ".env"));
+    },
+  );
 });
 
 describe("isProfileHome", () => {
@@ -111,7 +121,12 @@ describe("listProfiles", () => {
   it("returns only the default profile when there is no profiles dir", async () => {
     const profiles = await listProfiles(tmpRoot);
     expect(profiles).toHaveLength(1);
-    expect(profiles[0]).toMatchObject({ name: "default", isDefault: true, command: "hermes", alias: null });
+    expect(profiles[0]).toMatchObject({
+      name: "default",
+      isDefault: true,
+      command: "hermes",
+      alias: null,
+    });
   });
 
   it("lists recognised profiles and skips bare/invalid directories", async () => {
@@ -119,7 +134,11 @@ describe("listProfiles", () => {
 
     const coder = path.join(tmpRoot, "profiles", "coder");
     await fs.mkdir(coder, { recursive: true });
-    await writeFile(coder, "config.yaml", "model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\n");
+    await writeFile(
+      coder,
+      "config.yaml",
+      "model:\n  provider: openrouter\n  default: anthropic/claude-opus-4.7\n",
+    );
     await writeFile(coder, "profile.yaml", "display_name: Coder Bot\n");
 
     const research = path.join(tmpRoot, "profiles", "research");
@@ -137,7 +156,12 @@ describe("listProfiles", () => {
     const profiles = await listProfiles(tmpRoot);
     expect(profiles.map((p) => p.name)).toEqual(["default", "coder", "research"]);
 
-    expect(profiles[0]).toMatchObject({ isDefault: true, hasRegent: true, model: "anthropic/claude-sonnet-4-6", baseUrl: BASE });
+    expect(profiles[0]).toMatchObject({
+      isDefault: true,
+      hasRegent: true,
+      model: "anthropic/claude-sonnet-4-6",
+      baseUrl: BASE,
+    });
     expect(profiles[1]).toMatchObject({
       name: "coder",
       isDefault: false,

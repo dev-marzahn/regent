@@ -160,8 +160,12 @@ describe("getUsageForProvider(commandcode)", () => {
     expect(usage.message).toBeUndefined();
     expect(usage.plan).toBe("GOAT");
     expect(urls.some((u) => u.startsWith(`${BASE}/alpha/whoami`))).toBe(true);
-    expect(urls.some((u) => u.includes("/alpha/billing/credits") && u.includes("orgId=org_1"))).toBe(true);
-    expect(urls.some((u) => u.includes("/alpha/billing/subscriptions") && u.includes("orgId=org_1"))).toBe(true);
+    expect(
+      urls.some((u) => u.includes("/alpha/billing/credits") && u.includes("orgId=org_1")),
+    ).toBe(true);
+    expect(
+      urls.some((u) => u.includes("/alpha/billing/subscriptions") && u.includes("orgId=org_1")),
+    ).toBe(true);
     expect(headers.Authorization).toBe("Bearer user_test");
     expect(headers["x-command-code-version"]).toBeTruthy();
     expect(headers["User-Agent"]).toBeTruthy();
@@ -349,8 +353,18 @@ describe("getUsageForProvider(deepseek)", () => {
   const ACTIVE_BALANCE = {
     is_available: true,
     balance_infos: [
-      { currency: "USD", total_balance: "12.50", granted_balance: "2.50", topped_up_balance: "10.00" },
-      { currency: "CNY", total_balance: "0.00", granted_balance: "0.00", topped_up_balance: "0.00" },
+      {
+        currency: "USD",
+        total_balance: "12.50",
+        granted_balance: "2.50",
+        topped_up_balance: "10.00",
+      },
+      {
+        currency: "CNY",
+        total_balance: "0.00",
+        granted_balance: "0.00",
+        topped_up_balance: "0.00",
+      },
     ],
   };
 
@@ -478,8 +492,16 @@ describe("getUsageForProvider(synthetic)", () => {
 
     const usage = await getUsageForProvider({ provider: "synthetic", apiKey: "syn_key_123" });
 
-    expect(usage.quotas.Subscription).toMatchObject({ used: 125, total: 500, remainingPercentage: 75 });
-    expect(usage.quotas["Search (hourly)"]).toMatchObject({ used: 250, total: 250, remainingPercentage: 0 });
+    expect(usage.quotas.Subscription).toMatchObject({
+      used: 125,
+      total: 500,
+      remainingPercentage: 75,
+    });
+    expect(usage.quotas["Search (hourly)"]).toMatchObject({
+      used: 250,
+      total: 250,
+      remainingPercentage: 0,
+    });
     expect(usage.quotas.Weekly).toBeUndefined();
   });
 
@@ -541,17 +563,15 @@ describe("getUsageForProvider(deeprelay)", () => {
   });
 
   it("sums data[].cost_cents into an unlimited Spend (30d) row", async () => {
-    proxyAwareFetch
-      .mockResolvedValueOnce(jsonResponse(BALANCE))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          data: [
-            { bucket_start: "2026-11-09T00:00:00.000Z", cost_cents: 120 },
-            { bucket_start: "2026-11-10T00:00:00.000Z", cost_cents: 355 },
-          ],
-          next_cursor: null,
-        }),
-      );
+    proxyAwareFetch.mockResolvedValueOnce(jsonResponse(BALANCE)).mockResolvedValueOnce(
+      jsonResponse({
+        data: [
+          { bucket_start: "2026-11-09T00:00:00.000Z", cost_cents: 120 },
+          { bucket_start: "2026-11-10T00:00:00.000Z", cost_cents: 355 },
+        ],
+        next_cursor: null,
+      }),
+    );
 
     const usage = await getUsageForProvider({ provider: "deeprelay", apiKey: "deeprelay_abc" });
 
@@ -616,25 +636,58 @@ describe("gateway usage error paths", () => {
 
   it.each([
     ["synthetic without a key", "synthetic", undefined, null, /api key/i],
-    ["synthetic 401", "synthetic", "bad", failWith(401, { error: "unauthorized" }), /authentication failed/i],
+    [
+      "synthetic 401",
+      "synthetic",
+      "bad",
+      failWith(401, { error: "unauthorized" }),
+      /authentication failed/i,
+    ],
     ["synthetic non-JSON body", "synthetic", "k", htmlBody, /not JSON/i],
     ["synthetic network error", "synthetic", "k", networkError, /ECONNRESET/],
     ["deeprelay without a key", "deeprelay", "", null, /api key/i],
-    ["deeprelay 401", "deeprelay", "deeprelay_bad", failWith(401, { error: "unauthorized" }), /authentication failed/i],
-    ["deeprelay 403 insufficient_scope", "deeprelay", "deeprelay_abc", failWith(403, scopeError), /billing:read/],
-    ["deeprelay 403 without a scope error", "deeprelay", "deeprelay_abc", failWith(403, { error: "nope" }), /forbidden/i],
-    ["deeprelay 500", "deeprelay", "deeprelay_abc", failWith(500, { error: "boom" }), /DeepRelay balance API error \(500\)/],
+    [
+      "deeprelay 401",
+      "deeprelay",
+      "deeprelay_bad",
+      failWith(401, { error: "unauthorized" }),
+      /authentication failed/i,
+    ],
+    [
+      "deeprelay 403 insufficient_scope",
+      "deeprelay",
+      "deeprelay_abc",
+      failWith(403, scopeError),
+      /billing:read/,
+    ],
+    [
+      "deeprelay 403 without a scope error",
+      "deeprelay",
+      "deeprelay_abc",
+      failWith(403, { error: "nope" }),
+      /forbidden/i,
+    ],
+    [
+      "deeprelay 500",
+      "deeprelay",
+      "deeprelay_abc",
+      failWith(500, { error: "boom" }),
+      /DeepRelay balance API error \(500\)/,
+    ],
     ["deeprelay non-JSON body", "deeprelay", "deeprelay_abc", htmlBody, /not JSON/i],
     ["deeprelay network error", "deeprelay", "deeprelay_abc", networkError, /ECONNRESET/],
-  ])("returns a message without throwing for %s", async (_name, provider, apiKey, respond, message) => {
-    if (respond) proxyAwareFetch.mockImplementation(async () => respond());
+  ])(
+    "returns a message without throwing for %s",
+    async (_name, provider, apiKey, respond, message) => {
+      if (respond) proxyAwareFetch.mockImplementation(async () => respond());
 
-    const usage = await getUsageForProvider({ provider, apiKey });
+      const usage = await getUsageForProvider({ provider, apiKey });
 
-    expect(usage.message).toMatch(message);
-    expect(usage.quotas).toBeUndefined();
-    expect(proxyAwareFetch).toHaveBeenCalledTimes(respond ? 1 : 0);
-  });
+      expect(usage.message).toMatch(message);
+      expect(usage.quotas).toBeUndefined();
+      expect(proxyAwareFetch).toHaveBeenCalledTimes(respond ? 1 : 0);
+    },
+  );
 });
 
 describe("getUsageForProvider(groq)", () => {
@@ -717,7 +770,10 @@ describe("getUsageForProvider(kimi)", () => {
   it.each([
     {
       name: "OAuth sends Bearer and X-Msh headers",
-      credentials: { accessToken: "tok-abc", providerSpecificData: { deviceId: "stable-device-1" } },
+      credentials: {
+        accessToken: "tok-abc",
+        providerSpecificData: { deviceId: "stable-device-1" },
+      },
       expectedHeaders: {
         Authorization: "Bearer tok-abc",
         "X-Msh-Platform": expect.any(String),

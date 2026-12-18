@@ -76,11 +76,18 @@ describe("handleChatCore providerSessionId and clientTool forwarding", () => {
     ]);
     executorState.current = executor;
 
-    const body = { model: "fake-model", messages: [{ role: "user", content: "hi" }], stream: false };
+    const body = {
+      model: "fake-model",
+      messages: [{ role: "user", content: "hi" }],
+      stream: false,
+    };
     const result = await handleChatCore({
       body,
       modelInfo: { provider: "openai-compatible-chat-fake", model: "fake-model" },
-      credentials: { accessToken: "expired-tok", providerSpecificData: { baseUrl: "http://fake.test/v1" } },
+      credentials: {
+        accessToken: "expired-tok",
+        providerSpecificData: { baseUrl: "http://fake.test/v1" },
+      },
       clientRawRequest: {
         endpoint: "/v1/chat/completions",
         body,

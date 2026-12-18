@@ -109,12 +109,15 @@ describe("public no-auth voice listing", () => {
         },
       ],
     ],
-  ])("lists %s with a router API key while dashboard login is required", async (_label, query, expected) => {
-    const res = await remoteVoices(query);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ object: "list", data: expected });
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
-  });
+  ])(
+    "lists %s with a router API key while dashboard login is required",
+    async (_label, query, expected) => {
+      const res = await remoteVoices(query);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ object: "list", data: expected });
+      expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    },
+  );
 
   it("returns the voice provider's failure without turning it into a dashboard 401", async () => {
     mocks.edge.mockRejectedValueOnce(new Error("Edge voices unavailable"));

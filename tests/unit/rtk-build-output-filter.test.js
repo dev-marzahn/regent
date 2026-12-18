@@ -80,9 +80,9 @@ describe("buildOutput autodetection and filter priority", () => {
     expect(autoDetectFilter("M  src/a.js\nA  src/new.js\n?? untracked.js\nM  src/b.js")).toBe(
       gitStatus,
     );
-    expect(autoDetectFilter("M  src/staged.js\n M src/workdir.js\n?? new.js\nA  src/added.js")).toBe(
-      gitStatus,
-    );
+    expect(
+      autoDetectFilter("M  src/staged.js\n M src/workdir.js\n?? new.js\nA  src/added.js"),
+    ).toBe(gitStatus);
     expect(gitStatus(" M src/a.js\n M src/b.js\n D src/c.js")).toContain("Modified: 3 files");
     expect(
       autoDetectFilter("   Compiling proc-macro2 v1.0.95\n   Compiling unicode-ident v1.0.18"),
@@ -164,10 +164,7 @@ describe("buildOutput compression and safety", () => {
   it("caps generic npm warnings at 5 verbatim plus a count of the rest", () => {
     return fc.assert(
       fc.property(fc.integer({ min: 6, max: 25 }), (count) => {
-        const lines = Array.from(
-          { length: count },
-          (_, i) => `npm warn config foo${i} something`,
-        );
+        const lines = Array.from({ length: count }, (_, i) => `npm warn config foo${i} something`);
         const out = buildOutput(lines.join("\n"));
         expect(out).toContain("npm warn config foo0");
         expect(out).toContain("npm warn config foo4");
@@ -247,9 +244,9 @@ describe("buildOutput compression and safety", () => {
   });
 
   it("preserves unicode and emoji in deprecation warnings", () => {
-    expect(
-      buildOutput("npm warn deprecated 📦 foo@1.0.0: 🚫 old\nadded 1 package ✨"),
-    ).toContain("📦");
+    expect(buildOutput("npm warn deprecated 📦 foo@1.0.0: 🚫 old\nadded 1 package ✨")).toContain(
+      "📦",
+    );
   });
 
   it.each([

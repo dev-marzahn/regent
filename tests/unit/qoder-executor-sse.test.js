@@ -65,35 +65,71 @@ beforeEach(() => {
 
 describe("QoderExecutor billing and first-frame error handling", () => {
   it.each([
-    ["code 112 quota exhausted", 403, '{"code":"112","message":"Quota exhausted","pricingUrl":"https://qoder.sh/pricing"}', "112"],
-    ["code 110 string", 403, '{"code":"110","message":"Billing daily count exceeded"}', "Billing daily count exceeded"],
-    ["code 110 numeric", 403, '{"code":110,"message":"Billing daily count exceeded"}', "Billing daily count exceeded"],
-    ["string status 403", "403", '{"code":"110","message":"Billing daily count exceeded"}', "Billing daily count exceeded"],
-    ["object body billing", 403, { code: "110", message: "Billing daily count exceeded" }, "Billing daily count exceeded"],
-    ["pricingUrl under 402", 402, '{"message":"Payment required","pricingUrl":"https://qoder.sh/pricing"}', "Payment required"],
-  ])("maps first-frame billing block (%s) to HTTP 403", async (_label, statusCodeValue, body, expectedText) => {
-    const { response } = await runQoder([frame(statusCodeValue, body)]);
-    expect(response.status).toBe(403);
-    expect(response.ok).toBe(false);
-    const json = await response.json();
-    expect(json.error.message).toContain(expectedText);
-  });
+    [
+      "code 112 quota exhausted",
+      403,
+      '{"code":"112","message":"Quota exhausted","pricingUrl":"https://qoder.sh/pricing"}',
+      "112",
+    ],
+    [
+      "code 110 string",
+      403,
+      '{"code":"110","message":"Billing daily count exceeded"}',
+      "Billing daily count exceeded",
+    ],
+    [
+      "code 110 numeric",
+      403,
+      '{"code":110,"message":"Billing daily count exceeded"}',
+      "Billing daily count exceeded",
+    ],
+    [
+      "string status 403",
+      "403",
+      '{"code":"110","message":"Billing daily count exceeded"}',
+      "Billing daily count exceeded",
+    ],
+    [
+      "object body billing",
+      403,
+      { code: "110", message: "Billing daily count exceeded" },
+      "Billing daily count exceeded",
+    ],
+    [
+      "pricingUrl under 402",
+      402,
+      '{"message":"Payment required","pricingUrl":"https://qoder.sh/pricing"}',
+      "Payment required",
+    ],
+  ])(
+    "maps first-frame billing block (%s) to HTTP 403",
+    async (_label, statusCodeValue, body, expectedText) => {
+      const { response } = await runQoder([frame(statusCodeValue, body)]);
+      expect(response.status).toBe(403);
+      expect(response.ok).toBe(false);
+      const json = await response.json();
+      expect(json.error.message).toContain(expectedText);
+    },
+  );
 
   it.each([
     ["string body", '{"code":"110","message":"Billing daily count exceeded"}'],
     ["object body", { code: "110", message: "Billing daily count exceeded" }],
-  ])("emits structured 403 SSE error chunk for mid-stream billing block (%s)", async (_label, billingBody) => {
-    const okInner = JSON.stringify({ choices: [{ delta: { content: "hi" } }] });
-    const { response } = await runQoder([okEnvelope(okInner), frame(403, billingBody)]);
-    const text = await response.text();
-    expect(text).not.toContain("[qoder error");
-    const errLine = text.split("\n").find((l) => l.includes('"error"'));
-    expect(errLine).toBeDefined();
-    const errChunk = JSON.parse(errLine.slice(5).trim());
-    expect(errChunk.error.status).toBe(403);
-    expect(errChunk.error.message).toContain("Billing daily count exceeded");
-    expect(errChunk.choices).toBeUndefined();
-  });
+  ])(
+    "emits structured 403 SSE error chunk for mid-stream billing block (%s)",
+    async (_label, billingBody) => {
+      const okInner = JSON.stringify({ choices: [{ delta: { content: "hi" } }] });
+      const { response } = await runQoder([okEnvelope(okInner), frame(403, billingBody)]);
+      const text = await response.text();
+      expect(text).not.toContain("[qoder error");
+      const errLine = text.split("\n").find((l) => l.includes('"error"'));
+      expect(errLine).toBeDefined();
+      const errChunk = JSON.parse(errLine.slice(5).trim());
+      expect(errChunk.error.status).toBe(403);
+      expect(errChunk.error.message).toContain("Billing daily count exceeded");
+      expect(errChunk.choices).toBeUndefined();
+    },
+  );
 
   it("does not treat assistant text mentioning code 110 as a billing block", async () => {
     const inner = JSON.stringify({
@@ -108,9 +144,15 @@ describe("QoderExecutor billing and first-frame error handling", () => {
 
   it.each([
     ["one chunk", [frame(403, duplicateErr)]],
-    ["fragmented frame", [frame(403, duplicateErr).slice(0, 35), frame(403, duplicateErr).slice(35)]],
+    [
+      "fragmented frame",
+      [frame(403, duplicateErr).slice(0, 35), frame(403, duplicateErr).slice(35)],
+    ],
     ["heartbeat prefix", [": keepalive\r\n\r\n", frame(403, duplicateErr)]],
-    ["prefix and frame in one chunk", [`: keepalive\n\nevent: message\n${frame(403, duplicateErr)}`]],
+    [
+      "prefix and frame in one chunk",
+      [`: keepalive\n\nevent: message\n${frame(403, duplicateErr)}`],
+    ],
     ["EOF without newline", [frame(403, duplicateErr).trimEnd()]],
     ["object body", [frame(403, JSON.parse(duplicateErr))]],
   ])("surfaces first-frame duplicate-request error as HTTP 403: %s", async (_name, chunks) => {
@@ -127,7 +169,9 @@ describe("QoderExecutor billing and first-frame error handling", () => {
     for (const status of [401, 429, 500, 503]) {
       const { response } = await runQoder([frame(status, "upstream failure")]);
       expect(response.status).toBe(status);
-      expect(await response.json()).toEqual({ error: { message: "upstream failure", code: status } });
+      expect(await response.json()).toEqual({
+        error: { message: "upstream failure", code: status },
+      });
     }
 
     await fc.assert(
@@ -154,13 +198,21 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
   it("replays frames after heartbeat, drains trailing partial lines, strips embedded newlines, and stops after [DONE]", async () => {
     const first = JSON.stringify({ choices: [{ delta: { content: "hello" } }] });
     const second = JSON.stringify({ choices: [{ delta: { content: "world" } }] });
-    const { response: hbRes } = await runQoder([": keepalive\n\n", okEnvelope(first) + okEnvelope(second) + "data: [DONE]\n\n"]);
+    const { response: hbRes } = await runQoder([
+      ": keepalive\n\n",
+      okEnvelope(first) + okEnvelope(second) + "data: [DONE]\n\n",
+    ]);
     expect(hbRes.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await hbRes.text()).toBe(`data: ${first}\n\ndata: ${second}\n\ndata: [DONE]\n\n`);
 
-    const tail = JSON.stringify({ choices: [{ delta: { content: "tail" } }], finish_reason: "stop" });
-    const { response: tailRes } = await runQoder([`data: ${JSON.stringify({ statusCodeValue: 200, body: tail })}`]);
+    const tail = JSON.stringify({
+      choices: [{ delta: { content: "tail" } }],
+      finish_reason: "stop",
+    });
+    const { response: tailRes } = await runQoder([
+      `data: ${JSON.stringify({ statusCodeValue: 200, body: tail })}`,
+    ]);
     expect(await tailRes.text()).toContain(`data: ${tail}\n\n`);
 
     const leakInner = JSON.stringify({ choices: [{ delta: { content: "leak" } }] });
@@ -174,13 +226,17 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
     const withNewline = '{"choices":[{"delta":{"content":"a\nb"}}]}';
     const { response: nlRes } = await runQoder([okEnvelope(withNewline)]);
     const nlOut = await nlRes.text();
-    const dataLine = nlOut.split("\n\n").find((l) => l.startsWith("data: ") && !l.includes("[DONE]"));
+    const dataLine = nlOut
+      .split("\n\n")
+      .find((l) => l.startsWith("data: ") && !l.includes("[DONE]"));
     expect(() => JSON.parse(dataLine.slice("data: ".length))).not.toThrow();
   });
 
   it("streams chunks incrementally without waiting for upstream EOF and propagates cancellation", async () => {
     const inner = JSON.stringify({ choices: [{ delta: { content: "hello" } }] });
-    const { response, cancel } = await runQoder([": keepalive\n\n", okEnvelope(inner)], { keepOpen: true });
+    const { response, cancel } = await runQoder([": keepalive\n\n", okEnvelope(inner)], {
+      keepOpen: true,
+    });
     const reader = response.body.getReader();
     try {
       const { value } = await reader.read();
@@ -212,7 +268,9 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
         prompt_tokens_details: { cached_tokens: 40 },
       },
     });
-    const { response } = await runQoder([okEnvelope(content) + okEnvelope(finish) + okEnvelope(usage) + okEnvelope("[DONE]")]);
+    const { response } = await runQoder([
+      okEnvelope(content) + okEnvelope(finish) + okEnvelope(usage) + okEnvelope("[DONE]"),
+    ]);
     const out = await response.text();
     const chunks = parseForwardedChunks(out);
     const usageChunk = chunks.find((c) => c.usage);
@@ -225,12 +283,16 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
     expect(chunks.some((c) => Array.isArray(c.choices) && c.choices.length === 0)).toBe(false);
     expect((out.match(/data: \[DONE\]/g) || []).length).toBe(1);
 
-    const aliasFinish = JSON.stringify({ choices: [{ index: 0, delta: { finish_reason: "stop" } }] });
+    const aliasFinish = JSON.stringify({
+      choices: [{ index: 0, delta: { finish_reason: "stop" } }],
+    });
     const aliasUsage = JSON.stringify({
       choices: [],
       usage: { input_tokens: 80, output_tokens: 10, cache_read_input_tokens: 25 },
     });
-    const { response: aliasRes } = await runQoder([okEnvelope(aliasFinish) + okEnvelope(aliasUsage)]);
+    const { response: aliasRes } = await runQoder([
+      okEnvelope(aliasFinish) + okEnvelope(aliasUsage),
+    ]);
     const aliasChunks = parseForwardedChunks(await aliasRes.text());
     expect(aliasChunks.find((c) => c.usage).usage).toMatchObject({
       prompt_tokens: 80,
@@ -248,7 +310,13 @@ describe("QoderExecutor request message normalization", () => {
       messages: [
         { role: "system", content: "rule 1" },
         { role: "system", content: "rule 2" },
-        { role: "user", content: [{ type: "text", text: "part1" }, { type: "text", text: "part2" }] },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "part1" },
+            { type: "text", text: "part2" },
+          ],
+        },
       ],
     });
     const sysPayload = sysRun.transformedBody;
@@ -286,7 +354,10 @@ describe("QoderExecutor request message normalization", () => {
     });
     const imgContent = imgRun.transformedBody.messages[0].content;
     expect(imgContent).toContainEqual({ type: "text", text: "describe" });
-    expect(imgContent).toContainEqual({ type: "image_url", image_url: { url: "https://example.com/a.png" } });
+    expect(imgContent).toContainEqual({
+      type: "image_url",
+      image_url: { url: "https://example.com/a.png" },
+    });
     expect(imgContent.some((b) => b.type === "image_url" && b.image_url?.url)).toBe(true);
     fetchMock.mockReset();
 
@@ -296,7 +367,10 @@ describe("QoderExecutor request message normalization", () => {
           role: "user",
           content: [
             { type: "text", text: "see" },
-            { type: "file", file: { filename: "big.pdf", file_data: "data:application/pdf;base64,AAA" } },
+            {
+              type: "file",
+              file: { filename: "big.pdf", file_data: "data:application/pdf;base64,AAA" },
+            },
           ],
         },
       ],

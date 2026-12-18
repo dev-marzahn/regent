@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
-import { normalizeGeminiContents, sanitizeFunctionResponsePayload } from "../../open-sse/translator/formats/gemini.js";
+import {
+  normalizeGeminiContents,
+  sanitizeFunctionResponsePayload,
+} from "../../open-sse/translator/formats/gemini.js";
 import { openaiToGeminiRequest } from "../../open-sse/translator/request/openai-to-gemini.js";
 
 describe("normalizeGeminiContents properties", () => {
@@ -76,7 +79,9 @@ describe("normalizeGeminiContents properties", () => {
         {
           role: "assistant",
           content: null,
-          tool_calls: [{ id: "call_1", type: "function", function: { name: "webfetch", arguments: "{}" } }],
+          tool_calls: [
+            { id: "call_1", type: "function", function: { name: "webfetch", arguments: "{}" } },
+          ],
         },
         { role: "tool", tool_call_id: "call_1", content: JSON.stringify(schemaResult) },
         { role: "user", content: "thanks" },
@@ -93,7 +98,9 @@ describe("normalizeGeminiContents properties", () => {
 describe("openaiToGeminiRequest duplicate tool_call_id uniquification", () => {
   const pair = (id, name, args) => ({
     role: "assistant",
-    tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args || {}) } }],
+    tool_calls: [
+      { id, type: "function", function: { name, arguments: JSON.stringify(args || {}) } },
+    ],
   });
   const result = (id, content) => ({ role: "tool", tool_call_id: id, content });
 
@@ -103,7 +110,12 @@ describe("openaiToGeminiRequest duplicate tool_call_id uniquification", () => {
     for (const c of out.contents || []) {
       for (const p of c.parts || []) {
         if (p.functionCall) calls.push({ id: p.functionCall.id, name: p.functionCall.name });
-        if (p.functionResponse) resps.push({ id: p.functionResponse.id, name: p.functionResponse.name, response: p.functionResponse.response });
+        if (p.functionResponse)
+          resps.push({
+            id: p.functionResponse.id,
+            name: p.functionResponse.name,
+            response: p.functionResponse.response,
+          });
       }
     }
     return { calls, resps };
@@ -118,7 +130,11 @@ describe("openaiToGeminiRequest duplicate tool_call_id uniquification", () => {
           pair(id, `tool_${idx}`, { step: idx }),
           result(id, `RESULT_${idx}`),
         ]);
-        const out = openaiToGeminiRequest("gemini-2.0-flash", { model: "gemini-2.0-flash", messages }, false);
+        const out = openaiToGeminiRequest(
+          "gemini-2.0-flash",
+          { model: "gemini-2.0-flash", messages },
+          false,
+        );
         const { calls, resps } = extractCallsAndResponses(out);
         expect(calls).toHaveLength(ids.length);
         expect(new Set(calls.map((c) => c.id)).size).toBe(ids.length);

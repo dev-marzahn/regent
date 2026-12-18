@@ -8,7 +8,9 @@ import {
 
 const providerArb = fc.stringMatching(/^[a-z][a-z0-9]{0,9}$/).filter((value) => value !== "config");
 const restArb = fc.stringMatching(/^[a-z0-9][a-z0-9.-]{0,15}$/);
-const slashlessModelArb = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,14}[a-z0-9])?$/).filter((value) => value !== "config");
+const slashlessModelArb = fc
+  .stringMatching(/^[a-z0-9]([a-z0-9-]{0,14}[a-z0-9])?$/)
+  .filter((value) => value !== "config");
 const modelArb = fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,30}$/);
 const nameArb = fc.stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
 const existingNamesArb = fc.array(fc.stringMatching(/^[a-z][a-z0-9-]{0,5}$/), { maxLength: 8 });
@@ -41,8 +43,12 @@ describe("deriveProfileNameFromModel", () => {
   });
 
   it("numbers successive conflicts of the same provider", () => {
-    expect(deriveProfileNameFromModel("anthropic/claude-3-5-haiku", ["anthropic"])).toBe("anthropic-2");
-    expect(deriveProfileNameFromModel("anthropic/claude-3-5-haiku", ["anthropic", "anthropic-2"])).toBe("anthropic-3");
+    expect(deriveProfileNameFromModel("anthropic/claude-3-5-haiku", ["anthropic"])).toBe(
+      "anthropic-2",
+    );
+    expect(
+      deriveProfileNameFromModel("anthropic/claude-3-5-haiku", ["anthropic", "anthropic-2"]),
+    ).toBe("anthropic-3");
   });
 
   it.each([
@@ -69,7 +75,7 @@ describe("codex profile TOML", () => {
     );
   });
 
-  it.each([[undefined], [null], [42], [""], ["model_provider = \"regent\"\n"]])(
+  it.each([[undefined], [null], [42], [""], ['model_provider = "regent"\n']])(
     "parses %j as no model",
     (input) => {
       expect(parseCodexProfileModel(input)).toBe("");

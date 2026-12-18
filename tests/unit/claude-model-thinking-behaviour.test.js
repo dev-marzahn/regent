@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vite-plus/test";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
-import { normalizeClaudePassthrough, prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import {
+  normalizeClaudePassthrough,
+  prepareClaudeRequest,
+} from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { claudeToOpenAIResponse } from "../../open-sse/translator/response/claude-to-openai.js";
@@ -73,14 +76,22 @@ describe("normalizeClaudePassthrough — Haiku adaptive thinking", () => {
 
 describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
   const prepare = (body) =>
-    prepareClaudeRequest({ max_tokens: 1024, messages: [{ role: "user", content: "hi" }], ...body }, "claude");
+    prepareClaudeRequest(
+      { max_tokens: 1024, messages: [{ role: "user", content: "hi" }], ...body },
+      "claude",
+    );
 
   it("Opus 5.5 clamps thinking off to low effort and auto to high without a thinking switch", () => {
     const off = applyThinking("claude", "claude-opus-5-5", { reasoning_effort: "none" }, "claude");
     expect(off.thinking).toBeUndefined();
     expect(off.output_config).toEqual({ effort: "low" });
 
-    const auto = applyThinking("claude", "claude-opus-5-5", { thinking: { type: "adaptive" } }, "claude");
+    const auto = applyThinking(
+      "claude",
+      "claude-opus-5-5",
+      { thinking: { type: "adaptive" } },
+      "claude",
+    );
     expect(auto.thinking).toBeUndefined();
     expect(auto.output_config).toEqual({ effort: "high" });
   });
@@ -98,9 +109,14 @@ describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
   it.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
     "%s downgrades forced tool_choice to auto while preserving disable_parallel_tool_use",
     (model) => {
-      expect(prepare({ model, tool_choice: { type: "any" } }).tool_choice).toEqual({ type: "auto" });
+      expect(prepare({ model, tool_choice: { type: "any" } }).tool_choice).toEqual({
+        type: "auto",
+      });
       expect(
-        prepare({ model, tool_choice: { type: "tool", name: "run", disable_parallel_tool_use: true } }).tool_choice,
+        prepare({
+          model,
+          tool_choice: { type: "tool", name: "run", disable_parallel_tool_use: true },
+        }).tool_choice,
       ).toEqual({ type: "auto", disable_parallel_tool_use: true });
     },
   );
@@ -123,7 +139,12 @@ describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
         model: "claude-opus-5-5",
         reasoning_effort: "none",
         tool_choice: "required",
-        tools: [{ type: "function", function: { name: "run", parameters: { type: "object", properties: {} } } }],
+        tools: [
+          {
+            type: "function",
+            function: { name: "run", parameters: { type: "object", properties: {} } },
+          },
+        ],
         messages: [{ role: "user", content: "hi" }],
       },
       true,
@@ -161,7 +182,12 @@ describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
         model: "claude-sonnet-5-5",
         reasoning_effort: "none",
         tool_choice: "required",
-        tools: [{ type: "function", function: { name: "run", parameters: { type: "object", properties: {} } } }],
+        tools: [
+          {
+            type: "function",
+            function: { name: "run", parameters: { type: "object", properties: {} } },
+          },
+        ],
         messages: [{ role: "user", content: "hi" }],
       },
       true,
@@ -179,7 +205,13 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
 
   function claudeThinkingStream({ thinkingText = THINKING, answer = ANSWER } = {}) {
     const thinkingDeltas = thinkingText
-      ? [{ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: thinkingText } }]
+      ? [
+          {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "thinking_delta", thinking: thinkingText },
+          },
+        ]
       : [];
     return [
       {
@@ -192,14 +224,26 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
           usage: { input_tokens: 10, output_tokens: 0 },
         },
       },
-      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "thinking", thinking: "", signature: "" },
+      },
       ...thinkingDeltas,
-      { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "sig_abc" } },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "signature_delta", signature: "sig_abc" },
+      },
       { type: "content_block_stop", index: 0 },
       { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
       { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: answer } },
       { type: "content_block_stop", index: 1 },
-      { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 20 } },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn", stop_sequence: null },
+        usage: { output_tokens: 20 },
+      },
       { type: "message_stop" },
     ];
   }
@@ -258,8 +302,12 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
   }
 
   function expectReasoningClosedBefore(events, nextItemType) {
-    const reasoningDone = events.findIndex((e) => e.type === "response.output_item.done" && e.item?.type === "reasoning");
-    const nextAdded = events.findIndex((e) => e.type === "response.output_item.added" && e.item?.type === nextItemType);
+    const reasoningDone = events.findIndex(
+      (e) => e.type === "response.output_item.done" && e.item?.type === "reasoning",
+    );
+    const nextAdded = events.findIndex(
+      (e) => e.type === "response.output_item.added" && e.item?.type === nextItemType,
+    );
     expect(reasoningDone).toBeGreaterThanOrEqual(0);
     expect(nextAdded).toBeGreaterThanOrEqual(0);
     expect(reasoningDone).toBeLessThan(nextAdded);
@@ -269,7 +317,9 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
     const summarized = runClaudeToOpenAI(claudeThinkingStream());
     expect(summarized.reasoning).toBe(THINKING);
     expect(summarized.content).toBe(ANSWER);
-    expect(summarized.contentChunks.some((c) => c.includes("<think>") || c.includes("</think>"))).toBe(false);
+    expect(
+      summarized.contentChunks.some((c) => c.includes("<think>") || c.includes("</think>")),
+    ).toBe(false);
 
     const redacted = runClaudeToOpenAI(claudeThinkingStream({ thinkingText: "" }));
     expect(redacted.reasoning).toBe("");
@@ -278,27 +328,49 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
 
   it("closes reasoning before the message item for Claude upstream via Responses translator", async () => {
     const out = sseStream(claudeThinkingStream()).pipeThrough(
-      createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES, "claude", null, null, "claude-opus-5"),
+      createSSETransformStreamWithLogger(
+        FORMATS.CLAUDE,
+        FORMATS.OPENAI_RESPONSES,
+        "claude",
+        null,
+        null,
+        "claude-opus-5",
+      ),
     );
     const events = parseEvents(await drain(out));
     expectReasoningClosedBefore(events, "message");
-    expect(events.find((e) => e.type === "response.reasoning_summary_text.done")?.text).toBe(THINKING);
+    expect(events.find((e) => e.type === "response.reasoning_summary_text.done")?.text).toBe(
+      THINKING,
+    );
   });
 
   const messageChunks = [
-    { id: "c1", choices: [{ index: 0, delta: { role: "assistant", reasoning_content: THINKING } }] },
+    {
+      id: "c1",
+      choices: [{ index: 0, delta: { role: "assistant", reasoning_content: THINKING } }],
+    },
     { id: "c1", choices: [{ index: 0, delta: { content: ANSWER } }] },
     { id: "c1", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
   ];
   const toolChunks = [
-    { id: "c2", choices: [{ index: 0, delta: { role: "assistant", reasoning_content: THINKING } }] },
+    {
+      id: "c2",
+      choices: [{ index: 0, delta: { role: "assistant", reasoning_content: THINKING } }],
+    },
     {
       id: "c2",
       choices: [
         {
           index: 0,
           delta: {
-            tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "lookup", arguments: "{}" } }],
+            tool_calls: [
+              {
+                index: 0,
+                id: "call_1",
+                type: "function",
+                function: { name: "lookup", arguments: "{}" },
+              },
+            ],
           },
         },
       ],
@@ -307,12 +379,55 @@ describe("thinking stream boundaries across OpenAI and Responses", () => {
   ];
 
   it.each([
-    ["Responses translator", "message", messageChunks, (chunks) => sseStream(chunks).pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, "deepseek", null, null, "deepseek-flash"))],
-    ["Responses translator", "function_call", toolChunks, (chunks) => sseStream(chunks).pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, "deepseek", null, null, "deepseek-flash"))],
-    ["responsesTransformer", "message", messageChunks, (chunks) => sseStream(chunks).pipeThrough(createResponsesApiTransformStream(null))],
-    ["responsesTransformer", "function_call", toolChunks, (chunks) => sseStream(chunks).pipeThrough(createResponsesApiTransformStream(null))],
-  ])("%s closes reasoning before %s opens", async (_pipeline, nextItemType, chunks, buildStream) => {
-    const events = parseEvents(await drain(buildStream(chunks)));
-    expectReasoningClosedBefore(events, nextItemType);
-  });
+    [
+      "Responses translator",
+      "message",
+      messageChunks,
+      (chunks) =>
+        sseStream(chunks).pipeThrough(
+          createSSETransformStreamWithLogger(
+            FORMATS.OPENAI,
+            FORMATS.OPENAI_RESPONSES,
+            "deepseek",
+            null,
+            null,
+            "deepseek-flash",
+          ),
+        ),
+    ],
+    [
+      "Responses translator",
+      "function_call",
+      toolChunks,
+      (chunks) =>
+        sseStream(chunks).pipeThrough(
+          createSSETransformStreamWithLogger(
+            FORMATS.OPENAI,
+            FORMATS.OPENAI_RESPONSES,
+            "deepseek",
+            null,
+            null,
+            "deepseek-flash",
+          ),
+        ),
+    ],
+    [
+      "responsesTransformer",
+      "message",
+      messageChunks,
+      (chunks) => sseStream(chunks).pipeThrough(createResponsesApiTransformStream(null)),
+    ],
+    [
+      "responsesTransformer",
+      "function_call",
+      toolChunks,
+      (chunks) => sseStream(chunks).pipeThrough(createResponsesApiTransformStream(null)),
+    ],
+  ])(
+    "%s closes reasoning before %s opens",
+    async (_pipeline, nextItemType, chunks, buildStream) => {
+      const events = parseEvents(await drain(buildStream(chunks)));
+      expectReasoningClosedBefore(events, nextItemType);
+    },
+  );
 });

@@ -36,10 +36,19 @@ describe("Cursor AgentService strict-proxy policy guard", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(
-          { strictProxy: true, proxyPoolId: "pool-1", connectionProxyEnabled: true, connectionProxyUrl: "" },
+          {
+            strictProxy: true,
+            proxyPoolId: "pool-1",
+            connectionProxyEnabled: true,
+            connectionProxyUrl: "",
+          },
           { strictProxy: true, proxyPoolId: "pool-1" },
           { strictProxy: true, enabled: true, url: "http://127.0.0.1:9" },
-          { strictProxy: true, connectionProxyEnabled: true, connectionProxyUrl: "http://127.0.0.1:9" },
+          {
+            strictProxy: true,
+            connectionProxyEnabled: true,
+            connectionProxyUrl: "http://127.0.0.1:9",
+          },
         ),
         async (proxyOptions) => {
           const executor = new CursorExecutor();
@@ -55,7 +64,12 @@ describe("Cursor AgentService strict-proxy policy guard", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(
-          { strictProxy: false, proxyPoolId: "pool-1", connectionProxyEnabled: true, connectionProxyUrl: "http://127.0.0.1:9" },
+          {
+            strictProxy: false,
+            proxyPoolId: "pool-1",
+            connectionProxyEnabled: true,
+            connectionProxyUrl: "http://127.0.0.1:9",
+          },
           null,
           { strictProxy: true },
           { strictProxy: true, proxyPoolId: "relay-1", vercelRelayUrl: "https://relay.example/" },

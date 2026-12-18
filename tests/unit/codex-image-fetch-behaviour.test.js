@@ -30,7 +30,8 @@ function mockImageFetch(sizeBytes) {
       getReader() {
         let sent = false;
         return {
-          read: async () => (sent ? { done: true } : ((sent = true), { done: false, value: bytes })),
+          read: async () =>
+            sent ? { done: true } : ((sent = true), { done: false, value: bytes }),
           cancel: async () => {},
         };
       },

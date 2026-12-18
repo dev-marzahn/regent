@@ -210,35 +210,41 @@ describe("parseQuotaData passthrough", () => {
     expect(getRemainingPercentage(rows[1])).toBe(8);
   });
 
-  it.each(["clinepass", "kimi", "groq"])("returns no rows for %s without a quotas map", (provider) => {
-    expect(parseQuotaData(provider, { plan: "none" })).toEqual([]);
-    expect(parseQuotaData(provider, null)).toEqual([]);
-  });
+  it.each(["clinepass", "kimi", "groq"])(
+    "returns no rows for %s without a quotas map",
+    (provider) => {
+      expect(parseQuotaData(provider, { plan: "none" })).toEqual([]);
+      expect(parseQuotaData(provider, null)).toEqual([]);
+    },
+  );
 });
 
-describe.each(["codebuddy-cn", "codebuddy-intl"])("parseQuotaData(%s) recurring flag", (provider) => {
-  const quotas = {
-    Monthly: { used: 100, total: 1000, resetAt: "2026-11-01T00:00:00Z", recurring: true },
-    "Bonus Pack 1": { used: 5, total: 50, resetAt: "2026-10-15T00:00:00Z", recurring: false },
-  };
+describe.each(["codebuddy-cn", "codebuddy-intl"])(
+  "parseQuotaData(%s) recurring flag",
+  (provider) => {
+    const quotas = {
+      Monthly: { used: 100, total: 1000, resetAt: "2026-11-01T00:00:00Z", recurring: true },
+      "Bonus Pack 1": { used: 5, total: 50, resetAt: "2026-10-15T00:00:00Z", recurring: false },
+    };
 
-  it("forwards recurring:false for bonus packs and true for refill packs", () => {
-    const byName = Object.fromEntries(
-      parseQuotaData(provider, { plan: "CodeBuddy", quotas }).map((row) => [row.name, row]),
-    );
+    it("forwards recurring:false for bonus packs and true for refill packs", () => {
+      const byName = Object.fromEntries(
+        parseQuotaData(provider, { plan: "CodeBuddy", quotas }).map((row) => [row.name, row]),
+      );
 
-    expect(byName.Monthly.recurring).toBe(true);
-    expect(byName["Bonus Pack 1"].recurring).toBe(false);
-  });
-
-  it("defaults recurring to true when the flag is absent", () => {
-    const rows = parseQuotaData(provider, {
-      quotas: { Monthly: { used: 0, total: 100, resetAt: null } },
+      expect(byName.Monthly.recurring).toBe(true);
+      expect(byName["Bonus Pack 1"].recurring).toBe(false);
     });
 
-    expect(rows[0].recurring).toBe(true);
-  });
-});
+    it("defaults recurring to true when the flag is absent", () => {
+      const rows = parseQuotaData(provider, {
+        quotas: { Monthly: { used: 0, total: 100, resetAt: null } },
+      });
+
+      expect(rows[0].recurring).toBe(true);
+    });
+  },
+);
 
 describe("codebuddy CN/Intl parity", () => {
   it("returns identical rows for the same payload", () => {
@@ -292,7 +298,9 @@ describe("quota usage properties", () => {
 
         expect(row.used).toBe(used);
         expect(row.total).toBe(limit);
-        expect(Math.abs(row.remainingPercentage - ((limit - used) / limit) * 100)).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs(row.remainingPercentage - ((limit - used) / limit) * 100),
+        ).toBeLessThanOrEqual(0.5);
         expect(row.remainingPercentage).toBeGreaterThanOrEqual(0);
         expect(row.remainingPercentage).toBeLessThanOrEqual(100);
       }),

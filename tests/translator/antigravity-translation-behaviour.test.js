@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import "./registerAll.js";
-import {
-  translateRequest,
-  translateResponse,
-  initState,
-} from "../../open-sse/translator/index.js";
+import { translateRequest, translateResponse, initState } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { AntigravityExecutor } from "../../open-sse/executors/antigravity.js";
 import { ANTIGRAVITY_DEFAULT_SYSTEM } from "../../open-sse/config/appConstants.js";
@@ -30,7 +26,10 @@ describe("Antigravity translation and executor behaviour", () => {
     const matched = AG2O({
       contents: [
         { role: "model", parts: [{ functionCall: { name: "search", args: { q: "x" } } }] },
-        { role: "user", parts: [{ functionResponse: { name: "search", response: { result: "r" } } }] },
+        {
+          role: "user",
+          parts: [{ functionResponse: { name: "search", response: { result: "r" } } }],
+        },
       ],
     });
     const asst = matched.messages.find((m) => m.tool_calls);

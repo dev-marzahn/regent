@@ -158,7 +158,10 @@ describe("deltaHasClientContent", () => {
       fc.property(
         fc.oneof(
           nonEmptyStr.map((s) => ({ delta: { content: s }, expected: true })),
-          nonEmptyStr.map((s) => ({ delta: { content: [{ type: "text", text: s }] }, expected: true })),
+          nonEmptyStr.map((s) => ({
+            delta: { content: [{ type: "text", text: s }] },
+            expected: true,
+          })),
           nonEmptyStr.map((id) => ({ delta: { tool_calls: [{ id }] }, expected: true })),
           nonEmptyStr.map((s) => ({ delta: { output_text: s }, expected: true })),
           fc.constant({ delta: { role: "assistant" }, expected: false }),
@@ -184,8 +187,20 @@ describe("deltaHasClientContent", () => {
 const ev = (o) => `data: ${JSON.stringify(o)}`;
 
 describe("inspectSSELine", () => {
-  const fcItem = { id: "fc_call_1", type: "function_call", arguments: "", call_id: "call_1", name: "f" };
-  const ctcItem = { id: "ctc_call_2", type: "custom_tool_call", input: "", call_id: "call_2", name: "apply_patch" };
+  const fcItem = {
+    id: "fc_call_1",
+    type: "function_call",
+    arguments: "",
+    call_id: "call_1",
+    name: "f",
+  };
+  const ctcItem = {
+    id: "ctc_call_2",
+    type: "custom_tool_call",
+    input: "",
+    call_id: "call_2",
+    name: "apply_patch",
+  };
 
   it.each([
     ["[DONE]", "data: [DONE]", { content: false, finishReason: null }],
@@ -194,38 +209,199 @@ describe("inspectSSELine", () => {
     ["OpenAI content frame", CONTENT.trim(), { content: true, finishReason: null }],
     ["non-data event line", "event: ping", { content: false, finishReason: null }],
     ["SSE comment line", ": keep-alive", { content: false, finishReason: null }],
-    ["Claude text_delta", ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi" } }), { content: true }],
-    ["Claude empty text_delta", ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "" } }), { content: false }],
-    ["Claude thinking_delta", ev({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "hmm" } }), { content: false, alive: true }],
-    ["Claude thinking start", ev({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }), { content: false, alive: true }],
-    ["Claude tool_use start", ev({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t", name: "f", input: {} } }), { content: true }],
-    ["Claude input_json_delta", ev({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"a":' } }), { content: true }],
-    ["Claude message_start", ev({ type: "message_start", message: { content: [] } }), { content: false }],
-    ["Claude empty text start", ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }), { content: false }],
+    [
+      "Claude text_delta",
+      ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi" } }),
+      { content: true },
+    ],
+    [
+      "Claude empty text_delta",
+      ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "" } }),
+      { content: false },
+    ],
+    [
+      "Claude thinking_delta",
+      ev({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "hmm" },
+      }),
+      { content: false, alive: true },
+    ],
+    [
+      "Claude thinking start",
+      ev({
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "thinking", thinking: "" },
+      }),
+      { content: false, alive: true },
+    ],
+    [
+      "Claude tool_use start",
+      ev({
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "t", name: "f", input: {} },
+      }),
+      { content: true },
+    ],
+    [
+      "Claude input_json_delta",
+      ev({
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: '{"a":' },
+      }),
+      { content: true },
+    ],
+    [
+      "Claude message_start",
+      ev({ type: "message_start", message: { content: [] } }),
+      { content: false },
+    ],
+    [
+      "Claude empty text start",
+      ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+      { content: false },
+    ],
     ["Claude ping", ev({ type: "ping" }), { content: false }],
     ["Claude message_stop", ev({ type: "message_stop" }), { content: false }],
-    ["Claude error", ev({ type: "error", error: { type: "api_error", message: "x" } }), { content: false }],
-    ["Claude end_turn", ev({ type: "message_delta", delta: { stop_reason: "end_turn" } }), { finishReason: "stop" }],
-    ["Claude refusal", ev({ type: "message_delta", delta: { stop_reason: "refusal" } }), { finishReason: "content_filter" }],
-    ["Responses text delta", ev({ type: "response.output_text.delta", item_id: "msg_1", delta: "hi" }), { content: true }],
-    ["Responses empty text delta", ev({ type: "response.output_text.delta", item_id: "msg_1", delta: "" }), { content: false }],
-    ["Responses text done", ev({ type: "response.output_text.done", item_id: "msg_1", text: "hi" }), { content: true }],
-    ["Responses empty text done", ev({ type: "response.output_text.done", item_id: "msg_1", text: "" }), { content: false }],
-    ["Responses function_call added", ev({ type: "response.output_item.added", output_index: 0, item: fcItem }), { content: true }],
-    ["Responses function_call done", ev({ type: "response.output_item.done", output_index: 0, item: { ...fcItem, arguments: "{}" } }), { content: true }],
-    ["Responses custom_tool_call added", ev({ type: "response.output_item.added", output_index: 0, item: ctcItem }), { content: true }],
-    ["Responses args delta", ev({ type: "response.function_call_arguments.delta", item_id: "fc_call_1", delta: '{"a":' }), { content: true }],
-    ["Responses empty args delta", ev({ type: "response.function_call_arguments.delta", item_id: "fc_call_1", delta: "" }), { content: false }],
-    ["Responses custom_tool delta", ev({ type: "response.custom_tool_call_input.delta", item_id: "ctc_call_2", delta: "***" }), { content: true }],
-    ["Responses reasoning summary delta", ev({ type: "response.reasoning_summary_text.delta", item_id: "rs_1", summary_index: 0, delta: "t" }), { content: false, alive: true }],
-    ["Responses reasoning text delta", ev({ type: "response.reasoning_text.delta", item_id: "rs_1", delta: "t" }), { content: false, alive: true }],
-    ["Responses empty reasoning delta", ev({ type: "response.reasoning_text.delta", item_id: "rs_1", delta: "" }), { content: false, alive: false }],
-    ["Responses reasoning item added", ev({ type: "response.output_item.added", output_index: 0, item: { id: "rs_1", type: "reasoning", summary: [] } }), { content: false }],
-    ["Responses created", ev({ type: "response.created", response: { id: "resp_1", status: "in_progress", output: [] } }), { content: false }],
-    ["Responses completed", ev({ type: "response.completed", response: { id: "resp_1", status: "completed" } }), { content: false, finishReason: "stop" }],
-    ["Responses incomplete filter", ev({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "content_filter" } } }), { content: false, finishReason: "content_filter" }],
-    ["Responses incomplete length", ev({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } }), { finishReason: "length" }],
-    ["Responses failed", ev({ type: "response.failed", response: { status: "failed", error: { code: "server_error", message: "x" } } }), { content: false, finishReason: "failed" }],
+    [
+      "Claude error",
+      ev({ type: "error", error: { type: "api_error", message: "x" } }),
+      { content: false },
+    ],
+    [
+      "Claude end_turn",
+      ev({ type: "message_delta", delta: { stop_reason: "end_turn" } }),
+      { finishReason: "stop" },
+    ],
+    [
+      "Claude refusal",
+      ev({ type: "message_delta", delta: { stop_reason: "refusal" } }),
+      { finishReason: "content_filter" },
+    ],
+    [
+      "Responses text delta",
+      ev({ type: "response.output_text.delta", item_id: "msg_1", delta: "hi" }),
+      { content: true },
+    ],
+    [
+      "Responses empty text delta",
+      ev({ type: "response.output_text.delta", item_id: "msg_1", delta: "" }),
+      { content: false },
+    ],
+    [
+      "Responses text done",
+      ev({ type: "response.output_text.done", item_id: "msg_1", text: "hi" }),
+      { content: true },
+    ],
+    [
+      "Responses empty text done",
+      ev({ type: "response.output_text.done", item_id: "msg_1", text: "" }),
+      { content: false },
+    ],
+    [
+      "Responses function_call added",
+      ev({ type: "response.output_item.added", output_index: 0, item: fcItem }),
+      { content: true },
+    ],
+    [
+      "Responses function_call done",
+      ev({
+        type: "response.output_item.done",
+        output_index: 0,
+        item: { ...fcItem, arguments: "{}" },
+      }),
+      { content: true },
+    ],
+    [
+      "Responses custom_tool_call added",
+      ev({ type: "response.output_item.added", output_index: 0, item: ctcItem }),
+      { content: true },
+    ],
+    [
+      "Responses args delta",
+      ev({ type: "response.function_call_arguments.delta", item_id: "fc_call_1", delta: '{"a":' }),
+      { content: true },
+    ],
+    [
+      "Responses empty args delta",
+      ev({ type: "response.function_call_arguments.delta", item_id: "fc_call_1", delta: "" }),
+      { content: false },
+    ],
+    [
+      "Responses custom_tool delta",
+      ev({ type: "response.custom_tool_call_input.delta", item_id: "ctc_call_2", delta: "***" }),
+      { content: true },
+    ],
+    [
+      "Responses reasoning summary delta",
+      ev({
+        type: "response.reasoning_summary_text.delta",
+        item_id: "rs_1",
+        summary_index: 0,
+        delta: "t",
+      }),
+      { content: false, alive: true },
+    ],
+    [
+      "Responses reasoning text delta",
+      ev({ type: "response.reasoning_text.delta", item_id: "rs_1", delta: "t" }),
+      { content: false, alive: true },
+    ],
+    [
+      "Responses empty reasoning delta",
+      ev({ type: "response.reasoning_text.delta", item_id: "rs_1", delta: "" }),
+      { content: false, alive: false },
+    ],
+    [
+      "Responses reasoning item added",
+      ev({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { id: "rs_1", type: "reasoning", summary: [] },
+      }),
+      { content: false },
+    ],
+    [
+      "Responses created",
+      ev({
+        type: "response.created",
+        response: { id: "resp_1", status: "in_progress", output: [] },
+      }),
+      { content: false },
+    ],
+    [
+      "Responses completed",
+      ev({ type: "response.completed", response: { id: "resp_1", status: "completed" } }),
+      { content: false, finishReason: "stop" },
+    ],
+    [
+      "Responses incomplete filter",
+      ev({
+        type: "response.incomplete",
+        response: { status: "incomplete", incomplete_details: { reason: "content_filter" } },
+      }),
+      { content: false, finishReason: "content_filter" },
+    ],
+    [
+      "Responses incomplete length",
+      ev({
+        type: "response.incomplete",
+        response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } },
+      }),
+      { finishReason: "length" },
+    ],
+    [
+      "Responses failed",
+      ev({
+        type: "response.failed",
+        response: { status: "failed", error: { code: "server_error", message: "x" } },
+      }),
+      { content: false, finishReason: "failed" },
+    ],
   ])("classifies %s", (_label, line, expected) => {
     expect(inspectSSELine(line)).toMatchObject(expected);
   });
@@ -270,7 +446,9 @@ describe("peekStreamForContent and reconstructStream", () => {
     const contentFrames = [ROLE, CONTENT, EMPTY_STOP, DONE];
     const pContent = await peekStreamForContent(sseStream(contentFrames));
     expect(pContent.outcome).toBe("content");
-    expect(await drain(reconstructStream(pContent.head, pContent.reader))).toBe(contentFrames.join(""));
+    expect(await drain(reconstructStream(pContent.head, pContent.reader))).toBe(
+      contentFrames.join(""),
+    );
   });
 
   it("reports empty with content_filter so callers do not retry", async () => {
@@ -312,15 +490,21 @@ describe("peekStreamForContent and reconstructStream", () => {
 
 describe("combo fall-through per client format (real combo.js + streaming pipeline)", async () => {
   const { createStreamController } = await import("../../open-sse/utils/streamHandler.js");
-  const { handleStreamingResponse, buildOnStreamComplete } = await import(
-    "../../open-sse/handlers/chatCore/streamingHandler.js"
-  );
+  const { handleStreamingResponse, buildOnStreamComplete } =
+    await import("../../open-sse/handlers/chatCore/streamingHandler.js");
   const { handleComboChat } = await import("../../open-sse/services/combo.js");
   const { initTranslators } = await import("../../open-sse/translator/index.js");
   const { FORMATS } = await import("../../open-sse/translator/formats.js");
   initTranslators();
 
-  const LOG = { line: vi.fn(), errorLine: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+  const LOG = {
+    line: vi.fn(),
+    errorLine: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  };
   const memberResponse = async (frames, sourceFormat, targetFormat, model) => {
     const body = { model, stream: true, messages: [{ role: "user", content: "hi" }] };
     const { onStreamComplete, streamDetailId } = buildOnStreamComplete({
@@ -358,7 +542,10 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
     return res.response;
   };
 
-  async function combo(memberFrames, { sourceFormat = FORMATS.OPENAI, targetFormat = FORMATS.OPENAI } = {}) {
+  async function combo(
+    memberFrames,
+    { sourceFormat = FORMATS.OPENAI, targetFormat = FORMATS.OPENAI } = {},
+  ) {
     const tried = [];
     const res = await handleComboChat({
       body: { messages: [{ role: "user", content: "hi" }] },
@@ -374,7 +561,8 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
     return { out: await res.text(), tried };
   }
 
-  const C = (t) => `data: {"id":"x","choices":[{"index":0,"delta":{"content":"${t}"},"finish_reason":null}]}\n\n`;
+  const C = (t) =>
+    `data: {"id":"x","choices":[{"index":0,"delta":{"content":"${t}"},"finish_reason":null}]}\n\n`;
   const TOOL = `data: {"id":"xxxxxxxxxx","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":null}]}\n\n`;
   const STOP = `data: {"id":"x","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n`;
 
@@ -456,17 +644,39 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
   describe("OpenAI Responses passthrough", () => {
     const RESP = { sourceFormat: FORMATS.OPENAI_RESPONSES, targetFormat: FORMATS.OPENAI_RESPONSES };
     const rev = (o) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`;
-    const CREATED = rev({ type: "response.created", response: { id: "resp_1", status: "in_progress", output: [] } });
-    const COMPLETED = rev({ type: "response.completed", response: { id: "resp_1", status: "completed" } });
+    const CREATED = rev({
+      type: "response.created",
+      response: { id: "resp_1", status: "in_progress", output: [] },
+    });
+    const COMPLETED = rev({
+      type: "response.completed",
+      response: { id: "resp_1", status: "completed" },
+    });
     const TEXT = (t) =>
-      rev({ type: "response.output_text.delta", item_id: "msg_1", output_index: 0, content_index: 0, delta: t });
+      rev({
+        type: "response.output_text.delta",
+        item_id: "msg_1",
+        output_index: 0,
+        content_index: 0,
+        delta: t,
+      });
     const FILTERED = rev({
       type: "response.incomplete",
-      response: { id: "resp_1", status: "incomplete", incomplete_details: { reason: "content_filter" } },
+      response: {
+        id: "resp_1",
+        status: "incomplete",
+        incomplete_details: { reason: "content_filter" },
+      },
     });
 
     it("falls through on empty or zero-byte first member and preserves content_filter without retry", async () => {
-      const fall = await combo([[CREATED, COMPLETED], [CREATED, TEXT("from-m1"), COMPLETED]], RESP);
+      const fall = await combo(
+        [
+          [CREATED, COMPLETED],
+          [CREATED, TEXT("from-m1"), COMPLETED],
+        ],
+        RESP,
+      );
       expect(fall.tried).toEqual(["openai/m0", "openai/m1"]);
       expect(fall.out).toContain("from-m1");
 
@@ -474,7 +684,13 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
       expect(zero.tried).toEqual(["openai/m0", "openai/m1"]);
       expect(zero.out).not.toContain("response.failed");
 
-      const filtered = await combo([[CREATED, FILTERED], [CREATED, TEXT("from-m1"), COMPLETED]], RESP);
+      const filtered = await combo(
+        [
+          [CREATED, FILTERED],
+          [CREATED, TEXT("from-m1"), COMPLETED],
+        ],
+        RESP,
+      );
       expect(filtered.tried).toEqual(["openai/m0"]);
       expect(filtered.out).toContain('"reason":"content_filter"');
     });

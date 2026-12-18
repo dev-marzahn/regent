@@ -53,9 +53,10 @@ describe("parseSuffix and extractThinking", () => {
     expect(extractThinking({ thinkingConfig: { thinkingBudget: 0 } })).toEqual({ mode: "none" });
     expect(extractThinking({ enable_thinking: false })).toEqual({ mode: "none" });
     expect(extractThinking({ messages: [] })).toBeNull();
-    expect(
-      extractThinking({ thinking: { type: "enabled" }, reasoning_effort: "high" }),
-    ).toEqual({ mode: "level", level: "high" });
+    expect(extractThinking({ thinking: { type: "enabled" }, reasoning_effort: "high" })).toEqual({
+      mode: "level",
+      level: "high",
+    });
     expect(
       extractThinking({ thinking: { type: "enabled" }, reasoning: { effort: "medium" } }),
     ).toEqual({ mode: "level", level: "medium" });
@@ -77,11 +78,21 @@ describe("applyThinking per provider and wire format", () => {
     expect(opus.output_config).toEqual({ effort: "high" });
     expect(opus.thinking).toEqual({ type: "adaptive" });
 
-    const opusAuto = apply("claude", "claude-opus-4.7", { thinking: { type: "adaptive" } }, "claude");
+    const opusAuto = apply(
+      "claude",
+      "claude-opus-4.7",
+      { thinking: { type: "adaptive" } },
+      "claude",
+    );
     expect(opusAuto.output_config).toEqual({ effort: "high" });
     expect(opusAuto.thinking).toEqual({ type: "adaptive" });
 
-    const fableAuto = apply("claude", "claude-fable-5-2", { thinking: { type: "adaptive" } }, "claude");
+    const fableAuto = apply(
+      "claude",
+      "claude-fable-5-2",
+      { thinking: { type: "adaptive" } },
+      "claude",
+    );
     expect(fableAuto.output_config).toEqual({ effort: "high" });
     expect(fableAuto.thinking).toBeUndefined();
 
@@ -95,7 +106,11 @@ describe("applyThinking per provider and wire format", () => {
     const withDisplay = apply(
       "claude",
       "claude-sonnet-5",
-      { thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: "high" }, messages: [] },
+      {
+        thinking: { type: "adaptive", display: "summarized" },
+        output_config: { effort: "high" },
+        messages: [],
+      },
       "claude",
     );
     expect(withDisplay.thinking).toEqual({ type: "adaptive", display: "summarized" });
@@ -103,7 +118,11 @@ describe("applyThinking per provider and wire format", () => {
     const budgetDisplay = apply(
       "claude",
       "claude-haiku-4-5-20251001",
-      { thinking: { type: "adaptive", display: "omitted" }, output_config: { effort: "low" }, messages: [] },
+      {
+        thinking: { type: "adaptive", display: "omitted" },
+        output_config: { effort: "low" },
+        messages: [],
+      },
       "claude",
     );
     expect(budgetDisplay.thinking.type).toBe("enabled");
@@ -205,9 +224,9 @@ describe("applyThinking per provider and wire format", () => {
     expect(ds.thinking).toEqual({ type: "enabled" });
     expect(ds.reasoning_effort).toBe("high");
 
-    expect(apply("openai", "kimi-k2.6", { reasoning_effort: "high" }, "kimi").reasoning_effort).toBe(
-      "high",
-    );
+    expect(
+      apply("openai", "kimi-k2.6", { reasoning_effort: "high" }, "kimi").reasoning_effort,
+    ).toBe("high");
     expect(
       apply("openai", "kimi-k2.7", { reasoning_effort: "auto" }, "kimchi").reasoning_effort,
     ).toBe("high");
@@ -245,9 +264,9 @@ describe("applyThinking per provider and wire format", () => {
       expect(out.reasoning?.effort).toBe(expected);
     }
 
-    expect(
-      apply("openai-responses", "gpt-5.6-sol(ultra)", {}, "codex").reasoning?.effort,
-    ).toBe("ultra");
+    expect(apply("openai-responses", "gpt-5.6-sol(ultra)", {}, "codex").reasoning?.effort).toBe(
+      "ultra",
+    );
     expect(
       apply("openai", "gpt-5.6-sol", { reasoning_effort: "max" }, "kiro").reasoning_effort,
     ).toBe("xhigh");
@@ -284,13 +303,17 @@ describe("applyThinking per provider and wire format", () => {
     }
 
     expect(
-      apply("openai-responses", QWEN, { reasoning: { effort: "none" } }, "openai-compatible-responses-x")
-        .enable_thinking,
+      apply(
+        "openai-responses",
+        QWEN,
+        { reasoning: { effort: "none" } },
+        "openai-compatible-responses-x",
+      ).enable_thinking,
     ).toBeUndefined();
 
-    expect(
-      apply("claude", QWEN, { thinking: { type: "disabled" } }, ANTHROPIC_NODE),
-    ).toEqual({ thinking: { type: "disabled" } });
+    expect(apply("claude", QWEN, { thinking: { type: "disabled" } }, ANTHROPIC_NODE)).toEqual({
+      thinking: { type: "disabled" },
+    });
     expect(
       apply("claude", QWEN, { thinking: { type: "enabled", budget_tokens: 4096 } }, ANTHROPIC_NODE),
     ).toEqual({ thinking: { type: "enabled", budget_tokens: 4096 } });
@@ -315,7 +338,10 @@ describe("applyThinking per provider and wire format", () => {
       const out = apply(
         "commandcode",
         "deepseek/deepseek-v4.1-flash",
-        { params: { model: "deepseek/deepseek-v4.1-flash", messages: [] }, reasoning_effort: effort },
+        {
+          params: { model: "deepseek/deepseek-v4.1-flash", messages: [] },
+          reasoning_effort: effort,
+        },
         "commandcode",
       );
       expect(out.params.reasoning_effort).toBe(effort);
@@ -324,14 +350,22 @@ describe("applyThinking per provider and wire format", () => {
     }
 
     for (const level of ["low", "medium", "high", "xhigh", "none"]) {
-      const body = { model: "oc/space-bunny-free", messages: [{ role: "user", content: "hi" }], reasoning_effort: level };
+      const body = {
+        model: "oc/space-bunny-free",
+        messages: [{ role: "user", content: "hi" }],
+        reasoning_effort: level,
+      };
       expect(apply("openai", "oc/space-bunny-free", body, "oc").reasoning_effort).toBe(level);
       const resp = apply("openai-responses", "oc/space-bunny-free", body, "oc");
       if (level === "none") expect(resp.reasoning).toBeUndefined();
       else expect(resp.reasoning?.effort).toBe(level);
     }
 
-    const bunnyMax = { model: "oc/space-bunny-free", messages: [{ role: "user", content: "hi" }], reasoning_effort: "max" };
+    const bunnyMax = {
+      model: "oc/space-bunny-free",
+      messages: [{ role: "user", content: "hi" }],
+      reasoning_effort: "max",
+    };
     expect(apply("openai", "oc/space-bunny-free", bunnyMax, "oc").reasoning_effort).toBe("xhigh");
     expect(apply("openai-responses", "oc/space-bunny-free", bunnyMax, "oc").reasoning?.effort).toBe(
       "xhigh",

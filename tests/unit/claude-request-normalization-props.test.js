@@ -1,10 +1,17 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
-import { normalizeClaudePassthrough, prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import {
+  normalizeClaudePassthrough,
+  prepareClaudeRequest,
+} from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../open-sse/config/defaultThinkingSignature.js";
 
-const thinking = (text) => ({ type: "thinking", thinking: text, signature: DEFAULT_THINKING_CLAUDE_SIGNATURE });
+const thinking = (text) => ({
+  type: "thinking",
+  thinking: text,
+  signature: DEFAULT_THINKING_CLAUDE_SIGNATURE,
+});
 const roles = (body) => body.messages.map((m) => m.role);
 const whitespaceArb = fc
   .array(fc.constantFrom(" ", "\t", "\n", "\r"), { minLength: 0, maxLength: 8 })
@@ -17,7 +24,14 @@ describe("Claude blank thinking and empty content stripping", () => {
         const withSibling = normalizeClaudePassthrough({
           messages: [
             { role: "user", content: "hi" },
-            { role: "assistant", content: [thinking(blank), { type: "text", text: "" }, { type: "text", text: "kept" }] },
+            {
+              role: "assistant",
+              content: [
+                thinking(blank),
+                { type: "text", text: "" },
+                { type: "text", text: "kept" },
+              ],
+            },
           ],
         });
         expect(withSibling.messages[1].content).toEqual([{ type: "text", text: "kept" }]);
@@ -57,13 +71,18 @@ describe("Claude blank thinking and empty content stripping", () => {
           max_tokens: 1024,
           messages: [
             { role: "user", content: "hi" },
-            { role: "assistant", content: [thinking("considered it"), { type: "text", text: "kept" }] },
+            {
+              role: "assistant",
+              content: [thinking("considered it"), { type: "text", text: "kept" }],
+            },
           ],
         },
         provider,
       );
       const keptAsst = kept.messages.find((m) => m.role === "assistant");
-      expect(keptAsst.content.some((b) => b.type === "thinking" && b.thinking === "considered it")).toBe(true);
+      expect(
+        keptAsst.content.some((b) => b.type === "thinking" && b.thinking === "considered it"),
+      ).toBe(true);
     },
   );
 
@@ -94,9 +113,24 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
           role: "assistant",
           content: [
             { type: "text", text: "searching" },
-            { type: "server_tool_use", id: "call_50b82aba1b754d82a4408a53", name: "analyze_image", input: {} },
-            { type: "server_tool_use", id: "srvtoolu_01EUi6RNgHntbStfCjgLyLzz", name: "web_search", input: {} },
-            { type: "tool_use", id: "call_942248714fef4a9abb8e8eff", name: "Bash", input: { command: "ls" } },
+            {
+              type: "server_tool_use",
+              id: "call_50b82aba1b754d82a4408a53",
+              name: "analyze_image",
+              input: {},
+            },
+            {
+              type: "server_tool_use",
+              id: "srvtoolu_01EUi6RNgHntbStfCjgLyLzz",
+              name: "web_search",
+              input: {},
+            },
+            {
+              type: "tool_use",
+              id: "call_942248714fef4a9abb8e8eff",
+              name: "Bash",
+              input: { command: "ls" },
+            },
           ],
         },
         {
@@ -117,7 +151,10 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
     const emptied = normalizeClaudePassthrough({
       messages: [
         { role: "user", content: [{ type: "text", text: "hi" }] },
-        { role: "assistant", content: [{ type: "server_tool_use", id: "call_x", name: "analyze_image", input: {} }] },
+        {
+          role: "assistant",
+          content: [{ type: "server_tool_use", id: "call_x", name: "analyze_image", input: {} }],
+        },
         { role: "user", content: [{ type: "text", text: "bye" }] },
       ],
     });
@@ -126,7 +163,11 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
 
   it("keeps container_upload user turns (array or bare object) through prepareClaudeRequest while dropping empty turns", () => {
     const uploadBlock = { type: "container_upload", file_id: "file_abc123" };
-    for (const content of [[uploadBlock], uploadBlock, [uploadBlock, { type: "text", text: "summarise" }]]) {
+    for (const content of [
+      [uploadBlock],
+      uploadBlock,
+      [uploadBlock, { type: "text", text: "summarise" }],
+    ]) {
       const prepared = prepareClaudeRequest({
         model: "claude-sonnet-4-5",
         max_tokens: 64,
@@ -154,7 +195,10 @@ describe("Claude trailing user turn preservation", () => {
       fc.constant({ role: "user", content: "" }),
       whitespaceArb.map((ws) => ({ role: "user", content: [{ type: "text", text: ws }] })),
       fc.constant({ role: "user", content: [] }),
-      fc.constant({ role: "user", content: [{ type: "search_result", source: "x", title: "t", content: [] }] }),
+      fc.constant({
+        role: "user",
+        content: [{ type: "search_result", source: "x", title: "t", content: [] }],
+      }),
     );
 
     await fc.assert(
@@ -192,7 +236,10 @@ describe("Claude trailing user turn preservation", () => {
               { type: "text", text: "done" },
             ],
           },
-          { role: "user", content: [{ type: "web_search_tool_result", tool_use_id: "call_abc", content: [] }] },
+          {
+            role: "user",
+            content: [{ type: "web_search_tool_result", tool_use_id: "call_abc", content: [] }],
+          },
         ],
       },
       "claude-opus-4-5",
@@ -207,7 +254,10 @@ describe("Claude trailing user turn preservation", () => {
         { role: "assistant", content: [{ type: "text", text: "Sure:" }] },
       ],
     };
-    expect(roles(prepareClaudeRequest(structuredClone(prefill), "claude"))).toEqual(["user", "assistant"]);
+    expect(roles(prepareClaudeRequest(structuredClone(prefill), "claude"))).toEqual([
+      "user",
+      "assistant",
+    ]);
     expect(roles(normalizeClaudePassthrough(structuredClone(prefill), "claude-opus-4-5"))).toEqual([
       "user",
       "assistant",

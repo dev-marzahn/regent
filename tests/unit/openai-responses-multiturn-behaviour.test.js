@@ -95,7 +95,12 @@ describe("openai and responses multi-turn reasoning", () => {
       ],
     };
 
-    const responses = openaiToOpenAIResponsesRequest("grok-4.5", structuredClone(original), true, null);
+    const responses = openaiToOpenAIResponsesRequest(
+      "grok-4.5",
+      structuredClone(original),
+      true,
+      null,
+    );
     const back = openaiResponsesToOpenAIRequest("grok-4.5", responses, true, null);
     const again = openaiToOpenAIResponsesRequest("grok-4.5", back, true, null);
 
@@ -138,14 +143,24 @@ describe("GrokCliExecutor multi-turn input", () => {
       model: "grok-4.5",
       input: [
         { type: "message", role: "system", content: "You are Grok" },
-        { type: "message", role: "user", content: "hi", id: "msg_3e3f6187-892a-96db-893b-904eff019e19" },
+        {
+          type: "message",
+          role: "user",
+          content: "hi",
+          id: "msg_3e3f6187-892a-96db-893b-904eff019e19",
+        },
         {
           type: "reasoning",
           id: "rs_3e3f6187-892a-96db-893b-904eff019e19",
           summary: [{ type: "summary_text", text: "prior plan" }],
           encrypted_content: "enc_from_cli",
         },
-        { type: "message", role: "assistant", content: "hello", id: "msg_4e3f6187-892a-96db-893b-904eff019e19" },
+        {
+          type: "message",
+          role: "assistant",
+          content: "hello",
+          id: "msg_4e3f6187-892a-96db-893b-904eff019e19",
+        },
         { type: "message", role: "user", content: "again" },
       ],
       include: ["reasoning.encrypted_content"],
@@ -181,7 +196,11 @@ describe("GrokCliExecutor multi-turn input", () => {
         model: "grok-4.5",
         input: [
           { type: "message", role: "user", content: "run" },
-          { type: "reasoning", id: "rs_non_uuid", summary: [{ type: "summary_text", text: "drop" }] },
+          {
+            type: "reasoning",
+            id: "rs_non_uuid",
+            summary: [{ type: "summary_text", text: "drop" }],
+          },
           { type: "custom_tool_call", call_id: "call_1", name: "shell", input: "ls" },
         ],
       },

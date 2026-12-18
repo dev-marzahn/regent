@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as fc from "fast-check";
-import { applyThinking, captureThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
+import {
+  applyThinking,
+  captureThinking,
+} from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -46,20 +49,41 @@ describe("GitHub Copilot dotted Claude 5.5 thinking rules", () => {
 
   it.each([
     ["claude-opus-5.5", classifierRequest, undefined, { effort: "low" }],
-    ["claude-opus-5.5", mainLoopRequest, { type: "adaptive", display: "summarized" }, { effort: "high" }],
+    [
+      "claude-opus-5.5",
+      mainLoopRequest,
+      { type: "adaptive", display: "summarized" },
+      { effort: "high" },
+    ],
     ["claude-sonnet-5.5", classifierRequest, { type: "between_tools" }, undefined],
-    ["claude-sonnet-5.5", mainLoopRequest, { type: "adaptive", display: "summarized" }, { effort: "high" }],
+    [
+      "claude-sonnet-5.5",
+      mainLoopRequest,
+      { type: "adaptive", display: "summarized" },
+      { effort: "high" },
+    ],
     ["claude-opus-5", classifierRequest, { type: "disabled" }, undefined],
-    ["claude-haiku-5.5", mainLoopRequest, { type: "adaptive", display: "summarized" }, { effort: "high" }],
+    [
+      "claude-haiku-5.5",
+      mainLoopRequest,
+      { type: "adaptive", display: "summarized" },
+      { effort: "high" },
+    ],
     ["claude-haiku-5.5", classifierRequest, { type: "disabled" }, undefined],
-  ])("%s translates thinking and output_config for GitHub Copilot", (model, req, expectedThinking, expectedOutputConfig) => {
-    const out = claudeToGithubMessages(model, req);
-    expect(out.thinking).toEqual(expectedThinking);
-    expect(out.output_config).toEqual(expectedOutputConfig);
-  });
+  ])(
+    "%s translates thinking and output_config for GitHub Copilot",
+    (model, req, expectedThinking, expectedOutputConfig) => {
+      const out = claudeToGithubMessages(model, req);
+      expect(out.thinking).toEqual(expectedThinking);
+      expect(out.output_config).toEqual(expectedOutputConfig);
+    },
+  );
 
   it("downgrades forced tool_choice on Opus 5.5 and keeps budget thinking on Haiku 4.5", () => {
-    const opus = claudeToGithubMessages("claude-opus-5.5", { ...mainLoopRequest, tool_choice: { type: "any" } });
+    const opus = claudeToGithubMessages("claude-opus-5.5", {
+      ...mainLoopRequest,
+      tool_choice: { type: "any" },
+    });
     expect(opus.tool_choice?.type).toBe("auto");
 
     const haiku45 = claudeToGithubMessages("claude-haiku-4.5", mainLoopRequest);
@@ -91,7 +115,12 @@ describe("GitHub Copilot dotted Claude 5.5 thinking rules", () => {
       FORMATS.OPENAI,
       FORMATS.CLAUDE,
       "claude-opus-5-5",
-      { model: "claude-opus-5-5", stream: true, reasoning_effort: "high", messages: [{ role: "user", content: "hi" }] },
+      {
+        model: "claude-opus-5-5",
+        stream: true,
+        reasoning_effort: "high",
+        messages: [{ role: "user", content: "hi" }],
+      },
       true,
       null,
       "claude",
@@ -99,7 +128,13 @@ describe("GitHub Copilot dotted Claude 5.5 thinking rules", () => {
     expect(openaiOut.thinking).toEqual({ type: "adaptive", display: "summarized" });
     expect(openaiOut.output_config).toEqual({ effort: "high" });
 
-    const fable = applyThinking("claude", "claude-fable-5-2", { messages: [] }, "claude", summarized);
+    const fable = applyThinking(
+      "claude",
+      "claude-fable-5-2",
+      { messages: [] },
+      "claude",
+      summarized,
+    );
     expect(fable.thinking).toEqual({ type: "adaptive", display: "summarized" });
 
     const noDisplay = applyThinking("claude", "claude-opus-5-5", { messages: [] }, "claude", {
@@ -109,7 +144,13 @@ describe("GitHub Copilot dotted Claude 5.5 thinking rules", () => {
     expect(noDisplay.thinking).toBeUndefined();
     expect(noDisplay.output_config).toEqual({ effort: "high" });
 
-    const nonClaude = applyThinking("claude", "MiniMax-M3.1-Flash-Preview", { messages: [] }, "minimax-code", summarized);
+    const nonClaude = applyThinking(
+      "claude",
+      "MiniMax-M3.1-Flash-Preview",
+      { messages: [] },
+      "minimax-code",
+      summarized,
+    );
     expect(nonClaude.thinking).toBeUndefined();
     expect(nonClaude.output_config).toEqual({ effort: "high" });
   });
@@ -149,7 +190,12 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
     await fc.assert(
       fc.property(fc.array(toolArb, { maxLength: 6 }), (tools) => {
         const out = prepareClaudeRequest(
-          { model: "deepseek-v4-pro", max_tokens: 1024, messages: [{ role: "user", content: "hi" }], tools },
+          {
+            model: "deepseek-v4-pro",
+            max_tokens: 1024,
+            messages: [{ role: "user", content: "hi" }],
+            tools,
+          },
           "deepseek",
         );
         const expected = tools.filter((t) => ALLOWED_TYPES.has(t.type));
@@ -161,8 +207,10 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
       }),
     );
     expect(
-      prepareClaudeRequest({ model: "deepseek-v4-pro", max_tokens: 1024, messages: [{ role: "user", content: "hi" }] }, "deepseek")
-        .tools,
+      prepareClaudeRequest(
+        { model: "deepseek-v4-pro", max_tokens: 1024, messages: [{ role: "user", content: "hi" }] },
+        "deepseek",
+      ).tools,
     ).toBeUndefined();
 
     const nonWhitelisted = prepareClaudeRequest(
@@ -185,12 +233,15 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
   const customProvider = "openai-compatible-chat-budget-test";
   const dsModel = "deepseek-v4-flash";
 
-  it.each([2048, 98304])("preserves explicit budget_tokens=%s on a custom DeepSeek host", (budget) => {
-    const body = { thinking: { type: "enabled", budget_tokens: budget }, max_tokens: 131072 };
-    applyThinking(FORMATS.OPENAI, dsModel, body, customProvider);
-    expect(body.thinking).toEqual({ type: "enabled", budget_tokens: budget });
-    expect(body.max_tokens).toBe(131072);
-  });
+  it.each([2048, 98304])(
+    "preserves explicit budget_tokens=%s on a custom DeepSeek host",
+    (budget) => {
+      const body = { thinking: { type: "enabled", budget_tokens: budget }, max_tokens: 131072 };
+      applyThinking(FORMATS.OPENAI, dsModel, body, customProvider);
+      expect(body.thinking).toEqual({ type: "enabled", budget_tokens: budget });
+      expect(body.max_tokens).toBe(131072);
+    },
+  );
 
   it("carries captured and translated thinking budgets on custom DeepSeek hosts without inventing one for effort-only", () => {
     const intent = captureThinking({ thinking: { type: "enabled", budget_tokens: 2048 } });
@@ -202,7 +253,11 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
       FORMATS.CLAUDE,
       FORMATS.OPENAI,
       dsModel,
-      { messages: [{ role: "user", content: "Reply OK" }], max_tokens: 4096, thinking: { type: "enabled", budget_tokens: 2048 } },
+      {
+        messages: [{ role: "user", content: "Reply OK" }],
+        max_tokens: 4096,
+        thinking: { type: "enabled", budget_tokens: 2048 },
+      },
       false,
       null,
       customProvider,

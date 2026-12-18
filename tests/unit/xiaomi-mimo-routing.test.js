@@ -18,7 +18,10 @@ const OPENAI_T = {
   runtimeTransport: { format: "openai", baseUrl: "https://api.xiaomimimo.com/v1/chat/completions" },
 };
 const CLAUDE_T = {
-  runtimeTransport: { format: "claude", baseUrl: "https://api.xiaomimimo.com/anthropic/v1/messages" },
+  runtimeTransport: {
+    format: "claude",
+    baseUrl: "https://api.xiaomimimo.com/anthropic/v1/messages",
+  },
 };
 
 describe("XiaomiMimoExecutor routing and request shaping", () => {
@@ -32,12 +35,15 @@ describe("XiaomiMimoExecutor routing and request shaping", () => {
     expect(getExecutor("xiaomi-mimo")).toBeInstanceOf(XiaomiMimoExecutor);
     expect(ex.buildUrl("mimo-v2.5-pro", true, 0, CLAUDE_T)).toBe(CLAUDE_T.runtimeTransport.baseUrl);
     expect(ex.buildUrl("mimo-v2.5-pro", true, 0, OPENAI_T)).toBe(OPENAI_T.runtimeTransport.baseUrl);
-    expect(ex.buildUrl("mimo-v2.6-flash", true, 0, OPENAI_T)).toBe(OPENAI_T.runtimeTransport.baseUrl);
+    expect(ex.buildUrl("mimo-v2.6-flash", true, 0, OPENAI_T)).toBe(
+      OPENAI_T.runtimeTransport.baseUrl,
+    );
     expect(ex.buildUrl("mimo-v2.6-pro", true, 0, CLAUDE_T)).toBe(CLAUDE_T.runtimeTransport.baseUrl);
   });
 
   it("routes v2.6 models with desktop credentials to regional account clusters and handles provider prefix", () => {
-    const clusterUrl = (code) => `https://mimo-server-${code}.xiaomimimo.com/api/route/chat/completions`;
+    const clusterUrl = (code) =>
+      `https://mimo-server-${code}.xiaomimimo.com/api/route/chat/completions`;
     const credsWithToken = { providerSpecificData: { mimoPassToken: "token123" } };
 
     expect(ex.buildUrl("mimo-v2.6-flash", true, 0, credsWithToken)).toBe(clusterUrl("sgp"));
@@ -53,7 +59,9 @@ describe("XiaomiMimoExecutor routing and request shaping", () => {
       ["eu", "sgp"],
     ]) {
       expect(
-        ex.buildUrl("mimo-v2.6-pro", true, 0, { providerSpecificData: { region, mimoPassToken: "t" } }),
+        ex.buildUrl("mimo-v2.6-pro", true, 0, {
+          providerSpecificData: { region, mimoPassToken: "t" },
+        }),
       ).toBe(clusterUrl(expected));
     }
   });
@@ -85,8 +93,12 @@ describe("XiaomiMimoExecutor routing and request shaping", () => {
       { type: "text", text: "hi" },
     ];
     expect(
-      ex.transformRequest("mimo-v2.6-pro", { messages: [{ role: "user", content: parts }] }, true, creds)
-        .messages[0].content,
+      ex.transformRequest(
+        "mimo-v2.6-pro",
+        { messages: [{ role: "user", content: parts }] },
+        true,
+        creds,
+      ).messages[0].content,
     ).toEqual(parts);
 
     for (const effort of ["high", "xhigh"]) {

@@ -41,10 +41,13 @@ describe("image model ping routing", () => {
           headers: { "Content-Type": "application/json" },
         });
       }
-      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     });
   });
 
@@ -82,7 +85,9 @@ describe("image model ping routing", () => {
     );
     const body = await res.json();
     expect(body.provider).toBe("huggingface");
-    expect(body.results.some((r) => r.modelId === "black-forest-labs/FLUX.1-schnell" && r.ok)).toBe(true);
+    expect(body.results.some((r) => r.modelId === "black-forest-labs/FLUX.1-schnell" && r.ok)).toBe(
+      true,
+    );
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/images/generations"),
       expect.objectContaining({ method: "POST" }),

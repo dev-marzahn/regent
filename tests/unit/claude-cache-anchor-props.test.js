@@ -49,7 +49,10 @@ describe("Claude cache anchor properties", () => {
     await fc.assert(
       fc.property(fc.boolean(), toolSpecArb, msgMarkArb, (sysMarked, toolSpecs, msgMarks) => {
         const body = {
-          system: [text("s1", sysMarked ? { cache_control: CC } : {}), text("s2", { cache_control: CC })],
+          system: [
+            text("s1", sysMarked ? { cache_control: CC } : {}),
+            text("s2", { cache_control: CC }),
+          ],
           tools: toolSpecs.map((spec, idx) =>
             tool(`t${idx}`, {
               ...(spec.deferred ? { defer_loading: true } : {}),
@@ -68,12 +71,17 @@ describe("Claude cache anchor properties", () => {
         expect(markerPositions(out).length).toBeLessThanOrEqual(4);
         expect(out.system.at(-1).cache_control?.ttl).toBe("1h");
 
-        const lastNonDeferredIdx = out.tools.map((t) => Boolean(t.defer_loading)).lastIndexOf(false);
+        const lastNonDeferredIdx = out.tools
+          .map((t) => Boolean(t.defer_loading))
+          .lastIndexOf(false);
         for (const t of out.tools) {
           if (t.defer_loading) expect(t.cache_control).toBeUndefined();
         }
         if (lastNonDeferredIdx >= 0) {
-          expect(out.tools[lastNonDeferredIdx].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+          expect(out.tools[lastNonDeferredIdx].cache_control).toEqual({
+            type: "ephemeral",
+            ttl: "1h",
+          });
         }
       }),
     );
@@ -141,7 +149,10 @@ describe("Claude cache anchor properties", () => {
           { role: "user", content: text("u1") },
           {
             role: "assistant",
-            content: { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
+            content: {
+              type: "image",
+              source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" },
+            },
           },
           { role: "system", content: text("be brief") },
         ],
@@ -169,11 +180,21 @@ describe("Claude cache anchor properties", () => {
     });
 
     const prepared = prepareClaudeRequest(loop(), "claude");
-    expect(markerPositions(prepared)).toEqual(["system[0]", "tools[1]", "messages[3].1", "messages[4].1"]);
+    expect(markerPositions(prepared)).toEqual([
+      "system[0]",
+      "tools[1]",
+      "messages[3].1",
+      "messages[4].1",
+    ]);
     expect(prepared.messages[4].content[1].cache_control).toEqual({ type: "ephemeral" });
 
     const passthrough = anchorClaudeCache(loop());
-    expect(markerPositions(passthrough)).toEqual(["system[0]", "tools[1]", "messages[3].1", "messages[4].1"]);
+    expect(markerPositions(passthrough)).toEqual([
+      "system[0]",
+      "tools[1]",
+      "messages[3].1",
+      "messages[4].1",
+    ]);
 
     const noTools = loop();
     delete noTools.tools;
@@ -188,7 +209,11 @@ describe("Claude cache anchor properties", () => {
       { role: "assistant", content: [text("Done.")] },
       { role: "user", content: [text("Thanks, and the tests?")] },
     );
-    expect(markerPositions(prepareClaudeRequest(typedTail, "claude"))).toEqual(["system[0]", "tools[1]", "messages[5].0"]);
+    expect(markerPositions(prepareClaudeRequest(typedTail, "claude"))).toEqual([
+      "system[0]",
+      "tools[1]",
+      "messages[5].0",
+    ]);
   });
 
   it("does not anchor a deferred tail tool in prepareClaudeRequest", () => {

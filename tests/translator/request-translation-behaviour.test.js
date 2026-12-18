@@ -306,7 +306,9 @@ describe("request translation contracts", () => {
           expect(toolMsgs).toHaveLength(calls.length);
           for (let i = 0; i < calls.length; i++) {
             expect(asst.tool_calls[i].id).toBe(calls[i].id);
-            expect(JSON.parse(asst.tool_calls[i].function.arguments)).toEqual({ q: calls[i].value });
+            expect(JSON.parse(asst.tool_calls[i].function.arguments)).toEqual({
+              q: calls[i].value,
+            });
             expect(toolMsgs[i].tool_call_id).toBe(calls[i].id);
             expect(toolMsgs[i].content).toContain(calls[i].result);
           }
@@ -342,13 +344,17 @@ describe("request translation contracts", () => {
   });
 
   it("adds Claude tool type custom only for providers that require it", () => {
-    const tools = [{ name: "get_weather", description: "weather", input_schema: { type: "object" } }];
+    const tools = [
+      { name: "get_weather", description: "weather", input_schema: { type: "object" } },
+    ];
     expect(shouldDefaultClaudeToolType("minimax", FORMATS.CLAUDE, tools, PROVIDERS)).toBe(true);
     expect(shouldDefaultClaudeToolType("minimax-cn", FORMATS.CLAUDE, tools, PROVIDERS)).toBe(true);
     expect(shouldDefaultClaudeToolType("deepseek", FORMATS.CLAUDE, tools, PROVIDERS)).toBe(false);
     expect(shouldDefaultClaudeToolType("claude", FORMATS.CLAUDE, tools, PROVIDERS)).toBe(false);
     expect(shouldDefaultClaudeToolType("minimax", FORMATS.OPENAI, tools, PROVIDERS)).toBe(false);
-    expect(shouldDefaultClaudeToolType("minimax", FORMATS.CLAUDE, undefined, PROVIDERS)).toBe(false);
+    expect(shouldDefaultClaudeToolType("minimax", FORMATS.CLAUDE, undefined, PROVIDERS)).toBe(
+      false,
+    );
     expect(shouldDefaultClaudeToolType("minimax", FORMATS.CLAUDE, null, PROVIDERS)).toBe(false);
   });
 });
@@ -599,9 +605,7 @@ describe("Claude and OpenAI bridge preservation", () => {
     );
     const dsAsst = dsOut.messages.find((m) => m.role === "assistant");
     expect(dsAsst.content[0]).toEqual({ type: "thinking", thinking: "." });
-    expect(dsAsst.content[1]).toEqual(
-      expect.objectContaining({ type: "tool_use", id: "toolu_1" }),
-    );
+    expect(dsAsst.content[1]).toEqual(expect.objectContaining({ type: "tool_use", id: "toolu_1" }));
     expect(dsAsst.content[0].signature).toBeUndefined();
   });
 
@@ -661,7 +665,11 @@ describe("Claude and OpenAI bridge preservation", () => {
       FORMATS.CLAUDE,
       FORMATS.CLAUDE,
       "claude-opus-4-20250514",
-      { model: "claude-opus-4-20250514", max_tokens: 120000, messages: [{ role: "user", content: "q" }] },
+      {
+        model: "claude-opus-4-20250514",
+        max_tokens: 120000,
+        messages: [{ role: "user", content: "q" }],
+      },
       true,
       null,
       "anthropic",
@@ -725,7 +733,11 @@ describe("OpenAI Responses and CommandCode request translation", () => {
       {
         input: [
           { type: "message", role: "user", content: [{ type: "input_text", text: "17 + 26?" }] },
-          { type: "reasoning", id: "rs_1", content: [{ type: "reasoning_text", text: "17 + 26 = 43" }] },
+          {
+            type: "reasoning",
+            id: "rs_1",
+            content: [{ type: "reasoning_text", text: "17 + 26 = 43" }],
+          },
           { type: "message", role: "assistant", content: [{ type: "output_text", text: "43" }] },
           { type: "message", role: "user", content: [{ type: "input_text", text: "double it" }] },
         ],
@@ -734,7 +746,9 @@ describe("OpenAI Responses and CommandCode request translation", () => {
       null,
       null,
     );
-    expect(withReasoning.messages.find((m) => m.role === "assistant").reasoning_content).toContain("43");
+    expect(withReasoning.messages.find((m) => m.role === "assistant").reasoning_content).toContain(
+      "43",
+    );
     expect(withReasoning.messages).toHaveLength(3);
 
     const withoutReasoning = translateRequest(
@@ -752,7 +766,9 @@ describe("OpenAI Responses and CommandCode request translation", () => {
       null,
       null,
     );
-    expect(withoutReasoning.messages.find((m) => m.role === "assistant").reasoning_content).toBeUndefined();
+    expect(
+      withoutReasoning.messages.find((m) => m.role === "assistant").reasoning_content,
+    ).toBeUndefined();
   });
 
   it("clamps OpenAI-to-Responses tool call ids to at most 64 characters", () => {

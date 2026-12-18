@@ -283,7 +283,13 @@ describe("GrokCliExecutor", () => {
             internal_chat_message_metadata_passthrough: { turn_id: "turn-2" },
           },
           { type: "message", id: messageId, role: "assistant", content: "done" },
-          { type: "function_call", id: functionId, call_id: "native-call", name: "wait", arguments: "{}" },
+          {
+            type: "function_call",
+            id: functionId,
+            call_id: "native-call",
+            name: "wait",
+            arguments: "{}",
+          },
           { type: "function_call_output", call_id: "native-call", output: "done" },
           { type: "message", role: "user", content: "next" },
         ],
@@ -438,7 +444,10 @@ describe("GrokCliExecutor", () => {
 
   it("evicts oldest session turn counter once the store exceeds its 5000-session bound", () => {
     const oldestSession = uniqueConn("evict-oldest");
-    const oldestCreds = { connectionId: uniqueConn("evict"), rawHeaders: { "x-session-id": oldestSession } };
+    const oldestCreds = {
+      connectionId: uniqueConn("evict"),
+      rawHeaders: { "x-session-id": oldestSession },
+    };
     executor.transformRequest(
       "grok-build",
       {

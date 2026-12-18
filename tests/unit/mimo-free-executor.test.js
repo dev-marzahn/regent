@@ -56,7 +56,9 @@ describe("MimoFreeExecutor", () => {
   it("injects the system marker idempotently while preserving caller prompts and non-message bodies", () => {
     const exec = new MimoFreeExecutor();
 
-    const noSystem = exec.transformRequest("mimo-auto", { messages: [{ role: "user", content: "write a haiku" }] });
+    const noSystem = exec.transformRequest("mimo-auto", {
+      messages: [{ role: "user", content: "write a haiku" }],
+    });
     expect(noSystem.messages[0]).toEqual({ role: "system", content: MIMO_SYSTEM_MARKER });
     expect(noSystem.messages[1]).toEqual({ role: "user", content: "write a haiku" });
 
@@ -80,7 +82,9 @@ describe("MimoFreeExecutor", () => {
       ],
     });
     expect(
-      alreadyMarked.messages.filter((m) => m.role === "system" && m.content.includes(MIMO_SYSTEM_MARKER)),
+      alreadyMarked.messages.filter(
+        (m) => m.role === "system" && m.content.includes(MIMO_SYSTEM_MARKER),
+      ),
     ).toHaveLength(1);
 
     const legacy = { prompt: "legacy" };

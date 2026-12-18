@@ -49,7 +49,9 @@ vi.mock("@/sse/services/keyAccess.js", () => ({
   getKeyAccessContext: async () => ({}),
   enforceKeyAccessResolved: async () => null,
 }));
-vi.mock("@/lib/network/connectionProxy.js", () => ({ resolveConnectionProxyConfig: async () => ({}) }));
+vi.mock("@/lib/network/connectionProxy.js", () => ({
+  resolveConnectionProxyConfig: async () => ({}),
+}));
 vi.mock("open-sse/services/oauthCredentialManager.js", () => ({
   shouldRefreshCredentials: () => true,
   refreshProviderCredentials: mocks.refresh,
@@ -83,7 +85,10 @@ function formData() {
 }
 
 function request() {
-  return new Request("http://localhost/v1/audio/transcriptions", { method: "POST", body: formData() });
+  return new Request("http://localhost/v1/audio/transcriptions", {
+    method: "POST",
+    body: formData(),
+  });
 }
 
 beforeEach(() => {
@@ -122,12 +127,20 @@ describe("Codex STT with an expired OAuth account", () => {
       expect.objectContaining({
         accessToken: "offline-refreshed-token",
         refreshToken: "offline-rotated-refresh",
-        providerSpecificData: { workspaceId: "workspace", customMetadata: "preserve-me", chatgptAccountId: "account" },
+        providerSpecificData: {
+          workspaceId: "workspace",
+          customMetadata: "preserve-me",
+          chatgptAccountId: "account",
+        },
       }),
     );
-    expect(mocks.httpsRequest.mock.calls[0][1].headers.Authorization).toBe("Bearer offline-refreshed-token");
+    expect(mocks.httpsRequest.mock.calls[0][1].headers.Authorization).toBe(
+      "Bearer offline-refreshed-token",
+    );
     expect(mocks.httpsRequest.mock.calls[0][1].headers["ChatGPT-Account-Id"]).toBe("workspace");
-    expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.httpsRequest.mock.invocationCallOrder[0]);
+    expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.httpsRequest.mock.invocationCallOrder[0],
+    );
   });
 
   it("answers 401 without leaking the token when the refresh yields an unusable one", async () => {
@@ -150,7 +163,10 @@ describe("transcribeCodex credential validation", () => {
         fc.stringMatching(/^[\x21-\x7e]{0,12}$/),
         async (head, bad, tail) => {
           const accessToken = `tok_${head}${bad}${tail}`;
-          const result = await transcribeCodex({ formData: formData(), credentials: oauth({ accessToken }) });
+          const result = await transcribeCodex({
+            formData: formData(),
+            credentials: oauth({ accessToken }),
+          });
           expect(result.success).toBe(false);
           expect(result.status).toBe(401);
           expect(result.error).not.toContain(accessToken);
@@ -164,7 +180,10 @@ describe("transcribeCodex credential validation", () => {
     { name: "a missing access token", credentials: oauth({ accessToken: undefined }) },
     { name: "an empty access token", credentials: oauth({ accessToken: "" }) },
     { name: "a non-oauth account", credentials: oauth({ authType: "apikey" }) },
-    { name: "a workspace id with a line break", credentials: oauth({ providerSpecificData: { workspaceId: "ws\r\nx" } }) },
+    {
+      name: "a workspace id with a line break",
+      credentials: oauth({ providerSpecificData: { workspaceId: "ws\r\nx" } }),
+    },
     { name: "no account id", credentials: oauth({ providerSpecificData: {} }) },
   ])("rejects $name with 401", async ({ credentials: bad }) => {
     const result = await transcribeCodex({ formData: formData(), credentials: bad });
@@ -174,7 +193,10 @@ describe("transcribeCodex credential validation", () => {
   });
 
   it("accepts a clean OAuth account and returns the transcript", async () => {
-    const result = await transcribeCodex({ formData: formData(), credentials: oauth({ accessToken: "clean-token" }) });
+    const result = await transcribeCodex({
+      formData: formData(),
+      credentials: oauth({ accessToken: "clean-token" }),
+    });
     expect(result.success).toBe(true);
     await expect(result.response.json()).resolves.toEqual({ text: "persisted" });
     expect(mocks.httpsRequest.mock.calls[0][1].headers.Authorization).toBe("Bearer clean-token");
