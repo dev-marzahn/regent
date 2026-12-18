@@ -1,7 +1,6 @@
 import { detectFormat } from "../services/provider.js";
 import { translateResponse, initState } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
-import { SKIP_PATTERNS } from "../config/runtimeConfig.js";
 import { formatSSE } from "./stream.js";
 
 /**
@@ -42,15 +41,6 @@ export function handleBypassRequest(body, model, userAgent = "", ccFilterNaming 
   if (!shouldBypass && messages.length === 1 && messages[0]?.role === "user") {
     const firstText = getText(messages[0]?.content);
     if (firstText === "count") {
-      shouldBypass = true;
-    }
-  }
-
-  // Pattern 4: Skip patterns
-  if (!shouldBypass && SKIP_PATTERNS?.length) {
-    const userMessages = messages.filter(m => m.role === "user");
-    const userText = userMessages.map(m => getText(m.content)).join(" ");
-    if (SKIP_PATTERNS.some(p => userText.includes(p))) {
       shouldBypass = true;
     }
   }
