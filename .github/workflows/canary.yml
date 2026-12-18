@@ -1,20 +1,22 @@
-name: Canary Docker Image
+name: Canary
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
   group: canary-docker-${{ github.repository }}
-  cancel-in-progress: true
+  queue: max
 
 jobs:
-  publish:
-    name: Publish canary image
+  version:
+    uses: dev-marzahn/release-workflows/.github/workflows/prerelease-version.yml@v1.0.0
+
+  image:
+    needs: version
     uses: ./.github/workflows/docker-image.yml
     permissions:
       contents: read
@@ -22,4 +24,16 @@ jobs:
     with:
       commit: ${{ github.sha }}
       tag: canary
-      version: canary-${{ github.sha }}
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    needs: [version, image]
+    permissions:
+      contents: write
+    uses: dev-marzahn/release-workflows/.github/workflows/publish-prerelease.yml@v1.0.0
+    with:
+      channel: canary
+      app-name: Elizabeth's Proxy
+      built-version: ${{ needs.version.outputs.version }}
+      assets-artifact: canary-notes-${{ github.run_attempt }}
+      extra-notes: canary.md
