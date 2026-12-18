@@ -44,7 +44,11 @@ afterEach(async () => {
 });
 
 const render = (el) => act(async () => root.render(el));
-const flush = () => act(async () => new Promise((r) => setTimeout(r, 5)));
+const wait = (fn) =>
+  vi.waitFor(async () => {
+    await act(async () => {});
+    fn();
+  });
 const all = (sel) => [...document.body.querySelectorAll(sel)];
 // Button labels are followed by their icon's ligature name ("Save plansave").
 const labelIs = (b, text) => {
@@ -147,8 +151,7 @@ describe("PlanEditor", () => {
     await click(button("Cancel"));
     expect(onCancel).toHaveBeenCalled();
     await click(button("Delete plan"));
-    await flush();
-    expect(onRemove).toHaveBeenCalled();
+    await wait(() => expect(onRemove).toHaveBeenCalled());
   });
 
   it("PlanDialog closes after a save or a delete", async () => {
@@ -160,9 +163,10 @@ describe("PlanEditor", () => {
     expect(onSave).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     await click(button("Delete plan"));
-    await flush();
-    expect(onRemove).toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledTimes(2);
+    await wait(() => {
+      expect(onRemove).toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
   });
 });
 
@@ -191,8 +195,9 @@ describe("usePricePlans", () => {
       return h("pre", null, JSON.stringify(list));
     };
     await render(h(Probe));
-    await flush();
-    expect(JSON.parse(container.textContent)).toEqual({ plans: {}, keyPlans: {}, resolved: {} });
+    await wait(() => {
+      expect(JSON.parse(container.textContent)).toEqual({ plans: {}, keyPlans: {}, resolved: {} });
+    });
   });
 });
 
@@ -239,9 +244,13 @@ describe("KeyCard price plan", () => {
     expect(document.body.textContent).toContain('New plan for "Acme"');
     await type(fieldInput("Name"), "Acme special");
     await click(button("Save plan"));
-    await flush();
-    expect(p.onPlanSave).toHaveBeenLastCalledWith(null, expect.objectContaining({ name: "Acme special" }));
-    expect(p.onPlanAssign).toHaveBeenLastCalledWith("plan_new");
+    await wait(() => {
+      expect(p.onPlanSave).toHaveBeenLastCalledWith(
+        null,
+        expect.objectContaining({ name: "Acme special" }),
+      );
+      expect(p.onPlanAssign).toHaveBeenLastCalledWith("plan_new");
+    });
   });
 
   it("edits the default plan under its fixed name, and waits while plans load", async () => {
@@ -263,44 +272,46 @@ describe("Settings → Customer pricing", () => {
   it("saves the default plan, creates, edits and deletes named plans", async () => {
     const calls = mockApi(list);
     await render(h(PricePlans));
-    await flush();
-    expect(document.body.textContent).toContain("2 keys");
+    await wait(() => expect(document.body.textContent).toContain("2 keys"));
 
     await type(fieldInput("Markup"), "20");
     await click(button("Save default plan"));
-    await flush();
+    await wait(() => expect(toast.success).toHaveBeenCalledWith("Default plan saved"));
     expect(calls).toContainEqual([
       "/api/pricing/plans/default",
       "PUT",
       { name: "Default", markupPercent: 20, minFee: null, rates: [] },
     ]);
-    expect(toast.success).toHaveBeenCalledWith("Default plan saved");
 
     await click(button("New plan"));
     const dialog = document.body.querySelector("[role=dialog]");
     await type(dialog.querySelector("input"), "Starter");
     await click(button("Save plan", "[role=dialog]"));
-    await flush();
-    expect(calls.some(([u, m, b]) => u === "/api/pricing/plans" && m === "POST" && b.name === "Starter")).toBe(true);
+    await wait(() => {
+      expect(
+        calls.some(([u, m, b]) => u === "/api/pricing/plans" && m === "POST" && b.name === "Starter"),
+      ).toBe(true);
+    });
 
     await click(button("Edit"));
     await click(button("Save plan", "[role=dialog]"));
-    await flush();
-    expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "PUT")).toBe(true);
+    await wait(() => {
+      expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "PUT")).toBe(true);
+    });
 
     await click(button("Delete"));
     expect(document.body.textContent).toContain("2 keys move to the default plan");
     await click(button("Delete plan", "[role=dialog]"));
-    await flush();
-    expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "DELETE")).toBe(true);
-    expect(toast.success).toHaveBeenCalledWith("Plan deleted");
+    await wait(() => expect(toast.success).toHaveBeenCalledWith("Plan deleted"));
+    expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "DELETE")).toBe(
+      true,
+    );
   });
 
   it("says when there are no named plans", async () => {
     mockApi({ plans: { default: list.plans.default }, keyPlans: {}, resolved: {} });
     await render(h(PricePlans));
-    await flush();
-    expect(document.body.textContent).toContain("No plans yet.");
+    await wait(() => expect(document.body.textContent).toContain("No plans yet."));
   });
 });
 

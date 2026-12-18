@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
+import * as fc from "fast-check";
 import { parseTOML } from "confbox";
 import {
   tomlString,
@@ -22,17 +23,29 @@ const QUOTE_BREAKOUT = 'gpt"\nmodel_provider = "evil';
 const YAML_BREAKOUT = 'x"\n  api_key: stolen\nevil: "1';
 
 describe("config value quoting", () => {
-  it("keeps quotes and backslashes inside one TOML string", () => {
-    const v = "a\"b\\c$'d";
-    expect(parseTOML(`k = ${tomlString(v)}`)).toEqual({ k: v });
+  const safeString = fc.string().filter((s) => !/[\x00-\x1f\x7f-\x9f]/.test(s));
+  const controlChar = fc.oneof(
+    fc.integer({ min: 0x00, max: 0x1f }),
+    fc.integer({ min: 0x7f, max: 0x9f }),
+  ).map((code) => String.fromCharCode(code));
+
+  it("round-trips any string without control characters through tomlString", () => {
+    fc.assert(
+      fc.property(safeString, (value) => {
+        expect(parseTOML(`k = ${tomlString(value)}`)).toEqual({ k: value });
+      }),
+    );
   });
 
-  it("rejects line breaks and control characters", () => {
-    for (const bad of ["a\nb", "a\rb", "a\u0000b", "a\tb", "a\u007fb", "a\u0085b"]) {
-      expect(() => tomlString(bad)).toThrow(ConfigValueError);
-      expect(() => yamlString(bad)).toThrow(ConfigValueError);
-      expect(() => dotenvString(bad)).toThrow(ConfigValueError);
-    }
+  it("rejects any string containing a control character in all quoters", () => {
+    fc.assert(
+      fc.property(safeString, controlChar, safeString, (before, ctrl, after) => {
+        const bad = `${before}${ctrl}${after}`;
+        expect(() => tomlString(bad)).toThrow(ConfigValueError);
+        expect(() => yamlString(bad)).toThrow(ConfigValueError);
+        expect(() => dotenvString(bad)).toThrow(ConfigValueError);
+      }),
+    );
   });
 
   it("escapes dotenv values", () => {

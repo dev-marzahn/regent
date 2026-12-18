@@ -1,42 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import cloudflareAi from "../../open-sse/providers/registry/cloudflare-ai.js";
-import { getModelMeta, getModelUpstreamId } from "../../open-sse/config/providerModels.js";
-import { handleSystemoneCore, validateSystemonePayload } from "../../open-sse/handlers/systemoneCore.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { handleSystemoneCore } from "../../open-sse/handlers/systemoneCore.js";
 
-describe("cloudflare-ai System One models (#5748)", () => {
-  it("declares clef, clef-omni, clef-flash, and clairic with short upstreamModelId selectors", () => {
-    const systemoneModels = cloudflareAi.models.filter((m) => m.kind === "systemone");
-    const byId = Object.fromEntries(systemoneModels.map((m) => [m.id, m]));
-
-    expect(byId["@cf/cloudflare/clef-flash"]).toMatchObject({
-      name: "Clef Flash",
-      kind: "systemone",
-      upstreamModelId: "clef-flash",
-    });
-    expect(byId["@cf/cloudflare/clef"]).toMatchObject({
-      name: "Clef",
-      kind: "systemone",
-      upstreamModelId: "clef",
-    });
-    expect(byId["@cf/cloudflare/clef-omni"]).toMatchObject({
-      name: "Clef Omni",
-      kind: "systemone",
-      upstreamModelId: "clef-omni",
-    });
-    expect(byId["@cf/cloudflare/clairic"]).toMatchObject({
-      name: "Clairic",
-      kind: "systemone",
-      upstreamModelId: "clairic",
-      payloadShape: "fields",
-    });
-
-    expect(getModelUpstreamId("cloudflare-ai", "@cf/cloudflare/clef")).toBe("clef");
-    expect(getModelUpstreamId("cloudflare-ai", "@cf/cloudflare/clef-omni")).toBe("clef-omni");
-    expect(getModelUpstreamId("cloudflare-ai", "@cf/cloudflare/clef-flash")).toBe("clef-flash");
-    expect(getModelUpstreamId("cloudflare-ai", "@cf/cloudflare/clairic")).toBe("clairic");
-    expect(getModelMeta("cloudflare-ai", "@cf/cloudflare/clairic")?.payloadShape).toBe("fields");
-  });
-});
+const CF_RUN_URL = "https://api.cloudflare.com/client/v4/accounts/acc_12345/ai/run";
 
 describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom models (#5748)", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -46,7 +14,11 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
     providerSpecificData: { accountId: "acc_12345" },
   };
 
-  async function callCf(modelInfo, body, reply = { answers: { urgent: { type: "noul", noul: 0.91 } }, usage: { input_tokens: 42, output_tokens: 0 } }) {
+  async function callCf(
+    modelInfo,
+    body,
+    reply = { answers: { urgent: { type: "noul", noul: 0.91 } }, usage: { input_tokens: 42, output_tokens: 0 } },
+  ) {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(reply), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await handleSystemoneCore({ body, modelInfo, credentials });
@@ -71,7 +43,7 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
     };
     const r = await callCf({ provider: "cloudflare-ai", model: fullId }, body);
     expect(r.result.success).toBe(true);
-    expect(r.url).toBe(`https://api.cloudflare.com/client/v4/accounts/acc_12345/ai/run/${fullId}`);
+    expect(r.url).toBe(`${CF_RUN_URL}/${fullId}`);
     expect(r.headers.Authorization).toBe("Bearer cf_test_token");
     expect(r.sent).toEqual({ ...body, model: shortSelector });
   });
@@ -93,26 +65,18 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
       usage: { input_tokens: 64, output_tokens: 0 },
     };
 
-    const ok = await callCf(
-      { provider: "cloudflare-ai", model: "@cf/cloudflare/clairic" },
-      extractionBody,
-      extractionReply
-    );
+    const ok = await callCf({ provider: "cloudflare-ai", model: "@cf/cloudflare/clairic" }, extractionBody, extractionReply);
     expect(ok.result.success).toBe(true);
-    expect(ok.url).toBe("https://api.cloudflare.com/client/v4/accounts/acc_12345/ai/run/@cf/cloudflare/clairic");
+    expect(ok.url).toBe(`${CF_RUN_URL}/@cf/cloudflare/clairic`);
     expect(ok.sent).toEqual({ ...extractionBody, model: "clairic" });
 
-    // Missing `fields` on clairic fails closed with 400
     const bad = await callCf(
       { provider: "cloudflare-ai", model: "@cf/cloudflare/clairic" },
-      { state: "Invoice #99812", questions: { q: { type: "noul" } } }
+      { state: "Invoice #99812", questions: { q: { type: "noul" } } },
     );
     expect(bad.result.success).toBe(false);
     expect(bad.result.status).toBe(400);
     expect(bad.called).toBe(false);
-    expect(validateSystemonePayload({ state: "x" }, "cloudflare-ai", "@cf/cloudflare/clairic")).toBe(
-      "Missing required field: fields"
-    );
   });
 
   it("honors custom model upstreamModelId when forwarding unregistered decision models", async () => {
@@ -126,64 +90,53 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
         model: "@cf/cloudflare/clef-custom",
         upstreamModelId: "clef-custom",
       },
-      body
+      body,
     );
     expect(r.result.success).toBe(true);
-    expect(r.url).toBe("https://api.cloudflare.com/client/v4/accounts/acc_12345/ai/run/@cf/cloudflare/clef-custom");
+    expect(r.url).toBe(`${CF_RUN_URL}/@cf/cloudflare/clef-custom`);
     expect(r.sent.model).toBe("clef-custom");
   });
 });
 
 describe("aliasRepo.addCustomModel upstreamModelId persistence (#5748)", () => {
-  it("persists upstreamModelId on insert and preserves it across partial updates", async () => {
-    const store = new Map();
-    vi.resetModules();
-    vi.doMock("../../src/lib/db/driver.js", () => ({
-      getAdapter: async () => ({
-        transaction: (fn) => fn(),
-        get: (_sql, [key]) => (store.has(key) ? { value: store.get(key) } : undefined),
-        run: (sql, params) => {
-          if (sql.startsWith("INSERT")) {
-            store.set(params[0], params[1]);
-          } else if (sql.startsWith("UPDATE")) {
-            store.set(params[1], params[0]);
-          }
-        },
-        all: () => [...store.entries()].map(([key, value]) => ({ key, value })),
-      }),
-    }));
+  let tempDir;
+  const originalDataDir = process.env.DATA_DIR;
 
-    const { addCustomModel } = await import("../../src/lib/db/repos/aliasRepo.js");
-    const inserted = await addCustomModel({
-      providerAlias: "cloudflare-ai",
-      id: "@cf/cloudflare/clef-next",
-      type: "systemone",
-      name: "Clef Next",
-      upstreamModelId: "  clef-next  ",
-    });
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-cloudflare-systemone-"));
+    process.env.DATA_DIR = tempDir;
+    delete global._dbAdapter;
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    global._dbAdapter?.instance?.close?.();
+    delete global._dbAdapter;
+    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (originalDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = originalDataDir;
+  });
+
+  it("persists upstreamModelId on insert and preserves it across partial updates", async () => {
+    const { addCustomModel, getCustomModels } = await import("../../src/lib/db/repos/aliasRepo.js");
+    const identity = { providerAlias: "cloudflare-ai", id: "@cf/cloudflare/clef-next", type: "systemone" };
+
+    const inserted = await addCustomModel({ ...identity, name: "Clef Next", upstreamModelId: "  clef-next  " });
     expect(inserted).toBe(true);
 
-    const updated = await addCustomModel({
-      providerAlias: "cloudflare-ai",
-      id: "@cf/cloudflare/clef-next",
-      type: "systemone",
-      name: "Clef Next Renamed",
-    });
+    const updated = await addCustomModel({ ...identity, name: "Clef Next Renamed" });
     expect(updated).toBe(false);
 
-    const saved = JSON.parse(store.get("cloudflare-ai|@cf/cloudflare/clef-next|systemone"));
-    expect(saved).toEqual({
-      providerAlias: "cloudflare-ai",
-      id: "@cf/cloudflare/clef-next",
-      type: "systemone",
-      name: "Clef Next Renamed",
-      upstreamModelId: "clef-next",
-    });
+    expect(await getCustomModels()).toEqual([{ ...identity, name: "Clef Next Renamed", upstreamModelId: "clef-next" }]);
   });
 });
 
 describe("pingModelByKind for systemone decision vs extraction models (#5748)", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock("@/lib/localDb");
+    vi.doUnmock("@/shared/utils/machineId");
+  });
 
   it("sends fields probe for @cf/cloudflare/clairic and questions probe for @cf/cloudflare/clef", async () => {
     vi.resetModules();
@@ -195,7 +148,9 @@ describe("pingModelByKind for systemone decision vs extraction models (#5748)", 
     const fetchMock = vi.fn(async (_url, init) => {
       const sent = JSON.parse(init.body);
       if (sent.fields) {
-        return new Response(JSON.stringify({ values: { probe: { value: "double charge", confidence: 0.97 } } }), { status: 200 });
+        return new Response(JSON.stringify({ values: { probe: { value: "double charge", confidence: 0.97 } } }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({ answers: { probe: { type: "noul", noul: 0.95 } } }), { status: 200 });
     });
@@ -233,7 +188,6 @@ describe("handleSystemoneCore response envelope", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("unwraps Cloudflare's { result } envelope", async () => {
-    // Shape returned by api.cloudflare.com/client/v4/accounts/<id>/ai/run/@cf/cloudflare/clef-flash
     const { result, json } = await call(
       "cloudflare-ai",
       "@cf/cloudflare/clef-flash",

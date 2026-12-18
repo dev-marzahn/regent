@@ -7,6 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { parseTOML } from "confbox";
 import {
+  PROVIDER_KEY,
+  LEGACY_PROVIDER_KEY,
+  DISPLAY_NAME,
   pickProvider,
   hasProviderPrefix,
   stripProviderPrefix,
@@ -77,9 +80,9 @@ describe("brand helpers", () => {
   });
 
   it("the CLI copy matches the app constants", () => {
-    expect(cliBrand.PROVIDER_KEY).toBe("regent");
-    expect(cliBrand.LEGACY_PROVIDER_KEY).toBe("9router");
-    expect(cliBrand.DISPLAY_NAME).toBe("Elizabeth's Proxy");
+    expect(cliBrand.PROVIDER_KEY).toBe(PROVIDER_KEY);
+    expect(cliBrand.LEGACY_PROVIDER_KEY).toBe(LEGACY_PROVIDER_KEY);
+    expect(cliBrand.DISPLAY_NAME).toBe(DISPLAY_NAME);
   });
 });
 

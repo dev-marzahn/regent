@@ -21,10 +21,7 @@ async function setupTestContext(nodeData) {
   }));
 
   const { POST } = await import("@/app/api/providers/route.js");
-  const {
-    createProviderNode,
-    getProviderConnections,
-  } = await import("@/models/index.js");
+  const { createProviderNode, getProviderConnections } = await import("@/models/index.js");
 
   const node = await createProviderNode(nodeData);
 
@@ -83,66 +80,40 @@ describe("compatible provider connections API", () => {
     else process.env.DATA_DIR = originalDataDir;
   });
 
-  it("creates one API-key connection for an OpenAI-compatible node", async () => {
-    const ctx = await setupTestContext({
-      id: "openai-compatible-test",
-      type: "openai-compatible",
-      name: "OpenAI Compatible Test Node",
-      prefix: "oct",
-      apiType: "chat",
-      baseUrl: "https://openai-compatible.test/v1",
-    });
-    cleanup = ctx.cleanup;
-
-    const response = await ctx.POST(makeRequest(ctx.node.id));
-    const body = await response.json();
-    const connection = body.connection;
-    const storedConnections = await ctx.getProviderConnections({ provider: ctx.node.id });
-
-    expect(response.status).toBe(201);
-    expect(storedConnections).toHaveLength(1);
-    expectCompatibleConnection(connection, ctx.node, { apiType: "chat" });
-    expect(storedConnections[0]).toMatchObject({
-      provider: ctx.node.id,
-      authType: "apikey",
-      defaultModel: "test-model",
-      providerSpecificData: {
-        prefix: ctx.node.prefix,
+  it.each([
+    [
+      "an OpenAI-compatible node",
+      {
+        id: "openai-compatible-test",
+        type: "openai-compatible",
+        name: "OpenAI Compatible Test Node",
+        prefix: "oct",
         apiType: "chat",
-        baseUrl: ctx.node.baseUrl,
-        nodeName: ctx.node.name,
+        baseUrl: "https://openai-compatible.test/v1",
       },
-    });
-  });
-
-  it("creates one API-key connection for an Anthropic-compatible node", async () => {
-    const ctx = await setupTestContext({
-      id: "anthropic-compatible-test",
-      type: "anthropic-compatible",
-      name: "Anthropic Compatible Test Node",
-      prefix: "act",
-      baseUrl: "https://anthropic-compatible.test/v1",
-    });
+    ],
+    [
+      "an Anthropic-compatible node",
+      {
+        id: "anthropic-compatible-test",
+        type: "anthropic-compatible",
+        name: "Anthropic Compatible Test Node",
+        prefix: "act",
+        baseUrl: "https://anthropic-compatible.test/v1",
+      },
+    ],
+  ])("creates one API-key connection for %s", async (_label, nodeData) => {
+    const ctx = await setupTestContext(nodeData);
     cleanup = ctx.cleanup;
 
     const response = await ctx.POST(makeRequest(ctx.node.id));
-    const body = await response.json();
-    const connection = body.connection;
+    const { connection } = await response.json();
     const storedConnections = await ctx.getProviderConnections({ provider: ctx.node.id });
 
     expect(response.status).toBe(201);
     expect(storedConnections).toHaveLength(1);
-    expectCompatibleConnection(connection, ctx.node);
-    expect(storedConnections[0]).toMatchObject({
-      provider: ctx.node.id,
-      authType: "apikey",
-      defaultModel: "test-model",
-      providerSpecificData: {
-        prefix: ctx.node.prefix,
-        baseUrl: ctx.node.baseUrl,
-        nodeName: ctx.node.name,
-      },
-    });
+    expectCompatibleConnection(connection, ctx.node, { apiType: nodeData.apiType });
+    expectCompatibleConnection(storedConnections[0], ctx.node, { apiType: nodeData.apiType });
   });
 
   it("allows multiple connections on the same compatible node", async () => {

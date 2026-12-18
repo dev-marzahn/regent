@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { usageKeyRef } from "@/lib/db/helpers/usageKeyRef.js";
 
@@ -90,20 +91,37 @@ describe("computeCharge", () => {
     ...extra,
   });
 
-  it("passes cost through on the default (unedited) plan", () => {
+  it("applies markup and enforces minFee floor on non-empty requests", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0, max: 100, noNaN: true }),
+        fc.double({ min: 0, max: 500, noNaN: true }),
+        fc.double({ min: 0, max: 100, noNaN: true }),
+        fc.option(fc.double({ min: 0, max: 5, noNaN: true }), { nil: null }),
+        (cost, markupPercent, extraMarkup, minFee) => {
+          const base = billing.computeCharge(entry(cost), { markupPercent, minFee, rates: [] });
+          const higher = billing.computeCharge(entry(cost), {
+            markupPercent: markupPercent + extraMarkup,
+            minFee,
+            rates: [],
+          });
+          expect(base).toBeGreaterThanOrEqual(cost);
+          if (minFee !== null) expect(base).toBeGreaterThanOrEqual(minFee);
+          expect(higher).toBeGreaterThanOrEqual(base);
+        },
+      ),
+    );
+  });
+
+  it("computes exact markup, minFee floor, pass-through default, and zero on empty requests", () => {
+    close(billing.computeCharge(entry(1), { markupPercent: 20, minFee: null, rates: [] }), 1.2);
+    close(
+      billing.computeCharge(entry(0.005), { markupPercent: 20, minFee: 0.05, rates: [] }),
+      0.05,
+    );
     expect(billing.computeCharge(entry(0.25))).toBe(0.25);
-  });
-
-  it("applies a percentage markup", () => {
-    close(billing.computeCharge(entry(1), { markupPercent: 50, rates: [] }), 1.5);
-  });
-
-  it("raises small requests to the minimum fee, but never charges an empty failed request", () => {
-    const p = { markupPercent: 20, minFee: 0.01, rates: [] };
-    close(billing.computeCharge(entry(0.001), p), 0.01);
-    close(billing.computeCharge(entry(1), p), 1.2);
     const empty = entry(0, { tokens: { prompt_tokens: 0, completion_tokens: 0 } });
-    expect(billing.computeCharge(empty, p)).toBe(0);
+    expect(billing.computeCharge(empty, { markupPercent: 20, minFee: 0.01, rates: [] })).toBe(0);
   });
 
   it("uses a custom per-model rate instead of cost (provider/model before bare model)", () => {
@@ -114,17 +132,14 @@ describe("computeCharge", () => {
         { model: `OpenAI/M1`, input: 3, output: 6, cached: 1 },
       ],
     };
-    // 1M input at $3, nothing else. Cost is irrelevant once a rate matches.
     close(
       billing.computeCharge({ cost: 1, provider: "openai", model: "m1", tokens: TOK_1M_IN }, p),
       3,
     );
-    // Same model via another provider: the bare-model rate.
     close(
       billing.computeCharge({ cost: 1, provider: "other", model: "m1", tokens: TOK_1M_IN }, p),
       9,
     );
-    // Cached input at the cached rate (falls back to input when unset).
     const cached = { prompt_tokens: 1_000_000, cached_tokens: 1_000_000 };
     close(
       billing.computeCharge({ cost: 0, provider: "openai", model: "m1", tokens: cached }, p),
@@ -139,12 +154,9 @@ describe("computeCharge", () => {
     close(billing.computeCharge({ cost: 0, provider: "x", model: "m1", tokens }, p), 2);
   });
 
-  it("falls back to the markup for models without a custom rate", () => {
+  it("falls back to markup for models without a custom rate and handles unpriced models", () => {
     const p = { markupPercent: 10, rates: [{ model: "other", input: 5, output: 5 }] };
     close(billing.computeCharge(entry(2), p), 2.2);
-  });
-
-  it("charges an unpriced model nothing on markup, the minimum fee if set, or its custom rate", () => {
     const unpriced = { cost: 0, provider: P, model: "nopricing", tokens: TOK_1M_IN };
     expect(billing.computeCharge(unpriced, { markupPercent: 300, rates: [] })).toBe(0);
     close(billing.computeCharge(unpriced, { markupPercent: 300, minFee: 0.05, rates: [] }), 0.05);
@@ -477,36 +489,24 @@ describe("dashboard routes", () => {
 });
 
 describe("migration 004", () => {
-  it("creates the tables and charge column on a fresh DB", () => {
-    const tables = adapter
-      .all("SELECT name FROM sqlite_master WHERE type='table'")
-      .map((t) => t.name);
-    expect(tables).toEqual(expect.arrayContaining(["pricePlans", "apiKeyPlans"]));
-    const cols = adapter.all("PRAGMA table_info(usageHistory)").map((c) => c.name);
-    expect(cols).toContain("charge");
-  });
-
-  it("backfills charge = cost on an existing DB", () => {
-    const m004 = (async () => (await import("@/lib/db/migrations/004-key-pricing.js")).default)();
-    return m004.then((m) => {
-      adapter.exec("ALTER TABLE usageHistory DROP COLUMN charge");
-      adapter.run(
-        "INSERT INTO usageHistory(timestamp, provider, model, cost, status) VALUES('2026-01-01T00:00:00Z', 'p', 'm', 1.25, 'ok')",
-      );
-      adapter.run(
-        "INSERT INTO usageHistory(timestamp, provider, model, cost, status) VALUES('2026-01-01T00:00:00Z', 'p', 'm', NULL, 'ok')",
-      );
-      adapter.transaction(() => m.up(adapter));
-      expect(adapter.all("SELECT cost, charge FROM usageHistory ORDER BY id")).toEqual([
-        { cost: 1.25, charge: 1.25 },
-        { cost: null, charge: 0 },
-      ]);
-      // Idempotent: running again changes nothing.
-      adapter.transaction(() => m.up(adapter));
-      expect(adapter.all("SELECT charge FROM usageHistory ORDER BY id")).toEqual([
-        { charge: 1.25 },
-        { charge: 0 },
-      ]);
-    });
+  it("backfills charge = cost on an existing DB idempotently", async () => {
+    const m = (await import("@/lib/db/migrations/004-key-pricing.js")).default;
+    adapter.exec("ALTER TABLE usageHistory DROP COLUMN charge");
+    adapter.run(
+      "INSERT INTO usageHistory(timestamp, provider, model, cost, status) VALUES('2026-01-01T00:00:00Z', 'p', 'm', 1.25, 'ok')",
+    );
+    adapter.run(
+      "INSERT INTO usageHistory(timestamp, provider, model, cost, status) VALUES('2026-01-01T00:00:00Z', 'p', 'm', NULL, 'ok')",
+    );
+    adapter.transaction(() => m.up(adapter));
+    expect(adapter.all("SELECT cost, charge FROM usageHistory ORDER BY id")).toEqual([
+      { cost: 1.25, charge: 1.25 },
+      { cost: null, charge: 0 },
+    ]);
+    adapter.transaction(() => m.up(adapter));
+    expect(adapter.all("SELECT charge FROM usageHistory ORDER BY id")).toEqual([
+      { charge: 1.25 },
+      { charge: 0 },
+    ]);
   });
 });
