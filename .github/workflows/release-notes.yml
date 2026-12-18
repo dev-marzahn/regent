@@ -19,28 +19,32 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
 
-      - name: Resolve release range
-        id: range
+      - name: Generate stable release notes
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           previous="$(node scripts/ci/floating-tags.mjs previous "$TAG")"
-          echo "previous=${previous}" >> "$GITHUB_OUTPUT"
-          echo "previous=${previous:-<none>}"
+          bunx git-cliff@2.14.2 --config cliff.toml "${previous:+$previous..}$TAG" > "$RUNNER_TEMP/notes.md"
 
-      - name: Write GitHub release notes from Conventional Commits
+      - name: Publish GitHub release notes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-          PREVIOUS: ${{ steps.range.outputs.previous }}
         run: |
           set -euo pipefail
-          args=(--to "$TAG")
-          if [[ -n "$PREVIOUS" ]]; then args+=(--from "$PREVIOUS"); fi
-          bunx changelogithub@15.0.5 "${args[@]}"
+          if gh release view "$TAG" > /dev/null; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            flags=(--verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")
+            if [[ ${TAG%%+*} == *-* ]]; then
+              flags+=(--prerelease --latest=false)
+            fi
+            gh release create "$TAG" "${flags[@]}"
+          fi
