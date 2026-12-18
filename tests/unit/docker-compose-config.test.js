@@ -7,6 +7,8 @@ import { parseYAML } from "confbox";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const composePath = path.join(root, "docker-compose.yml");
+const dockerTestName =
+  "resolves CREDENTIALS_KEY from .env and preserves 9router-data in docker compose config";
 
 function dockerEnv() {
   return {
@@ -39,9 +41,35 @@ describe("docker-compose.yml preserves .env forwarding and existing volume data"
     expect(doc.volumes["regent-data"]?.name).toBe("9router-data");
   });
 
-  it.skipIf(!hasDockerCompose())(
+  it("excludes the docker compose test from test:fast and includes it in test:heavy", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    const fastFilter = pkg.scripts["test:fast"].match(/--tagsFilter\s+'([^']+)'/)?.[1];
+    const heavyFilter = pkg.scripts["test:heavy"].match(/--tagsFilter\s+'([^']+)'/)?.[1];
+    expect(fastFilter).toBe("!kind/*");
+    expect(heavyFilter).toBe("kind/*");
+
+    const vpBin = path.join(
+      root,
+      "node_modules",
+      ".bin",
+      process.platform === "win32" ? "vp.cmd" : "vp",
+    );
+    const testFile = path.join(root, "tests", "unit", "docker-compose-config.test.js");
+    const listTests = (filter) =>
+      execFileSync(vpBin, ["test", "list", "--tagsFilter", filter, testFile], {
+        cwd: root,
+        encoding: "utf8",
+      });
+
+    expect(listTests(fastFilter)).not.toContain(dockerTestName);
+    expect(listTests(heavyFilter)).toContain(dockerTestName);
+  });
+
+  it(
     "resolves CREDENTIALS_KEY from .env and preserves 9router-data in docker compose config",
-    () => {
+    { tags: ["kind/docker", "feature/docker"] },
+    (ctx) => {
+      if (!hasDockerCompose()) ctx.skip();
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-compose-test-"));
       try {
         fs.copyFileSync(composePath, path.join(tmpDir, "docker-compose.yml"));

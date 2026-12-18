@@ -64,7 +64,7 @@ function makeBigDiff(fileCount = 3, linesPerFile = 80) {
   return out.join("\n");
 }
 
-maybe("RTK end-to-end", () => {
+maybe("RTK end-to-end", { tags: ["kind/e2e", "feature/rtk"] }, () => {
   it("server is reachable", async () => {
     const res = await fetch(`${BASE}/api/health`);
     expect(res.ok).toBe(true);

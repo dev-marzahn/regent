@@ -107,7 +107,7 @@ const ROUTES = [
   { name: "ollama (ollama/* → openai→ollama)",     model: "ollama/gpt-oss:120b" },
 ];
 
-maybe("RTK multi-provider E2E", () => {
+maybe("RTK multi-provider E2E", { tags: ["kind/e2e", "feature/rtk"] }, () => {
   it("server reachable and rtkEnabled=true", async () => {
     const health = await fetch(`${BASE}/api/health`);
     expect(health.ok).toBe(true);

@@ -98,7 +98,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe("release.mjs branch and version rules", () => {
+describe("release.mjs branch and version rules", { tags: ["kind/slow", "feature/release"] }, () => {
   it("maps branches to the major they may release", () => {
     expect(branchMajor("master")).toBe(null);
     expect(branchMajor("support/v100")).toBe(100);
@@ -192,7 +192,7 @@ describe("release.mjs branch and version rules", () => {
   });
 });
 
-describe("backport.mjs", () => {
+describe("backport.mjs", { tags: ["kind/slow", "feature/release"] }, () => {
   it("treats #N and short numbers as PRs, anything else as a commit", () => {
     expect(prNumber("#8")).toBe(8);
     expect(prNumber("130")).toBe(130);

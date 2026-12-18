@@ -31,7 +31,7 @@ async function drain(res) {
   return out;
 }
 
-maybe("nvidia thinking e2e", () => {
+maybe("nvidia thinking e2e", { tags: ["kind/e2e", "feature/translator"] }, () => {
   let apiKey = "";
   beforeAll(async () => {
     const keys = await getApiKeys();

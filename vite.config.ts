@@ -42,6 +42,28 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["**/*.test.js"],
+    strictTags: true,
+    tags: [
+      { name: "kind/docker", description: "Tests requiring Docker or Docker Compose" },
+      { name: "kind/e2e", description: "End-to-end tests requiring a live running server" },
+      {
+        name: "kind/live",
+        description: "Tests hitting real external networks or upstream providers",
+      },
+      {
+        name: "kind/slow",
+        description: "Suites taking over 5s per file or spawning git/npm repeatedly",
+      },
+      { name: "kind/ui", description: "Heavy UI or browser-driven tests" },
+      { name: "kind/screenshot", description: "Screenshot capture or visual regression tests" },
+      { name: "feature/docker", description: "Docker and Docker Compose configuration" },
+      { name: "feature/providers", description: "Upstream provider integrations" },
+      { name: "feature/proxy", description: "Proxy and TLS transport" },
+      { name: "feature/pxpipe", description: "Pxpipe integration" },
+      { name: "feature/release", description: "Release and backport tooling" },
+      { name: "feature/rtk", description: "RTK token saver" },
+      { name: "feature/translator", description: "Request/response format translation" },
+    ],
     // Don't scan into git worktrees nested under .claude/ — they carry their
     // own copies of the test files but lack an installed node_modules (open-sse,
     // etc.), which makes provider imports fail during collection.

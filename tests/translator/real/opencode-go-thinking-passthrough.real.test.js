@@ -86,7 +86,7 @@ async function responsesTurn1(creds, retries = 2) {
   return { ok: false, skip: true };
 }
 
-describe.skipIf(!RUN_REAL)(`REAL opencode-go thinking pass-back (${PROVIDER}/${MODEL})`, () => {
+describe.skipIf(!RUN_REAL)(`REAL opencode-go thinking pass-back (${PROVIDER}/${MODEL})`, { tags: ["kind/live", "feature/translator"] }, () => {
   it("has an active opencode-go credential", async () => {
     const creds = await getProviderCredentials(PROVIDER, new Set(), MODEL);
     expect(creds && !creds.allRateLimited).toBe(true);

@@ -27,7 +27,7 @@ async function directEgress() {
 
 const runs = process.env.WREQ_LIVE_PROXY_TESTS === "1";
 
-describe("live wreq-js proxy routing (opt-in)", { skip: !runs }, () => {
+describe("live wreq-js proxy routing (opt-in)", { skip: !runs, tags: ["kind/live", "feature/proxy"] }, () => {
   it("exits through the SOCKS5 (Tor) proxy, not the host interface", async () => {
     const host = new URL(SOCKS5).hostname;
     const port = Number(new URL(SOCKS5).port) || 9050;

@@ -44,7 +44,7 @@ async function drainSSE(response) {
   return out;
 }
 
-describe.skipIf(!RUN_REAL).concurrent("REAL thinking normalization", () => {
+describe.skipIf(!RUN_REAL).concurrent("REAL thinking normalization", { tags: ["kind/live", "feature/translator"] }, () => {
   it("has active providers in DB", () => {
     expect(targetProviders().length).toBeGreaterThan(0);
   });

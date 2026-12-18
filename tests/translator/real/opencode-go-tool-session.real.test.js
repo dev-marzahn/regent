@@ -79,7 +79,7 @@ const THINKING_BODY = {
   thinking: { type: "enabled", budget_tokens: 1024 },
 };
 
-describe.skipIf(!RUN_REAL)(`REAL tool sessions + semantics (${PROVIDER})`, () => {
+describe.skipIf(!RUN_REAL)(`REAL tool sessions + semantics (${PROVIDER})`, { tags: ["kind/live", "feature/translator"] }, () => {
   it("has an active opencode-go credential", async () => {
     const creds = await getProviderCredentials(PROVIDER, new Set(), "deepseek-v4-flash");
     expect(creds && !creds.allRateLimited).toBe(true);

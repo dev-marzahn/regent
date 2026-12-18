@@ -48,7 +48,7 @@ beforeAll(async () => {
   providerIds = targetProviders();
 });
 
-describe.skipIf(!RUN_REAL).concurrent("REAL provider smoke", () => {
+describe.skipIf(!RUN_REAL).concurrent("REAL provider smoke", { tags: ["kind/live", "feature/translator"] }, () => {
   it("has active providers in DB", () => {
     expect(providerIds.length).toBeGreaterThan(0);
   });

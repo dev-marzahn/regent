@@ -33,8 +33,10 @@
     "readme:shots": "node scripts/readme-shots.mjs",
     "lint:design": "node scripts/ci/design-lint.mjs",
     "test": "vp test run",
+    "test:fast": "vp test run --tagsFilter '!kind/*'",
+    "test:heavy": "vp test run --tagsFilter 'kind/*'",
     "mutation": "node scripts/mutation.mjs",
-    "coverage": "vp test run --coverage",
+    "coverage": "bun run test:fast --coverage",
     "lint": "vp lint",
     "check": "vp check"
   },
