@@ -1,0 +1,139 @@
+import { GEMINI_ROLE } from "../schema/index.js";
+import { isObject, nonempty } from "./geminiValues.js";
+import { safeParseJSON } from "./json.js";
+import { toGeminiUsageMetadata } from "./usage.js";
+
+function functionCallParts(calls) {
+  if (!Array.isArray(calls)) return [];
+  const parts = [];
+  for (const call of calls) {
+    if (!nonempty(call?.function?.name)) continue;
+    const {
+      id,
+      function: { name, arguments: raw },
+    } = call;
+    const args = raw === undefined || raw === "" ? {} : safeParseJSON(raw, null);
+    if (isObject(args)) parts.push({ functionCall: { ...(nonempty(id) && { id }), name, args } });
+  }
+  return parts;
+}
+
+function pendingCalls() {
+  const byIndex = new Map();
+  const byId = new Map();
+  const calls = [];
+  let latest;
+
+  function append(delta) {
+    if (!isObject(delta?.function)) return;
+    const { index, function: fragment } = delta;
+    const indexed = Number.isSafeInteger(index) && index >= 0;
+    const id = nonempty(delta.id) ? delta.id : undefined;
+    let call = byId.get(id) ?? byIndex.get(index);
+    if (!indexed && !id && !nonempty(fragment.name)) call = latest;
+    if (!call || (id && call.id && id !== call.id)) {
+      call = { function: { name: "", arguments: "" } };
+      calls.push(call);
+    }
+    latest = call;
+    if (indexed) byIndex.set(index, call);
+    if (id) {
+      call.id = id;
+      byId.set(id, call);
+    }
+    if (nonempty(fragment.name) && (!call.function.name || call.function.arguments === "")) {
+      call.function.name += fragment.name;
+    }
+    const args = fragment.arguments;
+    if (args === undefined) return;
+    if (typeof args !== "string") call.function.arguments = null;
+    else if (call.function.arguments !== null) call.function.arguments += args;
+  }
+
+  return {
+    add(deltas) {
+      if (Array.isArray(deltas)) deltas.forEach(append);
+    },
+    drain() {
+      latest = undefined;
+      byId.clear();
+      byIndex.clear();
+      return calls.splice(0);
+    },
+  };
+}
+
+function candidate(message, finish, streaming) {
+  const parts = [];
+  if (message.reasoning_content) parts.push({ text: message.reasoning_content, thought: true });
+  const calls = functionCallParts(message.tool_calls);
+  if (message.content || (!streaming && !calls.length)) parts.push({ text: message.content || "" });
+  for (const call of calls) parts.push(call);
+  if (!parts.length && !finish) return null;
+  if (!parts.length) parts.push({ text: "" });
+  const result = { content: { role: GEMINI_ROLE.MODEL, parts }, index: 0 };
+  if (finish)
+    result.finishReason =
+      finish === "length" ? "MAX_TOKENS" : finish === "content_filter" ? "SAFETY" : "STOP";
+  return result;
+}
+
+export function geminiChatReply(body, model) {
+  const choice = body.choices?.[0];
+  if (body.candidates || body.error || !choice) return body;
+  const message = isObject(choice.message) ? choice.message : {};
+  return {
+    candidates: [candidate(message, choice.finish_reason || "stop", false)],
+    modelVersion: body.model || model,
+    ...(body.usage && { usageMetadata: toGeminiUsageMetadata(body.usage) }),
+  };
+}
+
+export function transformOpenAISSEToGeminiSSE(response, model) {
+  if (!response.ok || !response.body) return response;
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const pending = pendingCalls();
+  let remainder = "";
+
+  function emit(controller, message, finish, chunk) {
+    const item = candidate(message, finish, true);
+    if (!item) return;
+    const result = { candidates: [item] };
+    if (finish && chunk.usage) {
+      result.usageMetadata = toGeminiUsageMetadata(chunk.usage);
+      result.modelVersion = chunk.model || model;
+    }
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify(result)}\r\n\r\n`));
+  }
+
+  function convertLine(line, controller) {
+    if (!line.startsWith("data:")) return;
+    const chunk = safeParseJSON(line.slice(5).trim(), null);
+    const choice = chunk?.choices?.[0];
+    if (!choice) return;
+    const delta = isObject(choice.delta) ? choice.delta : {};
+    const finish = choice.finish_reason;
+    pending.add(delta.tool_calls);
+    emit(controller, { ...delta, tool_calls: finish ? pending.drain() : undefined }, finish, chunk);
+  }
+
+  const stream = new TransformStream({
+    transform(chunk, controller) {
+      const lines = (remainder + decoder.decode(chunk, { stream: true })).split("\n");
+      remainder = lines.pop();
+      for (const line of lines) convertLine(line, controller);
+    },
+    flush(controller) {
+      convertLine(remainder + decoder.decode(), controller);
+      emit(controller, { tool_calls: pending.drain() });
+    },
+  });
+  return new Response(response.body.pipeThrough(stream), {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      "Access-Control-Allow-Origin": "*",
+    },
+  });
+}

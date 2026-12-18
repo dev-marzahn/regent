@@ -1,4 +1,5 @@
 import { register } from "../index.js";
+import { geminiCallIds, geminiParameters } from "../concerns/geminiRequest.js";
 import { FORMATS } from "../formats.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
@@ -41,8 +42,9 @@ export function geminiToOpenAIRequest(model, body, stream) {
 
   // Convert contents to messages
   if (body.contents && Array.isArray(body.contents)) {
+    const ids = geminiCallIds(body.contents);
     for (const content of body.contents) {
-      const converted = convertGeminiContent(content);
+      const converted = convertGeminiContent(content, ids);
       if (Array.isArray(converted)) {
         result.messages.push(...converted);
       } else if (converted) {
@@ -62,7 +64,7 @@ export function geminiToOpenAIRequest(model, body, stream) {
             function: {
               name: func.name,
               description: func.description || "",
-              parameters: func.parameters || { type: "object", properties: {} }
+              parameters: geminiParameters(func)
             }
           });
         }
@@ -74,7 +76,7 @@ export function geminiToOpenAIRequest(model, body, stream) {
 }
 
 // Convert Gemini content to OpenAI message
-function convertGeminiContent(content) {
+function convertGeminiContent(content, ids) {
   const role = content.role === GEMINI_ROLE.USER ? ROLE.USER : ROLE.ASSISTANT;
   
   if (!content.parts || !Array.isArray(content.parts)) {
@@ -100,10 +102,8 @@ function convertGeminiContent(content) {
     }
 
     if (part.functionCall) {
-      // Gemini lacks a native call id; derive a deterministic one from the name so the
-      // matching functionResponse maps to the same tool_call_id (providers require pairing).
       toolCalls.push({
-        id: part.functionCall.id || `call_${part.functionCall.name}`,
+        id: ids.call(part.functionCall),
         type: OPENAI_BLOCK.FUNCTION,
         function: {
           name: part.functionCall.name,
@@ -115,10 +115,12 @@ function convertGeminiContent(content) {
     // Collect every functionResponse: parallel tool results arrive in one content and
     // each becomes its own tool message (same as the antigravity translator).
     if (part.functionResponse) {
+      const response = part.functionResponse.response ?? {};
+      const wrapped = Object.hasOwn(response, "result") && Object.keys(response).length === 1;
       toolResults.push({
         role: ROLE.TOOL,
-        tool_call_id: part.functionResponse.id || `call_${part.functionResponse.name}`,
-        content: JSON.stringify(part.functionResponse.response?.result || part.functionResponse.response || {})
+        tool_call_id: ids.response(part.functionResponse),
+        content: JSON.stringify(wrapped ? response.result : response)
       });
     }
   }

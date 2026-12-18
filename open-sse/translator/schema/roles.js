@@ -13,4 +13,5 @@ export const ROLE = {
 export const GEMINI_ROLE = {
   USER: "user",
   MODEL: "model",
+  FUNCTION: "function",
 };
