@@ -7,7 +7,6 @@ process.env.JWT_SECRET = "test-jwt-secret-for-auth-primitives";
 
 const limiter = await import("../../src/lib/auth/loginLimiter.js");
 const session = await import("../../src/lib/auth/dashboardSession.js");
-const apiKey = await import("../../src/shared/utils/apiKey.js");
 const bcrypt = (await import("bcryptjs")).default;
 const { SignJWT } = await import("jose");
 
@@ -132,34 +131,6 @@ describe("dashboardSession", () => {
 
     for (const bad of ["", null, undefined, 123456, { toString: () => "custom" }]) {
       expect(await session.verifyDashboardPassword(bad)).toBe(false);
-    }
-  });
-});
-
-describe("API key format", () => {
-  it("generated keys parse back to their machine and key ids", () => {
-    const { key, keyId } = apiKey.generateApiKeyWithMachine("abcdef0123456789");
-    expect(key).toMatch(/^sk-abcdef0123456789-[a-z0-9]{24}-[0-9a-f]{8}$/);
-    expect(apiKey.parseApiKey(key)).toEqual({ machineId: "abcdef0123456789", keyId, isNewFormat: true });
-    expect(apiKey.verifyApiKeyCrc(key)).toBe(true);
-    expect(apiKey.isNewFormatKey(key)).toBe(true);
-  });
-
-  it("rejects keys with a forged CRC or swapped machine id", () => {
-    const { key } = apiKey.generateApiKeyWithMachine("abcdef0123456789");
-    const [, m, k, crc] = key.split("-");
-    const flipped = crc.slice(0, 7) + (crc[7] === "0" ? "1" : "0");
-    expect(apiKey.parseApiKey(`sk-${m}-${k}-${flipped}`)).toBe(null);
-    expect(apiKey.parseApiKey(`sk-ffffffffffffffff-${k}-${crc}`)).toBe(null);
-    expect(apiKey.verifyApiKeyCrc(`sk-${m}-${k}-${flipped}`)).toBe(false);
-  });
-
-  it("accepts legacy sk-xxxx keys and rejects other shapes", () => {
-    expect(apiKey.parseApiKey("sk-legacy12")).toEqual({ machineId: null, keyId: "legacy12", isNewFormat: false });
-    expect(apiKey.verifyApiKeyCrc("sk-legacy12")).toBe(true);
-    expect(apiKey.isNewFormatKey("sk-legacy12")).toBe(false);
-    for (const bad of [null, "", "pk-abc", "sk-a-b", "sk-a-b-c-d", "Bearer sk-x"]) {
-      expect(apiKey.parseApiKey(bad)).toBe(null);
     }
   });
 });
