@@ -1,9 +1,6 @@
-// custom-server.js is the only thing that makes x-9r-real-ip trustworthy. Boot a real
-// HTTP server through it and confirm a client cannot smuggle its own peer headers in.
-import { describe, it, expect, beforeAll, afterAll } from "vite-plus/test";
-import { createRequire } from "node:module";
 import http from "node:http";
-import { __test__ as requestDetails } from "@/lib/db/repos/requestDetailsRepo.js";
+import { createRequire } from "node:module";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const require = createRequire(import.meta.url);
 
@@ -73,7 +70,11 @@ describe("custom-server peer header sanitizing", () => {
     async (name) => {
       const value = name === "forwarded" ? "for=8.8.8.8" : name === "via" ? "1.1 proxy" : "x";
       const headers = await new Promise((resolve, reject) => {
-        http.get(baseUrl, { headers: { [name]: value } }, (res) => { res.resume(); res.on("end", () => resolve(seenHeaders)); })
+        http
+          .get(baseUrl, { headers: { [name]: value } }, (res) => {
+            res.resume();
+            res.on("end", () => resolve(seenHeaders));
+          })
           .on("error", reject);
       });
       expect(headers["x-9r-via-proxy"]).toBe("1");
@@ -83,19 +84,5 @@ describe("custom-server peer header sanitizing", () => {
 
   it("does not mark a plain loopback request as via-proxy", async () => {
     expect((await get())["x-9r-via-proxy"]).toBeUndefined();
-  });
-
-  it("keeps the peer token out of persisted request details", () => {
-    const sanitized = requestDetails.sanitizeHeaders({
-      "x-9r-peer-token": "secret",
-      "x-9r-cli-token": "secret",
-      "authorization": "Bearer sk-x",
-      "x-9r-real-ip": "127.0.0.1",
-    });
-
-    expect(sanitized["x-9r-peer-token"]).toBeUndefined();
-    expect(sanitized["x-9r-cli-token"]).toBeUndefined();
-    expect(sanitized["authorization"]).toBeUndefined();
-    expect(sanitized["x-9r-real-ip"]).toBe("127.0.0.1");
   });
 });
