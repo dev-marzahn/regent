@@ -16,7 +16,6 @@ async function load() {
   const { refreshTokenByProvider } = await import("../../open-sse/services/tokenRefresh.js");
   const provider = (await import("../../src/lib/oauth/providers/google-ai-plan.js")).default;
   const { generateCodeChallenge } = await import("../../src/lib/oauth/utils/pkce.js");
-  vi.stubGlobal("fetch", fetchMock);
   return {
     auth,
     dpop,
@@ -64,6 +63,8 @@ const nowS = () => Math.floor(Date.now() / 1000);
 
 let refreshSeq = 0;
 const freshRefreshToken = () => `refresh-${++refreshSeq}`;
+
+await load();
 
 beforeEach(() => {
   fetchMock.mockReset();
