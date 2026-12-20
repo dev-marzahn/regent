@@ -4,40 +4,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Elizabeth's Proxy (internal/machine name `regent`; package `regent-app`) — a local AI routing gateway + Next.js dashboard. It exposes one OpenAI-compatible endpoint (`/v1/*`) and routes traffic across 40+ upstream providers with format translation, model-combo fallback, multi-account fallback, OAuth/API-key credential management, token refresh, and quota/usage tracking.
+Elizabeth's Proxy (internal/machine name `regent`; package `regent-app`) — a local AI routing gateway + Next.js dashboard. It exposes one OpenAI-compatible endpoint (`/v1/*`) and routes traffic across [upstream providers](open-sse/providers/registry/) with format translation, model-combo fallback, multi-account fallback, OAuth/API-key credential management, token refresh, and quota/usage tracking.
 
-Two published artifacts live in this one repo:
+Packages:
 - The **dashboard + gateway** (root `package.json`, `regent-app`) — the Next.js server that does the actual routing.
-- The **CLI launcher** (`cli/`, package/command `regent`, not published to npm yet) — a separate package that installs/starts the server and manages the tray. It has its own `package.json`, version, and build.
+- The **CLI launcher** (`cli/`, package/command `regent`) — a separate package that installs/starts the server and manages the tray. It has its own `package.json`, version, and build.
 
 The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`.
 
 ## Commands
 
-Dashboard/gateway (run from repo root):
+Dashboard/gateway (repo root): if `.env` is absent, copy `.env.example` to `.env`. Before building or starting the server, replace both placeholders: use a long random `JWT_SECRET` and a separate, unique `INITIAL_PASSWORD`.
 ```bash
-cp .env.example .env
 bun install                                                          # or `vp install` (picks bun)
-PORT=20128 NEXT_PUBLIC_BASE_URL=http://localhost:20128 bun run dev   # dev (webpack, port 20127 by default via next dev)
-bun run build && PORT=20128 HOSTNAME=0.0.0.0 bun run start           # production
+export PORT=20127 BASE_URL=http://localhost:20127 NEXT_PUBLIC_BASE_URL=http://localhost:20127
+bun run dev:webpack
+bun run build && bun run start
 ```
 - **Package manager is Bun** (`packageManager` in `package.json`, lockfile `bun.lock`), for installs only: `bun run <script>` still executes Next/tsc/vitest on Node. The `dev:bun` / `build:bun` / `start:bun` scripts are the separate, optional Bun *runtime* variants.
 - Install scripts run only for `trustedDependencies` in `package.json` (currently just `better-sqlite3`). Add a package there only if it can't work without its script, and say why in the PR.
 - After an upstream 9router sync (upstream is on npm), don't merge their `package-lock.json`: take the merged `package.json`, run `bun install`, and commit the regenerated `bun.lock`.
-- Default runtime port is **20128** (dashboard at `/dashboard`, API at `/v1`).
+- In a checkout, `dev`, `dev:webpack` and `start` specify port **20127**. Docker defaults to **20128** (dashboard at `/dashboard`, API at `/v1`). For review, use the [isolated setup](REVIEW.md#setup) instead.
 - Toolchain is **Vite+** (`vp`, global install; it manages Node — pinned in `.node-version`). Config lives in `vite.config.ts` (`test`, `lint`, `fmt` blocks). Next.js still owns dev/build (`bun run dev` / `bun run build`), not `vp dev`/`vp build`.
-- `vp check` = format + lint (Oxlint, type-aware via tsgolint) + type-check. ~150 pre-existing React Compiler lint errors in upstream pages make it exit non-zero; judge your change by not adding new ones (`vp lint <paths>`).
+- `vp check` = format + lint (Oxlint, type-aware via tsgolint) + type-check. Pre-existing React Compiler lint errors in upstream pages make it exit non-zero; judge your change by not adding new ones (`vp lint <paths>`).
 - Formatting (`vp fmt`) is scoped by an allow-list in `vite.config.ts` `fmt.ignorePatterns` to fork-owned files only, so upstream files keep their style and merges stay clean. Add new fork-owned files/dirs there.
 - Run `bun install --frozen-lockfile` before the first typecheck, lint or test in a fresh checkout. If `vp` is not on `PATH`, use `bunx vp …` or the `bun run` scripts. Chromium for browser scripts: `bunx playwright@1.63.0 install chromium`.
 
 ### PRs
-- CI gates and their local commands are listed in `REVIEW.md` ("Tests and CI"); `tests/__baseline__/known-fails.txt` stays empty.
 - UI changes need screenshots of demo data (the repo is public): `scripts/pr-shots.mjs` (usage in its header; `--shots` for dialogs and other states), published with `scripts/pr-shots-publish.mjs --pr <n>`.
 
 CLI package (`cli/`):
 ```bash
 npm run cli:pack       # build + npm pack from root
-cd cli && npm run dev  # nodemon watch
+cd cli && npm install --include=dev --no-package-lock && npm run dev
 ```
 
 Tests (Vitest 5 via Vite+, files in `tests/`; config is the `test` block of the root `vite.config.ts`):
@@ -47,7 +46,7 @@ bun run test:fast                                # PR fast tier (--tagsFilter '!
 bun run test:heavy                               # all heavy Vitest tests (--tagsFilter 'kind/*'); kind/live skips without RUN_REAL=1 / its env flag + credentials
 vp test run --tagsFilter 'kind/e2e'              # narrow heavy tests by kind or feature (e.g. 'feature/rtk', 'kind/live && feature/providers')
 bun run test                                     # all Vitest tests (fast + heavy)
-vp test run tests/unit/capabilities.test.js      # single file
+vp test run tests/unit/capabilities-behaviour.test.js      # single file
 bun run coverage                                 # fast tier with coverage
 bun run smoke --changed origin/master            # browser UI smoke for affected routes (full suite: bun run smoke)
 ```
@@ -58,9 +57,11 @@ bun run smoke --changed origin/master            # browser UI smoke for affected
 - Regression baselines: `tests/__baseline__/verify-*.mjs` compare against committed snapshots (providers, aliases, OAuth URLs). Run these after touching provider registry / alias logic.
 
 ### CI tiers and test tagging
-- **PR** (`.github/workflows/pr.yml`, required check `Typecheck, lint, test`): runs typecheck (`bun run typecheck`), changed-file lint (`scripts/ci/lint-changed.sh`), design lint (`bun run lint:design`), Next production build (`bun run build`), the fast test tier (`bun run test:fast` with coverage), diff coverage (≥ 80% of changed lines unless labeled `coverage-exempt`), and the coverage ratchet (`tests/__baseline__/coverage.json`). No browser, Docker, or real network; target under 10 minutes on one standard runner (no sharding).
+- **PR** (`.github/workflows/pr.yml`, required check `Typecheck, lint, test`): runs the fast tier without browser, Docker or live provider tests. See [Tests and CI](REVIEW.md#4-tests-and-ci) for the gates, coverage rules and local commands.
+- **PR size** (`.github/workflows/size.yml`): on PRs to `master`, `size` fails above 1,500 additions plus deletions unless the PR has the `oversize` label. The [shared counter](https://github.com/dev-marzahn/conventions/blob/100.1.0/.github/pr-size/count.sh) skips test paths, lockfiles, goldens, snapshots, `generated/` directories and files marked `linguist-generated`. Regent also excludes the generated `open-sse/providers/registry/index.js`.
 - **Canary** (`.github/workflows/canary.yml`): each push to `master` queues a build of `ghcr.io/dev-marzahn/regent:canary` via `docker-image.yml`. After the push to GHCR, the workflow moves the `canary` git tag and replaces the GitHub prerelease. The image version is `<last stable>+<commits since>.<short sha>`.
 - **Nightly** (`.github/workflows/nightly.yml`): scheduled daily at `03:00 UTC` (`0 3 * * *`) and manually dispatchable on `master` (`gh workflow run nightly.yml --ref master`; refuses non-master refs). `scripts/ci/nightly-check.mjs` skips the heavy suites when `master` still matches the remote `nightly` git tag. When `master` moved, it runs `heavy-tests` (`bun run test:heavy`; `kind/live` tests are selected and skipped because no CI tier sets `RUN_REAL`, `REAL_PROVIDERS`, or `WREQ_LIVE_PROXY_TESTS`) and `ui-smoke` (`.github/workflows/ui-smoke.yml`, running `bun run smoke --out ui-smoke` in Chromium). When both suites pass, `image` retags the matching `regent:canary` digest as `ghcr.io/dev-marzahn/regent:nightly` (when present), then `publish` force-moves the `nightly` git tag to the tested commit and replaces the `nightly` GitHub prerelease. When red, `failure-summary` (`scripts/ci/nightly-summary.mjs`) lists the failing Vitest tests and UI smoke findings in the workflow run's GitHub Actions step summary.
+- **Prerelease titles:** `Canary <version>` and `Nightly <version>` use the image version without the short SHA (e.g. `Canary 102.11.0+5`).
 - **Retrying a failed canary or nightly publish:** rerun all jobs. Publication requires image notes from the same attempt, and the image job refuses commits behind the channel tag.
 - **Release** (`.github/workflows/docker-publish.yml`): triggered by pushing a `v*` tag (or `workflow_dispatch` with `release_tag`). Promotes a commit on `master` that already has a green `nightly.yml` run (`scripts/ci/release-nightly-gate.mjs`); it does not run a new test suite.
 - **Tagging a heavy test:** untagged tests run in the PR fast tier (`!kind/*`). Tag every heavy test in its `describe(...)` or `it(...)` options with one `kind/*` tag and one `feature/*` tag — e.g. `describe("...", { tags: ["kind/e2e", "feature/rtk"] }, () => { ... })`. Never tag by release. `vite.config.ts` sets `strictTags: true`, so every tag must be registered in `test.tags`:
@@ -93,7 +94,7 @@ Two authoritative docs already exist — read them before working in these areas
 - Add a provider: copy `providers/REGISTRY_TEMPLATE.js`, add models to `config/providerModels.js`. Only add an executor for non-OpenAI-compatible upstreams.
 
 ### Persistence — IMPORTANT (ARCHITECTURE.md is stale here)
-State is **no longer `db.json`**. It's a SQLite layer under `src/lib/db/` with an adapter fallback chain (`driver.js`): `bun:sqlite` → `better-sqlite3` (optional native dep) → `node:sqlite` (Node ≥22.5) → `sql.js` (pure-JS fallback, always works). `better-sqlite3` is deliberately in `optionalDependencies` so install never fails without build tools.
+`src/lib/db/driver.js` selects a SQLite adapter by runtime. Bun tries `bun:sqlite` then `sql.js`. Node tries the optional `better-sqlite3` (skipped on Node ≥24), `node:sqlite` (available from Node 22.5) then `sql.js`. Initialization throws if all attempts fail.
 - `src/lib/localDb.js` is a **backward-compat shim** re-exporting `src/lib/db/index.js`. New code should import from `@/lib/db/index.js`; per-entity logic lives in `src/lib/db/repos/*`. Schema/migrations in `src/lib/db/migrations/`.
 - DB file location resolves via `src/lib/db/paths.js` (`DATA_DIR`, else `~/.regent/`; the default comes from `src/lib/appDir.cjs`, which moves a pre-rename `~/.9router` over once).
 
@@ -102,17 +103,17 @@ Pre-translate hooks that compress `tool_result` content in-place to cut tokens. 
 
 ## Conventions & gotchas
 
-- **Naming.** Display name is "Elizabeth's Proxy"; machine names (data dir, CLI command, package, headers, keys written into tool configs, User-Agents) use `regent`. This fork split from upstream 9Router: legacy `9router` names are still *read* (data-dir migration, `X-9Router-*` headers, `9router` provider keys in tool configs, autostart entries) but never written. Intentionally unchanged: the MITM root CA name and password salt (renaming breaks trusted certs/stored secrets), the SAML issuer default `urn:9router:sp`, and `NINE_ROUTER_*` env vars.
+- **Naming.** Display name is "Elizabeth's Proxy"; machine names (data dir, CLI command, package, headers, keys written into tool configs, User-Agents) use `regent`. Read legacy `9router` names for compatibility (data-dir migration, `X-9Router-*` headers, `9router` provider keys in tool configs, autostart entries) but never write them. Preserve the MITM root CA name and password salt (renaming breaks trusted certs/stored secrets), the SAML issuer default `urn:9router:sp`, and `NINE_ROUTER_*` env vars.
 
-- JavaScript (ESM) everywhere except the redesigned UI: **new UI code is TypeScript** in `src/ui/` (design system + app frame) following `docs/DESIGN.md`. Backend, `open-sse/`, and not-yet-migrated pages stay JS. `@/*` → `src/*` (`tsconfig.json`, `allowJs`). TypeScript is **7 (tsgo)**, plain `typescript@7` (no bridge needed since ESLint was replaced by Oxlint). Typecheck with `bun run typecheck`; `next build` also type-checks, including Next's route-export rules (route files may only export handlers/config).
+- JavaScript (ESM) everywhere except the redesigned UI: **new UI code is TypeScript** in `src/ui/` (design system + app frame) following `docs/DESIGN.md`. Backend, `open-sse/`, and not-yet-migrated pages stay JS. `@/*` → `src/*` (`tsconfig.json`, `allowJs`). Use `typescript@7` (tsgo). Typecheck with `bun run typecheck`; `next build` also type-checks, including Next's route-export rules (route files may only export handlers/config).
 - UI redesign: the fork is rewriting the dashboard UI (diverges from upstream UI on purpose). Build pages from `src/ui` components and tokens; don't hard-code colors.
 - `custom-server.js` wraps the Next standalone server to derive client IP from the TCP socket and strip attacker-controlled `X-Forwarded-For` — trusting forwarding headers only from a loopback reverse proxy. Preserve this when touching request/IP/rate-limit code.
 - Security-sensitive env: `JWT_SECRET` (session cookie), `INITIAL_PASSWORD` (default `123456` — must override), `MACHINE_ID_SALT`. Full env contract in `.env.example` and ARCHITECTURE.md's env matrix.
 - Binary/protobuf upstreams (kiro EventStream, cursor protobuf, commandcode NDJSON) don't round-trip through OpenAI — they're handled inside their own executor, not the translator.
 - **Security first**: authentication, credential/token storage and leaks, header manipulation (`X-Forwarded-For`) and SSRF come before functional logic in every change, and every PR carries a security note.
-- Versioning: [epoch semver](https://antfu.me/posts/epoch-semver), `{epoch*100+major}.minor.patch`, starting at 100.0.0. Releases come only from `master` (no support branches or backports). Root and `cli/` share a version (`docker-publish.yml` checks both against the `vX.Y.Z` tag). An upstream sync is a minor bump (major if it breaks things); update `forkedFrom` in `package.json` (9router version + commit) when syncing. Fetch `decolua` with `--no-tags` so upstream `v0.5.x` tags don't mix with ours. Changes are logged in `CHANGELOG.md`. Both rolling prereleases use `dev-marzahn/release-workflows` to generate git-cliff notes since the previous publish on that channel and since the last stable tag. Update the version and publish workflow pins together. **Release order** (merge → green nightly → tag):
+- Versioning: [epoch semver](https://antfu.me/posts/epoch-semver), `{epoch*100+major}.minor.patch`, starting at 100.0.0. Releases come only from `master` (no support branches or backports). Root and `cli/` share a version (`docker-publish.yml` checks both against the `vX.Y.Z` tag). An upstream sync is a minor bump (major if it breaks things); update `forkedFrom` in `package.json` (9router version + commit) when syncing. Fetch `decolua` with `--no-tags` so upstream `v0.5.x` tags don't mix with ours. Changes are logged in `CHANGELOG.md`. `dev-marzahn/conventions` publishes both rolling prereleases with git-cliff notes since the previous publish on that channel and since the last stable tag. `renovate.json` configures Renovate to update only the conventions workflow refs, grouping them in one PR per conventions release. **Release order** (merge → green nightly → tag):
   1. Prepare the release commit on `master` (`vp run release <x.y.z>` bumps root + `cli/package.json`, prepends the `git-cliff` entry from `cliff.toml`, and commits `chore(release): v<x.y.z>` without tagging), push that commit on a release branch, and merge the release PR into `master`.
   2. Wait for that commit's green `nightly.yml` run, or dispatch it by hand (`gh workflow run nightly.yml --ref master`).
-  3. Verify `origin/master:package.json` carries `<x.y.z>`, then tag `origin/master` and push the tag on its own (`git tag -a v<x.y.z> -m v<x.y.z> origin/master && git push origin v<x.y.z>` — pushed together with the branch via `--follow-tags`, GitHub didn't start the tag workflows). `docker-publish.yml` verifies that the commit is on `master` with a green nightly, validates both `package.json` versions, builds and publishes the Docker image, and calls `release-notes.yml` to write the stable GitHub release notes with git-cliff and `cliff.toml`.
+  3. Verify `origin/master:package.json` carries `<x.y.z>`, then tag `origin/master` and push the tag on its own (`git tag -a v<x.y.z> -m v<x.y.z> origin/master && git push origin v<x.y.z>`). `docker-publish.yml` verifies that the commit is on `master` with a green nightly, validates both `package.json` versions, builds and publishes the Docker image, and calls `release-notes.yml` to write the stable GitHub release notes with git-cliff and `cliff.toml`.
   4. Only after that workflow run has finished (a re-run overwrites the body, so append again after one), append an `## Upgrade notes` section to the GitHub release (`gh release edit v<x.y.z> --notes-file <file>` with the generated notes plus the section): the manual steps an operator must take, or "none". `docs/UPDATES.md` ("Upgrading") sends operators there.
   Name upstream sync merges `chore(sync): 9router <version>`. Do not title other commits `chore(release)`: the changelog tools skip that prefix (use `ci(release)`). Commit style is Conventional Commits (`fix(translator): …`, `feat(...)`).

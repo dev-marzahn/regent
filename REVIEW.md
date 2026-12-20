@@ -9,11 +9,18 @@ Do the hands-on checks yourself rather than inferring them from the code or the 
 ```bash
 bun install --frozen-lockfile        # always, before anything else
 ```
-Use `bunx vp …` if `vp` isn't on PATH. Run your own instance on a free port with a throwaway data dir (all state, usage included, follows `DATA_DIR`); never `bun run dev`, which binds 20127 (likely a developer's own server) and reads the real `~/.regent`:
+Use `bunx vp …` if `vp` isn't on PATH. Avoid `bun run dev` for review: it uses port 20127 and defaults to your own `~/.regent`. `DATA_DIR` isolates gateway data, including usage. CLI settings can reach files outside it, such as `~/.codex`. Before testing those settings, use a disposable home and point any tool-specific config overrides at disposable directories too.
+
+Set `INITIAL_PASSWORD` in your shell to a unique throwaway password. Start a loopback instance with a fresh session secret:
 ```bash
-DATA_DIR="$(mktemp -d)" PORT=20137 NEXT_PUBLIC_BASE_URL=http://localhost:20137 bunx next dev --webpack --port 20137
+review_dir=$(mktemp -d) &&
+review_secret=$(openssl rand -hex 32) &&
+HOME="$review_dir" XDG_CONFIG_HOME="$review_dir/.config" USERPROFILE="$review_dir" APPDATA="$review_dir/AppData" \
+DATA_DIR="$review_dir/data" JWT_SECRET="$review_secret" INITIAL_PASSWORD="${INITIAL_PASSWORD:?Set a throwaway password}" \
+PORT=20137 BASE_URL=http://localhost:20137 NEXT_PUBLIC_BASE_URL=http://localhost:20137 \
+bunx next dev --webpack --hostname localhost --port 20137
 ```
-Log in with the default password `123456`; seed what you need through the dashboard or API (`scripts/pr-shots/seed.mjs` shows how). Stop the server when done.
+Log in with the throwaway password. Seed demo data through the dashboard or API (`scripts/pr-shots/seed.mjs` shows how). Stop the server when done.
 
 ## Order of review
 
@@ -29,7 +36,7 @@ Log in with the default password `123456`; seed what you need through the dashbo
 ### 2. Does it work (hands-on)
 - Exercise the changed flows in your instance, with a fake OpenAI-compatible upstream when traffic is needed. Seed what you need.
 - UI: every changed page/state at desktop 1440 and mobile 375 (touch emulation; `scripts/pr-shots.mjs` has it), light and dark. Check:
-  - no horizontal overflow: `document.scrollWidth === document.documentElement.clientWidth`, nothing past the right edge
+  - no horizontal overflow: `document.documentElement.scrollWidth === document.documentElement.clientWidth`, nothing past the right edge
   - no console errors, no unexpected 4xx/5xx
   - tap targets ≥ 40px on mobile; text fields 16px (no iOS zoom)
   - nothing that only works on hover; hover-only hints hidden on touch
@@ -44,6 +51,7 @@ Log in with the default password `123456`; seed what you need through the dashbo
 
 ### 4. Tests and CI
 - Typecheck, `vp lint` on changed files, `bun run build`, and `bun run test:fast` pass on the branch.
+- On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
 - The gates PR CI (`Typecheck, lint, test`) runs, locally:
   ```bash
   bun run typecheck
@@ -60,7 +68,7 @@ Log in with the default password `123456`; seed what you need through the dashbo
   bun run smoke                                     # browser smoke of every route and UI state: overflow, console/HTTP errors, mobile tap targets, axe
   bun run smoke --changed origin/master             # only routes and states the branch can affect
   ```
-- New heavy tests carry one `kind/*` tag and one `feature/*` tag registered in `vite.config.ts` (`CLAUDE.md`, "CI tiers and test tagging").
+- Check heavy tests against the [tagging rule](CLAUDE.md#ci-tiers-and-test-tagging).
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
 - A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
 - Baselines (`known-fails.txt`, `design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer known fails and violations, higher coverage.
