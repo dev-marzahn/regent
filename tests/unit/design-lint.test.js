@@ -21,7 +21,7 @@ describe("design-lint raw-font-size", () => {
     const tsx = [
       "export function Card({ compact }: { compact: boolean }) {",
       '  return <div className="text-[13px] md:text-[0.8rem] text-[length:14px]">',
-      '    <span style={{ fontSize: 13 }}>a</span>',
+      "    <span style={{ fontSize: 13 }}>a</span>",
       '    <span style={{ fontSize: "14px" }}>b</span>',
       "    <span style={{ fontSize: compact ? 11 : 12 }}>c</span>",
       "  </div>;",
@@ -58,7 +58,7 @@ describe("design-lint raw-font-size", () => {
       "export function Card({ compact, slot }: { compact: boolean; slot: string }) {",
       '  return <div className="text-[large]">',
       "    <span style={{ fontSize: 13 as const }}>a</span>",
-      '    <span style={{ fontSize: `var(--type-${slot}), 14px` }}>b</span>',
+      "    <span style={{ fontSize: `var(--type-${slot}), 14px` }}>b</span>",
       "    <span style={{",
       "      fontSize: compact",
       "        ? 11",
@@ -207,9 +207,7 @@ describe("design-lint workspace and baseline", () => {
     const report = runDesignLint({ root, baselinePath });
     expect(report.exitCode).toBe(1);
     expect(
-      report.violations
-        .map((v) => `${v.rule} :: ${v.file}`)
-        .sort((a, b) => a.localeCompare(b)),
+      report.violations.map((v) => `${v.rule} :: ${v.file}`).sort((a, b) => a.localeCompare(b)),
     ).toEqual(["raw-duration :: src/app/custom.css", "raw-font-size :: src/app/custom.css"]);
   });
 

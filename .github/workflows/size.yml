@@ -15,7 +15,7 @@ jobs:
   size:
     permissions:
       contents: read
-    uses: dev-marzahn/conventions/.github/workflows/pr-size.yml@100.1.0
+    uses: dev-marzahn/conventions/.github/workflows/pr-size.yml@100.1.2
     with:
       exclude: |
         open-sse/providers/registry/index.js
