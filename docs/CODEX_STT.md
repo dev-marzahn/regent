@@ -1,6 +1,6 @@
 # Codex OAuth transcription
 
-Connect a Codex OAuth account under **Providers → OpenAI Codex**. Speech To Text → OpenAI Codex reuses those connections; an OpenAI API key is not a substitute.
+Regent can transcribe audio through a ChatGPT account signed in as an OpenAI Codex provider. Sign the account in under **Providers → OpenAI Codex**; **Media Providers → Transcription → OpenAI Codex** uses those sign-ins, and an OpenAI API key can't stand in for them.
 
 ```sh
 curl http://localhost:20128/v1/audio/transcriptions \
@@ -10,12 +10,31 @@ curl http://localhost:20128/v1/audio/transcriptions \
   -F "response_format=json"
 ```
 
-The equivalent full provider name is `codex/transcribe`. Responses are either `{"text":"..."}` (default `json`) or plain `text`. There are no timestamps, language selection, prompt, temperature, subtitle or verbose JSON options.
+The model is `cx/transcribe`, or `codex/transcribe` in full. The answer is `{"text":"..."}` for `response_format=json` (the default) or plain text for `text`. Any other form field, a repeated field, another response format, or a non-empty `language`, `prompt` or `temperature` gets HTTP 400: there are no timestamps, language choice, prompt, temperature, subtitles or verbose JSON.
 
-Install `ffmpeg` on the server (included in the Docker runner). Audio is converted locally into mono 24 kHz PCM16 WAV, then uploaded as a file-only multipart request to ChatGPT's internal `/backend-api/transcribe` endpoint. Limits are 25 MiB input, 120 seconds decoded audio, two concurrent conversions/transcriptions per process, 15 seconds conversion and 60 seconds per upstream attempt. Private temporary input files are deleted on both success and failure. Conversion disables network protocols and constrains ffmpeg to common audio containers.
+## Audio
 
-**Per-key limit:** one API key may run only one Codex transcription at a time; a second concurrent request from the same key gets `429`. Slots follow the stored key, not the bearer string: callers without a valid, active key (no key, a paused key, or a made-up bearer while "Require API key" is off) all share one slot. Refusals the gateway makes itself (capacity reached, a down account proxy, bad or too-long audio, a timeout) never mark a Codex account unavailable. Each successful transcription is recorded as a usage row against the calling key, so request-limit budgets and customer charges count it.
+The server needs `ffmpeg` (the Docker image has it). Regent converts the upload locally to mono 24 kHz PCM16 WAV and sends it, as a multipart request holding only the file, to ChatGPT's internal `/backend-api/transcribe` endpoint. ffmpeg may read only local files and pipes, and only the `wav`, `mp3`, `mov`, `matroska`, `webm`, `ogg`, `flac` and `aac` containers; it takes the first audio stream.
 
-OAuth refresh uses the existing persisted Codex credential service; a 401 may trigger one forced refresh/retry. Normal account fallback, gateway API-key/model access checks, relay/proxy selection, environment NO_PROXY and strict-proxy behavior remain in effect. Direct requests use Node HTTPS HTTP/1 with normal certificate verification; proxied/relay requests retain the shared transport. TLS verification is never relaxed by this adapter. A proxy's native fetch transport can still be refused by the upstream service; no fingerprint spoofing or insecure retry is attempted.
+| Limit | Value | Refusal |
+|---|---|---|
+| Upload size | 25 MiB | 413 |
+| Decoded audio | 120 seconds | 400 |
+| ffmpeg conversion | 15 seconds | 400 when the timeout kills ffmpeg |
+| One attempt, conversion and upload | 60 seconds | 504 |
+| Conversions and transcriptions in one process | 2 at a time | 503 |
+| Transcriptions per API key | 1 at a time | 429 |
 
-**Risk:** this is an internal, undocumented ChatGPT service, not the supported OpenAI audio API. Availability, account eligibility and behavior can change without notice. Audio leaves the server for the selected ChatGPT account; use only with appropriate consent. Do not expose a gateway without authentication. Like other existing STT providers, multipart parsing happens in the shared entry handler before the provider-specific file limit is checked; use an ingress upload limit for internet-facing deployments.
+Missing `ffmpeg` gets 503. Regent uses a private temporary directory for the audio and attempts cleanup after the request.
+
+## Keys, accounts and usage
+
+The per-key slot follows the stored key, not the bearer string: requests without a valid, active key (no key, a paused key, or a made-up bearer while **Require API key** is off) share one slot. Regent's own refusals, and a 400, 413 or 504 from Codex, never mark the Codex account unavailable. Each successful transcription is a usage row against the calling key, so request-limit budgets and customer charges count it.
+
+After a Codex 401, Regent attempts refresh if the account has a refresh token and the client hasn't aborted. It retries once if the access token changes.
+
+A non-strict proxy failure can send the audio over a direct connection. Use a strict proxy if direct fallback is unacceptable. Regent skips the account on proxy resolution errors (`source: "error"`) or `PROXY_UNAVAILABLE`. The transcription request sets `strictTls`.
+
+## Risk
+
+The endpoint is an internal, undocumented ChatGPT service, not OpenAI's supported audio API: it, and which accounts may use it, can change without notice. Audio leaves the server for the chosen ChatGPT account; send only audio you have consent to share. Never expose a gateway without authentication. The shared transcription handler parses the whole upload before the 25 MiB check, so put an upload limit on the ingress of an internet-facing deployment.
