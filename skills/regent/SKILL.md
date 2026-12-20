@@ -14,13 +14,22 @@ export REGENT_URL="http://localhost:20128"   # default for the regent CLI and Do
 export REGENT_KEY="sk-..."                   # Dashboard → Endpoint & Key → Keys
 ```
 
-Send the key on every request as `Authorization: Bearer $REGENT_KEY` (`x-api-key: $REGENT_KEY` works too). A request from another machine without a valid key gets 401 `{"error":"API key required for remote API access"}`. A request from the server's own machine needs the key only while "Require API key" is on (the default, same dashboard page).
+Send `Authorization: Bearer $REGENT_KEY` or `x-api-key: $REGENT_KEY` on `/v1` requests. For clients without a CLI token, remote requests with a missing or unknown key get 401 `{"error":"API key required for remote API access"}`. An active key past its expiry gets 401 `key_expired` even locally. Where a valid key is required, a paused key past its expiry gets the same 401 as an unknown key, not `key_expired`.
 
-Check the server: `curl $REGENT_URL/api/health` returns `{"ok":true}`.
+The following rules apply to direct requests with a loopback peer, an allowed loopback `Host`, no proxy forwarding headers and, if sent, an `Origin` with a loopback hostname:
+
+- Chat completions and audio transcriptions require a valid key when [**Require API key**](../../docs/SECURITY.md#dashboard-and-host-boundaries) is on.
+- `/v1/models` and the per-kind lists accept a missing or unknown key even with that setting on. In both cases the list has no per-key filter. For valid keys, see [API key isolation](../../docs/SECURITY.md#api-key-isolation).
+- `/v1/models/info` accepts a missing or unknown key and looks up metadata without applying model restrictions.
+
+Check the server without a key: `curl $REGENT_URL/api/health` returns `{"ok":true}`.
 
 ## Discover models
 
-Each list holds the models of the provider accounts connected in the dashboard, plus the combos. Send the key, so a key limited to some models sees only those:
+Each list includes combos of the requested kind. Which models appear depends on the dashboard connections:
+
+- **No active connections:** the gateway lists matching models from the static catalog, plus custom chat models for `/v1/models`. A listing doesn't mean the gateway can run the model.
+- **At least one active connection:** the gateway lists matching models from active providers and free providers that need no account. These include MiMo Code Free (`mmf`) and OpenCode Free (`oc`) for chat.
 
 ```bash
 curl $REGENT_URL/v1/models -H "Authorization: Bearer $REGENT_KEY"   # chat models and combos
@@ -36,7 +45,7 @@ In place of `stt`, use `image`, `tts`, `embedding`, `image-to-text` or `web` (we
 ]}
 ```
 
-Pass `data[].id` as the request's `model`. A model id is `<provider alias>/<model>`; a combo id is the combo's name. Chat entries also carry `capabilities` and token limits. The exceptions:
+Pass `data[].id` as the request's `model`. A model id is `<provider alias>/<model>`; a combo id is the combo's name. Chat entries can also carry `capabilities` and token limits. The exceptions:
 
 - Web ids (`tavily/search`, `firecrawl/fetch`) don't work as `model`: send the provider alone (`tavily`).
 - Speech-to-text and embeddings take no combo; send a model id.

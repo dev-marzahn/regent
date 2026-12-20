@@ -70,12 +70,22 @@ The dashboard signs an account in through `src/app/api/oauth/[provider]/[action]
 
 **Data folder.** The default is `~/.regent` (`%APPDATA%\regent` on Windows). If the current folder is absent, `src/lib/appDir.cjs` tries to rename the legacy `~/.9router` folder (`%APPDATA%\9router` on Windows) and uses it if the current folder remains absent. `DATA_DIR` overrides the default. `src/lib/dataDir.js` ignores a Unix path on Windows and falls back on `EACCES` or `EPERM` from directory creation. It rethrows other creation errors and doesn't test writes to an existing folder.
 
+Protect the whole data folder. These entries can appear on first run or as you use the corresponding feature:
+
 | Path | Holds |
 |---|---|
-| `db/data.sqlite` | gateway and dashboard database |
+| `db/data.sqlite` | gateway and dashboard database (see **Driver** below for side files) |
+| `credentials.key` | [credential encryption key](SECURITY.md#encryption-at-rest) when `CREDENTIALS_KEY` is unset |
+| `machine-id` | persistent machine identifier |
+| `auth/cli-secret` | secret for CLI authentication |
+| `connect.env` | server URL and plaintext dashboard password if you opt in to [`--save`](../cli/README.md#other-options) with `regent connect` |
+| `logs/mitm/` | MITM request and response dumps, separate from the [request logs](#observability) |
+| `mitm/` | MITM state, including the root CA certificate and private key once generated |
+| `model-catalog.json`, `model-catalog-raw.json` | synced model metadata and prices, and a trimmed copy of the source catalog, respectively |
 | `db/backups/` | automatic backups; pruning keeps the newest three |
 | `db/pinned-backups/` | restore points excluded from automatic pruning |
 | `jwt-secret` | the dashboard session secret when `JWT_SECRET` is unset |
+| `launcher.pid` | temporary CLI launch record: launcher and server PIDs, port and executable name. The launcher removes its record on normal exit. |
 
 **Driver.** `src/lib/db/driver.js` tries `bun:sqlite` then `sql.js` on Bun. On Node it tries `better-sqlite3` (skipped on Node 24 and later), `node:sqlite`, then `sql.js`. Initialization fails if none loads. File-backed drivers use WAL with `-wal` and `-shm` side files. `sql.js` keeps the database in memory, batches file exports with a 100 ms delay and flushes on close. A hard kill can lose pending writes.
 
