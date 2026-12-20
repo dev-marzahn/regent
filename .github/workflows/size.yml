@@ -1,0 +1,21 @@
+name: PR size
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    permissions:
+      contents: read
+    uses: dev-marzahn/conventions/.github/workflows/pr-size.yml@100.1.0
+    with:
+      exclude: |
+        open-sse/providers/registry/index.js

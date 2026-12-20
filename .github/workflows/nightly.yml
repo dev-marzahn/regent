@@ -212,9 +212,8 @@ jobs:
     needs: image
     permissions:
       contents: write
-    uses: dev-marzahn/release-workflows/.github/workflows/publish-prerelease.yml@v1.0.0
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@100.1.0
     with:
       channel: nightly
-      app-name: Elizabeth's Proxy
       assets-artifact: nightly-notes-${{ github.run_attempt }}
       extra-notes: nightly.md
