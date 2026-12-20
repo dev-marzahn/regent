@@ -5,13 +5,13 @@ description: Generate videos via Elizabeth's Proxy /v1/videos/generations using 
 
 # Elizabeth's Proxy — Video Generation (xAI Grok Imagine)
 
-Requires `REGENT_URL` (and `REGENT_KEY` if auth enabled; the old `REGENT_URL`/`REGENT_KEY` names work too). See https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md for setup.
+Setup and auth: https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md.
 
-Requires a connected **xAI account** in the Elizabeth's Proxy dashboard — either **Grok Build OAuth** (SuperGrok / X Premium+ subscription sign-in) or a direct **xAI API key** from console.x.ai. The two are separate auth types with separate billing; the dashboard shows which one each connection uses.
+Requires a connected **xAI account** in the Elizabeth's Proxy dashboard, signed in with xAI OAuth or added with an **xAI API key** from console.x.ai.
 
 ## Endpoints (async job flow)
 
-Video generation is **asynchronous**: the POST returns a `request_id` immediately, then you poll until the job is `done` or `failed`.
+Video generation is **asynchronous**: the POST returns a `request_id` immediately, then you poll until the job's `status` is `done` or `completed` (success), or `failed`, `error`, `expired` or `cancelled`.
 
 | Endpoint | Purpose |
 |---|---|
@@ -20,31 +20,32 @@ Video generation is **asynchronous**: the POST returns a `request_id` immediatel
 | `POST /v1/videos/extensions` | extend an existing video |
 | `GET /v1/videos/{request_id}` | poll job status |
 
-Request fields (passed through to xAI unchanged — see https://docs.x.ai/developers/rest-api-reference/inference/videos):
+Regent strips the `xai/` prefix from `model` and passes the rest to xAI unchanged; xAI's reference lists the values each field takes: https://docs.x.ai/developers/rest-api-reference/inference/videos
 
 | Field | Required | Notes |
 |---|---|---|
-| `model` | no | `xai/grok-imagine-video` (prefix is stripped before upstream) |
+| `model` | yes | `xai/grok-imagine-video`; a key limited to some models is refused without it |
 | `prompt` | yes for T2V | video description |
 | `duration` | no | seconds |
-| `aspect_ratio` | no | `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `3:2`, `2:3` |
-| `resolution` | no | `480p`, `720p`, `1080p` |
+| `aspect_ratio` | no | e.g. `16:9` |
+| `resolution` | no | e.g. `720p` |
 | `image` | no | `{ "url": "https://… or data:image/…;base64,…" }` for image-to-video |
-| `video` | edits/extensions | `{ "url": "…mp4" }` or `{ "file_id": "…" }` |
+| `video` | edits/extensions | `{ "url": "…mp4" }` |
 
 ## Examples
 
-Submit a job:
+Submit a job (`-i` prints the response headers too):
 
 ```bash
-curl -X POST "$REGENT_URL/v1/videos/generations" \
+curl -i -X POST "$REGENT_URL/v1/videos/generations" \
   -H "Authorization: Bearer $REGENT_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"xai/grok-imagine-video","prompt":"A cinematic tracking shot through a neon city at night","duration":8,"aspect_ratio":"16:9","resolution":"720p"}'
-# → {"request_id":"abc123"}   (response header x-regent-connection-id: <id>)
+# → x-regent-connection-id: <id>
+# → {"request_id":"abc123"}
 ```
 
-Poll until done (echo the connection header back so the same account polls the job):
+Jobs are account-bound upstream. Poll with the create response's `x-regent-connection-id` as `x-connection-id`, so Regent asks the account that made the job; when that account is unavailable, Regent picks another:
 
 ```bash
 curl "$REGENT_URL/v1/videos/abc123" \
@@ -55,22 +56,21 @@ curl "$REGENT_URL/v1/videos/abc123" \
 # → {"status":"failed","error":{"code":"…","message":"…"}}
 ```
 
-Download: fetch `video.url` from the `done` response.
+Download: fetch `video.url` from the successful response.
 
 ## CLI one-shot
 
 ```bash
-regent xai video \
+REGENT_API_KEY="$REGENT_KEY" regent xai video \
   --prompt "A cinematic tracking shot through a neon city at night" \
   --output video.mp4
-# options: --model --duration --aspect-ratio --resolution --image --timeout --port --api-key
+# options: --model --duration --aspect-ratio --resolution --image --timeout --host --port --api-key
 ```
 
-Submits, polls with progress, downloads to `video.mp4.part`, atomically renames on success. Ctrl+C cancels cleanly; non-zero exit on failure.
+Talks to the gateway on `127.0.0.1:20128` unless `--host` / `--port` say otherwise. Submits, polls with progress, downloads to `video.mp4.part`, atomically renames on success. Ctrl+C cancels cleanly; non-zero exit on failure.
 
 ## Notes & limits
 
-- Jobs are **account-bound** upstream: poll with the same connection that created the job (`x-connection-id` header, value from the create response's `x-regent-connection-id`).
-- Creation POSTs are **never auto-retried** (a retry could create and bill two videos). Only a 401→token-refresh→single-retry is performed, which upstream rejects before job creation.
-- Video models are tagged `kind: "video"` and are excluded from chat model lists and chat fallback combos.
-- Grok Build **subscription OAuth** tokens are sent to the same `api.x.ai/v1/videos` endpoints as API keys; whether a given subscription tier includes video-generation quota is controlled by xAI and is not verified by Elizabeth's Proxy — a `403`/`permission_denied` from upstream means the connected account has no video access.
+- A creation POST moves to another account only when xAI refused it with 401, 403 or 429, before any job exists (an OAuth account first refreshes its token and retries once on 401 or 403). Any other upstream error comes back with its status and xAI's message; a network failure comes back as 502. So one request never creates and bills two videos.
+- There is no `/v1/models/video` list. Use the model ID in the table above.
+- xAI OAuth tokens reach the same `api.x.ai/v1/videos` endpoints as API keys; xAI decides whether an account's plan includes video.

@@ -1,30 +1,22 @@
 ---
 name: regent-embeddings
-description: Generate vector embeddings via Elizabeth's Proxy /v1/embeddings using OpenAI / Gemini / Mistral / Voyage / Nvidia / GitHub embedding models for RAG, semantic search, similarity. Use when the user wants embeddings, vectors, RAG, semantic search, or to embed text.
+description: Generate vector embeddings via Elizabeth's Proxy /v1/embeddings with OpenAI, Gemini, Mistral, Voyage, NVIDIA, GitHub and other embedding models, for RAG, semantic search and similarity. Use when the user wants embeddings, vectors, RAG, semantic search, or to embed text.
 ---
 
 # Elizabeth's Proxy — Embeddings
 
-Requires `REGENT_URL` (and `REGENT_KEY` if auth enabled; the old `REGENT_URL`/`REGENT_KEY` names work too). See https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md for setup.
-
-## Discover
-
-```bash
-curl $REGENT_URL/v1/models/embedding | jq '.data[].id'
-# Per-model dimensions
-curl "$REGENT_URL/v1/models/info?id=openai/text-embedding-3-small"
-```
+Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md.
 
 ## Endpoint
 
-`POST $REGENT_URL/v1/embeddings`
+`POST $REGENT_URL/v1/embeddings`, in OpenAI's embeddings format; Regent turns Gemini's answer into OpenAI's shape:
 
 | Field | Required | Notes |
 |---|---|---|
 | `model` | yes | from `/v1/models/embedding` |
-| `input` | yes | string OR array of strings |
-| `encoding_format` | no | `float` (default) / `base64` |
-| `dimensions` | no | OpenAI v3 only |
+| `input` | yes | a string or an array of strings |
+| `encoding_format` | no | `float` (default) or `base64`; Gemini ignores it and returns floats |
+| `dimensions` | no | output size, for models that support it (OpenAI `text-embedding-3-*`, Gemini) |
 
 ## Examples
 
@@ -50,20 +42,12 @@ console.log(data[0].embedding.length);  // dimension
 ## Response shape
 
 ```json
-{ "object": "list", "model": "openai/text-embedding-3-small",
+{ "object": "list", "model": "text-embedding-3-small",
   "data": [
-    { "object": "embedding", "index": 0, "embedding": [0.0123, -0.045, ...] },
-    { "object": "embedding", "index": 1, "embedding": [...] }
+    { "object": "embedding", "index": 0, "embedding": [0.0123, -0.045, 0.0071] },
+    { "object": "embedding", "index": 1, "embedding": [0.0298, 0.0114, -0.0062] }
   ],
   "usage": { "prompt_tokens": 5, "total_tokens": 5 } }
 ```
 
-## Provider quirks
-
-| Provider | Notes |
-|---|---|
-| `openai`, `openrouter`, `mistral`, `voyage-ai`, `fireworks`, `together`, `nebius`, `github`, `nvidia`, `jina-ai` | Native OpenAI shape — `dimensions` works only on OpenAI v3 (`text-embedding-3-*`) |
-| `gemini`, `google_ai_studio` | Server auto-converts to `embedContent`/`batchEmbedContents` — send OpenAI shape |
-| `openai-compatible-*`, `custom-embedding-*` | Custom `baseUrl` from credentials |
-
-Batch (`input` as array) is faster; some providers cap batch size.
+An array `input` embeds many texts in one request; providers cap how many.
