@@ -212,7 +212,7 @@ jobs:
     needs: image
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@100.1.1
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@100.1.2
     with:
       channel: nightly
       assets-artifact: nightly-notes-${{ github.run_attempt }}
