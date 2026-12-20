@@ -9,6 +9,8 @@
 
 To roll back, stop the updated instance and run the previous version. To revert the database too, use **Settings → Backup → Restore full backup** or the [CLI restore command](../cli/README.md#backup-and-restore). You lose database changes since the backup. The archive is not a copy of the [data folder](ARCHITECTURE.md#persistence).
 
+Neither `regent restore` nor **Restore full backup** signs you out of the dashboard. If you changed `JWT_SECRET` when you switched versions, sign in again.
+
 In file mode, restore reinstates the archived key files. If you set `CREDENTIALS_KEY` on the target, restore leaves your keys alone. Supply the [matching keys](SECURITY.md#encryption-at-rest) before restoring or the server rejects an archive that needs them.
 
 ## Update notice

@@ -74,7 +74,7 @@ The provider answers through Regent, and the request appears under **Usage** in 
 ### Other ways to run
 
 - **Docker Compose**, volumes and image tags: [`DOCKER.md`](DOCKER.md). Which tag to pin and how to upgrade: [`docs/UPDATES.md`](docs/UPDATES.md).
-- **From source:** needs Node (version in `.node-version`) to run and [Bun](https://bun.sh) 1.3+ to install. Copy [`.env.example`](.env.example) to `.env` and set its values first.
+- **From source:** needs Node (version in `.node-version`) to run and [Bun](https://bun.sh) 1.3+ to install. Copy [`.env.example`](.env.example) to `.env` before building. Set `INITIAL_PASSWORD` and `JWT_SECRET` to separate, long random values. Change `DATA_DIR` to a folder Regent can write to, or remove that line to use the [default data folder](docs/ARCHITECTURE.md#persistence).
 
 ```bash
 bun install
