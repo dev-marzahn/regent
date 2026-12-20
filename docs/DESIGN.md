@@ -18,6 +18,28 @@ Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-m
 
 From the repo root, substitute the desired tag or commit for `2e489ba` in `bun run design:update 2e489ba`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
 
+## Controls
+
+The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant and size names:
+
+- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). `size` is `sm` (XS; the default), `md` (S) or `lg` (M). `shape` is `round` (the default) or `square`. `icon` leads, `trailingIcon` trails, and `loading` shows the busy state at the same width.
+- **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle.
+- **`CopyButton`**: `value` to copy, `label` for its name, `size` as on `Button`.
+- **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`.
+- **`FilterChip`** has three modes: a toggle (`selected`), a clearable filter (`onClear`) or a picker (`picker`, with `expanded` while its list is open).
+
+### Shared states
+
+`src/ui/states.css` gives every control its hover, focus, pressed, disabled and busy looks. `globals.css` imports it once. To give a new control in `src/ui` these states:
+
+1. Add `ui-control` to the interactive element. Hover, focus and press then lay a layer of its text colour over it, and keyboard focus draws the ring in `--accent`. On an inverse surface, add `ui-on-inverse` to the control or the surface for the `--inverse-accent` ring.
+2. Add `ui-press-shape` if its corners tighten on press, with the radii in `--ui-rest-radius` and `--ui-press-radius`. Set `--ui-layer-inset` to move the edge of the layer and ring.
+3. Disable it with `disabled`, `aria-disabled="true"`, or a disabled `input`, `select`, `textarea` or `button` as a direct child. The whole control fades. For the split look (container and content faded separately), also add `ui-disabled-contained`, `ui-disabled-outlined` or `ui-disabled-text`.
+4. For a busy state, set `aria-busy="true"` and put the content and the indicator in two direct children, `ui-busy-content` and `ui-busy-indicator`. The content hides but keeps the width.
+5. Wrap its `onClick` and `onPointerDown` in `guardActivation`, and its `onKeyDown` in `guardKeyActivation`, from `@/ui/activation`. A busy or `aria-disabled` control then ignores pointer, Enter and Space.
+
+`ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring; `Switch` and `Checkbox` draw their own halo instead. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews. Under `prefers-reduced-motion: reduce`, the state changes are instant.
+
 ## Status
 
 One vocabulary for everything with health (`src/ui/status.ts`):
@@ -46,7 +68,7 @@ Then list `pending` (checking), `ok` (working), `ready` (works without setup), `
   <TopBarContent><InlineStat value={10} label="live" /></TopBarContent>
   <TopBarActions><Button icon="monitor_heart">Health check</Button></TopBarActions>
   ```
-  The header search (`useHeaderSearchStore`) still works and renders before the actions.
+  The header search (`useHeaderSearchStore`) renders before the actions.
 - **Content**: padded & centered by default. Workbench pages that own their panes are listed in `isFullBleed` (`nav.ts`).
 - New nav entries go in `nav.ts`; new page titles in `pageMeta.ts`.
 
@@ -103,10 +125,11 @@ The key holder's page (`/customer`) is the reference:
 ## Live data
 
 - Subscribe to server-sent events instead of polling. See `useUsage` for `/api/usage/stream`.
-- A changed row flashes: pass a primitive `version` (e.g. `` `${status}:${connected}/${total}` ``) to `ListRow`, or use `useFlashOnChange` + `animate-live-flash` yourself.
+- A changed row flashes: pass a primitive `version` (e.g. `` `${status}:${connected}/${total}` ``) to `ListRow`. Elsewhere, put `<LiveHighlight value={version} />` inside a `relative isolate` element; `flashOnMount` also flashes it on first render.
 - Changing numbers count to their new value with `LiveNumber` (used by `StatGrid` / `InlineStat`).
-- In-flight things get a `StatusDot` with `live` and the item's `status` (ping ring).
-- Under `prefers-reduced-motion: reduce`, skip the flash, ping and number animation.
+- In-flight things get a `StatusDot` with `live` and the item's `status` (a halo around the dot).
+- A `Skeleton` fades in after `--motion-skeleton-delay` and fades out when it unmounts (`useSkeletonExit`).
+- Under `prefers-reduced-motion: reduce`, the flash, the status colour fade, the count and the skeleton fades are skipped.
 - **Security:** guard dashboard streams, cap concurrent connections and keep credentials and raw upstream errors out of events. See `/api/providers/stream` for the connection limit.
 
 ## Lint rules
