@@ -77,6 +77,9 @@ jobs:
           echo "$version"
           echo "$version" | grep -Eq '^ffmpeg version [6-8]\.' || { echo "::error::unexpected ffmpeg series: $version"; exit 1; }
 
+      - name: Install Chromium
+        run: bunx playwright@1.63.0 install --with-deps chromium
+
       - name: Run heavy test suite
         run: bun run test:heavy --reporter=default --reporter=json --outputFile=nightly-vitest-report.json
 

@@ -1,5 +1,5 @@
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithOxc } from "vite-plus";
@@ -10,6 +10,15 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // throwaway home: DATA_DIR for the DB layer, HOME/APPDATA for modules that
 // resolve ~/.9router (or ~/.codex etc.) via os.homedir() directly.
 const testHome = mkdtempSync(join(tmpdir(), "9router-test-"));
+
+function realPlaywrightBrowsersPath(): string {
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (process.platform === "win32")
+    return join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright");
+  if (process.platform === "darwin") return join(homedir(), "Library/Caches/ms-playwright");
+  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "ms-playwright");
+}
+const playwrightBrowsersPath = realPlaywrightBrowsersPath();
 // XDG base dirs win over HOME for tools like crush/kilo/devin, and CI runners
 // (GitHub's ubuntu image) set XDG_CONFIG_HOME, which would send writes to the
 // real ~/.config. Tests run as if none were set; workers inherit this env.
@@ -38,6 +47,7 @@ export default defineConfig({
       HOME: testHome,
       USERPROFILE: testHome,
       APPDATA: testHome,
+      PLAYWRIGHT_BROWSERS_PATH: playwrightBrowsersPath,
     },
     environment: "node",
     globals: true,
@@ -63,6 +73,7 @@ export default defineConfig({
       { name: "feature/release", description: "Release tooling" },
       { name: "feature/rtk", description: "RTK token saver" },
       { name: "feature/translator", description: "Request/response format translation" },
+      { name: "feature/ui", description: "Dashboard design system and controls" },
     ],
     // Don't scan into git worktrees nested under .claude/ — they carry their
     // own copies of the test files but lack an installed node_modules (open-sse,
@@ -334,6 +345,8 @@ export default defineConfig({
       "!/tests/unit/design-lint.test.js",
       "!/tests/unit/design-tokens.test.js",
       "!/tests/unit/live-update-motion.test.js",
+      "!/tests/unit/activation-guard.test.js",
+      "!/tests/unit/shared-states.test.js",
       "!/tests/unit/google-ai-plan-*.js",
       "!/tests/unit/key-limits-*.test.js",
       "!/tests/unit/provider-sync-contracts.test.js",
