@@ -20,7 +20,7 @@ DATA_DIR="$review_dir/data" JWT_SECRET="$review_secret" INITIAL_PASSWORD="${INIT
 PORT=20137 BASE_URL=http://localhost:20137 NEXT_PUBLIC_BASE_URL=http://localhost:20137 \
 bunx next dev --webpack --hostname localhost --port 20137
 ```
-Log in with the throwaway password. Seed demo data through the dashboard or API (`scripts/pr-shots/seed.mjs` shows how). Stop the server when done.
+Log in with the throwaway password. Seed demo data through the dashboard or API. Stop the server when done.
 
 ## Order of review
 
@@ -46,8 +46,8 @@ Log in with the throwaway password. Seed demo data through the dashboard or API 
 - Backend: the behaviour claimed in the PR body actually happens (status codes, stored rows, emails in the catcher, etc.).
 
 ### 3. Design system
-- Built from `src/ui` components and tokens (docs/DESIGN.md): no legacy `@/shared/components` in new UI, no raw `<button>/<input>/<select>` in pages, no hard-coded colors.
-- Matches the existing patterns: workbench list/detail with `?view=overview` on mobile, secondary "New" + `ListAddRow` for creating, Dialog/ConfirmDialog.
+- Check the [shared design pin](docs/DESIGN.md#tokens) and [UI lint rules](docs/DESIGN.md#lint-rules), including font sizes and motion durations. Use `src/ui` components.
+- Check [workbench navigation and creation](docs/DESIGN.md#workbench-list--detail) and use `Dialog` or `ConfirmDialog` for dialogs.
 
 ### 4. Tests and CI
 - Typecheck, `vp lint` on changed files, `bun run build`, and `bun run test:fast` pass on the branch.
@@ -56,11 +56,12 @@ Log in with the throwaway password. Seed demo data through the dashboard or API 
   ```bash
   bun run typecheck
   scripts/ci/lint-changed.sh origin/master          # Oxlint on changed files, incl. no legacy @/shared/components in new UI
-  bun run lint:design                               # raw controls / raw colors; baseline in scripts/ci/design-lint-baseline.txt
+  bun run lint:design
+  bun run design:check
   bun run build                                     # Next production build
   bun run coverage                                  # fast tier (`bun run test:fast --coverage`), then:
   node scripts/ci/diff-coverage.mjs origin/master   # ≥ 80% of changed executable lines covered (waived only by the coverage-exempt label)
-  node scripts/ci/coverage-ratchet.mjs check        # overall coverage not below tests/__baseline__/coverage.json (`update` raises it)
+  node scripts/ci/coverage-ratchet.mjs check        # overall line coverage may fall up to 0.1 percentage points below tests/__baseline__/coverage.json
   ```
 - Heavy suites (`bun run test:heavy` and browser smoke) run nightly in CI (`.github/workflows/nightly.yml`), not on PRs. Reviewers run them locally for changes in those areas:
   ```bash
