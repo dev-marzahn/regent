@@ -175,7 +175,7 @@ export function MediaDetail({
                 Edit endpoint
               </Button>
               <Button
-                variant="danger"
+                variant="dangerTonal"
                 icon="delete"
                 loading={deleting}
                 onClick={() => setConfirmDelete(true)}

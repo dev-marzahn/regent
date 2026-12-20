@@ -49,6 +49,16 @@ const WRAPPER_TYPES = new Set([
 ]);
 const DOM_MOTION_PROPS = new Set(["classList", "style", "animate", "getAnimations"]);
 const DOM_MOTION_CALLS = new Set(["requestAnimationFrame"]);
+const FONT_SMOOTHING_STYLE_PROPS = new Set([
+  "WebkitFontSmoothing",
+  "MozOsxFontSmoothing",
+  "fontSmooth",
+  "fontSmoothing",
+  "-webkit-font-smoothing",
+  "-moz-osx-font-smoothing",
+  "font-smooth",
+  "font-smoothing",
+]);
 
 const PALETTE =
   "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|black|white";
@@ -76,15 +86,19 @@ const CSS_DURATION_PROP_RE =
   /(?<![\w-])(?:transition|animation)-(?:duration|delay)\s*:\s*([^;{}\]"']+)/gi;
 const CSS_MOTION_SHORTHAND_RE = /(?<![\w-])(?:transition|animation)\s*:\s*([^;{}\]"']+)/gi;
 const CSS_TIME_RE = /(?<![a-zA-Z0-9_.-])[+-]?(?:\d+(?:\.\d+)?|\.\d+)m?s(?![a-zA-Z0-9_-])/i;
+const CSS_FONT_SMOOTHING_RE =
+  /(?<![\w-])(?:-(?:webkit|moz-osx)-)?font-smooth(?:ing)?\s*:\s*([^;{}\]"']+)/gi;
+const TW_FONT_SMOOTHING_RE = /(?<![\w-])(?:subpixel-)?antialiased(?![\w-])/g;
+const FONT_SMOOTHING_HINT_RE = /font-smooth|fontSmooth|antialiased/i;
 const MOTION_NAME_RE =
   /(?:flash|pulse|fade|slide|shake|bounce|anim(?:at|e)|motion|transition|spring|shimmer|skeleton|livenumber)/i;
 
-function walkFiles(dir, out = []) {
+function walkFiles(dir, extRe = /\.(tsx?|css)$/, out = []) {
   if (!existsSync(dir)) return out;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) walkFiles(p, out);
-    else if (/\.(tsx?|css)$/.test(e.name) && !e.name.endsWith(".d.ts")) out.push(p);
+    if (e.isDirectory()) walkFiles(p, extRe, out);
+    else if (extRe.test(e.name) && !e.name.endsWith(".d.ts")) out.push(p);
   }
   return out;
 }
@@ -163,6 +177,12 @@ function tailwindDurationHits(text, startLine, push) {
   }
 }
 
+function tailwindFontSmoothingHits(text, startLine, push) {
+  for (const m of text.matchAll(TW_FONT_SMOOTHING_RE)) {
+    push("font-smoothing", lineAt(text, m.index, startLine), `Tailwind font smoothing \`${m[0]}\``);
+  }
+}
+
 function cssPropertyHits(text, startLine, push) {
   for (const m of text.matchAll(CSS_FONT_SIZE_RE)) {
     if (!isAllowedFontSizeValue(m[1])) {
@@ -191,6 +211,13 @@ function cssPropertyHits(text, startLine, push) {
       );
     }
   }
+  for (const m of text.matchAll(CSS_FONT_SMOOTHING_RE)) {
+    push(
+      "font-smoothing",
+      lineAt(text, m.index, startLine),
+      `CSS font smoothing \`${collapseWs(m[0])}\``,
+    );
+  }
 }
 
 function cssApplyHits(text, startLine, push) {
@@ -199,6 +226,7 @@ function cssApplyHits(text, startLine, push) {
     const applyLine = lineAt(text, bodyOffset, startLine);
     tailwindFontSizeHits(m[1], applyLine, push);
     tailwindDurationHits(m[1], applyLine, push);
+    tailwindFontSmoothingHits(m[1], applyLine, push);
   }
 }
 
@@ -206,6 +234,7 @@ function scanText(text, startLine, push) {
   colorHits(text, startLine, push);
   tailwindFontSizeHits(text, startLine, push);
   tailwindDurationHits(text, startLine, push);
+  tailwindFontSmoothingHits(text, startLine, push);
   cssPropertyHits(text, startLine, push);
 }
 
@@ -405,6 +434,12 @@ function checkMotionJsxProps(node, push) {
   }
 }
 
+function parserPlugins(rel) {
+  if (rel.endsWith(".tsx")) return ["typescript", "jsx"];
+  if (rel.endsWith(".ts")) return ["typescript"];
+  return ["jsx"];
+}
+
 export function lintFile(rel, src) {
   const hits = [];
   const push = (rule, line, msg) => hits.push({ rule, line, msg });
@@ -418,7 +453,7 @@ export function lintFile(rel, src) {
   }
   const ast = parse(src, {
     sourceType: "module",
-    plugins: rel.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+    plugins: parserPlugins(rel),
     errorRecovery: true,
   });
   const inUi = rel.startsWith("src/ui/");
@@ -463,6 +498,9 @@ export function lintFile(rel, src) {
           DURATION_SHORTHAND_POLICY,
           push,
         );
+      } else if (FONT_SMOOTHING_STYLE_PROPS.has(name)) {
+        push("font-smoothing", node.loc.start.line, `inline ${name}`);
+        return;
       }
     }
     if (node.type === "CallExpression") checkCallExpression(node, push);
@@ -494,17 +532,28 @@ export function lintFile(rel, src) {
   return hits;
 }
 
+function isScopedDesignFile(rel) {
+  return (
+    SCOPES.some((scope) => rel.startsWith(`${scope}/`)) &&
+    /\.(tsx?|css)$/.test(rel) &&
+    !TOKEN_FILES.has(rel)
+  );
+}
+
 function scanWorkspace(root = ROOT) {
   const results = new Map();
-  for (const scope of SCOPES) {
-    for (const abs of walkFiles(join(root, scope))) {
-      const rel = relative(root, abs).split("\\").join("/");
-      if (TOKEN_FILES.has(rel)) continue;
-      for (const h of lintFile(rel, readFileSync(abs, "utf8"))) {
-        const key = `${h.rule} :: ${rel}`;
-        if (!results.has(key)) results.set(key, []);
-        results.get(key).push(h);
-      }
+  const record = (rel, hit) => {
+    const key = `${hit.rule} :: ${rel}`;
+    if (!results.has(key)) results.set(key, []);
+    results.get(key).push(hit);
+  };
+  for (const abs of walkFiles(join(root, "src"), /\.(?:css|[jt]sx?)$/)) {
+    const rel = relative(root, abs).split("\\").join("/");
+    const scoped = isScopedDesignFile(rel);
+    const src = readFileSync(abs, "utf8");
+    if (!scoped && !FONT_SMOOTHING_HINT_RE.test(src)) continue;
+    for (const hit of lintFile(rel, src)) {
+      if (scoped || hit.rule === "font-smoothing") record(rel, hit);
     }
   }
   return results;

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
-import { useFlashOnChange } from "./live/useFlashOnChange";
+import { LiveHighlight } from "./live/LiveHighlight";
 
 /**
  * Row in a list pane. Pass `version` (any value that changes when the row's
@@ -30,7 +30,6 @@ export function ListRow({
   id?: string;
   className?: string;
 }) {
-  const flash = useFlashOnChange(version);
   return (
     <button
       type="button"
@@ -38,12 +37,12 @@ export function ListRow({
       onClick={onClick}
       aria-current={active || undefined}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left max-md:min-h-11 text-[13px] transition-colors",
+        "relative isolate flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left max-md:min-h-11 text-[13px] transition-colors",
         active ? "bg-accent-soft ring-1 ring-accent-ring" : "hover:bg-surface-2",
-        flash && !active && "animate-live-flash",
         className,
       )}
     >
+      <LiveHighlight value={version} />
       {leading}
       <div className="min-w-0 flex-1">
         <div className={cn("truncate", active && "font-medium")}>{title}</div>

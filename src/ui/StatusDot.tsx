@@ -1,7 +1,6 @@
 import { cn } from "./cn";
 import { STATUS, type Status } from "./status";
 
-/** Colored dot for a Status. `live` adds a ping ring for things currently in flight. */
 export function StatusDot({
   status,
   live,
@@ -12,13 +11,21 @@ export function StatusDot({
   className?: string;
 }) {
   return (
-    <span className={cn("relative inline-flex size-1.5 shrink-0", className)}>
-      {live && (
-        <span
-          className={cn("absolute inset-0 rounded-full animate-live-ping", STATUS[status].dot)}
-        />
-      )}
-      <span className={cn("relative inline-flex size-full rounded-full", STATUS[status].dot)} />
+    <span className={cn("relative inline-flex size-[var(--space-8)] shrink-0", className)}>
+      <span
+        aria-hidden="true"
+        data-halo={live ? "on" : "off"}
+        className={cn(
+          "absolute top-1/2 left-1/2 size-[var(--space-14)] -translate-x-1/2 -translate-y-1/2 rounded-full status-fade",
+          STATUS[status].halo,
+        )}
+      />
+      <span
+        className={cn(
+          "relative inline-flex size-full rounded-full status-fade",
+          STATUS[status].dot,
+        )}
+      />
     </span>
   );
 }
@@ -35,7 +42,11 @@ export function StatusLabel({
 }) {
   return (
     <span
-      className={cn("inline-flex items-center gap-1.5 text-xs", STATUS[status].text, className)}
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs status-fade",
+        STATUS[status].text,
+        className,
+      )}
     >
       <StatusDot status={status} />
       {label ?? STATUS[status].label}

@@ -13,6 +13,7 @@ export { Panel, SectionTitle, Eyebrow, EmptyState } from "./Panel";
 export { StatGrid, InlineStat, type StatItem } from "./Stat";
 export { ListRow, ListGroup, ListAddRow } from "./ListRow";
 export { STATUS, STATUS_ORDER, needsAttention, type Status } from "./status";
+export { LiveHighlight } from "./live/LiveHighlight";
 export { useFlashOnChange } from "./live/useFlashOnChange";
 export { LiveNumber } from "./live/LiveNumber";
 export { Popover, MenuItem, MenuSeparator, MenuLabel } from "./Popover";

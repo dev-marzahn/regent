@@ -5,18 +5,29 @@
  */
 export type Status = "ok" | "degraded" | "error" | "paused" | "ready" | "none" | "pending";
 
-export const STATUS: Record<Status, { label: string; dot: string; text: string }> = {
-  ok: { label: "Healthy", dot: "bg-success", text: "text-success-text" },
-  degraded: { label: "Degraded", dot: "bg-warning", text: "text-warning-text" },
-  error: { label: "Failing", dot: "bg-danger", text: "text-danger-text" },
-  paused: { label: "Paused", dot: "bg-paused", text: "text-text-muted" },
-  ready: { label: "Ready", dot: "bg-info", text: "text-info-text" },
+export const STATUS: Record<Status, { label: string; dot: string; text: string; halo: string }> = {
+  ok: { label: "Healthy", dot: "bg-success", text: "text-success-text", halo: "bg-success-soft" },
+  degraded: {
+    label: "Degraded",
+    dot: "bg-warning",
+    text: "text-warning-text",
+    halo: "bg-warning-soft",
+  },
+  error: { label: "Failing", dot: "bg-danger", text: "text-danger-text", halo: "bg-danger-soft" },
+  paused: { label: "Paused", dot: "bg-paused", text: "text-text-muted", halo: "bg-paused-soft" },
+  ready: { label: "Ready", dot: "bg-info", text: "text-info-text", halo: "bg-info-soft" },
   none: {
     label: "Not connected",
     dot: "bg-transparent ring-1 ring-inset ring-text-subtle",
     text: "text-text-muted",
+    halo: "bg-transparent",
   },
-  pending: { label: "Checking", dot: "bg-text-subtle animate-pulse", text: "text-text-muted" },
+  pending: {
+    label: "Checking",
+    dot: "bg-accent",
+    text: "text-accent-text",
+    halo: "bg-accent-soft",
+  },
 };
 
 /** Sort order for lists: problems first, unconfigured last. */

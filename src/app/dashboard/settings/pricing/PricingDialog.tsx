@@ -134,7 +134,7 @@ export default function PricingDialog({
         footer={
           <>
             <Button
-              variant="danger"
+              variant="dangerTonal"
               icon="restart_alt"
               onClick={() => setResetOpen(true)}
               disabled={busy || loading}

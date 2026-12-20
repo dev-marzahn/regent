@@ -1,0 +1,160 @@
+.ui-control {
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+    color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+    border-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+    box-shadow var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+    opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+    border-radius var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing);
+}
+
+.ui-control::before,
+.ui-control::after {
+  content: "";
+  position: absolute;
+  inset: var(--ui-layer-inset, 0px);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-control::before {
+  outline: var(--focus-width) solid var(--ui-focus-color, var(--accent));
+  outline-offset: var(--focus-offset);
+}
+
+.ui-control::after {
+  z-index: -1;
+  background-color: currentColor;
+}
+
+.ui-on-inverse {
+  --ui-focus-color: var(--inverse-accent);
+}
+
+.ui-control:is(:focus-visible, :has(:focus-visible), [data-focus])::before {
+  opacity: 1;
+  transition: none;
+}
+
+.ui-control.ui-no-focus-ring::before {
+  content: none;
+}
+
+.ui-control[data-hover]::after {
+  opacity: var(--state-layer-hover);
+}
+
+@media (hover: hover) {
+  .ui-control:hover::after {
+    opacity: var(--state-layer-hover);
+  }
+}
+
+.ui-control:is(:focus-visible, :has(:focus-visible), [data-focus])::after {
+  opacity: var(--state-layer-focus);
+}
+
+.ui-control:is(:active, [data-pressed])::after {
+  opacity: var(--state-layer-pressed);
+}
+
+.ui-control.ui-no-state-layer::after {
+  content: none;
+}
+
+.ui-press-shape {
+  border-radius: var(--ui-rest-radius, var(--radius-medium));
+}
+
+.ui-press-shape:is(:active, [data-pressed]) {
+  border-radius: var(--ui-press-radius, var(--radius-small));
+}
+
+.ui-disabled-contained {
+  --ui-disabled-bg: var(--ui-disabled-container);
+}
+
+.ui-disabled-outlined {
+  --ui-disabled-border: var(--ui-disabled-container);
+}
+
+.ui-control:is(
+    :disabled,
+    [aria-disabled="true"],
+    :has(> :is(input, select, textarea, button):disabled)
+  ):not([aria-busy="true"]) {
+  opacity: var(--disabled-alpha);
+  box-shadow: none;
+  pointer-events: none;
+
+  &::after {
+    opacity: 0;
+  }
+
+  &.ui-press-shape {
+    border-radius: var(--ui-rest-radius, var(--radius-medium));
+  }
+
+  &:is(.ui-disabled-contained, .ui-disabled-outlined, .ui-disabled-text) {
+    --ui-disabled-container: color-mix(
+      in srgb,
+      var(--text) calc(var(--disabled-container-alpha) * 100%),
+      transparent
+    );
+    opacity: 1;
+    background-color: var(--ui-disabled-bg, transparent);
+    border-color: var(--ui-disabled-border, transparent);
+    color: color-mix(in srgb, var(--text) calc(var(--disabled-alpha) * 100%), transparent);
+  }
+}
+
+.ui-busy-content,
+.ui-busy-indicator {
+  transition: opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-busy-indicator {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ui-control[aria-busy="true"] {
+  cursor: progress;
+
+  &::after {
+    opacity: 0;
+  }
+
+  &.ui-press-shape {
+    border-radius: var(--ui-rest-radius, var(--radius-medium));
+  }
+
+  & .ui-busy-content {
+    opacity: 0;
+  }
+
+  & .ui-busy-indicator {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-control,
+  .ui-control::before,
+  .ui-control::after,
+  .ui-busy-content,
+  .ui-busy-indicator {
+    transition: none;
+  }
+}
