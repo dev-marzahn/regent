@@ -1,34 +1,22 @@
 ---
 name: regent-stt
-description: Speech-to-text via Elizabeth's Proxy /v1/audio/transcriptions using OpenAI Whisper / Groq / Gemini / Deepgram / AssemblyAI / NVIDIA / HuggingFace models. Use when the user wants to transcribe audio, convert speech to text, or get subtitles from audio files.
+description: Speech-to-text via Elizabeth's Proxy /v1/audio/transcriptions with OpenAI Whisper, Groq, Gemini, Deepgram, AssemblyAI, ElevenLabs, Hugging Face and other models. Use when the user wants to transcribe audio, convert speech to text, or get subtitles from audio files.
 ---
 
 # Elizabeth's Proxy — Speech-to-Text
 
-Requires `REGENT_URL` (and `REGENT_KEY` if auth enabled; the old `REGENT_URL`/`REGENT_KEY` names work too). See https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md for setup.
-
-## Discover
-
-```bash
-curl $REGENT_URL/v1/models/stt | jq '.data[].id'
-# Per-model params (language, response_format, prompt, temperature support)
-curl "$REGENT_URL/v1/models/info?id=openai/whisper-1"
-```
-
-`model` = STT model ID (e.g. `openai/whisper-1`, `groq/whisper-large-v3`, `deepgram/nova-3`, `gemini/gemini-2.5-flash`).
+Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md.
 
 ## Endpoint
 
-`POST $REGENT_URL/v1/audio/transcriptions` (OpenAI Whisper compatible, `multipart/form-data`)
+`POST $REGENT_URL/v1/audio/transcriptions`, OpenAI Whisper compatible, as `multipart/form-data`:
 
 | Field | Required | Notes |
 |---|---|---|
 | `model` | yes | from `/v1/models/stt` |
-| `file` | yes | audio file (mp3, wav, m4a, webm, ogg, flac) |
-| `language` | no | ISO-639-1 (e.g. `en`, `vi`) |
-| `prompt` | no | hint text to guide transcription |
-| `response_format` | no | `json` (default) / `text` / `verbose_json` / `srt` / `vtt` |
-| `temperature` | no | 0–1 |
+| `file` | yes | the audio file |
+
+The other fields (`language`, `prompt`, `response_format`, `temperature`, ElevenLabs' `diarize`, ...) depend on the model: see its `params` in the model info, looked up with `&kind=stt`.
 
 ## Examples
 
@@ -37,16 +25,16 @@ curl -X POST "$REGENT_URL/v1/audio/transcriptions" \
   -H "Authorization: Bearer $REGENT_KEY" \
   -F "model=openai/whisper-1" \
   -F "file=@audio.mp3" \
-  -F "language=vi"
+  -F "language=en"
 ```
 
 JS (Node):
 
 ```js
-import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 const form = new FormData();
 form.append("model", "groq/whisper-large-v3-turbo");
-form.append("file", new Blob([await (await import("node:fs/promises")).readFile("audio.mp3")]), "audio.mp3");
+form.append("file", new Blob([await readFile("audio.mp3")]), "audio.mp3");
 const r = await fetch(`${process.env.REGENT_URL}/v1/audio/transcriptions`, {
   method: "POST",
   headers: { "Authorization": `Bearer ${process.env.REGENT_KEY}` },
@@ -58,23 +46,8 @@ console.log(text);
 
 ## Response shape
 
-Default (`response_format=json`):
 ```json
-{ "text": "Xin chào, đây là bản ghi âm." }
+{ "text": "Hello, this is a recording." }
 ```
 
-`verbose_json` adds `language`, `duration`, `segments[]` with timestamps.
-`srt` / `vtt` return subtitle text.
-
-## Provider quirks
-
-| Provider | `model` format | Notes |
-|---|---|---|
-| `openai` | `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` | Native OpenAI shape |
-| `groq` | `whisper-large-v3`, `whisper-large-v3-turbo`, `distil-whisper-large-v3-en` | Fastest; OpenAI shape |
-| `gemini` | `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.5-flash-lite` | Server converts to `generateContent` with audio inline |
-| `deepgram` | `nova-3`, `nova-2`, `whisper-large` | Token auth; server adapts response |
-| `assemblyai` | `universal-3-pro`, `universal-2` | Async upload+poll handled server-side |
-| `nvidia` | `nvidia/parakeet-ctc-1.1b-asr` | NIM endpoint |
-| `huggingface` | `openai/whisper-large-v3`, `openai/whisper-small` | HF Inference API |
-| `elevenlabs` | `scribe_v1`, `scribe_v2` | Whisper-compatible shape; `xi-api-key` auth, not Bearer. Extra params: `timestamps_granularity` (`word`/`character`/`none`), `tag_audio_events`, and speaker labelling via **either** `diarize=true` **or** `num_speakers` (1–32) — sending both makes the request invalid, so `diarize` wins and `num_speakers` is dropped. Blank `language` is omitted upstream for auto-detect. `srt`/`vtt` and `verbose_json` segments are served from Scribe's own `additional_formats` render, so `segments[]` is omitted when the upstream render is unavailable rather than synthesized. Does not accept `temperature` or `prompt` — those are not forwarded. |
+OpenAI and Groq models return what their API gives for the `response_format` asked (`json`, `text`, `verbose_json`, `srt`, `vtt`); ElevenLabs' `text`, `srt` and `vtt` come back as plain text.

@@ -1,26 +1,18 @@
 ---
 name: regent-chat
-description: Chat / code generation via Elizabeth's Proxy using OpenAI /v1/chat/completions or Anthropic /v1/messages format with streaming + auto-fallback combos. Use when the user wants to ask an LLM, generate code, summarize text, or run prompts through Elizabeth's Proxy.
+description: Chat / code generation via Elizabeth's Proxy in OpenAI /v1/chat/completions or Anthropic /v1/messages format, with streaming and fallback combos. Use when the user wants to ask an LLM, generate code, summarize text, or run prompts through Elizabeth's Proxy.
 ---
 
 # Elizabeth's Proxy — Chat
 
-Requires `REGENT_URL` (and `REGENT_KEY` if auth enabled; the old `REGENT_URL`/`REGENT_KEY` names work too). See https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md for setup.
+Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md.
 
 ## Endpoints
 
-- `POST $REGENT_URL/v1/chat/completions` — OpenAI format
-- `POST $REGENT_URL/v1/messages` — Anthropic format
+- `POST $REGENT_URL/v1/chat/completions`: OpenAI format
+- `POST $REGENT_URL/v1/messages`: Anthropic format
 
-## Discover
-
-```bash
-curl $REGENT_URL/v1/models | jq '.data[].id'
-# Per-model metadata (contextWindow, params)
-curl "$REGENT_URL/v1/models/info?id=openai/gpt-4o"
-```
-
-Combos (e.g. `vip`, `mycodex`) auto-fallback through multiple providers.
+Either endpoint serves any chat model.
 
 ## OpenAI format
 
@@ -51,14 +43,14 @@ curl -X POST $REGENT_URL/v1/messages \
   -H "Authorization: Bearer $REGENT_KEY" \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
-  -d '{"model":"cc/claude-opus-4-7","max_tokens":1024,"messages":[{"role":"user","content":"Hi"}]}'
+  -d '{"model":"cc/claude-sonnet-5-5","max_tokens":1024,"messages":[{"role":"user","content":"Hi"}]}'
 ```
 
 ## Response shape
 
 OpenAI (`/v1/chat/completions`):
 ```json
-{ "id": "chatcmpl-...", "object": "chat.completion", "model": "openai/gpt-5",
+{ "id": "chatcmpl-...", "object": "chat.completion", "model": "gpt-5",
   "choices": [{ "index": 0, "message": { "role": "assistant", "content": "Hello!" }, "finish_reason": "stop" }],
   "usage": { "prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10 } }
 ```
@@ -67,7 +59,7 @@ Streaming (`stream:true`) emits SSE: `data: {choices:[{delta:{content:"..."}}]}\
 
 Anthropic (`/v1/messages`):
 ```json
-{ "id": "msg_...", "type": "message", "role": "assistant", "model": "cc/claude-opus-4-7",
+{ "id": "msg_...", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5",
   "content": [{ "type": "text", "text": "Hello!" }],
   "stop_reason": "end_turn", "usage": { "input_tokens": 8, "output_tokens": 2 } }
 ```

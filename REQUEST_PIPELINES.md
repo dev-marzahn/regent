@@ -1,27 +1,43 @@
 # Request pipelines
 
-Open **Request Pipelines** in the dashboard to create a named pipeline. Add rules, arrange them with Up/Down, preview a sample JSON request, and save. Changes apply immediately to new requests.
+A request pipeline rewrites the text of a chat request before Regent routes it, for example to drop a scratchpad block a client re-sends every turn. Open **Request Pipelines** in the dashboard to create a named pipeline, add steps, order them with **Move up** and **Move down**, try a sample request under preview, and **Save**. Saved changes apply to the next request.
 
-Send `X-9Router-Pipeline: agentic` to select the pipeline named `agentic`. Names are case-sensitive. A missing header skips processing; an unknown name returns HTTP 400. One pipeline is selected per request.
+## Which pipelines run
 
-Each rule has:
+A request runs, in this order and each at most once:
 
-- **Regex**: a JavaScript pattern, either bare or `/pattern/flags`. Supports `gimsu`; matching is always global. Use `[\s\S]` or the `s` flag to match newlines.
-- **Replace with**: empty by default, removing selected matches. Supports JavaScript replacement tokens, including `$1` and `$<name>`.
-- **Depth**: the number of latest matches to preserve across all eligible text blocks. `0` replaces every match; `1` preserves the last match. Fewer matches than Depth leaves them all unchanged.
+1. the pipelines attached to its API key;
+2. the pipelines attached to the combo it requests;
+3. the pipeline named in its `X-Regent-Pipeline` header.
 
-For example, create `agentic` with Regex `<internal_states>[\s\S]*?</internal_states>`, empty replacement, and Depth `1`. This removes older blocks while retaining the latest block, including when the blocks occur in different messages.
+Attach a pipeline with **Attach to key or combo**. The header only adds a pipeline; it cannot skip an attached one. The header's value is trimmed and matched to pipeline names case-sensitively. A header that names no pipeline, or is empty, gets HTTP 400 and nothing is sent upstream. The header is kept out of the headers forwarded to providers. Clients may send the header as `X-9Router-Pipeline` instead.
 
-```sh
-curl http://localhost:20127/v1/chat/completions \
-  -H 'Authorization: Bearer YOUR_API_KEY' \
-  -H 'Content-Type: application/json' \
-  -H 'X-9Router-Pipeline: agentic' \
-  -d '{"model":"YOUR_MODEL","messages":[{"role":"user","content":"<internal_states>old</internal_states> Continue <internal_states>latest</internal_states>"}]}'
-```
+## Steps
 
-Rules run in order, once before routing, fallback, translation, and token-saving transforms. Each subsequent rule sees the previous rule's output. System text is scanned before conversation history, in array order. Matching is confined to individual text strings, so a tag split across content blocks does not match. Regex is suited to flat tag blocks, not nested XML.
+| Step | Removes |
+|---|---|
+| Remove a tag | `<tag>…</tag>` blocks with the given **Tag name** |
+| Remove between markers | the **Start marker**, the **End marker** and the text between them. Each whitespace run in a configured marker matches 0–8 whitespace characters. |
+| Remove a collapsible section | a `<details>` block whose `<summary>` contains the given title |
+| Redact secrets | `[redacted]` replaces matches for [fixed patterns](src/lib/request-pipelines/config.js) starting with `sk-`, `AKIA`, `gh[pousr]_` or `eyJ`. Other secrets, including `github_pat_` tokens, can pass through without warning. |
+| Custom regex | whatever the regex matches, replaced with **Replace with** |
 
-Processing covers chat message content, system instructions, Responses input and textual tool outputs, and Gemini text parts handled through the chat router. Tool definitions, tool-call arguments, image data, signatures, and metadata are left intact. Non-chat media endpoints are outside this pipeline. The selection header is removed from headers passed to providers. Original request logs retain the original body.
+- **Find**, on a custom regex: a JavaScript pattern, bare or `/pattern/flags` with any of `gimsu`. Matching is always global. Use `[\s\S]` or the `s` flag to match across lines.
+- **Replace with**: empty removes the match. JavaScript replacement tokens work, including `$1` and `$<name>`.
+- **Keep the latest**: how many of the last matches to leave in place, counted across the whole request. `0` replaces every match, `1` keeps the last one. With fewer matches than this number, nothing changes. Redact secrets always replaces every match.
+- Tag and marker steps match at most 50,000 UTF-16 code units between delimiters. **Also remove when the end is missing** accepts the end of the string as a closing delimiter within that limit. A longer unclosed block stays intact.
+- A step that is switched off is skipped.
 
-Regex processing runs in an isolated worker with a one-second deadline, including worker startup. Invalid rules cannot be saved. Processing failures and timeouts return HTTP 400 without sending the request upstream. Preview runs the same engine without saving settings or contacting a provider.
+For example, create `agentic` with one **Remove a tag** step, **Tag name** `internal_states` and **Keep the latest** `1`. Send `X-Regent-Pipeline: agentic` with a chat request. Given `<internal_states>old</internal_states> Continue <internal_states>latest</internal_states>`, the provider sees ` Continue <internal_states>latest</internal_states>`.
+
+## What a step sees
+
+Steps run top to bottom on the previous step's output before combo fallback and provider translation. They scan system text before the conversation, including message content, Responses input and text tool results. Each string at this stage is a separate match target. Use tag steps for flat blocks, not nested XML.
+
+Gemini chat (`generateContent` and `streamGenerateContent`) converts to OpenAI format first. System parts join with newlines, so a block can span those parts. Native Gemini speech synthesis, embeddings and transcription bypass chat pipelines.
+
+Usage request details start from the processed body. The raw client file log can contain the input to the chat handler before redaction, which for Gemini chat is the converted request.
+
+## Limits and failures
+
+Pipelines run in an isolated worker with a one-second deadline that includes the worker's startup. A failure or timeout gets HTTP 400 and nothing is sent upstream. A pipeline that does not validate cannot be saved: up to 50 pipelines of 1 to 50 steps, names of 1 to 64 letters, digits, `_` or `-`. Preview runs the same steps without saving or contacting a provider.

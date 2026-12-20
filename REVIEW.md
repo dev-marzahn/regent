@@ -6,10 +6,7 @@ Do the hands-on checks yourself rather than inferring them from the code or the 
 
 ## Setup
 
-```bash
-bun install --frozen-lockfile        # always, before anything else
-```
-Use `bunx vp …` if `vp` isn't on PATH. Avoid `bun run dev` for review: it uses port 20127 and defaults to your own `~/.regent`. `DATA_DIR` isolates gateway data, including usage. CLI settings can reach files outside it, such as `~/.codex`. Before testing those settings, use a disposable home and point any tool-specific config overrides at disposable directories too.
+Start with the frozen-lockfile install under [Commands](CLAUDE.md#commands). Use the isolated server below for review. CLI settings can reach files outside `DATA_DIR`, such as `~/.codex`. Before testing those settings, use a disposable home and point any tool-specific config overrides at disposable directories too.
 
 Set `INITIAL_PASSWORD` in your shell to a unique throwaway password. Start a loopback instance with a fresh session secret:
 ```bash
@@ -50,9 +47,8 @@ Log in with the throwaway password. Seed demo data through the dashboard or API 
 - Matches the existing patterns: workbench list/detail with `?view=overview` on mobile, secondary "New" + `ListAddRow` for creating, Dialog/ConfirmDialog.
 
 ### 4. Tests and CI
-- Typecheck, `vp lint` on changed files, `bun run build`, and `bun run test:fast` pass on the branch.
 - On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
-- The gates PR CI (`Typecheck, lint, test`) runs, locally:
+- Require `vp lint` on changed files, the [fast tests](CLAUDE.md#tests) and PR gates (`Typecheck, lint, test`) to pass on the branch. Run the gates locally:
   ```bash
   bun run typecheck
   scripts/ci/lint-changed.sh origin/master          # Oxlint on changed files, incl. no legacy @/shared/components in new UI
@@ -62,12 +58,7 @@ Log in with the throwaway password. Seed demo data through the dashboard or API 
   node scripts/ci/diff-coverage.mjs origin/master   # ≥ 80% of changed executable lines covered (waived only by the coverage-exempt label)
   node scripts/ci/coverage-ratchet.mjs check        # overall coverage not below tests/__baseline__/coverage.json (`update` raises it)
   ```
-- Heavy suites (`bun run test:heavy` and browser smoke) run nightly in CI (`.github/workflows/nightly.yml`), not on PRs. Reviewers run them locally for changes in those areas:
-  ```bash
-  bun run test:heavy                                # all heavy Vitest tests (or `vp test run --tagsFilter 'kind/...'` / `'feature/...'`)
-  bun run smoke                                     # browser smoke of every route and UI state: overflow, console/HTTP errors, mobile tap targets, axe
-  bun run smoke --changed origin/master             # only routes and states the branch can affect
-  ```
+- Run the [heavy tests and browser smoke](CLAUDE.md#tests) locally for the areas the change affects.
 - Check heavy tests against the [tagging rule](CLAUDE.md#ci-tiers-and-test-tagging).
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
 - A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.

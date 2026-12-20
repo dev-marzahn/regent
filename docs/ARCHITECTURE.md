@@ -1,523 +1,138 @@
-# 9Router Architecture
+# Architecture
 
-_Last updated: 2026-02-06_
+Elizabeth's Proxy (`regent`) serves an OpenAI-compatible gateway and a dashboard from the same Next.js process. They share a SQLite database for configuration, accounts and usage. Some routing decisions depend on process memory, so a restart can change which provider answers the next turn of a conversation.
 
-## Executive Summary
+## Modules
 
-9Router is a local AI routing gateway and dashboard built on Next.js.
-It provides a single OpenAI-compatible endpoint (`/v1/*`) and routes traffic across multiple upstream providers with translation, fallback, token refresh, and usage tracking.
+| Path | Role |
+|---|---|
+| `src/app/api/v1/*`, `src/app/api/v1beta/*` | Gateway routes. `next.config.mjs` rewrites `/v1/*` to `/api/v1/*` and `/v1beta/*` to `/api/v1beta/*`. |
+| `src/app/api/*` (the rest) | Management and support routes. Check `src/dashboardGuard.js` for public exceptions such as `/api/health` and `/api/auth/login`. |
+| `src/sse/handlers/chat.js` | Gateway entry: key checks, budget, request pipelines, combo expansion, the account loop. |
+| `open-sse/handlers/chatCore.js` | One account's request: format detection, translation, executor dispatch, token refresh and stream setup. |
+| `open-sse/executors/*` | `index.js` selects a registered executor even for some OpenAI-compatible providers, such as `bedrock-xai`. Unregistered providers use `default.js`. |
+| `open-sse/translator/*` | A translator registered for the exact format pair takes precedence over conversion through OpenAI. |
+| `open-sse/services/accountFallback.js`, `open-sse/config/errorConfig.js` | General error classification and cooldown rules. |
+| `open-sse/services/combo.js` | Combo strategies and step fallback. |
+| `src/lib/db/*` | Persistence (below). |
 
-Core capabilities:
+[`open-sse/AGENTS.md`](../open-sse/AGENTS.md) explains how to add a provider, executor or translator.
 
-- OpenAI-compatible API surface for CLI/tools
-- Request/response translation across provider formats
-- Model combo fallback (multi-model sequence)
-- Account-level fallback (multi-account per provider)
-- OAuth + API-key provider connection management
-- Local persistence for providers, keys, aliases, combos, settings, pricing
-- Usage/cost tracking and request logging
+## Request lifecycle
 
-Primary runtime model:
+For `POST /v1/chat/completions`:
 
-- Next.js app routes under `src/app/api/*` implement both dashboard APIs and compatibility APIs
-- A shared SSE/routing core in `src/sse/*` + `open-sse/*` handles provider execution, translation, streaming, fallback, and usage
+1. `handleChat` parses the body, handles the `combo/` prefix and `[1m]` context marker, checks API key requirements, model access and budgets, and applies [request pipelines](../REQUEST_PIPELINES.md).
+2. **Ask all** sends the combo's own list to `handleFusionChat`. For other combos and single models, if no candidate meets the hard capability requirements, the capacity adapter prepends eligible pool models. With none eligible the list stays intact. A combo or an augmented single model goes to `handleComboChat`.
+3. For each chosen model, `handleSingleModelChat` calls `getProviderCredentials` to pick an account, checks for [token refresh](#oauth-and-token-refresh) and calls `handleChatCore`.
+4. The core determines the source and target formats. Cursor runs RTK before translation to catch tool results before they become user text. The core translates the request unless it can pass it through. It applies the remaining enabled transformations, including RTK for other providers, to the resulting body before calling the executor.
+5. The gateway returns a stream or JSON in the client's format and records usage.
 
-## Scope and Boundaries
+## Fallback
 
-### In Scope
+An account failure can send the same model to another account. A step failure can send the request to another model. The distinction matters for a request-scoped error: switching accounts won't help, but another model might accept the request.
 
-- Local gateway runtime
-- Dashboard management APIs
-- Provider authentication and token refresh
-- Request translation and SSE streaming
-- Local state + usage persistence
+`checkFallbackError` checks message rules before status codes. For example, quota wording can trigger backoff. The status rules back off on 429, impose fixed cooldowns for 401, 402, 403 and 404, and treat other 4xx responses as request-scoped. Provider rules can override this: a Claude 429 without unified rate-limit headers is request-scoped.
 
-### Out of Scope
+`src/sse/services/auth.js` applies provider reset times in preference to backoff. A lock normally covers one model on one account. GitHub monthly limits and Claude subscription windows can lock the whole account. With no active account the gateway can return 404; with all accounts cooling down it can return 503 with `Retry-After`.
 
-- Provider SLA/control plane outside local process
-- External CLI binaries themselves (Claude CLI, Codex CLI, etc.)
+In sequential fallback, a request-scoped error advances to the next step without waiting. For 502, 503 or 504 the combo waits only for a cooldown of 1–5,000 ms. A 30-second cooldown therefore causes no wait. If all steps fail, the first request-scoped gateway error takes precedence over the combined failure.
 
-## High-Level System Context
+### Combo strategies
 
-```mermaid
-flowchart LR
-    subgraph Clients[Developer Clients]
-        C1[Claude Code]
-        C2[Codex CLI]
-        C3[OpenClaw / Droid / Cline / Continue / Roo]
-        C4[Custom OpenAI-compatible clients]
-        BROWSER[Browser Dashboard]
-    end
+Set per combo on the Combos page (`settings.comboStrategies[name].fallbackStrategy`); `settings.comboStrategy` is the default, and without either, **In order**.
 
-    subgraph Router[9Router Local Process]
-        API[V1 Compatibility API\n/v1/*]
-        DASH[Dashboard + Management API\n/api/*]
-        CORE[SSE + Translation Core\nopen-sse + src/sse]
-        DB[(db.json)]
-        UDB[(usage.json + log.txt)]
-    end
-
-    subgraph Upstreams[Upstream Providers]
-        P1[OAuth Providers\nClaude/Codex/Gemini/Qwen/iFlow/GitHub/Kiro/Cursor/Antigravity]
-        P2[API Key Providers\nOpenAI/Anthropic/OpenRouter/GLM/Kimi/MiniMax]
-        P3[Compatible Nodes\nOpenAI-compatible / Anthropic-compatible]
-    end
-
-    C1 --> API
-    C2 --> API
-    C3 --> API
-    C4 --> API
-    BROWSER --> DASH
-
-    API --> CORE
-    DASH --> DB
-    CORE --> DB
-    CORE --> UDB
-
-    CORE --> P1
-    CORE --> P2
-    CORE --> P3
-```
-
-## Core Runtime Components
-
-## 1) API and Routing Layer (Next.js App Routes)
-
-Main directories:
-
-- `src/app/api/v1/*` and `src/app/api/v1beta/*` for compatibility APIs
-- `src/app/api/*` for management/configuration APIs
-- Next rewrites in `next.config.mjs` map `/v1/*` to `/api/v1/*`
-
-Important compatibility routes:
-
-- `src/app/api/v1/chat/completions/route.js`
-- `src/app/api/v1/messages/route.js`
-- `src/app/api/v1/responses/route.js`
-- `src/app/api/v1/models/route.js`
-- `src/app/api/v1/messages/count_tokens/route.js`
-- `src/app/api/v1beta/models/route.js`
-- `src/app/api/v1beta/models/[...path]/route.js`
-
-Management domains:
-
-- Auth/settings: `src/app/api/auth/*`, `src/app/api/settings/*`
-- Providers/connections: `src/app/api/providers*`
-- Provider nodes: `src/app/api/provider-nodes*`
-- OAuth: `src/app/api/oauth/*`
-- Keys/aliases/combos/pricing: `src/app/api/keys*`, `src/app/api/models/alias`, `src/app/api/combos*`, `src/app/api/pricing`
-- Usage: `src/app/api/usage/*`
-- CLI tooling helpers: `src/app/api/cli-tools/*`
-
-## 2) SSE + Translation Core
-
-Main flow modules:
-
-- Entry: `src/sse/handlers/chat.js`
-- Core orchestration: `open-sse/handlers/chatCore.js`
-- Provider execution adapters: `open-sse/executors/*`
-- Format detection/provider config: `open-sse/services/provider.js`
-- Model parse/resolve: `src/sse/services/model.js`, `open-sse/services/model.js`
-- Account fallback logic: `open-sse/services/accountFallback.js`
-- Translation registry: `open-sse/translator/index.js`
-- Stream transformations: `open-sse/utils/stream.js`, `open-sse/utils/streamHandler.js`
-- Usage extraction/normalization: `open-sse/utils/usageTracking.js`
-
-## 3) Persistence Layer
-
-Primary state DB:
-
-- `src/lib/localDb.js`
-- file: `${DATA_DIR}/db.json` (or `~/.9router/db.json` when `DATA_DIR` is unset)
-- entities: providerConnections, providerNodes, modelAliases, combos, apiKeys, settings, pricing
-
-Usage DB:
-
-- `src/lib/usageDb.js`
-- files: `~/.9router/usage.json`, `~/.9router/log.txt`
-- note: currently independent from `DATA_DIR`
-
-## 4) Auth + Security Surfaces
-
-- Dashboard cookie auth: `src/proxy.js`, `src/app/api/auth/login/route.js`
-- Route guard: `src/dashboardGuard.js`. `requireLogin=false` waives login only for `isLocalRequest` (loopback peer stamped by `custom-server.js`, never `X-Forwarded-For`; loopback Origin; loopback Host; no forwarding headers (`X-Forwarded-*`, `X-Real-IP`, `Forwarded`, `Via`, `CF-Connecting-IP`), so tunnels and reverse proxies count as remote. A same-machine proxy that adds none of them and rewrites Host to loopback is indistinguishable from a local browser). A Host allow-list (loopback names, IP literals, `BASE_URL`/`NEXT_PUBLIC_BASE_URL`, tunnel/Tailscale hosts, `ALLOWED_HOSTS`) answers 421 to any other Host on dashboard and `/api` routes, session or not, to stop DNS rebinding. `/v1` and the other LLM prefixes skip the Host check when keyed; their keyless loopback bypass requires an allowed Host.
-- API key generation: `src/shared/utils/apiKey.js`. Verification: exact lookup in `src/lib/db/repos/apiKeysRepo.js`.
-- Provider secrets persisted in `providerConnections` entries
-- Optional proxy support for upstream calls via env proxy variables (`open-sse/utils/proxyFetch.js`)
-
-## Request Lifecycle (`/v1/chat/completions`)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client as CLI/SDK Client
-    participant Route as /api/v1/chat/completions
-    participant Chat as src/sse/handlers/chat
-    participant Core as open-sse/handlers/chatCore
-    participant Model as Model Resolver
-    participant Auth as Credential Selector
-    participant Exec as Provider Executor
-    participant Prov as Upstream Provider
-    participant Stream as Stream Translator
-    participant Usage as usageDb
-
-    Client->>Route: POST /v1/chat/completions
-    Route->>Chat: handleChat(request)
-    Chat->>Model: parse/resolve model or combo
-
-    alt Combo model
-        Chat->>Chat: iterate combo models (handleComboChat)
-    end
-
-    Chat->>Auth: getProviderCredentials(provider)
-    Auth-->>Chat: active account + tokens/api key
-
-    Chat->>Core: handleChatCore(body, modelInfo, credentials)
-    Core->>Core: detect source format
-    Core->>Core: translate request to target format
-    Core->>Exec: execute(provider, transformedBody)
-    Exec->>Prov: upstream API call
-    Prov-->>Exec: SSE/JSON response
-    Exec-->>Core: response + metadata
-
-    alt 401/403
-        Core->>Exec: refreshCredentials()
-        Exec-->>Core: updated tokens
-        Core->>Exec: retry request
-    end
-
-    Core->>Stream: translate/normalize stream to client format
-    Stream-->>Client: SSE chunks / JSON response
-
-    Stream->>Usage: extract usage + persist history/log
-```
-
-## Combo + Account Fallback Flow
-
-```mermaid
-flowchart TD
-    A[Incoming model string] --> B{Is combo name?}
-    B -- Yes --> C[Load combo models sequence]
-    B -- No --> D[Single model path]
-
-    C --> E[Try model N]
-    E --> F[Resolve provider/model]
-    D --> F
-
-    F --> G[Select account credentials]
-    G --> H{Credentials available?}
-    H -- No --> I[Return provider unavailable]
-    H -- Yes --> J[Execute request]
-
-    J --> K{Success?}
-    K -- Yes --> L[Return response]
-    K -- No --> M{Fallback-eligible error?}
-
-    M -- No --> N[Return error]
-    M -- Yes --> O[Mark account unavailable cooldown]
-    O --> P{Another account for provider?}
-    P -- Yes --> G
-    P -- No --> Q{In combo with next model?}
-    Q -- Yes --> E
-    Q -- No --> R[Return all unavailable]
-```
-
-Fallback decisions are driven by `open-sse/services/accountFallback.js` using status codes and error-message heuristics.
-
-### How a combo picks its step
-
-Set per combo on the Combos page (`settings.comboStrategies[name]`); `settings.comboStrategy` is the default.
-
-| Mode | Order of steps per request |
+| Mode | Starting preference |
 |---|---|
 | In order (`fallback`) | Top to bottom. |
 | Take turns (`round-robin`) | Rotates the start, `comboStickyRoundRobinLimit` requests per step. |
-| Per chat (`per-chat`) | Each conversation gets its own fixed order over the steps (rendezvous hash of conversation key × step), so it stays on one step and conversations spread out. No key → behaves like Take turns. |
-| Ask all (`fusion`) | Every step in parallel, then a judge merges. |
-
-- **Readiness:** before trying, steps whose every account is model-locked (cooling down) or that have no active account move to the end (`src/sse/services/stepReadiness.js`, connection rows only, no upstream calls). They're not dropped, so a stale lock can't make a combo fail outright.
-- **After a fallback** (`stickAfterFallback`, In order and Per chat): when a conversation was answered by a step other than its first choice, *Stay* keeps sending it there (its prompt cache is warm) until that step fails or an hour passes without requests; *Go back up* returns to the first choice as soon as it's ready. Default: Stay for Per chat, Go back up for In order. The memory is per process (`open-sse/services/comboAffinity.js`) and holds only combo name + conversation digest + step.
-- **Conversation key:** the same opaque digest as the account "Per chat" strategy (`src/sse/services/cacheAffinity.js`): a client session id if sent, else a SHA-256 of the system prompt + first user message. Prompt text is never stored or logged.
-- Combo and account affinity stack: the combo picks the step, then the account strategy picks the account inside that step's provider.
-- **`combo/<name>`** always resolves to the combo (404 if there's none). A combo named like a real model id catches requests for that bare name; that's allowed (it's how one model gets several providers) and the API returns a `warning` when it happens.
-
-## OAuth Onboarding and Token Refresh Lifecycle
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard UI
-    participant OAuth as /api/oauth/[provider]/[action]
-    participant ProvAuth as Provider Auth Server
-    participant DB as localDb
-    participant Test as /api/providers/[id]/test
-    participant Exec as Provider Executor
-
-    UI->>OAuth: GET authorize or device-code
-    OAuth->>ProvAuth: create auth/device flow
-    ProvAuth-->>OAuth: auth URL or device code payload
-    OAuth-->>UI: flow data
-
-    UI->>OAuth: POST exchange or poll
-    OAuth->>ProvAuth: token exchange/poll
-    ProvAuth-->>OAuth: access/refresh tokens
-    OAuth->>DB: createProviderConnection(oauth data)
-    OAuth-->>UI: success + connection id
-
-    UI->>Test: POST /api/providers/[id]/test
-    Test->>Exec: validate credentials / optional refresh
-    Exec-->>Test: valid or refreshed token info
-    Test->>DB: update status/tokens/errors
-    Test-->>UI: validation result
-```
-
-Refresh during live traffic is executed inside `open-sse/handlers/chatCore.js` via executor `refreshCredentials()`.
-
-## Data Model and Storage Map
-
-```mermaid
-erDiagram
-    SETTINGS ||--o{ PROVIDER_CONNECTION : controls
-    PROVIDER_NODE ||--o{ PROVIDER_CONNECTION : backs_compatible_provider
-    PROVIDER_CONNECTION ||--o{ USAGE_ENTRY : emits_usage
-
-    SETTINGS {
-      number stickyRoundRobinLimit
-      boolean requireLogin
-      string password_hash
-    }
-
-    PROVIDER_CONNECTION {
-      string id
-      string provider
-      string authType
-      string name
-      number priority
-      boolean isActive
-      string apiKey
-      string accessToken
-      string refreshToken
-      string expiresAt
-      string testStatus
-      string lastError
-      string rateLimitedUntil
-      json providerSpecificData
-    }
-
-    PROVIDER_NODE {
-      string id
-      string type
-      string name
-      string prefix
-      string apiType
-      string baseUrl
-    }
-
-    MODEL_ALIAS {
-      string alias
-      string targetModel
-    }
-
-    COMBO {
-      string id
-      string name
-      string[] models
-    }
-
-    API_KEY {
-      string id
-      string name
-      string key
-      string machineId
-      boolean isActive
-    }
-
-    USAGE_ENTRY {
-      string provider
-      string model
-      number prompt_tokens
-      number completion_tokens
-      string connectionId
-      string timestamp
-    }
-```
-
-Physical storage files:
-
-- main state: `${DATA_DIR}/db.json` (or `~/.9router/db.json`)
-- usage stats: `~/.9router/usage.json`
-- request log lines: `~/.9router/log.txt`
-- optional translator/request debug sessions: `<repo>/logs/...`
+| Per chat (`per-chat`) | Ranks steps by a hash of the conversation key and step. Without a key, uses Take turns. |
+| Smart (`smart`) | A router model chooses a step. **Re-check** lets it reconsider a conversation's choice, **Lock** reuses the choice without asking the router, and **Every message** routes each turn. |
+| Ask all (`fusion`) | Runs panel members in parallel. A judge combines multiple answers. A single member or a single successful answer skips the judge. |
 
-## Deployment Topology
+These preferences don't guarantee execution order. Readiness checks can move steps with no available account to the end. Capability checks can promote a model that supports the input. A failed Smart choice can lose its lock.
 
-```mermaid
-flowchart LR
-    subgraph LocalHost[Developer Host]
-        CLI[CLI Tools]
-        Browser[Dashboard Browser]
-    end
+- **After a fallback** (`stickAfterFallback`, In order and Per chat): *Stay* prefers the step that answered; *Go back up* prefers the original order. Defaults: Stay for Per chat, Go back up for In order. `open-sse/services/comboAffinity.js` keeps this preference in memory.
+- **Conversation key:** `src/sse/services/cacheAffinity.js` hashes the first available identifier: a recognized session header, `prompt_cache_key`, then a session ID from metadata. Otherwise it uses a digest of the system text and first user message if available. Combo affinity chooses a step; account affinity can then select an account within its provider.
+- **`combo/<name>`** requires a combo with a nonempty model list or returns 404. A matching nonempty combo takes precedence over a bare model name.
 
-    subgraph ContainerOrProcess[9Router Runtime]
-        Next[Next.js Server\nPORT=20128]
-        Core[SSE Core + Executors]
-        MainDB[(db.json)]
-        UsageDB[(usage.json/log.txt)]
-    end
+## OAuth and token refresh
 
-    subgraph External[External Services]
-        Providers[AI Providers]
-    end
+The dashboard signs an account in through `src/app/api/oauth/[provider]/[action]/route.js` (authorize and exchange, or device code and poll) or a provider's own route under `src/app/api/oauth/<provider>/` (imports, social sign-in, personal tokens). `POST /api/providers/[id]/test` checks a stored connection.
 
-    CLI --> Next
-    Browser --> Next
-    Next --> Core
-    Next --> MainDB
-    Core --> MainDB
-    Core --> UsageDB
-    Core --> Providers
-```
+- **Before an attempt:** `checkAndRefreshToken` in `src/sse/services/tokenRefresh.js` checks for a newer `lastRefreshAt` and a different stored refresh token before adopting another request's credentials. It checks expiry against the provider's refresh window.
+- **After a 401 or 403:** `handleChatCore` skips refresh for `noAuth` executors. Otherwise it retries the upstream call after refresh returns an access token or Copilot token.
+- **In the background:** `src/sse/services/backgroundTokenRefresh.js` checks eligible accounts every five minutes. It uses the larger of 30 minutes and the provider's refresh window. `DISABLE_BACKGROUND_TOKEN_REFRESH=true` turns it off.
 
-## Module Mapping (Decision-Critical)
+## Persistence
 
-### Route and API Modules
+`src/lib/db/` holds the database layer; `src/lib/localDb.js` and `src/lib/usageDb.js` re-export `src/lib/db/index.js`. Per-entity code is in `src/lib/db/repos/*`.
 
-- `src/app/api/v1/*`, `src/app/api/v1beta/*`: compatibility APIs
-- `src/app/api/providers*`: provider CRUD, validation, testing
-- `src/app/api/provider-nodes*`: custom compatible node management
-- `src/app/api/oauth/*`: OAuth/device-code flows
-- `src/app/api/keys*`: local API key lifecycle
-- `src/app/api/models/alias`: alias management
-- `src/app/api/combos*`: fallback combo management
-- `src/app/api/pricing`: pricing overrides for cost calculation
-- `src/app/api/usage/*`: usage and logs APIs
-- `src/app/api/cli-tools/*`: local CLI config writers/checkers
+**Data folder.** The default is `~/.regent` (`%APPDATA%\regent` on Windows). If the current folder is absent, `src/lib/appDir.cjs` tries to rename the legacy `~/.9router` folder (`%APPDATA%\9router` on Windows) and uses it if the current folder remains absent. `DATA_DIR` overrides the default. `src/lib/dataDir.js` ignores a Unix path on Windows and falls back on `EACCES` or `EPERM` from directory creation. It rethrows other creation errors and doesn't test writes to an existing folder.
 
-### Routing and Execution Core
+Protect the whole data folder. These entries can appear on first run or as you use the corresponding feature:
 
-- `src/sse/handlers/chat.js`: request parse, combo handling, account selection loop
-- `open-sse/handlers/chatCore.js`: translation, executor dispatch, retry/refresh handling, stream setup
-- `open-sse/executors/*`: provider-specific network and format behavior
+| Path | Holds |
+|---|---|
+| `db/data.sqlite` | gateway and dashboard database (see **Driver** below for side files) |
+| `credentials.key` | [credential encryption key](SECURITY.md#encryption-at-rest) when `CREDENTIALS_KEY` is unset |
+| `machine-id` | persistent machine identifier |
+| `auth/cli-secret` | secret for CLI authentication |
+| `connect.env` | server URL and plaintext dashboard password if you opt in to [`--save`](../cli/README.md#other-options) with `regent connect` |
+| `logs/mitm/` | MITM request and response dumps, separate from the [request logs](#observability) |
+| `mitm/` | MITM state, including the root CA certificate and private key once generated |
+| `model-catalog.json`, `model-catalog-raw.json` | synced model metadata and prices, and a trimmed copy of the source catalog, respectively |
+| `db/backups/` | automatic backups; pruning keeps the newest three |
+| `db/pinned-backups/` | restore points excluded from automatic pruning |
+| `jwt-secret` | the dashboard session secret when `JWT_SECRET` is unset |
+| `launcher.pid` | temporary CLI launch record: launcher and server PIDs, port and executable name. The launcher removes its record on normal exit. |
 
-### Translation Registry and Format Converters
+**Driver.** `src/lib/db/driver.js` tries `bun:sqlite` then `sql.js` on Bun. On Node it tries `better-sqlite3` (skipped on Node 24 and later), `node:sqlite`, then `sql.js`. Initialization fails if none loads. File-backed drivers use WAL with `-wal` and `-shm` side files. `sql.js` keeps the database in memory, batches file exports with a 100 ms delay and flushes on close. A hard kill can lose pending writes.
 
-- `open-sse/translator/index.js`: translator registry and orchestration
-- Request translators: `open-sse/translator/request/*`
-- Response translators: `open-sse/translator/response/*`
-- Format constants: `open-sse/translator/formats.js`
+**Schema.** Read `src/lib/db/schema.js` together with `src/lib/db/migrations/`. Migrations 002–004 create the trace, budget and price plan tables.
 
-### Persistence
+| Table | Holds |
+|---|---|
+| `_meta` | schema version, app version |
+| `settings` | one row of dashboard settings |
+| `providerConnections` | provider accounts: auth type, tokens or API key, status, cooldowns |
+| `providerNodes` | custom OpenAI-compatible, Anthropic-compatible and embedding providers |
+| `proxyPools` | outbound proxy pools |
+| `apiKeys` | client API keys, their model access and limits |
+| `combos` | combos and their steps |
+| `kv` | small scoped maps: `modelAliases`, `customModels`, `mitmAlias`, `pricing`, `disabledModels` |
+| `usageHistory`, `usageDaily` | usage rows per request, and daily totals |
+| `requestDetails` | the bounded request log |
+| `requestTraces` | routing traces, metadata only |
+| `budgets`, `budgetAlerts` | spend budgets and the alerts sent |
+| `pricePlans`, `apiKeyPlans` | price plans, and which plan each key has |
 
-- `src/lib/localDb.js`: persistent config/state
-- `src/lib/usageDb.js`: usage history and rolling request logs
+**Migrations.** Startup runs numbered migrations in order, each in a transaction, and records `_meta.schemaVersion`. It then adds missing schema declarations. An ordinary pre-schema backup is best effort. Steps that require a verified restore point stop startup if the backup fails. See [Upgrading](UPDATES.md) and [Encryption at rest](SECURITY.md#encryption-at-rest) for upgrade and key management instructions.
 
-## Provider Executor Coverage
+**JSON import.** On a fresh database without `db/.migrated-from-json`, `migrate.js` looks for `db.json`, `usage.json`, `disabledModels.json` and `request-details.json` in the data folder. It backs up the source files before import and leaves the originals in place. Treat those files as sensitive.
 
-Specialized executors:
+## Observability
 
-- `antigravity`
-- `gemini-cli`
-- `github`
-- `kiro`
-- `codex`
-- `cursor`
+- Console logs from `src/sse/utils/logger.js`, filtered by `LOG_LEVEL` (default `INFO`).
+- `/api/usage/*` serves usage data. The Usage inspector uses routing traces.
+- Setting `ENABLE_REQUEST_LOGS` overrides the dashboard's database request-detail switch, including when set to `false`. With `true`, file logs also capture requests and translations under `REQUEST_LOGS_DIR` (default `logs/` in the working directory). Treat these files as sensitive: header masking doesn't remove prompts from bodies.
 
-Default executor path:
+## Security
 
-- all other providers (including compatible node providers) use `open-sse/executors/default.js`
+See the [security model](SECURITY.md) for dashboard access and outbound URL checks. `custom-server.js` handles client IP forwarding.
 
-## Format Translation Coverage
+## Environment
 
-Detected source formats include:
+[`.env.example`](../.env.example) gives sample values for a subset of these settings.
 
-- `openai`
-- `openai-responses`
-- `claude`
-- `gemini`
+| Area | Variables |
+|---|---|
+| Auth | `JWT_SECRET`, `INITIAL_PASSWORD`, `AUTH_COOKIE_SECURE`, `MACHINE_ID_SALT` |
+| Storage and encryption | `DATA_DIR`, `CREDENTIALS_KEY`, `CREDENTIALS_KEY_PREVIOUS` |
+| Server and hosts | `PORT`, `HOSTNAME`, `NODE_ENV`, `BASE_URL`, `NEXT_PUBLIC_BASE_URL`, `ALLOWED_HOSTS`, `TRUSTED_PROXIES`, `TRUST_PROXY` |
+| Logging | `LOG_LEVEL`, `ENABLE_REQUEST_LOGS`, `REQUEST_LOGS_DIR`, `OBSERVABILITY_ENABLED`, `OBSERVABILITY_MAX_RECORDS`, `OBSERVABILITY_BATCH_SIZE`, `OBSERVABILITY_FLUSH_INTERVAL_MS`, `OBSERVABILITY_MAX_JSON_SIZE` |
+| Outbound | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (and lowercase), `REGENT_TLS_ECDH_CURVE`, `REGENT_ALLOW_INSECURE_TLS` |
+| Background jobs | `DISABLE_BACKGROUND_TOKEN_REFRESH`, `MODEL_CATALOG_SYNC=off`, `REGENT_UPDATE_CHECK=false` |
+| Management | `REGENT_MANAGEMENT_KEY` (the `/v0/management` API), `SHUTDOWN_SECRET` (`/api/shutdown` returns 403 in production) |
 
-Target formats include:
-
-- OpenAI chat/Responses
-- Claude
-- Gemini/Gemini-CLI/Antigravity envelope
-- Kiro
-- Cursor
-
-Translations are selected dynamically based on source payload shape and provider target format.
-
-## Failure Modes and Resilience
-
-## 1) Account/Provider Availability
-
-- provider account cooldown on transient/rate/auth errors
-- account fallback before failing request
-- combo model fallback when current model/provider path is exhausted
-
-## 2) Token Expiry
-
-- pre-check and refresh with retry for refreshable providers
-- 401/403 retry after refresh attempt in core path
-
-## 3) Stream Safety
-
-- disconnect-aware stream controller
-- translation stream with end-of-stream flush and `[DONE]` handling
-- usage estimation fallback when provider usage metadata is missing
-
-## 4) Data Integrity
-
-- DB shape migration/repair for missing keys
-- corrupt JSON reset safeguards for localDb and usageDb
-
-## Observability and Operational Signals
-
-Runtime visibility sources:
-
-- console logs from `src/sse/utils/logger.js`
-- per-request usage aggregates in `usage.json`
-- textual request status log in `log.txt`
-- optional deep request/translation logs under `logs/` when `ENABLE_REQUEST_LOGS=true` (override the folder with `REQUEST_LOGS_DIR`); keys, tokens, cookies and `?key=` query values are redacted by `open-sse/utils/maskSecrets.cjs`. Clients should still send the key in a header (`Authorization` / `x-api-key` / `x-goog-api-key`) rather than `?key=`, since URLs show up in access logs such as `next dev`'s.
-- dashboard usage endpoints (`/api/usage/*`) for UI consumption
-
-## Security-Sensitive Boundaries
-
-- JWT secret (`JWT_SECRET`) secures dashboard session cookie verification/signing
-- Initial password fallback (`INITIAL_PASSWORD`, default `123456`) must be overridden in real deployments
-- Provider secrets (API keys, OAuth tokens, cookies, client secrets, proxy URLs, notification/SSO secrets) are encrypted at rest with AES-256-GCM (`src/lib/credentials/`, migration 006), keyed by `CREDENTIALS_KEY` or the generated `DATA_DIR/credentials.key`. Back the key up with the DB; a missing or wrong key stops the boot. Rotate with `vp run rotate-credentials-key`.
-  - Backups: everything in `db/pinned-backups/` is a restore point for an older version, which can't read encrypted values, so those backups stay exactly as taken, with credentials in **plaintext** (files 0600, directories 0700, paths logged every boot). An upgrade takes **one** pinned backup of the DB it started from, before every one-way migration that boot runs, named `pre-<step>[+<step>]-schema<N>-<timestamp>` after the schema inside it, with a `backup.json` (`schemaVersion`, `createdBy` app version or `null` if unknown, `precedes`, `heal`, `restoresTo`). The schema decides the release it restores (table `RELEASE_LINES` in `src/lib/db/pinnedBackups.js`): **schema 4 → v100.7.x** (current: v100.7.2), **schema 5 → v101.0.x** (current: v101.0.2), schema 6 → v102.x. `heal: true` marks a backup taken to repair what an older version wrote after a downgrade (`pre-usage-key-heal`, `pre-usage-key-scrub`, or a `pre-encrypt-credentials` taken by the boot heal). So v100 → v102 leaves a single `pre-usage-key-refs+encrypt-credentials-schema4-*`, v101 → v102 a `pre-encrypt-credentials-schema5-*`. Backups from before this naming (`pre-usage-key-refs-<app ver>-*` = schema 4, `pre-encrypt-credentials-<app ver>-*` = schema 5, where the app version is the one that took it, not the one it restores) are still recognised. The unpinned required backups in `db/backups/` (`pre-usage-key-heal`, `pre-usage-key-scrub`, `pre-credentials-rekey`) use the same schema naming and `backup.json`. Unpinned backups are sealed in place and vacuumed after the upgrade. No backup is deleted automatically. `vp run purge-plaintext-backups` lists the pinned ones and what each restores; `--yes` deletes them (only directories it recognises as pinned backups; anything else in `db/pinned-backups/` is reported and left alone) once the upgrade is verified (this removes the way back).
-  - Downgrade (one-way door; older versions read `enc:v1:...` as the credential and every provider fails). Stop the server, move `DATA_DIR/db/data.sqlite*` aside, then:
-    - run `vp run purge-plaintext-backups` (without `--yes`) to see each pinned backup's schema and the release it restores, or read its `backup.json`;
-    - to v101.0.x (v101.0.2): copy the `data.sqlite` of a **schema 5** backup (`pre-encrypt-credentials-schema5-<ts>`, or old-style `pre-encrypt-credentials-<ver>-<ts>`) to `db/data.sqlite`;
-    - to v100.7.x (v100.7.2): copy the `data.sqlite` of a **schema 4** backup (`pre-usage-key-refs+encrypt-credentials-schema4-<ts>` or `pre-usage-key-refs-schema4-<ts>`, or old-style `pre-usage-key-refs-<ver>-<ts>`) to `db/data.sqlite` (usage keeps raw client keys there, as v100 expects);
-    - start the older version. Changes made after the backup are lost (and `requestDetails`, which backups exclude). To carry newer data instead, export it from this version (plaintext, Settings → Database) and import it into the older one.
-  - Reads accept a plaintext value only until the next boot's heal encrypts it (rows an older version wrote after a downgrade). This is confidentiality at rest, not integrity: whoever can write the DB file can plant values.
-  - Still in plaintext: client API keys (`apiKeys.key`, needed for the auth lookup), legacy `db.json` files left after a JSON import, the DB export (by design, behind password re-auth), and the CLI tool config files the dashboard or `regent connect` write (`~/.claude/settings.json`, Codex/OpenCode/... configs, 0600), which hold the client API key.
-
-## Environment and Runtime Matrix
-
-Environment variables actively used by code:
-
-- App/auth: `JWT_SECRET`, `INITIAL_PASSWORD`
-- Storage: `DATA_DIR`
-- Security hashing: `MACHINE_ID_SALT`
-- Credentials encryption: `CREDENTIALS_KEY`, `CREDENTIALS_KEY_PREVIOUS` (rotation)
-- Logging: `ENABLE_REQUEST_LOGS`
-- Base URL: `NEXT_PUBLIC_BASE_URL`
-- Outbound proxy: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and lowercase variants
-- Platform/runtime helpers (not app-specific config): `APPDATA`, `NODE_ENV`, `PORT`, `HOSTNAME`
-
-## Known Architectural Notes
-
-1. `usageDb` currently stores under `~/.9router` and does not follow `DATA_DIR`.
-2. `/api/v1/route.js` returns a static model list and is not the main models source used by `/v1/models`.
-3. Request logger writes full headers/body when enabled; treat log directory as sensitive.
-4. The OpenCode free-tier fingerprint in `open-sse/utils/opencodeFingerprint.js` rewrites `tools` before the upstream call: a caller tool that already uses a fingerprint name (`read`/`shell`) adopts OpenCode's definition when its parameters can carry them, otherwise it is aliased and restored on the response side. The definitions are a frozen capture of the OpenCode CLI, so `shell`'s description embeds the capture platform (`Linux`/`bash`) and is rewritten for clients on any other platform.
-
-## Operational Verification Checklist
-
-- Build from source: `cd /root/dev/9router && npm run build`
-- Build Docker image: `cd /root/dev/9router && docker build -t 9router .`
-- Start service and verify:
-- `GET /api/settings`
-- `GET /api/v1/models`
-- CLI target base URL should be `http://<host>:20128/v1` when `PORT=20128`
+Set a unique `INITIAL_PASSWORD` before starting the server. The fallback password is `123456`.
