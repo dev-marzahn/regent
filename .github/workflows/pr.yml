@@ -64,6 +64,9 @@ jobs:
       - name: Design lint (raw controls and colors; baseline in scripts/ci/design-lint-baseline.txt)
         run: node scripts/ci/design-lint.mjs
 
+      - name: Design tokens drift check
+        run: bun run design:check
+
       - name: Restore Next build cache
         uses: actions/cache/restore@v4
         with:
