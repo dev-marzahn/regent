@@ -1,11 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  compareVersions,
-  floatingTags,
-  parseVersion,
-  previousTag,
-} from "../../scripts/ci/floating-tags.mjs";
+import { compareVersions, floatingTags, parseVersion } from "../../scripts/ci/floating-tags.mjs";
 
 const semverTuple = fc.tuple(
   fc.integer({ min: 99, max: 105 }),
@@ -118,21 +113,5 @@ describe("compareVersions", () => {
         expect(cmp(`${sa}-rc.1`, sa)).toBe(-1);
       }),
     );
-  });
-});
-
-describe("previousTag", () => {
-  const tags = ["v100.7.0", "v101.0.0", "v101.0.1", "v100.7.1", "v102.0.0-rc.1", "v100.10.0"];
-
-  it("diffs against the previous lower tag, not the newest release", () => {
-    expect(previousTag("v100.7.1", tags)).toBe("v100.7.0");
-    expect(previousTag("v101.0.2", tags)).toBe("v101.0.1");
-    expect(previousTag("v100.10.0", tags)).toBe("v100.7.1");
-  });
-
-  it("stable releases skip prereleases; prereleases may diff against one", () => {
-    expect(previousTag("v102.0.0", tags)).toBe("v101.0.1");
-    expect(previousTag("v102.0.0-rc.2", tags)).toBe("v102.0.0-rc.1");
-    expect(previousTag("v100.0.0", tags)).toBeNull();
   });
 });

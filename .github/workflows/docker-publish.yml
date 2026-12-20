@@ -37,7 +37,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       commit: ${{ steps.release.outputs.commit }}
       floating_tags: ${{ steps.release.outputs.floating_tags }}
-      release_notes: ${{ steps.release.outputs.release_notes }}
+      publish_release: ${{ steps.release.outputs.publish_release }}
 
     steps:
       - name: Check out release tag
@@ -140,12 +140,12 @@ jobs:
             console.log(`::warning title=Floating tags held back::${tag} is not the highest stable release for: ${skipped.join(", ")}. Those tags stay where they are.`);
           }
           const output = process.env.GITHUB_OUTPUT;
-          const writeReleaseNotes = /^v[1-9]\d{2,}\./.test(tag) ? "true" : "false";
+          const publishRelease = !isPrerelease && /^v[1-9]\d{2,}\./.test(tag) ? "true" : "false";
 
           fs.appendFileSync(output, `version=${version}\n`);
           fs.appendFileSync(output, `commit=${commit}\n`);
           fs.appendFileSync(output, `floating_tags=${floatingTags}\n`);
-          fs.appendFileSync(output, `release_notes=${writeReleaseNotes}\n`);
+          fs.appendFileSync(output, `publish_release=${publishRelease}\n`);
 
           const summary = process.env.GITHUB_STEP_SUMMARY;
           if (summary) {
@@ -173,12 +173,15 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       floating_tags: ${{ needs.prepare.outputs.floating_tags }}
 
-  release-notes:
-    name: Write GitHub release notes
-    needs: prepare
-    if: github.event_name == 'push' && needs.prepare.outputs.release_notes == 'true'
-    uses: ./.github/workflows/release-notes.yml
+  release:
+    name: Publish GitHub release
+    needs: [prepare, publish]
+    if: github.event_name == 'push' && needs.prepare.outputs.publish_release == 'true'
     permissions:
+      actions: read
       contents: write
+    uses: dev-marzahn/conventions/.github/workflows/release.yml@101.0.1
     with:
-      tag: v${{ needs.prepare.outputs.version }}
+      heavy-test-task: ""
+      lint-task: ""
+      nightly-workflow: ""

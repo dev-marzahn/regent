@@ -409,7 +409,7 @@ export default defineConfig({
       "!/tests/unit/prerelease.test.js",
       "!/tests/unit/release.test.js",
       "!/tests/unit/release-nightly-gate.test.js",
-      "!/tests/unit/release-notes.test.js",
+      "!/tests/unit/release-workflow.test.js",
       "!/tests/unit/openrouter-extra-fields.test.js",
       "!/tests/unit/key-access-openrouter-fields.test.js",
       "!/tests/unit/clientPages.test.js",
