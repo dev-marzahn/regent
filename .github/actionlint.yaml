@@ -1,4 +1,4 @@
 paths:
-  .github/workflows/docker-publish.yml:
+  .github/workflows/{canary,docker-publish,nightly}.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section'

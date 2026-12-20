@@ -98,6 +98,7 @@ export default defineConfig({
     ignorePatterns: [
       "/*",
       "!/vite.config.ts",
+      "!/renovate.json",
       "!/cli",
       "/cli/*",
       "!/cli/src",
