@@ -1,12 +1,6 @@
 # Hermes Agent
 
-Point Nous Research's Hermes Agent at Elizabeth's Proxy (`regent`) as a `custom` OpenAI-compatible provider, per profile.
-
-## Connection
-
-- **Base URL:** `http://localhost:20128/v1` (`base_url`; **Connect** appends `/v1` automatically if omitted).
-- **API key:** Create a key in **Endpoint & Key → Keys**. **Connect** writes `OPENAI_API_KEY=<key>` to the profile's `.env` and references `${OPENAI_API_KEY}` in `config.yaml`.
-- **Model naming:** `provider/model` (for example `cc/claude-sonnet-4-6` or `openai/gpt-5`) or a combo name.
+Point Nous Research's Hermes Agent at Elizabeth's Proxy (`regent`) as a `custom` OpenAI-compatible provider, per profile. Base URL, API key and model names: [Client Tools](README.md).
 
 ## Configuration
 
@@ -16,7 +10,7 @@ For the default profile (`~/.hermes`), **CLI Tools → Hermes Agent → Connect*
 
 ```yaml
 model:
-  default: "cc/claude-sonnet-4-6"
+  default: "cc/claude-sonnet-5-5"
   provider: "custom"
   base_url: "http://localhost:20128/v1"
   api_key: ${OPENAI_API_KEY}
@@ -37,7 +31,7 @@ Optional blocks **Connect** can also write into `config.yaml`:
   auxiliary:
     vision:
       provider: "custom"
-      model: "cc/claude-sonnet-4-6"
+      model: "cc/claude-sonnet-5-5"
       base_url: "http://localhost:20128/v1"
       api_key: ${OPENAI_API_KEY}
   ```
@@ -58,19 +52,9 @@ Optional blocks **Connect** can also write into `config.yaml`:
 OPENAI_API_KEY=YOUR_REGENT_API_KEY
 ```
 
-**Disconnect** removes only blocks with `provider: "custom"` (plus Regent's `stt.openai` keys); blocks owned by other providers survive. **Restore previous** restores the backup saved before the last change.
-
-## Test
-
-```bash
-curl -sS http://localhost:20128/v1/chat/completions \
-  -H "Authorization: Bearer YOUR_REGENT_API_KEY" \
-  -H "content-type: application/json" \
-  -d '{"model":"cc/claude-sonnet-4-6","messages":[{"role":"user","content":"Reply with ok"}]}'
-```
+**Disconnect** removes only blocks with `provider: "custom"` (plus Regent's `stt.openai` keys); blocks owned by other providers survive.
 
 ## Known limits
 
-- Named profiles must already exist with a Hermes identity file (`config.yaml`, `.env`, `SOUL.md`, `profile.yaml`, `auth.json`, or `state.db`); **Connect** will not create a new profile directory.
+- The picker includes `default` even if its directory is missing. **Connect** can create that directory. Named profiles must already exist and hold a Hermes identity file (`config.yaml`, `.env`, `SOUL.md`, `profile.yaml`, `auth.json`, or `state.db`).
 - Updating all profiles at once only refreshes profiles already using `provider: "custom"` or with no main model yet; profiles on another provider are skipped.
-- Dashboard **Connect** is local-only (`/api/cli-tools/*`); use **Manual config** or edit `config.yaml` and `.env` manually when Regent runs on another host.

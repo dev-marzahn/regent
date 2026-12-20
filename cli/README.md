@@ -2,81 +2,70 @@
 
 Launcher for [Elizabeth's Proxy](../README.md): starts the server, runs it in the tray, manages auto-start, and points local AI tools (Claude Code, Codex, OpenCode, …) at a running server.
 
-## ⚡ Quick Start
+## Install
 
-Not published to npm yet. Build and install from this repo:
+The CLI isn't published to npm. Build and install it from this repo, from the repo root:
 
 ```bash
-npm run cli:pack                         # from the repo root: builds and packs cli/
+bun install --frozen-lockfile
+(cd cli && npm install --include=dev --no-package-lock)
+bun run cli:pack                         # builds the app and the CLI, writes regent-<version>.tgz
 npm install -g ./regent-*.tgz
 regent
 ```
 
 Or run the server in Docker (see [DOCKER.md](../DOCKER.md)).
 
-Dashboard opens at `http://localhost:20128`.
-
-## 🚀 CLI Options
+## Starting the server
 
 ```bash
-regent                     # Start with default settings
-regent --port 8080         # Custom port
-regent --no-browser        # Don't open browser
-regent --help              # Show all options
+regent                     # start the server and show the menu
+regent --port 8080         # custom port
+regent --host 127.0.0.1    # loopback while in the foreground
+regent --tray              # run in the system tray only
+regent --help              # all options and commands
 ```
 
-**Dashboard**: `http://localhost:20128/dashboard`
+The server listens on all interfaces (`0.0.0.0`) on port 20128 unless you pass `--host` and `--port`. The dashboard is at `http://localhost:20128/dashboard`. Choosing **Hide to Tray** in the menu also turns on auto-start at login. **On Linux and Windows, stay in the foreground if you need loopback access only.** Hide to Tray restarts the server without `--host`, exposing it on all interfaces.
 
 ---
 
 ## 🔌 Connect to a Remote Elizabeth's Proxy
 
-Already running Elizabeth's Proxy on another machine (e.g. a team server on your LAN)? Point this machine's CLI tools at it — no local server is started:
+Set `REGENT_URL` to your server's origin (for example `https://regent.example.com`). Back up your tool configs before connecting. Use HTTPS for remote access: plain HTTP exposes the dashboard password and API key in transit.
 
 ```bash
-regent connect http://<server-host>:20128                       # pick tools interactively
-regent connect http://<server-host>:20128 --tools claude,codex  # or choose up front
-regent connect --reset --tools claude,codex                     # undo
+regent connect "$REGENT_URL"
+regent connect "$REGENT_URL" --tools claude,codex --model openai/gpt-4o-mini
 ```
 
-It logs in with the dashboard password (hidden prompt), reuses or creates an API key named `cli-<hostname>`, and writes each tool's config (backing up the original once as `*.bak-regent`).
+Choose tools at the prompt or specify `--tools`. After login, `connect` reuses or creates an API key and writes it to local tool configs. It backs up existing files once as `*.bak-regent` (an existing `*.bak-9router` counts).
 
-Supported tools: `claude`, `codex`, `opencode`, `droid`, `crush`, `kilo`, `cline`, `pi`, `omp`, or `all`.
+**Reset deletes settings, including unrelated values.** For example, `regent connect --reset --tools claude,codex` can delete a Claude base URL you set yourself. Kilo reset removes the shared `openai-compatible` entry. To recover prior settings, compare the backup with the current file and copy back the values you need.
+
+Supported tools: `claude`, `codex`, `opencode`, `droid`, `crush`, `kilo`, `cline`, `pi`, `omp`, or `all`. Without `--tools` outside a terminal, only `claude` is configured.
 
 ### Models
 
-Models come from the **server's own CLI-tools configuration**, so a client gets whatever the operator already picked on the dashboard. Nothing is hardcoded.
+With a dashboard login, `connect` reads model choices from the server's CLI Tools settings.
 
 | Tool | Model taken from (first match wins) |
 |---|---|
 | `claude` | tier flag (`--opus` …) → server's Claude tier → *left unset* (Claude Code's own default) |
 | others | `--model` → that tool's own model on the server → server's OpenCode model → *tool skipped* |
 
-`kilo` has no readable model on the server, so it always uses `--model` or the OpenCode model. `omp` (Oh My Pi) needs no model: it uses proxy discovery, so every server model appears under `regent` in `/model`. A Claude tier the server doesn't set is removed from your config rather than kept from an earlier run. A skipped tool makes the command exit `1`.
+`omp` (Oh My Pi) needs no model: it uses proxy discovery, so every server model appears under `regent` in `/model`. A Claude tier the server doesn't set is removed from your config rather than kept from an earlier run. A skipped tool makes the command exit `1`.
 
 ### Overriding the server's models
 
+Substitute [model IDs from your server](../docs/clients/README.md). Use `--fable`, `--opus`, `--sonnet` or `--haiku` for individual Claude tiers. For different `--model` values, run once per tool.
+
 ```bash
-# One Claude tier; the other tiers still come from the server
-regent connect http://<server-host>:20128 --tools claude --sonnet cc/claude-sonnet-5-5
-
-# Every Claude tier
-regent connect http://<server-host>:20128 --tools claude \
-  --fable cc/claude-fable-5-2 --opus cc/claude-opus-5-5 \
-  --sonnet cc/claude-sonnet-5-5 --haiku cc/claude-haiku-4-5-20251001
-
-# All non-Claude tools at once
-regent connect http://<server-host>:20128 --tools codex,opencode,kilo --model ocg/deepseek-flash
-
-# Claude and other tools in one run
-regent connect http://<server-host>:20128 --tools claude,codex --opus cc/claude-opus-5-5 --model gpt-6
-
-# A different model per tool: --model covers every non-Claude tool in a run, so run once per tool
-regent connect http://<server-host>:20128 --tools codex --model gpt-6
-regent connect http://<server-host>:20128 --tools opencode --model ocg/glm-5.3
+regent connect "$REGENT_URL" --tools claude --sonnet cc/claude-sonnet-5-5
+regent connect "$REGENT_URL" --tools codex,opencode,kilo --model openai/gpt-4o-mini
 ```
 
-A model the server doesn't list is still written, with a `not listed by server` warning. To see the ids it serves: `curl http://<server-host>:20128/v1/models -H "Authorization: Bearer <your key>"`.
+If the server returns a list without your model, `connect` warns `not listed by server` but still writes the ID.
 
 ### Checking the current config
 
@@ -89,56 +78,29 @@ regent show claude codex    # several
 regent show claude --json   # machine-readable (key still masked)
 ```
 
-```
-✅ Claude Code
-   File:     ~/.claude/settings.json
-   Base URL: http://<server-host>:20128/v1
-   API key:  sk-a1b…9f3c
-   Models:
-     fable   cc/claude-fable-5-2
-     opus    cc/claude-opus-5-5
-     sonnet  cc/claude-sonnet-5-5
-```
-
-Tools not pointed at Elizabeth's Proxy are listed as `not configured`. For Codex, OpenCode and Cline it also warns when an Elizabeth's Proxy entry exists but another provider is the active one.
+A check mark means the CLI found a base URL, key or model. Even a Claude base URL for another service counts. Compare the printed URL with your server's address and [send a test request](../README.md#5-send-your-first-request) to check connectivity.
 
 ### Other options
 
 | Option | Purpose |
 |---|---|
 | `--password <pw>` | Dashboard password (or `NINE_ROUTER_PASSWORD`); prompted if omitted — preferred, keeps it out of shell history |
-| `--save` | After a successful login, save the password for this server to `~/.regent/connect.env` (plain text, mode 600) so later runs skip the prompt. Delete the file to forget it |
+| `--save` | Save the dashboard password in plain text. Delete `connect.env` at the path printed when saving or reusing it to forget it. Check `DATA_DIR` first; without it, check the [platform data folder](../docs/ARCHITECTURE.md#persistence) or its legacy counterpart if only that one exists |
 | `--api-key <key>` | Use this key and skip login. The server's models can't be read without a login, so pass model flags |
 | `--key-name <name>` | API key name to reuse/create (default `cli-<hostname>`) |
 | `--print-env` | Also print `OPENAI_BASE_URL` / `OPENAI_API_KEY` for other CLIs |
-| `--reset` | Remove the Elizabeth's Proxy settings from the selected tools |
 
 See `regent connect --help` for the full list.
 
-> ⚠️ Over plain `http://` the password and API key are sent unencrypted — use a trusted LAN/VPN or put HTTPS in front. The API key is stored in each tool's config file.
-
 ---
 
-## 🛠️ Supported CLI Tools
+## Backup and restore
 
-Claude-Code • OpenClaw • Codex • OpenCode • Cursor • Antigravity • Cline • Continue • Droid • Roo • Copilot • Kilo Code • Gemini CLI • Qwen Code • iFlow • Crush • Crusher • Aider
+Run `regent backup [file]` to download a full backup or `regent restore <file>` to restore one. Use the same [data folder](../docs/ARCHITECTURE.md#persistence) as the running local server. Both commands take `-p <port>`. When to use them: [`docs/UPDATES.md`](../docs/UPDATES.md#upgrading).
 
-Any tool supporting OpenAI/Claude-compatible API works.
+## Other tools
 
----
-
-## 💾 Data Location
-
-- **macOS/Linux**: `~/.regent/db/data.sqlite`
-- **Windows**: `%APPDATA%/regent/db/data.sqlite`
-- **Docker**: `/app/data/db/data.sqlite` (mount `$HOME/.regent` to persist)
-
----
-
-## 📚 Documentation
-
-- **Source**: https://github.com/dev-marzahn/regent
-- **Full README**: [../README.md](../README.md)
+The dashboard's **CLI Tools** page configures more tools than `connect`; the full list and a guide per tool are in [`docs/clients/`](../docs/clients/README.md).
 
 ---
 

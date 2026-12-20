@@ -14,7 +14,7 @@ The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the
 
 ## Commands
 
-Dashboard/gateway (repo root): if `.env` is absent, copy `.env.example` to `.env`. Remove the template `DATA_DIR` or set it to a writable directory. Before building or starting the server, replace both [auth placeholders](docs/ARCHITECTURE.md) with separate, long random values.
+Dashboard/gateway (repo root): before building or starting the server, follow the [From source](README.md#other-ways-to-run) instructions for `.env`. Copy `.env.example` only if `.env` is absent.
 ```bash
 bun install                                                          # or `vp install` (picks bun)
 export PORT=20127 BASE_URL=http://localhost:20127 NEXT_PUBLIC_BASE_URL=http://localhost:20127

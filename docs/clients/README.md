@@ -4,47 +4,36 @@ How to point each supported client tool at Elizabeth's Proxy (`regent`).
 
 Every `/v1` client needs three values:
 
-- **Base URL:** `http://localhost:20128/v1` (or your reverse-proxy / tunnel URL ending in `/v1`; Cline is the one exception and omits `/v1`).
-- **API key:** create one in **Endpoint & Key → Keys** (`New key`, shown as `YOUR_REGENT_API_KEY` in the examples below).
-- **Model name:** `provider/model` (for example `openai/gpt-5` or `cc/claude-sonnet-4-6`), or a combo name from **Combos**. Tools that register Regent as a named provider (OpenCode, Open Claw) prefix it with `regent/` in their own config (`regent/provider/model`).
+- **Base URL:** `http://localhost:20128/v1`, or your LAN, reverse-proxy or tunnel URL ending in `/v1`. Substitute your own host and port.
+- **API key:** create one in **Endpoint & Key → Keys** (**New key**). The guides show it as `YOUR_REGENT_API_KEY`.
+- **Model name:** `provider/model` (for example `cc/claude-sonnet-5-5`), or a combo name from **Combos**. In each example, substitute a chat model your key can call. Keep the `regent/` prefix where the client uses it to select its provider.
 
-When Regent runs on the same machine as the client, **CLI Tools** can write the configuration for you with **Connect** (which becomes **Update** once connected; a backup is kept before every change so **Restore previous** can roll back, and **Disconnect** removes Regent's entries). When Regent runs on another machine or inside Docker, click **Manual config** in the dashboard or copy the config from the tool's page below.
+Use **CLI Tools → Connect** to write files on the machine running Regent. The `/api/cli-tools/*` routes accept only local requests. The dashboard adds `/v1` if missing. Cowork stores the URL it receives, including that suffix from the dashboard. Cline strips the suffix.
+
+When the dashboard detects a connection, it shows **Update** and **Disconnect**. If it reports the tool as not installed, it shows a notice instead of the controls. For a remote or Docker installation, copy the settings from the guide below or use **Manual config** if available.
+
+Regent keeps one rolling backup per existing file. It skips missing files and repeat backups of the same file within five seconds. When available, **Restore previous** restores and consumes all backups for the tool. It doesn't remove files created by **Connect**.
+
+To check a key and model before configuring a tool, send one request (the Anthropic Messages API at `/v1/messages` and the OpenAI Responses API at `/v1/responses` take the same key):
+
+```bash
+curl -sS http://localhost:20128/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_REGENT_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"model":"cc/claude-sonnet-5-5","messages":[{"role":"user","content":"Reply with ok"}]}'
+```
+
+`curl -sS http://localhost:20128/v1/models -H "Authorization: Bearer YOUR_REGENT_API_KEY"` returns a JSON list. Look for the model ID in `data`.
 
 ## Supported `/v1` clients
 
 ### Dashboard Connect (writes local config)
 
-| Tool                   | Config file(s)                                                | Page                               |
-| ---------------------- | ------------------------------------------------------------- | ---------------------------------- |
-| Claude Code            | `~/.claude/settings.json`                                     | [claude.md](claude.md)             |
-| Claude Cowork          | `Claude-3p/configLibrary/<id>.json`                           | [cowork.md](cowork.md)             |
-| Cline                  | `~/.cline/data/globalState.json`, `secrets.json`              | [cline.md](cline.md)               |
-| CodeWhale              | `~/.codewhale/config.toml`                                    | [codewhale.md](codewhale.md)       |
-| Crush                  | `~/.config/crush/crush.json`                                  | [crush.md](crush.md)               |
-| DeepSeek TUI           | `~/.deepseek/config.toml`                                     | [deepseek-tui.md](deepseek-tui.md) |
-| Factory Droid          | `~/.factory/settings.json`                                    | [droid.md](droid.md)               |
-| ForgeCode              | `~/.forge/config.toml`                                        | [forge.md](forge.md)               |
-| Grok Build             | `~/.grok/config.toml`                                         | [grok-build.md](grok-build.md)     |
-| Hermes Agent           | `~/.hermes/config.yaml`, `.env`                               | [hermes.md](hermes.md)             |
-| jcode                  | `~/.jcode/config.toml`, `~/.config/jcode/provider-regent.env` | [jcode.md](jcode.md)               |
-| Kilo Code              | `~/.local/share/kilo/auth.json`                               | [kilo.md](kilo.md)                 |
-| Oh My Pi               | `~/.omp/agent/models.yml`                                     | [omp.md](omp.md)                   |
-| Open Claw              | `~/.openclaw/openclaw.json`                                   | [openclaw.md](openclaw.md)         |
-| OpenAI Codex CLI / App | `~/.codex/config.toml`                                        | [codex.md](codex.md)               |
-| OpenCode               | `~/.config/opencode/opencode.json`                            | [opencode.md](opencode.md)         |
-| Pi (`pi-coding-agent`) | `~/.pi/agent/models.json`                                     | [pi.md](pi.md)                     |
-| Smelt                  | `~/.smelt/config.json`                                        | [smelt.md](smelt.md)               |
+[Claude Code](claude.md) · [Claude Cowork](cowork.md) · [Cline](cline.md) · [CodeWhale](codewhale.md) · [Crush](crush.md) · [DeepSeek TUI](deepseek-tui.md) · [Factory Droid](droid.md) · [ForgeCode](forge.md) · [Grok Build](grok-build.md) · [Hermes Agent](hermes.md) · [jcode](jcode.md) · [Kilo Code](kilo.md) · [Oh My Pi](omp.md) · [Open Claw](openclaw.md) · [OpenAI Codex CLI / App](codex.md) · [OpenCode](opencode.md) · [Pi](pi.md) · [Smelt](smelt.md)
 
 ### Guided setup (configured inside the tool)
 
-| Tool           | How it connects                           | Page                       |
-| -------------- | ----------------------------------------- | -------------------------- |
-| Amp CLI        | Environment variables + CLI flag          | [amp.md](amp.md)           |
-| Continue       | JSON model entry                          | [continue.md](continue.md) |
-| Cursor         | Settings → Models (requires external URL) | [cursor.md](cursor.md)     |
-| GitHub Copilot | VS Code extension                         | [copilot.md](copilot.md)   |
-| Qwen Code      | `~/.qwen/settings.json`                   | [qwen.md](qwen.md)         |
-| Roo            | Roo Settings panel                        | [roo.md](roo.md)           |
+[Amp CLI](amp.md) · [Continue](continue.md) · [Cursor](cursor.md) · [GitHub Copilot](copilot.md) · [Qwen Code](qwen.md) · [Roo](roo.md)
 
 ## Other tools in the dashboard
 
