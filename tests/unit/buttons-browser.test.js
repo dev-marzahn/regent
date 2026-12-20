@@ -1,50 +1,34 @@
-import fs from "node:fs";
-import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { chromium } from "playwright-core";
-import { compile } from "tailwindcss";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
 const h = React.createElement;
 const { Button, IconButton } = await import("@/ui/Button");
 const { CodeBlock } = await import("@/ui/CodeBlock");
 const { CopyButton } = await import("@/ui/CopyButton");
 
-async function buildCss(html) {
-  const tw = fs.readFileSync(path.join(ROOT, "node_modules/tailwindcss/index.css"), "utf8");
-  const elizabeth = fs.readFileSync(path.join(ROOT, "src/app/elizabeth.css"), "utf8");
-  const states = fs.readFileSync(path.join(ROOT, "src/ui/states.css"), "utf8");
-  const compiler = await compile(`${tw}\n${elizabeth}\n${states}`);
-  const classes = new Set();
-  for (const m of html.matchAll(/class="([^"]+)"/g)) {
-    for (const token of m[1].split(/\s+/)) if (token) classes.add(token);
-  }
-  return compiler.build([...classes]);
-}
+const ICON_STUB =
+  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
 
-let browser;
+let ui;
 
 beforeAll(async () => {
-  browser = await chromium.launch();
+  ui = await launchUiBrowser();
 });
 
 afterAll(async () => {
-  await browser?.close();
+  await ui?.close();
 });
 
-async function openMarkup(markup, options = {}) {
-  const css = await buildCss(markup);
-  const context = await browser.newContext({
-    viewport: options.viewport ?? { width: 375, height: 812 },
-    reducedMotion: options.reducedMotion ?? "no-preference",
+function openMarkup(markup, options = {}) {
+  return ui.openPage(markup, {
+    extraCss: ICON_STUB,
+    contextOptions: {
+      viewport: options.viewport ?? { width: 375, height: 812 },
+      reducedMotion: options.reducedMotion ?? "no-preference",
+    },
   });
-  const page = await context.newPage();
-  const iconStub =
-    ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
-  await page.setContent(`<!doctype html><style>${css}\n${iconStub}</style><body>${markup}</body>`);
-  return page;
 }
 
 describe(

@@ -46,7 +46,7 @@ export default function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="font-sans antialiased">
+      <body className="font-sans">
         <ThemeProvider>
           <RuntimeI18nProvider>
             {children}

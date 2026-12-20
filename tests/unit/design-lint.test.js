@@ -244,3 +244,58 @@ describe("design-lint workspace and baseline", () => {
     expect(overLimit.violations[0].hits).toHaveLength(2);
   });
 });
+
+describe("design-lint font-smoothing", () => {
+  it("refuses CSS font-smoothing rules, @apply utilities, Tailwind classes, and inline style props", () => {
+    const css = [
+      "body { -webkit-font-smoothing: antialiased; }",
+      "body { -moz-osx-font-smoothing: grayscale; }",
+      ".a { font-smooth: never; }",
+      ".b { @apply antialiased subpixel-antialiased; }",
+      "/* -webkit-font-smoothing: antialiased; */",
+    ].join("\n");
+    const cssHits = lintFile("src/app/globals.css", css).filter((h) => h.rule === "font-smoothing");
+    expect(cssHits.map((h) => h.line)).toEqual([1, 2, 3, 4, 4]);
+
+    const jsx = [
+      "export function Layout({ children }) {",
+      '  return <body className="font-sans antialiased">',
+      '    <div className="subpixel-antialiased" style={{ WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" }}>',
+      "      {children}",
+      "    </div>",
+      "  </body>;",
+      "}",
+    ].join("\n");
+    const jsxHits = lintFile("src/app/layout.js", jsx).filter((h) => h.rule === "font-smoothing");
+    expect(jsxHits.map((h) => h.line)).toEqual([2, 3, 3, 3]);
+  });
+
+  it("checks font-smoothing across all of src/ including token files and .js files", () => {
+    const root = makeTempDir();
+    const baselinePath = join(root, "baseline.txt");
+    mkdirSync(join(root, "src/app"), { recursive: true });
+    mkdirSync(join(root, "src/shared"), { recursive: true });
+    writeFileSync(
+      join(root, "src/app/globals.css"),
+      "body { font-size: 13px; -webkit-font-smoothing: antialiased; }\n",
+    );
+    writeFileSync(
+      join(root, "src/app/layout.js"),
+      'export default function Layout() { return <body className="font-sans antialiased" />; }\n',
+    );
+    writeFileSync(
+      join(root, "src/shared/Legacy.jsx"),
+      'export const Legacy = () => <span className="subpixel-antialiased" />;\n',
+    );
+
+    const report = runDesignLint({ root, baselinePath });
+    expect(report.exitCode).toBe(1);
+    expect(
+      report.violations.map((v) => `${v.rule} :: ${v.file}`).sort((a, b) => a.localeCompare(b)),
+    ).toEqual([
+      "font-smoothing :: src/app/globals.css",
+      "font-smoothing :: src/app/layout.js",
+      "font-smoothing :: src/shared/Legacy.jsx",
+    ]);
+  });
+});

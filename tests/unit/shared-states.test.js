@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
-import { chromium } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const STYLES = `${read("src/app/elizabeth.css")}\n${read("src/ui/states.css")}`;
 const GUARD = `${stripTypeScriptTypes(read("src/ui/activation.ts"))}\nwindow.guardActivation = guardActivation;`;
 
 const FIXTURE = `
@@ -23,20 +22,20 @@ const FIXTURE = `
   <span id="probe"></span>
 `;
 
-let browser;
+let ui;
 
 beforeAll(async () => {
-  browser = await chromium.launch();
+  ui = await launchUiBrowser();
 });
 
 afterAll(async () => {
-  await browser?.close();
+  await ui?.close();
 });
 
 async function openFixture(contextOptions = {}) {
-  const context = await browser.newContext({ reducedMotion: "reduce", ...contextOptions });
-  const page = await context.newPage();
-  await page.setContent(`<!doctype html><style>${STYLES}</style><body>${FIXTURE}</body>`);
+  const page = await ui.openPage(FIXTURE, {
+    contextOptions: { reducedMotion: "reduce", ...contextOptions },
+  });
   await page.addScriptTag({ type: "module", content: GUARD });
   await page.waitForFunction(() => typeof window.guardActivation === "function");
   await page.evaluate(() => {

@@ -1,24 +1,16 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import tailwindcss from "@tailwindcss/postcss";
-import postcss from "postcss";
-import { chromium } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 
-let browser;
-let compiledCss;
+let ui;
 let harnessBundle;
 
 beforeAll(async () => {
-  const input = `@import "tailwindcss" source("${ROOT}/src/ui");\n${read("src/app/elizabeth.css")}\n${read("src/ui/states.css")}`;
-  const result = await postcss([tailwindcss()]).process(input, {
-    from: path.join(ROOT, "src/app/globals.css"),
-  });
-  compiledCss = result.css;
+  const uiPromise = launchUiBrowser();
 
   const cacheRoot = path.join(ROOT, "node_modules/.cache");
   fs.mkdirSync(cacheRoot, { recursive: true });
@@ -89,22 +81,20 @@ beforeAll(async () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  browser = await chromium.launch();
+  ui = await uiPromise;
 });
 
 afterAll(async () => {
-  await browser?.close();
+  await ui?.close();
 });
 
 async function openDemo(
   name,
   { reducedMotion = "no-preference", viewport = { width: 1280, height: 720 } } = {},
 ) {
-  const context = await browser.newContext({ reducedMotion, viewport });
-  const page = await context.newPage();
-  await page.setContent(
-    `<!doctype html><style>${compiledCss}</style><body><div id="root"></div><span id="probe"></span></body>`,
-  );
+  const page = await ui.openPage('<div id="root"></div><span id="probe"></span>', {
+    contextOptions: { reducedMotion, viewport },
+  });
   await page.addScriptTag({ content: harnessBundle });
   await page.evaluate((n) => window.mountDemo(n), name);
   return page;
