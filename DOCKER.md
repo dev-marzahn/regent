@@ -1,37 +1,18 @@
 # Docker
 
-Run Elizabeth's Proxy (`regent`) in a container. Published image: [`ghcr.io/dev-marzahn/regent`](https://github.com/dev-marzahn/regent/pkgs/container/regent) (built by `.github/workflows/docker-publish.yml`) — multi-platform `linux/amd64` + `linux/arm64`.
-
----
-
-New images publish only to `ghcr.io/dev-marzahn/regent`. Old tags stay at the previous location. To receive updates, change only the image name.
+Run Elizabeth's Proxy (`regent`) in a container. Published image: [`ghcr.io/dev-marzahn/regent`](https://github.com/dev-marzahn/regent/pkgs/container/regent), for `linux/amd64` and `linux/arm64`.
 
 ## Quick start
 
-```bash
-docker run -d --name regent -p 127.0.0.1:20128:20128 \
-  -e INITIAL_PASSWORD='pick-a-real-password' \
-  -e JWT_SECRET="$(openssl rand -hex 32)" \
-  -v regent-data:/app/data \
-  ghcr.io/dev-marzahn/regent:102
-```
-
-This binds to localhost only (replace `127.0.0.1:20128:20128` with `20128:20128` to expose it on your LAN). Wait a few seconds for startup (`curl http://localhost:20128/api/health` returns `200`). Open <http://localhost:20128/dashboard> and sign in with the `INITIAL_PASSWORD` you set above. The OpenAI-compatible endpoint is at `http://localhost:20128/v1`.
-
-See [`README.md`](README.md#quick-start-5-minutes) for the full 5-minute walkthrough (login, add a provider, create an API key, send a first request with `curl`).
-
-> [!IMPORTANT]
-> Provider credentials are encrypted at rest. On first start the key is generated into `/app/data/credentials.key`. **Back up `credentials.key` together with the database**: without it, stored credentials cannot be decrypted. To supply the key yourself, pass `-e CREDENTIALS_KEY="$(openssl rand -base64 32)"`. More in [`docs/SECURITY.md`](docs/SECURITY.md).
+The `docker run` command, first login and first request are in the [README quick start](README.md#quick-start-5-minutes). Pointing clients at the container: [`docs/clients/`](docs/clients/README.md).
 
 ## Docker Compose
 
-Set `INITIAL_PASSWORD` and `JWT_SECRET` in `.env` (or export them in your shell), then start with [`docker-compose.yml`](docker-compose.yml). Any other variables you add to `.env` (such as `CREDENTIALS_KEY` or `ALLOWED_HOSTS`) are passed to the container automatically. The Compose file binds `127.0.0.1:20128:20128` by default (drop the `127.0.0.1:` prefix if you expose it on a LAN or to a remote reverse proxy) and maps its `regent-data` volume to `name: 9router-data` so existing Compose installs keep their stored data.
+For a fresh install, create a private `.env` beside [`docker-compose.yml`](docker-compose.yml). **Edit an existing file in place**, preserving `CREDENTIALS_KEY` and other secrets. Set `INITIAL_PASSWORD` to a unique password and `JWT_SECRET` to a long random value (`openssl rand -hex 32`), or export those two variables in your shell.
+
+Compose passes `.env` entries to the container unless `environment` overrides them. It fixes `DATA_DIR`, `PORT`, `HOSTNAME` and `NODE_ENV`, and takes the password and session secret from the shell in preference to `.env`. The published port binds to `127.0.0.1:20128`.
 
 ```bash
-cat <<EOF > .env
-INITIAL_PASSWORD=pick-a-real-password
-JWT_SECRET=$(openssl rand -hex 32)
-EOF
 docker compose up -d
 ```
 
@@ -46,74 +27,42 @@ docker rm -f regent          # remove
 
 ## Data persistence
 
-The image sets `DATA_DIR=/app/data` by default. Mount either a named volume (`-v regent-data:/app/data`) or a host directory (`-v "$HOME/.regent:/app/data"`). In [`docker-compose.yml`](docker-compose.yml), the `regent-data` volume deliberately keeps `name: 9router-data` so existing Compose installs mount their existing data volume without a migration.
+The image sets `DATA_DIR=/app/data`. Mount either a named volume (`-v regent-data:/app/data`) or a host directory (`-v "$HOME/.regent:/app/data"`). In [`docker-compose.yml`](docker-compose.yml), the `regent-data` volume is named `9router-data`, so Compose installs made under the 9Router name keep their data volume.
 
-Data layout under `$DATA_DIR/`:
-
-```text
-$DATA_DIR/
-├── credentials.key           # AES-256-GCM key for encrypted credentials (back up with db/)
-├── db/
-│   ├── data.sqlite           # main SQLite database
-│   └── backups/              # auto backups
-└── ...                       # certs, logs, runtime configs
-```
-
-## Environment variables
-
-Common production variables (see [`.env.example`](.env.example) and [`docs/SECURITY.md`](docs/SECURITY.md) for the full list):
-
-```bash
-docker run -d --name regent -p 20128:20128 \
-  -e INITIAL_PASSWORD='pick-a-real-password' \
-  -e JWT_SECRET="$(openssl rand -hex 32)" \
-  -e MACHINE_ID_SALT="$(openssl rand -hex 32)" \
-  -e ALLOWED_HOSTS='regent.example.com' \
-  -v regent-data:/app/data \
-  ghcr.io/dev-marzahn/regent:102
-```
+See [data layout](docs/ARCHITECTURE.md#persistence), [environment variables](docs/ARCHITECTURE.md#environment) and [example values](.env.example).
 
 ## Optional Headroom sidecar
 
-The Regent image does not bundle Python or Headroom. To use Headroom in Docker, run it as a separate service and set `HEADROOM_URL`:
+To add Headroom to the Compose setup, save this as `headroom.yml` beside `docker-compose.yml`:
 
 ```yaml
 services:
   regent:
-    image: ghcr.io/dev-marzahn/regent:102
-    ports:
-      - "127.0.0.1:20128:20128"
-    volumes:
-      - regent-data:/app/data
     environment:
-      INITIAL_PASSWORD: ${INITIAL_PASSWORD:?Set INITIAL_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       HEADROOM_URL: http://headroom:8787
     depends_on:
       - headroom
-
   headroom:
     image: ghcr.io/chopratejas/headroom:latest
-    ports:
-      - "127.0.0.1:8787:8787"
-
-volumes:
-  regent-data:
 ```
 
-In the dashboard, open **Token Saver** → **Headroom**, confirm the URL is `http://headroom:8787`, recheck status, and enable Headroom.
+```bash
+docker compose -f docker-compose.yml -f headroom.yml up -d
+```
+
+In the dashboard, open **Token Saver**, check that **Headroom server** → **Address** is `http://headroom:8787`, click **Check again**, and turn on **Compress the whole conversation**.
 
 If Headroom runs on the Docker host instead of as a sidecar, use `http://host.docker.internal:8787` on macOS/Windows. On Linux, add `--add-host=host.docker.internal:host-gateway` or the equivalent Compose `extra_hosts` entry.
 
 ## Image tags and updates
 
-Tags follow [epoch semver](https://antfu.me/posts/epoch-semver): `:102` tracks the latest release in major 102 without breaking changes (recommended), `:102.9` tracks patches of 102.9, `:102.9.0` pins an exact release, and `:latest` tracks the newest stable release across majors. Details and automated update options are in [`docs/UPDATES.md`](docs/UPDATES.md).
+Follow the [upgrade steps](docs/UPDATES.md#upgrading) and [choose a tag](docs/UPDATES.md#docker-image-tags). For the README setup, pull the image before removing the container:
 
 ```bash
-docker pull ghcr.io/dev-marzahn/regent:102
-docker rm -f regent
-# re-run your docker run command (keeping the same volume)
+docker pull ghcr.io/dev-marzahn/regent:102 && docker rm -f regent
 ```
+
+Repeat your `docker run` command with the chosen image, the same volume and the same secrets.
 
 ---
 
@@ -140,30 +89,16 @@ docker build \
   -t regent .
 ```
 
-### Publish (automatic via CI)
+### Publishing
 
-Push a Docker-safe semver git tag `vX.Y.Z` (or a prerelease such as `vX.Y.Z-rc.1`) → GitHub Actions builds `linux/amd64` and `linux/arm64` on native runners, health-checks each platform image, verifies the resulting manifest and `/api/health`, then publishes:
+See [release steps and gates](CLAUDE.md#conventions--gotchas). The [publish workflow](.github/workflows/docker-publish.yml) builds and health-checks each platform image on a native runner, then publishes and checks the multi-platform manifest.
 
-- `ghcr.io/dev-marzahn/regent:X.Y.Z`, `:X.Y`, `:X`, and `:latest` (for stable releases)
+To republish an existing tag, run the workflow by hand (`Build and Push Docker Image`) with `release_tag` (for example `v102.9.0`). With `promote_latest` on, the floating tags move too, under the same highest-release rule. A manual run writes no GitHub release notes.
 
-The `v` prefix is used only for the git tag; image tags omit it. A stable tag push promotes `latest` and its major/minor floating tags; prereleases publish only their numbered tag unless `promote_latest` is explicitly enabled. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed.
-
-The workflow rejects SemVer build metadata such as `v102.9.0+build.7` because the `+` form is not a valid Docker image tag. The git tag and both `package.json` versions (`package.json` and `cli/package.json`) must match exactly.
+To pull by digest, set `REGENT_DIGEST` to the verified digest including `sha256:`:
 
 ```bash
-# Prepare release commit and tag (recommended)
-vp run release 102.9.0
-git push && git push origin v102.9.0
+docker pull "ghcr.io/dev-marzahn/regent@${REGENT_DIGEST:?Set REGENT_DIGEST}"
 ```
 
-To republish or roll back an existing tag, run the `Build and Push Docker Image` workflow manually with `release_tag` (for example `v102.9.0`) and `promote_latest: false` (set `promote_latest: true` only for a deliberate rollback or recovery of `latest`). Recovery runs keep the selected tag's application source while using the Dockerfile from the workflow revision. Pushing a git tag does not automatically create a GitHub Release; see [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) and [`docs/UPDATES.md`](docs/UPDATES.md) for the full release and tag policy.
-
-Numbered image tags are mutable because a republish can replace their manifest. For a deployment that must be immutable, pin the image digest instead:
-
-```bash
-docker pull ghcr.io/dev-marzahn/regent@sha256:<verified-digest>
-```
-
-GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission; no extra secrets are needed. Optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` override the default package mirrors used by the CI Docker build.
-
-Workflow: `.github/workflows/docker-publish.yml`
+GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission; no extra secrets are needed. Optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` override the package mirrors of the CI Docker build.

@@ -1,12 +1,6 @@
 # Claude Cowork
 
-Point Claude Desktop's third-party inference mode (Cowork) at Elizabeth's Proxy (`regent`).
-
-## Connection
-
-- **Base URL:** `http://localhost:20128/v1` (`inferenceGatewayBaseUrl`).
-- **API key:** Create a key in **Endpoint & Key → Keys** and set it as `inferenceGatewayApiKey`.
-- **Model naming:** `provider/model` (for example `cc/claude-sonnet-4-6`) or a combo name, listed as `{ "name": "<model>" }` objects in `inferenceModels`.
+Point Claude Desktop's third-party inference mode (Cowork) at Elizabeth's Proxy (`regent`). Base URL, API key and model names: [Client Tools](README.md).
 
 ## Configuration
 
@@ -22,29 +16,20 @@ Point Claude Desktop's third-party inference mode (Cowork) at Elizabeth's Proxy 
   "inferenceGatewayApiKey": "YOUR_REGENT_API_KEY",
   "inferenceModels": [
     {
-      "name": "cc/claude-sonnet-4-6"
+      "name": "cc/claude-sonnet-5-5"
     }
   ]
 }
 ```
 
-Alongside those gateway fields, **Connect** also merges Cowork's 3p runtime flags (`coworkEgressAllowedHosts: ["*"]`, `disabledBuiltinTools: []`, `isLocalDevMcpEnabled: true`, `isDesktopExtensionEnabled: true`, `isDesktopExtensionDirectoryEnabled: true`, `isDesktopExtensionSignatureRequired: false`, `isClaudeCodeForDesktopEnabled: true`, `disableEssentialTelemetry: true`, `disableNonessentialTelemetry: true`, `disableNonessentialServices: true`). When MCP plugins are enabled in the dashboard, it also writes `managedMcpServers` into `configLibrary/<appliedId>.json` and sets `operonSkipMcpApprovals` in `Claude-3p/config.json`.
+Alongside those gateway fields, **Connect** also merges Cowork's 3p runtime flags (`coworkEgressAllowedHosts: ["*"]`, `disabledBuiltinTools: []`, `isLocalDevMcpEnabled: true`, `isDesktopExtensionEnabled: true`, `isDesktopExtensionDirectoryEnabled: true`, `isDesktopExtensionSignatureRequired: false`, `isClaudeCodeForDesktopEnabled: true`, `disableEssentialTelemetry: true`, `disableNonessentialTelemetry: true`, `disableNonessentialServices: true`). When MCP plugins are enabled in the dashboard, it also writes `managedMcpServers` into `configLibrary/<appliedId>.json`.
 
-**Disconnect** removes `inferenceProvider`, `inferenceGatewayBaseUrl`, `inferenceGatewayApiKey`, `inferenceModels`, `managedMcpServers`, and any of those runtime flags that still hold the exact values **Connect** wrote, then clears `operonSkipMcpApprovals`. **Restore previous** restores the backup saved before the last change.
+**Disconnect** removes `inferenceProvider`, `inferenceGatewayBaseUrl`, `inferenceGatewayApiKey`, `inferenceModels`, `managedMcpServers`, and any of those runtime flags that still hold the exact values **Connect** wrote.
 
-## Test
-
-```bash
-curl -sS http://localhost:20128/v1/messages \
-  -H "x-api-key: YOUR_REGENT_API_KEY" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "content-type: application/json" \
-  -d '{"model":"cc/claude-sonnet-4-6","max_tokens":32,"messages":[{"role":"user","content":"Reply with ok"}]}'
-```
+Check `operonSkipMcpApprovals` in `Claude-3p/config.json`. **Connect** tries to set it for enabled plugins and **Disconnect** tries to reset it to `{}`. Both can report success even if this file contains invalid JSON and the approvals stay unchanged.
 
 ## Known limits
 
 - You must quit and reopen Claude Desktop after every **Connect**, **Update**, or **Disconnect** for changes to take effect.
 - Local MCP bridge plugins point at `http://localhost:20128/api/mcp/<name>/sse` and require Regent to run locally on the same machine.
 - Switching Claude Desktop to `"deploymentMode": "3p"` disables first-party Anthropic cloud features until reverted in `claude_desktop_config.json`.
-- Dashboard **Connect** is local-only (`/api/cli-tools/*`).

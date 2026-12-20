@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import fs from "node:fs";
 import path from "node:path";
+import { marked } from "marked";
 import { CLI_TOOLS } from "@/shared/constants/cliTools.js";
 import { hasManual, manualFiles } from "@/app/(dashboard)/dashboard/cli-tools/connect/manual.ts";
 
@@ -8,7 +9,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const CLIENTS_DIR = path.join(ROOT, "docs", "clients");
 
 const NON_V1_TOOLS = new Set(["devin", "opendesign"]);
-const REQUIRED_HEADINGS = ["## Connection", "## Configuration", "## Test", "## Known limits"];
+const REQUIRED_HEADINGS = ["Configuration", "Known limits"];
 const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{16,}\b/,
   /\bsk_[A-Za-z0-9_-]{16,}\b/,
@@ -26,7 +27,7 @@ const ALLOWED_URL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const BASE_URL = "http://localhost:20128/v1";
 const PLACEHOLDER_KEY = "YOUR_REGENT_API_KEY";
-const DEFAULT_MODEL = "cc/claude-sonnet-4-6";
+const DEFAULT_MODEL = "cc/claude-sonnet-5-5";
 
 const SAMPLE_OVERRIDES = {
   claude: {
@@ -38,7 +39,7 @@ const SAMPLE_OVERRIDES = {
       haiku: "cc/claude-haiku-4-5-20251001",
     },
   },
-  codex: { models: ["cx/gpt-5-codex"] },
+  codex: { models: ["cx/gpt-6.2-astra"] },
   "deepseek-tui": { models: ["deepseek/deepseek-chat"] },
 };
 
@@ -59,14 +60,6 @@ const v1ToolIds = Object.keys(CLI_TOOLS).filter((id) => !NON_V1_TOOLS.has(id));
 
 function readClientFile(filename) {
   return fs.readFileSync(path.join(CLIENTS_DIR, filename), "utf8");
-}
-
-function sectionBody(markdown, heading) {
-  const start = markdown.indexOf(heading);
-  if (start === -1) return "";
-  const rest = markdown.slice(start + heading.length);
-  const nextHeading = rest.search(/\n## /);
-  return nextHeading === -1 ? rest : rest.slice(0, nextHeading);
 }
 
 function findDisallowedHosts(markdown) {
@@ -111,44 +104,103 @@ function renderGuideCodeBlock(code) {
     .trim();
 }
 
+const FENCED_CURL_LINE_PATTERN = /^\s*(?:\$\s+)?curl\b/m;
+const README_LINK_PATTERN = /(?:^|\/)README\.md(?:$|[?#])/i;
+const README_FACTS = [
+  ["Base URL", BASE_URL],
+  ["API key", PLACEHOLDER_KEY],
+  ["Model name", "provider/model"],
+];
+
+function collectTokens(rootTokens) {
+  const tokens = [];
+  void marked.walkTokens(rootTokens, (token) => {
+    tokens.push(token);
+  });
+  return tokens;
+}
+
+function hasFactBullet(tokens, label, value) {
+  return tokens.some(
+    (token) =>
+      token.type === "list_item" &&
+      token.text.startsWith(`**${label}:**`) &&
+      collectTokens(token.tokens?.slice(0, 1) ?? []).some(
+        (child) => child.type === "codespan" && child.text === value,
+      ),
+  );
+}
+
+function readmeLinksInIntro(rootTokens) {
+  const firstSectionIndex = rootTokens.findIndex((t) => t.type === "heading" && t.depth === 2);
+  const introTokens = collectTokens(
+    firstSectionIndex === -1 ? rootTokens : rootTokens.slice(0, firstSectionIndex),
+  );
+  return introTokens.filter((t) => t.type === "link" && README_LINK_PATTERN.test(t.href));
+}
+
+function missingClientPageRequirements(markdown) {
+  const rootTokens = marked.lexer(markdown);
+  const tokens = collectTokens(rootTokens);
+  const headings = new Set(
+    tokens.filter((t) => t.type === "heading" && t.depth === 2).map((t) => t.text.trim()),
+  );
+  const missing = REQUIRED_HEADINGS.filter((h) => !headings.has(h)).map((h) => `missing ## ${h}`);
+  const sharedFactsLinks = readmeLinksInIntro(rootTokens);
+  if (sharedFactsLinks.length === 0) {
+    missing.push("missing shared-facts link to README.md");
+  }
+  for (const link of sharedFactsLinks) {
+    if (link.href !== "README.md") {
+      missing.push(`non-plain README.md link: ${link.href}`);
+    }
+  }
+  return missing;
+}
+
+function missingReadmeRequirements(markdown) {
+  const tokens = collectTokens(marked.lexer(markdown));
+  const missing = README_FACTS.filter(([label, value]) => !hasFactBullet(tokens, label, value)).map(
+    ([label]) => `missing ${label} bullet`,
+  );
+  const hasFencedCurl = tokens.some(
+    (t) =>
+      t.type === "code" && t.codeBlockStyle !== "indented" && FENCED_CURL_LINE_PATTERN.test(t.text),
+  );
+  if (!hasFencedCurl) missing.push("missing fenced test block");
+  return missing;
+}
+
 describe("docs/clients coverage", () => {
-  it("lists only real CLI_TOOLS ids in the non-/v1 allow-list", () => {
-    const unknown = [...NON_V1_TOOLS].filter((id) => !(id in CLI_TOOLS));
-    expect(unknown).toEqual([]);
-  });
-
-  it("has a page for every /v1 tool in CLI_TOOLS", () => {
-    const missing = v1ToolIds.filter((id) => !fs.existsSync(path.join(CLIENTS_DIR, `${id}.md`)));
-    expect(missing).toEqual([]);
-  });
-
-  it("has no orphan pages outside CLI_TOOLS and README.md", () => {
+  it("covers every /v1 tool in docs/clients and links it from docs/clients/README.md", () => {
     const expected = new Set(["README.md", ...v1ToolIds.map((id) => `${id}.md`)]);
     const actual = fs.readdirSync(CLIENTS_DIR).filter((f) => f.endsWith(".md"));
-    const unexpected = actual.filter((f) => !expected.has(f));
-    expect(unexpected).toEqual([]);
-  });
-
-  it("links every /v1 client page from docs/clients/README.md", () => {
     const readme = readClientFile("README.md");
-    const unlinked = v1ToolIds.filter((id) => !readme.includes(`(${id}.md)`));
-    expect(unlinked).toEqual([]);
+
+    expect({
+      unknownNonV1Tools: [...NON_V1_TOOLS].filter((id) => !(id in CLI_TOOLS)),
+      missingClientPages: v1ToolIds.filter(
+        (id) => !fs.existsSync(path.join(CLIENTS_DIR, `${id}.md`)),
+      ),
+      orphanClientPages: actual.filter((f) => !expected.has(f)),
+      unlinkedInReadme: v1ToolIds.filter((id) => !readme.includes(`(${id}.md)`)),
+    }).toEqual({
+      unknownNonV1Tools: [],
+      missingClientPages: [],
+      orphanClientPages: [],
+      unlinkedInReadme: [],
+    });
   });
 
-  it("includes required sections and labelled Connection bullets on every client page", () => {
+  it("includes required sections and a README.md link on every client page", () => {
     for (const id of v1ToolIds) {
-      const content = readClientFile(`${id}.md`);
-      for (const heading of REQUIRED_HEADINGS) {
-        expect(content, `${id}.md missing ${heading}`).toContain(heading);
-      }
-      const connection = sectionBody(content, "## Connection");
-      expect(connection, `${id}.md missing Base URL bullet`).toMatch(/^- \*\*Base URL:\*\*/m);
-      expect(connection, `${id}.md missing API key bullet`).toMatch(/^- \*\*API key:\*\*/m);
-      expect(connection, `${id}.md missing Model naming bullet`).toMatch(
-        /^- \*\*Model naming:\*\*.*provider\/model/m,
-      );
-      expect(content, `${id}.md missing fenced test block`).toMatch(/## Test[\s\S]*?```/);
+      const issues = missingClientPageRequirements(readClientFile(`${id}.md`));
+      expect(issues, `${id}.md layout issues`).toEqual([]);
     }
+  });
+
+  it("documents shared connection facts and a fenced test block in docs/clients/README.md", () => {
+    expect(missingReadmeRequirements(readClientFile("README.md"))).toEqual([]);
   });
 
   it("matches manualFiles output for every tool with a manual builder", () => {
