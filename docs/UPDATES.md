@@ -2,33 +2,31 @@
 
 ## Upgrading
 
-Back up before every update. A restore puts the database and `credentials.key` back together; one without the other leaves stored secrets unreadable.
-
-1. **Back up.** In the dashboard: **Settings → Backup → Download full backup**. With the CLI: `regent backup regent-backup.tar.gz`, which works only on the machine that runs the server, with the same data folder (`-p <port>` if it isn't on 20128). Docker installs use the dashboard. The archive holds your secrets: keep it private.
-2. **Update.** Pull the new image tag, or reinstall the CLI by hand (see below).
-3. **Read the release notes** of the version you move to, on its [GitHub release](https://github.com/dev-marzahn/regent/releases). Releases after v102.9.0 end with an **Upgrade notes** section: the manual steps for that release, or "none". Older releases have none. When you skip versions, read each one in between.
+1. **Read the [GitHub release notes](https://github.com/dev-marzahn/regent/releases)** for the target version and each intervening release. Check **Upgrade notes** for manual steps.
+2. **Back up.** Use **Settings → Backup → Download full backup** or the [local CLI](../cli/README.md#backup-and-restore). Keep the archive private: it can contain both encrypted secrets and their keys.
+3. **Update.** [Replace the Docker container](../DOCKER.md#image-tags-and-updates) or [reinstall the CLI](#cli-and-tray).
 4. **Check.** Open the dashboard, look at **Providers** and **Usage** in the sidebar, and send one test request.
 
-To roll back, stop the new version and start the old image tag. If the data needs to go back too, restore the backup: **Settings → Backup → Restore full backup**, or `regent restore regent-backup.tar.gz`. A restore replaces the database and credentials key, so anything changed since the backup is lost. A version from before the Backup section has neither; put the backed-up data folder, including `credentials.key`, back by hand instead.
+To roll back, stop the updated instance and run the previous version. To revert the database too, use **Settings → Backup → Restore full backup** or the [CLI restore command](../cli/README.md#backup-and-restore). You lose database changes since the backup. The archive is not a copy of the [data folder](ARCHITECTURE.md#persistence).
+
+In file mode, restore reinstates the archived key files. If you set `CREDENTIALS_KEY` on the target, restore leaves your keys alone. Supply the [matching keys](SECURITY.md#encryption-at-rest) before restoring or the server rejects an archive that needs them.
 
 ## Update notice
 
-The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. Only the version list is fetched; nothing about your install is sent. Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
+The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list; the only thing about your install it sends is the running version, in its `User-Agent`. Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
 
 ## Docker image tags
 
-New images (amd64 + arm64) publish only to `ghcr.io/dev-marzahn/regent`. Old tags stay at the previous location. To receive updates, change only the image name.
-
-Versions use [epoch semver](https://antfu.me/posts/epoch-semver), so the major is a number like `100`.
+Images are published to `ghcr.io/dev-marzahn/regent`. Versions use [epoch semver](https://antfu.me/posts/epoch-semver), so the major is a number like `100`.
 
 | Tag | Tracks |
 | --- | --- |
-| `100.2.3` | exactly that release, never moves |
+| `100.2.3` | that release version; a republish can change its manifest. For immutable contents, [pin a digest](../DOCKER.md#publishing). |
 | `100.2` | the newest patch of 100.2 |
 | `100` | the newest release within major 100: new features, no breaking changes (recommended) |
 | `latest` | the newest stable release, including new majors that may need manual steps |
-| `nightly` | the latest `master` commit that passed the nightly heavy test and browser smoke suites |
-| `canary` | the latest `master` build, published on every merge before nightly tests run |
+| `nightly` | the last image promoted after nightly tests; the Git prerelease can be ahead if no matching canary image was available |
+| `canary` | the latest published `master` build, without a nightly test requirement |
 
 Prereleases (`100.3.0-rc.1`) get only their own tag.
 
@@ -39,7 +37,7 @@ To update automatically, pin a floating tag (`:100`) and let a watcher pull it:
 
 ## Redeploy webhook
 
-If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow ("same major" or "any newer"), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one running. "Send test" calls it with `"event":"regent.test"`.
+If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow (**Same major** or **Any newer**), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one running. "Send test" calls it with `"event":"regent.test"`.
 
 ### Example: Coolify
 
@@ -50,10 +48,10 @@ If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy
 
 ### Rules for the hook
 
-- The hook URL and token are stored as secrets: they're never shown in the dashboard again, never returned by the API (only its host), and left out of backups.
-- It must be `https`. Plain `http` is accepted only for local network addresses (private IPs, `localhost`, `*.local`, `*.lan`, `*.internal`, single-label hostnames).
+- **Full backups include the saved hook URL and token.** The [JSON export](SECURITY.md#what-is-not-encrypted-at-rest) omits them. After saving, check the host in the dashboard; keep the full URL and token in a secret manager.
+- It must be `https`. Plain `http` is accepted only for local network addresses (private IPs, `localhost`, `*.localhost`, `*.local`, `*.lan`, `*.internal`, `*.home.arpa`, single-label hostnames).
 - Redirects are not followed.
 
 ## CLI and tray
 
-The `regent` CLI launcher and tray don't update themselves yet; reinstall the new version by hand.
+The `regent` CLI launcher and tray don't update themselves: reinstall the new version by hand ([`cli/README.md`](../cli/README.md#install)).
