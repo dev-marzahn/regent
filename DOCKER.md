@@ -93,7 +93,7 @@ docker build \
 
 See [release steps and gates](CLAUDE.md#conventions--gotchas). The [publish workflow](.github/workflows/docker-publish.yml) builds and health-checks each platform image on a native runner, then publishes and checks the multi-platform manifest.
 
-To republish an existing tag, run the workflow by hand (`Build and Push Docker Image`) with `release_tag` (for example `v102.9.0`). With `promote_latest` on, the floating tags move too, under the same highest-release rule. A manual run writes no GitHub release notes.
+To republish an existing tag, run the workflow by hand (`Build and Push Docker Image`) with `release_tag` (for example `v102.9.0`). With `promote_latest` on, the floating tags move too, under the same highest-release rule. Manual runs and prerelease tag pushes publish the image without creating or editing a GitHub Release.
 
 To pull by digest, set `REGENT_DIGEST` to the verified digest including `sha256:`:
 
