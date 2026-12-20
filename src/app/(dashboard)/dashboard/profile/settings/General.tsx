@@ -655,7 +655,7 @@ export function About() {
         title="Stop Elizabeth's Proxy"
         hint="Shuts down the gateway and this dashboard. Nothing can use it until you start it again."
       >
-        <Button size="sm" variant="danger" icon="power_settings_new" onClick={() => setStop(true)}>
+        <Button size="sm" variant="dangerTonal" icon="power_settings_new" onClick={() => setStop(true)}>
           Stop
         </Button>
       </SettingRow>

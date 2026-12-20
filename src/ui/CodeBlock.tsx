@@ -50,7 +50,7 @@ export function CodeBlock({
           {meta}
           <div className="ml-auto flex items-center gap-1">
             {actions}
-            {copy != null && <CopyButton value={copy} label={copyLabel} />}
+            {copy != null && <CopyButton value={copy} label={copyLabel} size="md" />}
           </div>
         </div>
       )}

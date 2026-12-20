@@ -160,7 +160,7 @@ export function Overview({
                     </Button>
                     <Button
                       size="sm"
-                      variant="danger"
+                      variant="dangerTonal"
                       icon="delete"
                       disabled={busy}
                       onClick={() =>

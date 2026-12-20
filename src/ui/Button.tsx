@@ -1,113 +1,166 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { guardActivation, guardKeyActivation } from "./activation";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
-type Variant = "primary" | "secondary" | "ghost" | "inverse" | "danger";
-type Size = "sm" | "md";
+const BASE =
+  "ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent font-medium [--button-xs:var(--target-dense)] [--button-s:calc(var(--target-dense)+var(--space-8))] [--button-m:calc(var(--target-dense)+var(--space-24))] [--ui-layer-inset:calc(var(--hairline)*-1)] [--ui-target:var(--target-touch)] lg:[--ui-target:var(--target-dense)]";
+const LABEL =
+  "text-[length:var(--type-label-large-touch-size)] leading-[var(--type-label-large-touch-line-height)] lg:text-[length:var(--type-label-large-dense-size)] lg:leading-[var(--type-label-large-dense-line-height)]";
+const TITLE =
+  "text-[length:var(--type-title-medium-touch-size)] leading-[var(--type-title-medium-touch-line-height)] lg:text-[length:var(--type-title-medium-dense-size)] lg:leading-[var(--type-title-medium-dense-line-height)]";
+const HIT =
+  "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
+const ARC =
+  "size-[var(--icon-inline)] rounded-pill border-[length:var(--icon-stroke)] border-current border-e-transparent";
 
-const VARIANTS: Record<Variant, string> = {
-  primary: "group/primary rounded-full bg-accent text-accent-fg shadow-warm hover:bg-accent-hover",
-  secondary:
-    "border border-border-strong bg-surface text-text hover:bg-surface-2 dark:border-border",
-  ghost: "text-text-muted hover:bg-surface-2 hover:text-text",
-  inverse: "bg-inverse text-inverse-fg hover:opacity-90",
-  danger: "border border-danger-border bg-danger-soft text-danger-text hover:bg-danger/15",
-};
-// Primary is a pill ending in an arrow chip: tighter right padding hugs the chip.
-const PRIMARY_SIZES: Record<Size, string> = { sm: "!pr-1", md: "!pr-1.5" };
-const SIZES: Record<Size, string> = {
-  sm: "h-8 max-md:h-10 gap-1.5 rounded-lg px-3 text-xs",
-  md: "h-9 max-md:h-10 gap-2 rounded-lg px-4 text-[13px]",
-};
+const ROUND = "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var(--radius-medium)]";
+const ROUND_LG =
+  "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var(--radius-brand-lg)]";
+const SQ_LG = "[--ui-rest-radius:var(--radius-brand-lg)] [--ui-press-radius:var(--radius-medium)]";
+const SM_H = "h-[var(--button-xs)] [--ui-btn-h:var(--button-xs)] px-3 gap-1";
+const MD_H = "h-[var(--button-s)] [--ui-btn-h:var(--button-s)] px-4 gap-2";
+const LG_H = "h-[var(--button-m)] [--ui-btn-h:var(--button-m)] px-6 gap-2";
+
+export const BUTTON_SIZES = {
+  sm: { cls: `${SM_H} ${LABEL}`, chip: "size-6", pad: "pe-1", icon: 20 },
+  md: { cls: `${MD_H} ${LABEL}`, chip: "size-7", pad: "pe-1.5", icon: 20 },
+  lg: { cls: `${LG_H} ${TITLE}`, chip: "size-10", pad: "pe-2", icon: 24 },
+} as const;
+export const ICON_WIDTHS = {
+  sm: { uniform: "w-8", narrow: "w-7", wide: "w-10" },
+  md: { uniform: "w-10", narrow: "w-8", wide: "w-13" },
+  lg: { uniform: "w-14", narrow: "w-12", wide: "w-18" },
+} as const;
+const RADII = {
+  sm: { round: ROUND, square: "" },
+  md: { round: ROUND, square: "" },
+  lg: { round: ROUND_LG, square: SQ_LG },
+} as const;
+const VARIANTS = {
+  primary: "bg-accent text-accent-fg ui-disabled-contained",
+  tonal: "bg-accent-container text-on-accent-container ui-disabled-contained",
+  secondary: "border-border-strong text-text ui-disabled-outlined",
+  ghost: "text-text ui-disabled-text",
+  inverse: "bg-inverse text-inverse-fg ui-disabled-contained",
+  danger: "bg-danger text-on-danger ui-disabled-contained",
+  dangerTonal: "bg-danger-container text-on-danger-container ui-disabled-contained",
+} as const;
+const SEC_ON =
+  "border-transparent bg-inverse text-inverse-fg [--ui-disabled-bg:var(--ui-disabled-container)] [--ui-disabled-border:transparent]";
+const ICON_TOGGLE = {
+  ghost: { off: "", on: "text-accent-text", onShape: "round" },
+  primary: { off: "bg-surface-2 text-text", on: "", onShape: "square" },
+  tonal: { off: "bg-surface-2 text-text", on: "", onShape: "square" },
+  secondary: { off: "", on: SEC_ON, onShape: "square" },
+} as const;
+
+export type ButtonVariant = keyof typeof VARIANTS;
+export type ButtonSize = keyof typeof BUTTON_SIZES;
+type ToggleVariant = keyof typeof ICON_TOGGLE;
+const isToggle = (v: ButtonVariant): v is ToggleVariant => v in ICON_TOGGLE;
+
+function resolveToggle(
+  variant: ButtonVariant,
+  pressed: boolean | undefined,
+  shape: "round" | "square",
+  fallbackPressed: ButtonProps["aria-pressed"],
+) {
+  if (pressed === undefined || !isToggle(variant)) {
+    return { cls: "", shape, on: false, ariaPressed: fallbackPressed };
+  }
+  const spec = ICON_TOGGLE[variant];
+  return {
+    cls: pressed ? spec.on : spec.off,
+    shape: pressed && spec.onShape === "square" ? ("square" as const) : shape,
+    on: pressed,
+    ariaPressed: pressed,
+  };
+}
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+  ref?: Ref<HTMLButtonElement>;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  shape?: "round" | "square";
   icon?: string;
   trailingIcon?: string;
   loading?: boolean;
+  iconOnly?: boolean;
   children?: ReactNode;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  {
-    variant = "secondary",
-    size = "sm",
-    icon,
-    trailingIcon,
-    loading,
-    disabled,
-    className,
-    children,
-    type = "button",
-    ...rest
-  },
-  ref,
-) {
-  const iconSize = size === "sm" ? 16 : 18;
-  const pill = variant === "primary" && !!children;
-  const name = loading ? "progress_activity" : (icon ?? trailingIcon);
-  const glyph = name ? (
-    <Icon
-      name={name}
-      size={pill ? iconSize - 2 : iconSize}
-      className={cn(loading && "animate-spin")}
-    />
+export function Button(props: ButtonProps) {
+  const { variant = "secondary", size = "sm", shape = "round", icon, trailingIcon, ...p } = props;
+  const { loading, iconOnly, disabled, className, children, type = "button", ...rest } = p;
+  const spec = BUTTON_SIZES[size];
+  const hasChip = !iconOnly && variant === "primary" && !!children;
+  const name = icon ?? trailingIcon;
+  const busy = Boolean(loading);
+  const sCls = cn(BASE, VARIANTS[variant], spec.cls, RADII[size][shape], hasChip && spec.pad);
+  const chip = cn("grid place-items-center rounded-pill", spec.chip, !disabled && "bg-accent-chip");
+  const end = hasChip ? (
+    <span aria-hidden className={chip}>
+      <Icon name={name ?? "arrow_forward"} size={spec.icon - 4} />
+    </span>
+  ) : name ? (
+    <Icon name={name} size={spec.icon} />
   ) : null;
   return (
     <button
-      ref={ref}
       type={type}
-      disabled={disabled || loading}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-colors",
-        "focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
-        VARIANTS[variant],
-        SIZES[size],
-        variant === "primary" && "rounded-full",
-        pill && PRIMARY_SIZES[size],
-        className,
-      )}
+      disabled={disabled}
+      className={cn(sCls, className)}
       {...rest}
+      aria-busy={busy || undefined}
+      aria-disabled={busy && !disabled ? true : rest["aria-disabled"]}
+      onClick={guardActivation(rest.onClick)}
+      onPointerDown={guardActivation(rest.onPointerDown)}
+      onKeyDown={guardKeyActivation(rest.onKeyDown)}
     >
-      {/* Icons always sit after the label. Primary carries one in a chip:
-          the action's own icon (plus to create, play to test), else an arrow. */}
-      {!children && glyph}
-      {children}
-      {children && pill && (
-        <span
-          aria-hidden
-          className={cn(
-            "inline-flex items-center justify-center rounded-full bg-accent-fg/20 transition-transform",
-            !loading && !(icon ?? trailingIcon) && "group-hover/primary:translate-x-0.5",
-            size === "sm" ? "size-6" : "size-7",
-          )}
-        >
-          {glyph ?? <Icon name="arrow_forward" size={iconSize - 2} />}
-        </span>
-      )}
-      {children && !pill && glyph}
+      <span aria-hidden className={HIT} />
+      <span className="ui-busy-content inline-flex items-center justify-center gap-[inherit]">
+        {children}
+        {end}
+      </span>
+      <span aria-hidden className="ui-busy-indicator">
+        <span className={cn(ARC, busy && "animate-spin motion-reduce:animate-none")} />
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {busy ? "Working" : ""}
+      </span>
     </button>
   );
-});
+}
 
-/** Square icon-only button. Always pass `label` — it becomes the tooltip and aria-label. */
-export const IconButton = forwardRef<
-  HTMLButtonElement,
-  Omit<ButtonProps, "children" | "icon"> & { icon: string; label: string }
->(function IconButton({ icon, label, variant = "ghost", size = "sm", className, ...rest }, ref) {
+type IconBase = Omit<ButtonProps, "children" | "icon" | "iconOnly" | "variant"> & {
+  icon: string;
+  label: string;
+  width?: "uniform" | "narrow" | "wide";
+};
+export type IconButtonProps =
+  | (IconBase & { variant?: ToggleVariant; pressed?: boolean })
+  | (IconBase & { variant: Exclude<ButtonVariant, ToggleVariant>; pressed?: never });
+
+export function IconButton(props: IconButtonProps) {
+  const { icon, label, variant = "ghost", size = "sm", shape = "round", ...p } = props;
+  const { width = "uniform", pressed, className, ...rest } = p;
+  const toggle = resolveToggle(variant, pressed, shape, rest["aria-pressed"]);
   return (
     <Button
-      ref={ref}
+      {...rest}
       variant={variant}
       size={size}
+      shape={toggle.shape}
+      iconOnly
       aria-label={label}
       title={label}
-      className={cn(size === "sm" ? "w-8 px-0 max-md:w-10" : "w-9 px-0 max-md:w-10", className)}
-      icon={icon}
-      {...rest}
-    />
+      aria-pressed={toggle.ariaPressed}
+      className={cn("px-0", ICON_WIDTHS[size][width], toggle.cls, className)}
+    >
+      <Icon name={icon} size={BUTTON_SIZES[size].icon} filled={toggle.on} />
+    </Button>
   );
-});
+}
