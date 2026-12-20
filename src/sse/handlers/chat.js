@@ -22,6 +22,7 @@ import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { classifyClaudeError } from "open-sse/utils/claudeErrors.js";
 import { upstreamResponseHeaders } from "open-sse/utils/upstreamHeaders.js";
 import { handleComboChat, handleFusionChat, detectRequiredCapabilities } from "open-sse/services/combo.js";
+import { rewriteResponseModel } from "open-sse/services/comboResponseModel.js";
 import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -88,6 +89,7 @@ async function handleChatTraced(request, clientRawRequest) {
       headers: Object.fromEntries(request.headers.entries())
     };
   }
+  const clientModel = body.model;
   // Claude Code marks a 1M-context request as `<model>[1m]`; the marker matches
   // no combo, alias or provider/model pair, so it must not reach resolution.
   // The capability travels in the anthropic-beta header, forwarded as-is.
@@ -194,7 +196,7 @@ async function handleChatTraced(request, clientRawRequest) {
     traceCombo({ name: modelStr, strategy: comboStrategy, models: comboStrategy === "fusion" ? comboModels : augmentedModels });
     if (comboStrategy === "fusion") {
       log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
-      return handleFusionChat({
+      const response = await handleFusionChat({
         body,
         signal: request?.signal,
         models: comboModels,
@@ -211,11 +213,12 @@ async function handleChatTraced(request, clientRawRequest) {
         judgeModel: comboStrategies[modelStr]?.judgeModel,
         tuning: comboStrategies[modelStr]?.fusionTuning,
       });
+      return rewriteResponseModel(response, clientModel);
     }
 
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     log.info("CHAT", `Combo "${modelStr}" with ${augmentedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-    return handleComboChat({
+    const response = await handleComboChat({
       body,
       signal: request?.signal,
       models: augmentedModels,
@@ -230,6 +233,7 @@ async function handleChatTraced(request, clientRawRequest) {
       ...comboAffinityOptions(comboStrategies[modelStr], comboStrategy, body, request),
       ...comboSmartOptions(comboStrategies[modelStr], comboStrategy, body, request, apiKey, modelStr),
     });
+    return rewriteResponseModel(response, clientModel);
   }
 
   // Single model request — may still switch to a capacity-adapter model if the
