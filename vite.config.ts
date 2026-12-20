@@ -97,6 +97,7 @@ export default defineConfig({
     // directory is, hence the "/dir/*" + "!/dir/child" ladder.
     ignorePatterns: [
       "/*",
+      "!/elizabeth-design.json",
       "!/vite.config.ts",
       "!/renovate.json",
       "!/cli",
@@ -121,6 +122,7 @@ export default defineConfig({
       "!/docs/SHARING.md",
       "!/scripts",
       "/scripts/*",
+      "!/scripts/design-tokens.mjs",
       "!/scripts/release.mjs",
       "!/scripts/rotate-credentials-key.mjs",
       "!/scripts/purge-plaintext-backups.mjs",
@@ -198,6 +200,7 @@ export default defineConfig({
       "!/src/lib/pxpipe/pin.js",
       "!/src/app",
       "/src/app/*",
+      "!/src/app/fonts.css",
       "!/src/app/customer",
       "!/src/app/v0",
       "!/src/app/dashboard",
@@ -334,6 +337,8 @@ export default defineConfig({
       "/tests/*",
       "!/tests/unit",
       "/tests/unit/*",
+      "!/tests/unit/design-lint.test.js",
+      "!/tests/unit/design-tokens.test.js",
       "!/tests/unit/google-ai-plan-*.js",
       "!/tests/unit/key-limits-*.test.js",
       "!/tests/unit/provider-sync-contracts.test.js",

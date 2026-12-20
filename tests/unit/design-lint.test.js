@@ -1,0 +1,246 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { lintFile, runDesignLint } from "../../scripts/ci/design-lint.mjs";
+
+const tempDirs = [];
+
+function makeTempDir() {
+  const dir = mkdtempSync(join(tmpdir(), "design-lint-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length) rmSync(tempDirs.pop(), { recursive: true, force: true });
+});
+
+describe("design-lint raw-font-size", () => {
+  it("refuses arbitrary Tailwind font sizes, CSS font-size, and inline fontSize literals", () => {
+    const tsx = [
+      "export function Card({ compact }: { compact: boolean }) {",
+      '  return <div className="text-[13px] md:text-[0.8rem] text-[length:14px]">',
+      "    <span style={{ fontSize: 13 }}>a</span>",
+      '    <span style={{ fontSize: "14px" }}>b</span>',
+      "    <span style={{ fontSize: compact ? 11 : 12 }}>c</span>",
+      "  </div>;",
+      "}",
+    ].join("\n");
+
+    const tsxHits = lintFile("src/ui/Card.tsx", tsx).filter((h) => h.rule === "raw-font-size");
+    expect(tsxHits.map((h) => h.line)).toEqual([2, 2, 2, 3, 4, 5, 5]);
+
+    const css = [
+      ".a { font-size: 13px; }",
+      ".b { font-size: 0.875rem; }",
+      ".c { font-size: var(--type-x, 13px); }",
+      ".d { font-size: calc(var(--type-x) + 2px); }",
+      ".e { font-size: clamp(12px, 2vw, 18px); }",
+    ].join("\n");
+    const cssHits = lintFile("src/app/sample.css", css).filter((h) => h.rule === "raw-font-size");
+    expect(cssHits.map((h) => h.line)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("catches multiline CSS declarations, @apply utilities, font-size keywords, and wrapped inline values", () => {
+    const css = [
+      ".a{font-size:",
+      " 13px;transition:",
+      " opacity 200ms;animation-duration:",
+      " 1s;}",
+      ".b{@apply text-[13px] duration-150;}",
+    ].join("\n");
+    const cssHits = lintFile("src/app/sample.css", css);
+    expect(cssHits.filter((h) => h.rule === "raw-font-size").map((h) => h.line)).toEqual([1, 5]);
+    expect(cssHits.filter((h) => h.rule === "raw-duration").map((h) => h.line)).toEqual([2, 3, 5]);
+
+    const tsx = [
+      "export function Card({ compact, slot }: { compact: boolean; slot: string }) {",
+      '  return <div className="text-[large]">',
+      "    <span style={{ fontSize: 13 as const }}>a</span>",
+      "    <span style={{ fontSize: `var(--type-${slot}), 14px` }}>b</span>",
+      "    <span style={{",
+      "      fontSize: compact",
+      "        ? 11",
+      "        : 12,",
+      "    }}>c</span>",
+      "  </div>;",
+      "}",
+    ].join("\n");
+    const tsxHits = lintFile("src/ui/Card.tsx", tsx).filter((h) => h.rule === "raw-font-size");
+    expect(tsxHits.map((h) => h.line)).toEqual([2, 3, 4, 7, 8]);
+  });
+
+  it("allows type tokens, slot utilities, CSS keywords, and color-only text-[...]", () => {
+    const tsx = [
+      "export function Card({ size }: { size: number }) {",
+      '  return <div className="text-body-medium text-text-muted text-[var(--type-body-dense-size)] text-[length:var(--type-title-touch-size)]">',
+      '    <span style={{ fontSize: "var(--type-body-dense-size)" }}>a</span>',
+      '    <span style={{ fontSize: "inherit" }}>b</span>',
+      "    <span style={{ fontSize: size }}>c</span>",
+      '    <span className="text-[#ff0000]">d</span>',
+      "  </div>;",
+      "}",
+    ].join("\n");
+
+    const tsxHits = lintFile("src/ui/Card.tsx", tsx);
+    expect(tsxHits.filter((h) => h.rule === "raw-font-size")).toEqual([]);
+    expect(tsxHits.filter((h) => h.rule === "raw-color")).toHaveLength(1);
+
+    const css = [
+      ".a { font-size: var(--type-body-dense-size); }",
+      ".b { font-size: var( --type-body-dense-size ); }",
+      ".c { font-size: inherit; }",
+      "/* font-size: 99px; */",
+    ].join("\n");
+    expect(lintFile("src/app/sample.css", css)).toEqual([]);
+  });
+});
+
+describe("design-lint raw-duration", () => {
+  it("refuses Tailwind durations, CSS motion durations/shorthands, inline durations, and motion timers", () => {
+    const tsx = [
+      "export function useFlashMotion({ durationMs = 500 }: { durationMs?: number }) {",
+      "  setTimeout(() => setFlash(false), 1200);",
+      "  const el = document.body; el.animate([], { duration: 300, delay: 50 });",
+      '  return <div className="duration-150 delay-200 duration-[200ms] delay-[0.3s] duration-(--other)"',
+      '    style={{ transition: "opacity 200ms", animationDuration: "1s" }} />;',
+      "}",
+    ].join("\n");
+
+    const tsxHits = lintFile("src/ui/Motion.tsx", tsx).filter((h) => h.rule === "raw-duration");
+    expect(tsxHits.map((h) => h.line)).toEqual([1, 2, 3, 3, 4, 4, 4, 4, 4, 5, 5]);
+
+    const css = [
+      ".a { transition: opacity 200ms; }",
+      ".b { animation-duration: 1s; }",
+      ".c { transition-delay: 250ms; }",
+      ".d { animation: spin 1s linear infinite; }",
+      ".e { transition: opacity var(--motion-fast) -200ms; }",
+    ].join("\n");
+    const cssHits = lintFile("src/app/motion.css", css).filter((h) => h.rule === "raw-duration");
+    expect(cssHits.map((h) => h.line)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("refuses explicit motion duration arguments, motion intervals, wrapped inline transitions, and mixed templates", () => {
+    const tsx = [
+      "export function Motion({ v, s, el }: { v: number; s: string; el: HTMLElement }) {",
+      "  useFlashOnChange(v, 200);",
+      "  animateCount(5, { duration: 300 });",
+      '  setInterval(() => el.classList.toggle("pulse"), 200);',
+      '  setTimeout(() => { el.style.opacity = "0"; }, 180);',
+      "  setTimeout(",
+      "    () => setFlash(false),",
+      "    250,",
+      "  );",
+      "  return <div",
+      '    style={{ transition: "opacity 200ms" as const, animationDuration: `var(--motion-${s}), 1s` }}',
+      "  >",
+      "    <LiveNumber value={v} durationMs={200} />",
+      "  </div>;",
+      "}",
+    ].join("\n");
+    const hits = lintFile("src/ui/Motion.tsx", tsx).filter((h) => h.rule === "raw-duration");
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 4, 5, 8, 11, 11, 13]);
+  });
+
+  it("ignores non-motion timers, non-duration motion-named arguments, and non-motion durationMs defaults", () => {
+    const ts = [
+      "export function recordMetric(durationMs = 500) {",
+      "  setTimeout(() => writeCache(durationMs), 500);",
+      "  setTimeout(() => setDone(false), 1200);",
+      "  setTimeout(() => setNote(null), 4000);",
+      "  setTimeout(() => setOpen(false), 300);",
+      "  setTimeout(() => { void load(); }, 1000);",
+      "  setInterval(() => void reload(), 30_000);",
+      "  return durationMs;",
+      "}",
+      "export function jumpToSlide() {",
+      "  setSlide(3);",
+      "  slideTo(2);",
+      "  animateCount(5);",
+      "}",
+    ].join("\n");
+    expect(lintFile("src/app/useQuota.ts", ts)).toEqual([]);
+  });
+
+  it("allows motion tokens, generated ease utilities, zero-delay defers, and variable timers", () => {
+    const tsx = [
+      "export function Motion({ delay }: { delay: number }) {",
+      "  setTimeout(() => {}, 0);",
+      "  setTimeout(() => {}, delay);",
+      '  return <div className="ease-spatial-default ease-effects-fast duration-[var(--motion-spatial-default-duration)] duration-(--motion-effects-fast-duration) delay-[var(--motion-skeleton-delay)]"',
+      '    style={{ transitionDuration: "var(--motion-effects-fast-duration)", transition: "opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing)" }} />;',
+      "}",
+    ].join("\n");
+
+    expect(lintFile("src/ui/Motion.tsx", tsx)).toEqual([]);
+
+    const css = [
+      ".a { transition: opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing); }",
+      ".b { animation-duration: var(--motion-spatial-default-duration); }",
+      ".c { transition-delay: var(--motion-skeleton-delay); }",
+      ".d { animation: none; }",
+    ].join("\n");
+    expect(lintFile("src/app/motion.css", css)).toEqual([]);
+  });
+});
+
+describe("design-lint workspace and baseline", () => {
+  it("exempts globals.css and elizabeth.css while failing on other CSS files", () => {
+    const root = makeTempDir();
+    const baselinePath = join(root, "baseline.txt");
+    mkdirSync(join(root, "src/app"), { recursive: true });
+    writeFileSync(
+      join(root, "src/app/globals.css"),
+      ".a { font-size: 13px; transition: opacity 200ms; }\n",
+    );
+    writeFileSync(
+      join(root, "src/app/elizabeth.css"),
+      ":root { --type-body-dense-size: 13px; }\n.b { font-size: 13px; }\n",
+    );
+    writeFileSync(
+      join(root, "src/app/custom.css"),
+      ".c { font-size: 13px; animation-duration: 1s; }\n",
+    );
+
+    const report = runDesignLint({ root, baselinePath });
+    expect(report.exitCode).toBe(1);
+    expect(
+      report.violations.map((v) => `${v.rule} :: ${v.file}`).sort((a, b) => a.localeCompare(b)),
+    ).toEqual(["raw-duration :: src/app/custom.css", "raw-font-size :: src/app/custom.css"]);
+  });
+
+  it("passes at or below the baseline allowance and fails when a file exceeds it", () => {
+    const root = makeTempDir();
+    const baselinePath = join(root, "baseline.txt");
+    mkdirSync(join(root, "src/ui"), { recursive: true });
+    writeFileSync(
+      join(root, "src/ui/Card.tsx"),
+      'export const Card = () => <div className="text-[13px] duration-150" />;\n',
+    );
+    writeFileSync(
+      baselinePath,
+      "# comment\n\nraw-font-size :: src/ui/Card.tsx :: 1\nraw-duration :: src/ui/Card.tsx :: 1\n",
+    );
+
+    const atLimit = runDesignLint({ root, baselinePath });
+    expect(atLimit.exitCode).toBe(0);
+    expect(atLimit.violations).toEqual([]);
+
+    writeFileSync(
+      join(root, "src/ui/Card.tsx"),
+      'export const Card = () => <div className="text-[13px] text-[14px] duration-150" />;\n',
+    );
+
+    const overLimit = runDesignLint({ root, baselinePath });
+    expect(overLimit.exitCode).toBe(1);
+    expect(overLimit.violations).toHaveLength(1);
+    expect(overLimit.violations[0]).toMatchObject({
+      rule: "raw-font-size",
+      file: "src/ui/Card.tsx",
+      allowed: 1,
+    });
+    expect(overLimit.violations[0].hits).toHaveLength(2);
+  });
+});
