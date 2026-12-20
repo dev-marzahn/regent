@@ -4,7 +4,7 @@ Run Elizabeth's Proxy with `REGENT_DEMO=1` to explore the dashboard and API usin
 
 ## Run locally in Docker
 
-Start an ephemeral container with no host volume mounted so it boots against a fresh, empty database:
+Use an empty database. Do not mount your data folder: visitors can read dashboard data without signing in. If the registry has no `latest` tag, use the local build below.
 
 ```bash
 docker run --rm \
@@ -14,7 +14,7 @@ docker run --rm \
   ghcr.io/dev-marzahn/regent:latest
 ```
 
-Open [http://localhost:20128](http://localhost:20128). No sign-in is required in demo mode.
+Open [http://localhost:20128](http://localhost:20128).
 
 To build and run from a local checkout instead:
 
@@ -31,7 +31,7 @@ If you expose the demo container under a hostname other than `localhost`, add it
 
 ## Try the API
 
-Demo mode seeds three fake API keys:
+Choose a demo key:
 
 | Name              | Key                                  |
 | ----------------- | ------------------------------------ |
@@ -59,14 +59,11 @@ On startup against an empty database, `REGENT_DEMO=1` seeds deterministic fake d
 
 - Provider connections (API-key and OAuth accounts in active, rate-limited, error, and paused states)
 - A custom OpenAI-compatible provider node and media providers
-- Three fake API keys (`sk-regent-demo-*`)
-- Six combos (`demo-fast`, `demo-smart`, `coding`, `cheap-bulk`, `subscriptions`, `search-combo`)
+- Combos (`demo-fast`, `demo-smart`, `coding`, `cheap-bulk`, `subscriptions`, `search-combo`)
 - Customer price plans, budgets, proxy pools, request pipelines, 30 days of usage history, and request-inspector entries
 
-All credentials and account names are placeholders; none are accepted by any real upstream provider.
+## What the demo checks
 
-## Safety guarantees
-
-- **Refuses non-seeded databases:** Demo mode refuses to start if `DATA_DIR` points at a database containing any non-seeded data, or if a previously seeded demo database has been modified. Never mount your real `~/.regent` directory into a demo container.
-- **Public read-only dashboard, deny-by-default API:** Dashboard pages and an explicit allow-list of read-only `GET` API routes are served without login so visitors can browse immediately. Every write route (`POST`, `PUT`, `PATCH`, `DELETE`) and every unlisted or host-access route (`/api/cli-tools/*`, `/api/mcp/*`, `/api/tunnel/*` writes, `/api/oauth/*`, `/api/settings/database`, `/api/shutdown`, `/api/headroom/*`, `/api/pxpipe/*`, `/api/providers/suggested-models`, `/v0/*`) is refused with HTTP `403`.
-- **No outbound provider calls:** Heavy startup tasks (update checks, tunnel/tailscale/MITM auto-resume, connection cleanup, quota auto-ping), background OAuth token refresh, and model catalog sync are disabled. LLM inference endpoints, `/v1/models`, `/v1beta/models`, and per-connection quota/model reads return canned responses without contacting any upstream host; other outbound `/v1/*` endpoints (such as `/v1/videos/*`, `/v1/search`, `/v1/web/fetch`) are refused with HTTP `403`.
+- **Database:** On first use, Regent checks selected tables for existing data. On reuse, it checks the seed version, selected IDs and combo names, and that connections and keys exist. These checks miss edits such as renaming a demo key.
+- **Dashboard:** After the [Host check](SECURITY.md#dashboard-and-host-boundaries), visitors can browse allowed reads. Dashboard API writes return `403`. The canned Playground POST must pass the [origin check](SECURITY.md#origin-check).
+- **Model APIs:** Remote requests without credentials get `401` before demo routing, except for `OPTIONS` preflights. After that gate, the demo serves the canned POSTs above and model lists (`GET` or `HEAD` on `/v1/models` and `/v1beta/models`). Unsupported calls such as `POST /v1/web/fetch` return `403`.
