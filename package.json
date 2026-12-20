@@ -31,6 +31,8 @@
     "smoke": "node scripts/ui-smoke.mjs",
     "readme:shots": "node scripts/readme-shots.mjs",
     "lint:design": "node scripts/ci/design-lint.mjs",
+    "design:check": "node scripts/design-tokens.mjs check",
+    "design:update": "node scripts/design-tokens.mjs update",
     "registry:index": "bun scripts/registry-index.mjs",
     "test": "vp test run",
     "test:fast": "vp test run --tagsFilter '!kind/*'",
