@@ -96,10 +96,15 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function openDemo(name, { reducedMotion = "no-preference", viewport = { width: 1280, height: 720 } } = {}) {
+async function openDemo(
+  name,
+  { reducedMotion = "no-preference", viewport = { width: 1280, height: 720 } } = {},
+) {
   const context = await browser.newContext({ reducedMotion, viewport });
   const page = await context.newPage();
-  await page.setContent(`<!doctype html><style>${compiledCss}</style><body><div id="root"></div><span id="probe"></span></body>`);
+  await page.setContent(
+    `<!doctype html><style>${compiledCss}</style><body><div id="root"></div><span id="probe"></span></body>`,
+  );
   await page.addScriptTag({ content: harnessBundle });
   await page.evaluate((n) => window.mountDemo(n), name);
   return page;
@@ -290,7 +295,10 @@ describe("choice controls in Chromium", { tags: ["kind/ui", "feature/ui"] }, () 
     const normalPage = await openDemo("motion", { reducedMotion: "no-preference" });
     const spatialFast = await resolvedSeconds(normalPage, "var(--motion-spatial-fast-duration)");
     const normalKnobDur = await normalPage.evaluate(() =>
-      parseFloat(getComputedStyle(document.querySelector('button[role="switch"]').children[1]).transitionDuration),
+      parseFloat(
+        getComputedStyle(document.querySelector('button[role="switch"]').children[1])
+          .transitionDuration,
+      ),
     );
     expect(normalKnobDur).toBeCloseTo(spatialFast, 3);
     await normalPage.context().close();

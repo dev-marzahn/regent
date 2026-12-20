@@ -73,7 +73,15 @@ afterEach(async () => {
 
 describe("Button structure, primary chip and FileButton", () => {
   it("renders a primary chip with arrow_forward fallback only on labeled primary buttons", async () => {
-    for (const variant of ["primary", "tonal", "secondary", "ghost", "inverse", "danger", "dangerTonal"]) {
+    for (const variant of [
+      "primary",
+      "tonal",
+      "secondary",
+      "ghost",
+      "inverse",
+      "danger",
+      "dangerTonal",
+    ]) {
       await render(h(Button, { variant }, "Action"));
       const btn = container.querySelector("button");
       const glyphs = [...btn.querySelectorAll(".material-symbols-outlined")].map(
@@ -90,7 +98,9 @@ describe("Button structure, primary chip and FileButton", () => {
     const disabledPrimary = container.querySelector("button");
     expect(disabledPrimary.disabled).toBe(true);
     expect(
-      [...disabledPrimary.querySelectorAll(".material-symbols-outlined")].map((el) => el.textContent),
+      [...disabledPrimary.querySelectorAll(".material-symbols-outlined")].map(
+        (el) => el.textContent,
+      ),
     ).toEqual(["add"]);
     expect(disabledPrimary.querySelector(".bg-accent-chip")).toBeNull();
   });
@@ -173,7 +183,9 @@ describe("Busy button activation guards and announcements", () => {
       btn.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
       );
-      btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+      btn.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+      );
     });
     expect(onClick).not.toHaveBeenCalled();
     expect(onPointerDown).not.toHaveBeenCalled();

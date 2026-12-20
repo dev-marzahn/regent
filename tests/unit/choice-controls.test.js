@@ -33,7 +33,11 @@ describe("Switch", () => {
     const onChange = vi.fn();
     const onRowClick = vi.fn();
     await render(
-      h("div", { onClick: onRowClick }, h(Switch, { checked: false, onChange, label: "Auto-failover" })),
+      h(
+        "div",
+        { onClick: onRowClick },
+        h(Switch, { checked: false, onChange, label: "Auto-failover" }),
+      ),
     );
     const btn = container.querySelector('button[role="switch"]');
     expect(btn.getAttribute("aria-checked")).toBe("false");
@@ -44,7 +48,11 @@ describe("Switch", () => {
     expect(onRowClick).not.toHaveBeenCalled();
 
     await render(
-      h("div", { onClick: onRowClick }, h(Switch, { checked: true, onChange, label: "Auto-failover" })),
+      h(
+        "div",
+        { onClick: onRowClick },
+        h(Switch, { checked: true, onChange, label: "Auto-failover" }),
+      ),
     );
     expect(btn.getAttribute("aria-checked")).toBe("true");
   });
@@ -79,15 +87,21 @@ describe("Checkbox", () => {
     expect(input.indeterminate).toBe(false);
     expect(input.getAttribute("aria-checked")).toBeNull();
 
-    await render(h(Checkbox, { label: "Select all", checked: false, indeterminate: true, onChange: () => {} }));
+    await render(
+      h(Checkbox, { label: "Select all", checked: false, indeterminate: true, onChange: () => {} }),
+    );
     expect(input.indeterminate).toBe(true);
     expect(input.getAttribute("aria-checked")).toBeNull();
     expect(icon.textContent).toBe("remove");
 
-    await render(h(Checkbox, { label: "Agree", checked: false, invalid: true, onChange: () => {} }));
+    await render(
+      h(Checkbox, { label: "Agree", checked: false, invalid: true, onChange: () => {} }),
+    );
     expect(input.getAttribute("aria-invalid")).toBe("true");
 
-    await render(h(Checkbox, { label: "Read-only", disabled: true, checked: true, onChange: () => {} }));
+    await render(
+      h(Checkbox, { label: "Read-only", disabled: true, checked: true, onChange: () => {} }),
+    );
     expect(input.disabled).toBe(true);
   });
 
@@ -128,7 +142,9 @@ describe("FilterChip", () => {
     expect(chip.getAttribute("aria-expanded")).toBe("false");
     expect(chip.querySelector(".material-symbols-outlined").textContent).toBe("expand_more");
 
-    await render(h(FilterChip, { label: "Provider", value: "OpenAI", picker: true, expanded: true, onClick }));
+    await render(
+      h(FilterChip, { label: "Provider", value: "OpenAI", picker: true, expanded: true, onClick }),
+    );
     expect(chip.getAttribute("aria-expanded")).toBe("true");
   });
 });
