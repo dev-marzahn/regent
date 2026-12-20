@@ -207,6 +207,22 @@ describe(
           expect(m.hitH).toBeGreaterThanOrEqual(minTarget);
         }
 
+        const iconSizes = await page.evaluate(() =>
+          ["sm-uniform", "md-narrow", "lg-narrow"].map((id) => {
+            const btn = document.getElementById(id);
+            const glyph = btn.querySelector(".material-symbols-outlined");
+            return {
+              fontSize: parseFloat(getComputedStyle(glyph).fontSize),
+              fits:
+                glyph.getBoundingClientRect().width <= btn.getBoundingClientRect().width &&
+                glyph.getBoundingClientRect().height <= btn.getBoundingClientRect().height,
+            };
+          }),
+        );
+        expect(iconSizes.every((entry) => entry.fits)).toBe(true);
+        expect(iconSizes[1].fontSize).toBeGreaterThan(iconSizes[0].fontSize);
+        expect(iconSizes[1].fontSize).toBe(iconSizes[2].fontSize);
+
         const off = await measure("primary-off");
         const on = await measure("primary-on");
         expect(off.glyphs).toEqual(["star"]);
@@ -217,29 +233,181 @@ describe(
       }
     });
 
-    it("keeps exact Button width when switching between idle and busy states", async () => {
+    it("keeps Button Loading width and arc placement across every size, mode and density", async () => {
+      const sizes = ["sm", "md", "lg"];
+      const markup = renderToStaticMarkup(
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "16px", padding: "32px" } },
+          ...sizes.map((size) =>
+            h(
+              "div",
+              { key: size, style: { display: "flex", gap: "16px", alignItems: "center" } },
+              h(Button, { id: `primary-idle-${size}`, variant: "primary", size }, "Save changes"),
+              h(
+                Button,
+                { id: `primary-busy-${size}`, variant: "primary", size, loading: true },
+                "Save changes",
+              ),
+              h(
+                Button,
+                { id: `sec-idle-${size}`, variant: "secondary", size, icon: "save" },
+                "Save changes",
+              ),
+              h(
+                Button,
+                {
+                  id: `sec-busy-${size}`,
+                  variant: "secondary",
+                  size,
+                  icon: "save",
+                  loading: true,
+                },
+                "Save changes",
+              ),
+              h(Button, { id: `plain-idle-${size}`, variant: "danger", size }, "Reset"),
+              h(
+                Button,
+                { id: `plain-busy-${size}`, variant: "danger", size, loading: true },
+                "Reset",
+              ),
+              h(IconButton, {
+                id: `icon-idle-${size}`,
+                variant: "secondary",
+                size,
+                icon: "save",
+                label: "Save",
+              }),
+              h(IconButton, {
+                id: `icon-busy-${size}`,
+                variant: "secondary",
+                size,
+                icon: "save",
+                label: "Save",
+                loading: true,
+              }),
+            ),
+          ),
+        ),
+      );
+
+      for (const viewportWidth of [375, 1440]) {
+        const page = await openMarkup(markup, { viewport: { width: viewportWidth, height: 800 } });
+        const measurements = await page.evaluate((sizes) => {
+          return sizes.map((size) => {
+            const readLabel = (busy, label) => {
+              const walker = document.createTreeWalker(busy, NodeFilter.SHOW_TEXT);
+              let node;
+              while ((node = walker.nextNode())) {
+                if (node.textContent.trim() === label) {
+                  let minOpacity = 1;
+                  for (
+                    let el = node.parentElement;
+                    el && el !== busy.parentElement;
+                    el = el.parentElement
+                  ) {
+                    minOpacity = Math.min(minOpacity, parseFloat(getComputedStyle(el).opacity));
+                  }
+                  const range = document.createRange();
+                  range.selectNodeContents(node);
+                  return { opacity: minOpacity, rect: range.getBoundingClientRect().toJSON() };
+                }
+              }
+              return null;
+            };
+            const read = (prefix, label) => {
+              const idle = document.getElementById(`${prefix}-idle-${size}`);
+              const busy = document.getElementById(`${prefix}-busy-${size}`);
+              const arc = busy.querySelector(".ui-busy-indicator");
+              const content = busy.querySelector(".ui-busy-content");
+              return {
+                idleW: idle.getBoundingClientRect().width,
+                busyW: busy.getBoundingClientRect().width,
+                busyOpacity: getComputedStyle(busy).opacity,
+                contentOpacity: content ? getComputedStyle(content).opacity : null,
+                indicatorOpacity: getComputedStyle(arc).opacity,
+                idleRect: idle.getBoundingClientRect().toJSON(),
+                busyRect: busy.getBoundingClientRect().toJSON(),
+                arcRect: arc.getBoundingClientRect().toJSON(),
+                idleLabel: label ? readLabel(idle, label) : null,
+                label: label ? readLabel(busy, label) : null,
+              };
+            };
+            const primary = read("primary", "Save changes");
+            const chipRect = document
+              .getElementById(`primary-busy-${size}`)
+              .querySelector(".bg-accent-chip")
+              .getBoundingClientRect()
+              .toJSON();
+            return {
+              size,
+              primary: { ...primary, chipRect },
+              sec: read("sec", "Save changes"),
+              plain: read("plain", "Reset"),
+              icon: read("icon"),
+            };
+          });
+        }, sizes);
+
+        for (const m of measurements) {
+          for (const mode of [m.primary, m.sec, m.plain, m.icon]) {
+            expect(mode.busyW).toBe(mode.idleW);
+            expect(mode.busyOpacity).toBe("1");
+            expect(mode.contentOpacity).toBe("0");
+            expect(mode.indicatorOpacity).toBe("1");
+          }
+          for (const labeled of [m.primary, m.sec, m.plain]) {
+            expect(labeled.label).not.toBeNull();
+            expect(labeled.label.opacity).toBe(1);
+            expect(labeled.arcRect.left).toBeGreaterThanOrEqual(labeled.label.rect.right);
+          }
+          const plainLeftGap = m.plain.idleLabel.rect.left - m.plain.idleRect.left;
+          const plainRightGap = m.plain.idleRect.right - m.plain.idleLabel.rect.right;
+          expect(Math.abs(plainLeftGap - plainRightGap)).toBeLessThanOrEqual(1);
+          expect(Math.round(m.primary.arcRect.left)).toBe(Math.round(m.primary.chipRect.left));
+          expect(Math.round(m.primary.arcRect.width)).toBe(Math.round(m.primary.chipRect.width));
+          const iconCenter = m.icon.busyRect.left + m.icon.busyRect.width / 2;
+          const iconArcCenter = m.icon.arcRect.left + m.icon.arcRect.width / 2;
+          expect(Math.abs(iconArcCenter - iconCenter)).toBeLessThanOrEqual(1);
+        }
+        await page.context().close();
+      }
+    });
+
+    it("renders a disabled Outlined-on IconButton toggle with an edge and no fill", async () => {
       const markup = renderToStaticMarkup(
         h(
           "div",
           { style: { display: "flex", gap: "16px", padding: "32px" } },
-          h(Button, { id: "idle", variant: "primary", size: "md" }, "Save changes"),
-          h(Button, { id: "busy", variant: "primary", size: "md", loading: true }, "Save changes"),
+          h(IconButton, {
+            id: "sec-off-disabled",
+            variant: "secondary",
+            icon: "star",
+            label: "Pin",
+            pressed: false,
+            disabled: true,
+          }),
+          h(IconButton, {
+            id: "sec-on-disabled",
+            variant: "secondary",
+            icon: "star",
+            label: "Pin",
+            pressed: true,
+            disabled: true,
+          }),
         ),
       );
       const page = await openMarkup(markup, { viewport: { width: 1440, height: 800 } });
-      const rects = await page.evaluate(() => {
-        const idle = document.getElementById("idle");
-        const busy = document.getElementById("busy");
-        return {
-          idleW: idle.getBoundingClientRect().width,
-          busyW: busy.getBoundingClientRect().width,
-          busyContentOpacity: getComputedStyle(busy.querySelector(".ui-busy-content")).opacity,
-          busyIndicatorOpacity: getComputedStyle(busy.querySelector(".ui-busy-indicator")).opacity,
+      const styles = await page.evaluate(() => {
+        const read = (id) => {
+          const s = getComputedStyle(document.getElementById(id));
+          return { bg: s.backgroundColor, border: s.borderTopColor };
         };
+        return { off: read("sec-off-disabled"), on: read("sec-on-disabled") };
       });
-      expect(rects.busyW).toBe(rects.idleW);
-      expect(rects.busyContentOpacity).toBe("0");
-      expect(rects.busyIndicatorOpacity).toBe("1");
+      expect(styles.on.bg).toBe("rgba(0, 0, 0, 0)");
+      expect(styles.on.border).toBe(styles.off.border);
+      expect(styles.on.border).not.toBe("rgba(0, 0, 0, 0)");
       await page.context().close();
     });
 

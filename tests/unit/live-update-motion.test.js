@@ -12,7 +12,7 @@ const { STATUS } = await import("@/ui/status");
 const { Skeleton } = await import("@/ui/Skeleton");
 const { LiveNumber } = await import("@/ui/live/LiveNumber");
 const { CopyButton } = await import("@/ui/CopyButton");
-const { FrameSlotsProvider } = await import("@/ui/frame/slots");
+const { FrameSlotsProvider, useFrameSlots } = await import("@/ui/frame/slots");
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,6 +58,10 @@ const setSyntheticTokens = () => {
   s.setProperty("--motion-effects-default-easing", "linear(0, 0.85, 0.96, 1)");
   s.setProperty("--motion-skeleton-delay", "240ms");
   s.setProperty("--motion-copy-feedback", "0.75s");
+  s.setProperty("--accent", "#a44964");
+  s.setProperty("--accent-soft", "#f3e7e6");
+  s.setProperty("--accent-container", "#f5d9e1");
+  s.setProperty("--surface-3", "#eae3d9");
 };
 
 const render = async (el) => act(async () => root.render(el));
@@ -136,6 +140,8 @@ describe("ListRow live-update highlight", () => {
     expect(firstStyle.animationName).toBe("live-highlight-in, live-highlight-out");
     expect(firstStyle.animationDuration).toBe("90ms, 210ms");
     expect(firstStyle.animationDelay).toBe("0s, 90ms");
+    expect(firstStyle.backgroundColor).toBe("#f3e7e6");
+    expect(["", "none"]).toContain(firstStyle.boxShadow);
 
     await render(h(ListRow, { title: "OpenAI", version: "ok:3" }));
     const second = btn.querySelector("[data-live-highlight]");
@@ -153,7 +159,10 @@ describe("ListRow live-update highlight", () => {
     const layer = btn.querySelector("[data-live-highlight]");
     expect(btn.getAttribute("aria-current")).toBe("true");
     expect(layer).not.toBeNull();
-    expect(getComputedStyle(layer).zIndex).toBe("-1");
+    const layerStyle = getComputedStyle(layer);
+    expect(layerStyle.zIndex).toBe("-1");
+    expect(layerStyle.backgroundColor).toBe("#eae3d9");
+    expect(["", "none"]).toContain(layerStyle.boxShadow);
   });
 
   it("skips the highlight under prefers-reduced-motion", async () => {
@@ -650,4 +659,34 @@ describe("LiveTraffic feed highlights and InFlight steady mark", () => {
       }
     },
   );
+
+  it("sets TopBar in-flight words in accent-text when requests are in flight and muted when idle", async () => {
+    const SlotHost = () => {
+      const { setCenter } = useFrameSlots();
+      return h("div", { ref: setCenter });
+    };
+    const feed = setupLiveTraffic(
+      makePayload([], [{ model: "claude-sonnet", provider: "anthropic", count: 2 }]),
+    );
+    await render(h(FrameSlotsProvider, null, h(SlotHost), h(LiveTraffic)));
+    await feed.hydrate();
+
+    const findInFlight = () =>
+      Array.from(container.querySelectorAll("span")).find((el) =>
+        /^\d+\s+in flight$/.test(el.textContent?.trim() ?? ""),
+      );
+
+    const activeMark = findInFlight();
+    expect(activeMark).not.toBeNull();
+    expect(activeMark.textContent?.trim()).toBe("2 in flight");
+    expect(activeMark.className).toContain("text-accent-text");
+    expect(activeMark.querySelector("b").className).not.toContain("text-text");
+
+    await feed.push(makePayload([], []));
+    const idleMark = findInFlight();
+    expect(idleMark).not.toBeNull();
+    expect(idleMark.textContent?.trim()).toBe("0 in flight");
+    expect(idleMark.className).not.toContain("text-accent-text");
+    expect(idleMark.querySelector("b").className).toContain("text-text");
+  });
 });

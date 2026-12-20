@@ -11,11 +11,14 @@ export function StatusDot({
   className?: string;
 }) {
   return (
-    <span className={cn("relative inline-flex size-1.5 shrink-0", className)}>
+    <span className={cn("relative inline-flex size-[var(--space-8)] shrink-0", className)}>
       <span
         aria-hidden="true"
         data-halo={live ? "on" : "off"}
-        className={cn("absolute -inset-1 rounded-full status-fade", STATUS[status].halo)}
+        className={cn(
+          "absolute top-1/2 left-1/2 size-[var(--space-14)] -translate-x-1/2 -translate-y-1/2 rounded-full status-fade",
+          STATUS[status].halo,
+        )}
       />
       <span
         className={cn(

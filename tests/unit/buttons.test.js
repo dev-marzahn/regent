@@ -153,6 +153,29 @@ describe("IconButton labels, toggles and primary chip exclusion", () => {
     await render(h(IconButton, { icon: "delete", label: "Delete", variant: "danger" }));
     expect(container.querySelector("button").getAttribute("aria-pressed")).toBeNull();
   });
+
+  it("scales IconButton S to match M while keeping XS and labeled Button S smaller", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h(IconButton, { icon: "star", label: "Pin", size: "sm" }),
+        h(IconButton, { icon: "star", label: "Pin", size: "md" }),
+        h(IconButton, { icon: "star", label: "Pin", size: "lg" }),
+        h(Button, { variant: "secondary", icon: "star", size: "sm" }, "Pin"),
+        h(Button, { variant: "secondary", icon: "star", size: "md" }, "Pin"),
+        h(Button, { variant: "secondary", icon: "star", size: "lg" }, "Pin"),
+      ),
+    );
+    const [iconSm, iconMd, iconLg, btnSm, btnMd, btnLg] = [
+      ...container.querySelectorAll("button"),
+    ].map((btn) => parseFloat(btn.querySelector(".material-symbols-outlined").style.fontSize));
+    expect(iconMd).toBeGreaterThan(iconSm);
+    expect(iconMd).toBe(iconLg);
+    expect(iconMd).toBeGreaterThan(btnMd);
+    expect(iconSm).toBe(btnSm);
+    expect(iconLg).toBe(btnLg);
+  });
 });
 
 describe("Busy button activation guards and announcements", () => {
@@ -173,7 +196,9 @@ describe("Busy button activation guards and announcements", () => {
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute("aria-busy")).toBe("true");
     expect(btn.getAttribute("aria-disabled")).toBe("true");
-    expect(btn.querySelector(".ui-busy-content").textContent).toContain("Save changes");
+    expect(btn.textContent).toContain("Save changes");
+    expect(btn.querySelector(".ui-busy-content").textContent).not.toContain("Save changes");
+    expect(btn.querySelector(".bg-accent-chip .ui-busy-indicator")).not.toBeNull();
     expect(btn.querySelector('[aria-live="polite"]').textContent).toBe("Working");
 
     await act(async () => {
@@ -203,6 +228,35 @@ describe("Busy button activation guards and announcements", () => {
     });
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the label visible and places the loading arc in the trailing slot across sizes and modes", async () => {
+    for (const size of ["sm", "md", "lg"]) {
+      await render(
+        h(
+          "div",
+          null,
+          h(Button, { variant: "primary", size, loading: true }, "Save"),
+          h(Button, { variant: "secondary", size, icon: "save", loading: true }, "Save"),
+          h(Button, { variant: "secondary", size, loading: true }, "Save"),
+          h(IconButton, { variant: "secondary", size, icon: "save", label: "Save", loading: true }),
+        ),
+      );
+      const [filled, withIcon, plain, iconBtn] = container.querySelectorAll("button");
+
+      for (const btn of [filled, withIcon, plain]) {
+        expect(btn.textContent).toContain("Save");
+        expect(btn.querySelector(".ui-busy-content").textContent).not.toContain("Save");
+        expect(btn.querySelector(".ui-busy-indicator")).not.toBeNull();
+      }
+      expect(filled.querySelector(".ui-busy-content").textContent).toBe("arrow_forward");
+      expect(filled.querySelector(".bg-accent-chip .ui-busy-indicator")).not.toBeNull();
+      expect(withIcon.querySelector(".ui-busy-content").textContent).toBe("save");
+      expect(plain.querySelector(".ui-busy-content").textContent).toBe("");
+
+      expect(iconBtn.querySelector(".ui-busy-content").textContent).toBe("save");
+      expect(iconBtn.querySelector(".ui-busy-indicator")).not.toBeNull();
+    }
   });
 });
 

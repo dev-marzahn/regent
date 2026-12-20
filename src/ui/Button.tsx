@@ -20,14 +20,21 @@ const ROUND = "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var
 const ROUND_LG =
   "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var(--radius-brand-lg)]";
 const SQ_LG = "[--ui-rest-radius:var(--radius-brand-lg)] [--ui-press-radius:var(--radius-medium)]";
-const SM_H = "h-[var(--button-xs)] [--ui-btn-h:var(--button-xs)] px-3 gap-1";
-const MD_H = "h-[var(--button-s)] [--ui-btn-h:var(--button-s)] px-4 gap-2";
-const LG_H = "h-[var(--button-m)] [--ui-btn-h:var(--button-m)] px-6 gap-2";
+const SM_H =
+  "h-[var(--button-xs)] [--ui-btn-h:var(--button-xs)] [--ui-btn-gap:var(--space-4)] px-3 gap-[var(--ui-btn-gap)]";
+const MD_H =
+  "h-[var(--button-s)] [--ui-btn-h:var(--button-s)] [--ui-btn-gap:var(--space-8)] px-4 gap-[var(--ui-btn-gap)]";
+const LG_H =
+  "h-[var(--button-m)] [--ui-btn-h:var(--button-m)] [--ui-btn-gap:var(--space-8)] px-6 gap-[var(--ui-btn-gap)]";
+const CENTER_IDLE =
+  "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
+const SHIFT_IDLE =
+  "ltr:translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)] rtl:-translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)]";
 
 export const BUTTON_SIZES = {
-  sm: { cls: `${SM_H} ${LABEL}`, chip: "size-6", pad: "pe-1", icon: 20 },
-  md: { cls: `${MD_H} ${LABEL}`, chip: "size-7", pad: "pe-1.5", icon: 20 },
-  lg: { cls: `${LG_H} ${TITLE}`, chip: "size-10", pad: "pe-2", icon: 24 },
+  sm: { cls: `${SM_H} ${LABEL}`, chip: "size-6", pad: "pe-1", icon: 20, iconOnly: 20 },
+  md: { cls: `${MD_H} ${LABEL}`, chip: "size-7", pad: "pe-1.5", icon: 20, iconOnly: 24 },
+  lg: { cls: `${LG_H} ${TITLE}`, chip: "size-10", pad: "pe-2", icon: 24, iconOnly: 24 },
 } as const;
 export const ICON_WIDTHS = {
   sm: { uniform: "w-8", narrow: "w-7", wide: "w-10" },
@@ -48,8 +55,7 @@ const VARIANTS = {
   danger: "bg-danger text-on-danger ui-disabled-contained",
   dangerTonal: "bg-danger-container text-on-danger-container ui-disabled-contained",
 } as const;
-const SEC_ON =
-  "border-transparent bg-inverse text-inverse-fg [--ui-disabled-bg:var(--ui-disabled-container)] [--ui-disabled-border:transparent]";
+const SEC_ON = "border-transparent bg-inverse text-inverse-fg";
 const ICON_TOGGLE = {
   ghost: { off: "", on: "text-accent-text", onShape: "round" },
   primary: { off: "bg-surface-2 text-text", on: "", onShape: "square" },
@@ -92,22 +98,83 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
 }
 
+function BusySlot({
+  busy,
+  className,
+  children,
+}: {
+  busy: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={cn("relative inline-grid place-items-center", className)}>
+      <span className="ui-busy-content inline-flex items-center justify-center gap-[inherit]">
+        {children}
+      </span>
+      <span aria-hidden className="ui-busy-indicator">
+        <span className={cn(ARC, busy && "animate-spin motion-reduce:animate-none")} />
+      </span>
+    </span>
+  );
+}
+
+function resolveSlot(
+  hasLabel: boolean,
+  hasChip: boolean,
+  name: string | undefined,
+  spec: (typeof BUTTON_SIZES)[ButtonSize],
+  disabled: boolean | undefined,
+  children: ReactNode,
+) {
+  if (!hasLabel) {
+    return {
+      kind: "iconOnly" as const,
+      className: undefined,
+      content: (
+        <>
+          {children}
+          {name && <Icon name={name} size={spec.icon} />}
+        </>
+      ),
+    };
+  }
+  if (hasChip) {
+    return {
+      kind: "chip" as const,
+      className: cn("rounded-pill", spec.chip, !disabled && "bg-accent-chip"),
+      content: <Icon name={name ?? "arrow_forward"} size={spec.icon - 4} />,
+    };
+  }
+  if (name) {
+    return {
+      kind: "icon" as const,
+      className: undefined,
+      content: <Icon name={name} size={spec.icon} />,
+    };
+  }
+  return {
+    kind: "empty" as const,
+    className: "size-[var(--icon-inline)]",
+    content: null,
+  };
+}
+
 export function Button(props: ButtonProps) {
   const { variant = "secondary", size = "sm", shape = "round", icon, trailingIcon, ...p } = props;
   const { loading, iconOnly, disabled, className, children, type = "button", ...rest } = p;
   const spec = BUTTON_SIZES[size];
-  const hasChip = !iconOnly && variant === "primary" && !!children;
-  const name = icon ?? trailingIcon;
+  const hasLabel = !iconOnly && !!children;
+  const hasChip = hasLabel && variant === "primary";
   const busy = Boolean(loading);
+  const slot = resolveSlot(hasLabel, hasChip, icon ?? trailingIcon, spec, disabled, children);
   const sCls = cn(BASE, VARIANTS[variant], spec.cls, RADII[size][shape], hasChip && spec.pad);
-  const chip = cn("grid place-items-center rounded-pill", spec.chip, !disabled && "bg-accent-chip");
-  const end = hasChip ? (
-    <span aria-hidden className={chip}>
-      <Icon name={name ?? "arrow_forward"} size={spec.icon - 4} />
-    </span>
-  ) : name ? (
-    <Icon name={name} size={spec.icon} />
-  ) : null;
+  const label =
+    slot.kind === "empty" ? (
+      <span className={cn(CENTER_IDLE, !busy && SHIFT_IDLE)}>{children}</span>
+    ) : (
+      hasLabel && children
+    );
   return (
     <button
       type={type}
@@ -121,13 +188,10 @@ export function Button(props: ButtonProps) {
       onKeyDown={guardKeyActivation(rest.onKeyDown)}
     >
       <span aria-hidden className={HIT} />
-      <span className="ui-busy-content inline-flex items-center justify-center gap-[inherit]">
-        {children}
-        {end}
-      </span>
-      <span aria-hidden className="ui-busy-indicator">
-        <span className={cn(ARC, busy && "animate-spin motion-reduce:animate-none")} />
-      </span>
+      {label}
+      <BusySlot busy={busy} className={slot.className}>
+        {slot.content}
+      </BusySlot>
       <span className="sr-only" aria-live="polite">
         {busy ? "Working" : ""}
       </span>
@@ -160,7 +224,7 @@ export function IconButton(props: IconButtonProps) {
       aria-pressed={toggle.ariaPressed}
       className={cn("px-0", ICON_WIDTHS[size][width], toggle.cls, className)}
     >
-      <Icon name={icon} size={BUTTON_SIZES[size].icon} filled={toggle.on} />
+      <Icon name={icon} size={BUTTON_SIZES[size].iconOnly} filled={toggle.on} />
     </Button>
   );
 }

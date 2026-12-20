@@ -543,13 +543,13 @@ button:disabled,
 
 .live-highlight {
   position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background-color: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); opacity: 0;
+  background-color: var(--accent-soft); opacity: 0;
   animation-name: live-highlight-in, live-highlight-out;
   animation-duration: var(--motion-effects-fast-duration), var(--motion-effects-default-duration);
   animation-timing-function: var(--motion-effects-fast-easing), var(--motion-effects-default-easing);
   animation-delay: 0s, var(--motion-effects-fast-duration);
 }
-[aria-current="true"] > .live-highlight { background-color: var(--accent-container); }
+[aria-current="true"] > .live-highlight { background-color: var(--surface-3); }
 @keyframes live-highlight-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes live-highlight-out { from { opacity: 1; } to { opacity: 0; } }
 .status-fade {

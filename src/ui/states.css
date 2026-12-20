@@ -140,11 +140,11 @@
     border-radius: var(--ui-rest-radius, var(--radius-medium));
   }
 
-  & > .ui-busy-content {
+  & .ui-busy-content {
     opacity: 0;
   }
 
-  & > .ui-busy-indicator {
+  & .ui-busy-indicator {
     opacity: 1;
   }
 }

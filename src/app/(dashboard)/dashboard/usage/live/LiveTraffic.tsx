@@ -154,6 +154,7 @@ function Feed({
   };
 
   const inFlight = u.active.reduce((a, x) => a + x.count, 0);
+  const hasInFlight = inFlight > 0;
   const rpm = u.perMinute.length ? u.perMinute[u.perMinute.length - 1] : 0;
   const latency = useMemo(() => {
     const med = (xs: number[]) => {
@@ -195,8 +196,13 @@ function Feed({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <TopBarContent>
         <span className="flex items-center gap-2 text-xs text-text-muted">
-          <StatusDot status={inFlight ? "pending" : "none"} live={inFlight > 0} />
-          <b className="w-3 tabular-nums text-text">{inFlight}</b> in flight
+          <StatusDot status={hasInFlight ? "pending" : "none"} live={hasInFlight} />
+          <span className={hasInFlight ? "text-accent-text" : undefined}>
+            <b className={cn("inline-block w-3 tabular-nums", !hasInFlight && "text-text")}>
+              {inFlight}
+            </b>{" "}
+            in flight
+          </span>
           <span className="text-text-subtle">·</span>
           <b className="tabular-nums text-text">{rpm}</b> req/min
           <span className="text-text-subtle">·</span>
@@ -327,7 +333,7 @@ function Feed({
           {/* Below md rows stack; from md up the table scrolls sideways rather than squeezing columns. */}
           <div className="md:overflow-x-auto md:overscroll-x-contain">
             <div className="md:min-w-[640px]">
-              <div className="hidden grid-cols-[6px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
+              <div className="hidden grid-cols-[8px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
                 <span />
                 <span>Model</span>
                 <span className="text-right">In → out</span>
@@ -556,7 +562,7 @@ function FeedRow({
     >
       <LiveHighlight value={feedVersion(r)} flashOnMount={arrived} />
       <MobileFeedRow r={r} now={now} failed={failed} />
-      <span className="hidden h-12 grid-cols-[6px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
+      <span className="hidden h-12 grid-cols-[8px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
         <StatusDot status={failed ? "error" : "ok"} />
         <span className="min-w-0">
           <span className="block truncate font-mono text-xs">{r.model}</span>
