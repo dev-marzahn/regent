@@ -1,12 +1,15 @@
-import { cn } from "./cn";
+"use client";
 
-/**
- * Placeholder block shown while data loads. Give it the size of what it stands
- * in for so nothing shifts when the real content arrives. It only fades in after
- * 250ms (`.skeleton` in globals.css), so fast loads never flash it.
- */
+import { useRef } from "react";
+import { cn } from "./cn";
+import { useSkeletonExit } from "./live/useSkeletonExit";
+
 export function Skeleton({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("skeleton block rounded bg-surface-3", className)} />;
+  const ref = useRef<HTMLSpanElement>(null);
+  useSkeletonExit(ref);
+  return (
+    <span ref={ref} aria-hidden className={cn("skeleton block rounded bg-surface-3", className)} />
+  );
 }
 
 /** Stand-in for a list pane of `ListRow`s (leading logo, title, subtitle). */

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "./Button";
+import { readMotionMs } from "./live/motion";
 
-/** Icon button that copies `value` and shows a check for a moment. */
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -16,7 +16,7 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
         void navigator.clipboard?.writeText(value);
         setDone(true);
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => setDone(false), 1200);
+        timer.current = setTimeout(() => setDone(false), readMotionMs("--motion-copy-feedback"));
       }}
     />
   );

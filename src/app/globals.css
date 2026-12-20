@@ -140,9 +140,6 @@ select {
   --shadow-warm: var(--shadow-warm);
   --shadow-elevated: var(--shadow-elevated);
   --shadow-focus: var(--shadow-focus);
-
-  --animate-live-flash: live-flash 1.2s ease-out;
-  --animate-live-ping: live-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 /* Base */
@@ -543,28 +540,35 @@ button:disabled,
   margin: 1.5rem 0;
 }
 
-/* ============================================================
-   Live updates — see docs/DESIGN.md "Live data"
-   ============================================================ */
-@keyframes live-flash {
-  0% { background-color: var(--color-accent-soft); box-shadow: inset 2px 0 0 var(--color-accent); }
-  100% { background-color: transparent; box-shadow: inset 2px 0 0 transparent; }
+.live-highlight {
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background-color: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); opacity: 0;
+  animation-name: live-highlight-in, live-highlight-out;
+  animation-duration: var(--motion-effects-fast-duration), var(--motion-effects-default-duration);
+  animation-timing-function: var(--motion-effects-fast-easing), var(--motion-effects-default-easing);
+  animation-delay: 0s, var(--motion-effects-fast-duration);
 }
-/* Skeletons stay invisible for the first 250ms, then fade in: fast loads never flash them. */
-.skeleton {
-  opacity: 0;
-  animation:
-    skeleton-in 200ms ease-out 250ms forwards,
-    pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 450ms infinite;
+[aria-current="true"] > .live-highlight { background-color: var(--accent-container); }
+@keyframes live-highlight-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes live-highlight-out { from { opacity: 1; } to { opacity: 0; } }
+.status-fade {
+  transition-property: color, background-color, border-color, opacity;
+  transition-duration: var(--motion-effects-fast-duration);
+  transition-timing-function: var(--motion-effects-fast-easing);
 }
-@keyframes skeleton-in {
-  to { opacity: 1; }
+[data-halo="off"] { opacity: 0; }
+[data-halo="on"] { opacity: 1; }
+.skeleton, .skeleton-out {
+  animation-duration: var(--motion-effects-fast-duration);
+  animation-timing-function: var(--motion-effects-fast-easing);
+  animation-fill-mode: forwards;
 }
-
-@keyframes live-ping {
-  75%, 100% { transform: scale(2.2); opacity: 0; }
-}
+.skeleton { opacity: 0; animation-name: skeleton-in; animation-delay: var(--motion-skeleton-delay); }
+.skeleton-out { animation-name: skeleton-out; }
+@keyframes skeleton-in { to { opacity: 1; } }
+@keyframes skeleton-out { from { opacity: var(--skeleton-exit-from, 1); } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .animate-live-flash, .animate-live-ping { animation: none !important; }
-  .skeleton { animation: skeleton-in 0s 250ms forwards !important; }
+  .live-highlight { animation-name: none !important; }
+  .status-fade { transition-duration: 0s !important; transition-property: none !important; }
+  .skeleton { animation-duration: 0s !important; }
 }

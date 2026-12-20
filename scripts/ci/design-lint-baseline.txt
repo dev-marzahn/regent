@@ -32,8 +32,6 @@ raw-duration :: src/app/(dashboard)/dashboard/quota/workbench/parts.tsx :: 1
 raw-duration :: src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx :: 1
 raw-duration :: src/app/(dashboard)/dashboard/usage/live/shared.tsx :: 1
 raw-duration :: src/ui/frame/MobileNav.tsx :: 1
-raw-duration :: src/ui/live/LiveNumber.tsx :: 1
-raw-duration :: src/ui/live/useFlashOnChange.ts :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/basic-chat/workbench/ChatWorkbench.tsx :: 10
 raw-font-size :: src/app/(dashboard)/dashboard/basic-chat/workbench/MessageBody.tsx :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/ConnectAll.tsx :: 4

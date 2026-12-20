@@ -339,6 +339,7 @@ export default defineConfig({
       "/tests/unit/*",
       "!/tests/unit/design-lint.test.js",
       "!/tests/unit/design-tokens.test.js",
+      "!/tests/unit/live-update-motion.test.js",
       "!/tests/unit/google-ai-plan-*.js",
       "!/tests/unit/key-limits-*.test.js",
       "!/tests/unit/provider-sync-contracts.test.js",

@@ -13,13 +13,13 @@ import {
   FilterChip,
   FilterRow,
   Kbd,
+  LiveHighlight,
   Panel,
   Segmented,
   StatGrid,
   StatusDot,
   Tag,
   TopBarContent,
-  useFlashOnChange,
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { AreaChart, Spark, type Metric } from "./shared";
@@ -43,11 +43,12 @@ import {
 export function LiveTraffic() {
   const [period, setPeriod] = useState<Period>("today");
   const [scope, setScope] = useState<Scope>(NO_SCOPE);
-  const { data, loadOlder, hasMore } = useUsage(period, scope);
+  const { data, dataScope, loadOlder, hasMore } = useUsage(period, scope);
   if (!data) return <p className="text-sm text-text-muted">Loading usage…</p>;
   return (
     <Feed
       u={data}
+      dataScope={dataScope}
       period={period}
       setPeriod={setPeriod}
       scope={scope}
@@ -58,8 +59,33 @@ export function LiveTraffic() {
   );
 }
 
+function useArrivals(shown: readonly FeedItem[], scopeKey: string): ReadonlySet<string> {
+  const [state, setState] = useState(() => ({
+    key: scopeKey,
+    ids: new Set(shown.map((r) => r.id)),
+    arrived: new Set<string>(),
+  }));
+  if (state.key !== scopeKey) {
+    setState({ key: scopeKey, ids: new Set(shown.map((r) => r.id)), arrived: new Set() });
+    return new Set();
+  }
+  const nextIds = new Set(shown.map((r) => r.id));
+  const changed = nextIds.size !== state.ids.size || shown.some((r) => !state.ids.has(r.id));
+  if (changed) {
+    const headEnd = state.ids.size === 0 ? 0 : shown.findIndex((r) => state.ids.has(r.id));
+    const head = headEnd < 0 ? shown : shown.slice(0, headEnd);
+    setState({
+      key: scopeKey,
+      ids: nextIds,
+      arrived: new Set(head.map((r) => r.id)),
+    });
+  }
+  return state.arrived;
+}
+
 function Feed({
   u,
+  dataScope,
   period,
   setPeriod,
   scope,
@@ -68,6 +94,7 @@ function Feed({
   hasMore,
 }: {
   u: Usage;
+  dataScope: string;
   period: Period;
   setPeriod: (p: Period) => void;
   scope: Scope;
@@ -93,8 +120,10 @@ function Feed({
     if (!paused) setFrozen(live);
   };
 
-  const base = paused && frozen ? frozen : live;
+  const liveById = useMemo(() => new Map(live.map((r) => [r.id, r])), [live]);
+  const base = paused && frozen ? frozen.map((r) => liveById.get(r.id) ?? r) : live;
   const shown = filter === "errors" ? base.filter((r) => isFailed(r.status)) : base;
+  const arrived = useArrivals(shown, `${dataScope}:${filter}`);
   const frozenIds = useMemo(() => new Set((frozen ?? []).map((r) => r.id)), [frozen]);
   const newCount = paused && frozen ? live.filter((r) => !frozenIds.has(r.id)).length : 0;
   const selectedIndex = shown.findIndex((r) => r.id === selectedId);
@@ -166,7 +195,7 @@ function Feed({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <TopBarContent>
         <span className="flex items-center gap-2 text-xs text-text-muted">
-          <StatusDot status={inFlight ? "ok" : "none"} live={inFlight > 0} />
+          <StatusDot status={inFlight ? "pending" : "none"} live={inFlight > 0} />
           <b className="w-3 tabular-nums text-text">{inFlight}</b> in flight
           <span className="text-text-subtle">·</span>
           <b className="tabular-nums text-text">{rpm}</b> req/min
@@ -315,6 +344,7 @@ function Feed({
                     r={r}
                     now={now}
                     active={r.id === selectedId}
+                    arrived={arrived.has(r.id)}
                     onClick={
                       r.logged || r.traceId
                         ? () => {
@@ -456,7 +486,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
   return (
     <Panel className="overflow-hidden border-accent-ring">
       <div className="flex h-8 items-center gap-2 bg-accent-soft px-4 text-[11px] font-medium uppercase tracking-wider text-accent-text">
-        <StatusDot status={active.length ? "ok" : "none"} live={active.length > 0} /> In flight
+        <StatusDot status={active.length ? "pending" : "none"} live={active.length > 0} /> In flight
         <span className="tabular-nums normal-case tracking-normal opacity-70">{active.length}</span>
         {(extra > 0 || expanded) && (
           <button
@@ -474,7 +504,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
           <div key={i} className="flex h-9 items-center gap-3 border-t border-border px-4 text-xs">
             {a ? (
               <>
-                <span className="size-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
+                <StatusDot status="pending" live />
                 <span className="truncate font-mono">{a.model}</span>
                 <span className="truncate text-text-muted">
                   {a.providerName || a.provider}
@@ -494,32 +524,37 @@ function InFlight({ active }: { active: Usage["active"] }) {
   );
 }
 
+const feedVersion = (r: FeedItem) =>
+  `${r.status}:${r.model}:${r.providerName ?? r.provider}:${r.inTokens}:${r.outTokens}:${r.cachedTokens}:${r.credits}:${r.cost}:${r.total ?? ""}`;
+
 function FeedRow({
   r,
   now,
   active,
+  arrived,
   onClick,
 }: {
   r: FeedItem;
   now: number;
   active: boolean;
+  arrived: boolean;
   onClick?: () => void;
 }) {
-  const flash = useFlashOnChange(r.id);
   const failed = isFailed(r.status);
   return (
     <button
       type="button"
       data-req={r.id}
+      aria-current={active || undefined}
       onClick={onClick}
       disabled={!onClick}
       className={cn(
-        "block w-full border-b border-border px-4 text-left text-[13px] last:border-0",
+        "relative isolate block w-full border-b border-border px-4 text-left text-[13px] last:border-0",
         onClick && "hover:bg-surface-2/70",
         active && "bg-accent-soft ring-1 ring-inset ring-accent-ring",
-        flash && !active && "animate-live-flash",
       )}
     >
+      <LiveHighlight value={feedVersion(r)} flashOnMount={arrived} />
       <MobileFeedRow r={r} now={now} failed={failed} />
       <span className="hidden h-12 grid-cols-[6px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
         <StatusDot status={failed ? "error" : "ok"} />

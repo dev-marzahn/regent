@@ -132,8 +132,18 @@ export function feedItemOf(d: Raw): FeedItem {
   };
 }
 
-const recentItemOf = (r: Raw, i: number): FeedItem => ({
-  id: `recent-${r.timestamp}-${i}`,
+function recentIdOf(r: Raw, counts: Map<string, number>): string {
+  const base =
+    typeof r.traceId === "string" && r.traceId
+      ? `recent-${r.traceId}`
+      : `recent-${r.timestamp ?? ""}-${r.model ?? ""}-${r.provider ?? ""}-${num(r.promptTokens)}-${num(r.completionTokens)}-${r.status ?? ""}`;
+  const seen = counts.get(base) ?? 0;
+  counts.set(base, seen + 1);
+  return seen === 0 ? base : `${base}-${seen}`;
+}
+
+const recentItemOf = (r: Raw, id: string): FeedItem => ({
+  id,
   timestamp: r.timestamp,
   model: r.model ?? "unknown",
   provider: r.provider ?? "",
@@ -212,9 +222,10 @@ export function assembleUsage({
   model: string | null;
 }): Usage {
   const logging = (anyLogged.details ?? []).length > 0;
+  const recentCounts = new Map<string, number>();
   const recent = ((stats.recentRequests ?? []) as Raw[])
     .filter((r) => !model || r.model === model)
-    .map(recentItemOf);
+    .map((r) => recentItemOf(r, recentIdOf(r, recentCounts)));
   return {
     ...breakdownPart(breakdown),
     active: (stats.activeRequests ?? []) as Active[],
@@ -231,12 +242,13 @@ interface OlderPages {
 }
 
 export function useUsage(period: Period, scope: Scope) {
-  const [data, setData] = useState<Usage | null>(null);
+  const [loaded, setLoaded] = useState<{ scopeKey: string; data: Usage } | null>(null);
   const [older, setOlder] = useState<OlderPages>({ model: null, page: 1, items: [] });
   const [hasMore, setHasMore] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestLoad = useRef(0);
   const { model, key } = scope;
+  const requestedScope = `${period}:${model ?? ""}:${key ?? ""}`;
 
   const load = useCallback(async (): Promise<void> => {
     const loadId = ++latestLoad.current;
@@ -249,32 +261,31 @@ export function useUsage(period: Period, scope: Scope) {
         model ? getJson(LOGGING_PROBE_URL) : null,
       ]);
     } catch {
-      return; // Server unreachable; keep showing the last data until the next update.
+      return;
     }
     if (loadId !== latestLoad.current) return;
     setHasMore(!!d.pagination?.hasNext);
-    setData(
-      assembleUsage({ stats: s, breakdown: b, details: d, anyLogged: anyLogged ?? d, model }),
-    );
-  }, [period, model, key]);
+    setLoaded({
+      scopeKey: requestedScope,
+      data: assembleUsage({ stats: s, breakdown: b, details: d, anyLogged: anyLogged ?? d, model }),
+    });
+  }, [period, model, key, requestedScope]);
 
-  // Initial load, then live: the stream pushes in-flight requests immediately;
-  // everything else refetches at most once a second while traffic flows.
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
     const es = new EventSource("/api/usage/stream");
     es.onmessage = (e) => {
       try {
         const s = JSON.parse(e.data);
-        setData((prev) => (prev ? { ...prev, active: s.activeRequests ?? [] } : prev));
+        setLoaded((prev) =>
+          prev ? { ...prev, data: { ...prev.data, active: s.activeRequests ?? [] } } : prev,
+        );
         if (!timer.current)
           timer.current = setTimeout(() => {
             timer.current = null;
             void load();
           }, 1000);
-      } catch {
-        // Ignore malformed frames; the next one replaces them.
-      }
+      } catch {}
     };
     return () => {
       es.close();
@@ -284,7 +295,6 @@ export function useUsage(period: Period, scope: Scope) {
     };
   }, [load]);
 
-  /** Fetch the next page of older logged requests (user-initiated, appended at the bottom). */
   const current = useMemo<OlderPages>(
     () => (older.model === model ? older : { model, page: 1, items: [] }),
     [older, model],
@@ -297,14 +307,26 @@ export function useUsage(period: Period, scope: Scope) {
     setHasMore(!!d.pagination?.hasNext);
   }, [current, model]);
 
+  const data = loaded?.data ?? null;
   const merged = useMemo(() => {
     if (!data) return null;
     if (!current.items.length) return data;
     const seen = new Set(data.feed.map((r) => r.id));
-    return { ...data, feed: [...data.feed, ...current.items.filter((r) => !seen.has(r.id))] };
+    const tail: FeedItem[] = [];
+    for (const item of current.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      tail.push(item);
+    }
+    return { ...data, feed: [...data.feed, ...tail] };
   }, [data, current.items]);
 
-  return { data: merged, loadOlder, hasMore: hasMore && !!data?.logging };
+  return {
+    data: merged,
+    dataScope: loaded?.scopeKey ?? "",
+    loadOlder,
+    hasMore: hasMore && !!data?.logging,
+  };
 }
 
 // ---------- formatting ----------

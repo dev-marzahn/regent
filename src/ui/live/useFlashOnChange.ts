@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { prefersReducedMotion } from "./motion";
 
-/**
- * Returns true for ~1.2s after `value` changes (not on first render).
- * Pair with the `animate-live-flash` class. Compares with Object.is, so pass
- * a primitive "version" (e.g. `${status}:${count}`), not a fresh object.
- */
-export function useFlashOnChange(value: unknown, durationMs = 1200): boolean {
-  const prev = useRef(value);
-  const [flash, setFlash] = useState(false);
-  useEffect(() => {
-    if (Object.is(prev.current, value)) return;
-    prev.current = value;
-    setFlash(true);
-    const t = setTimeout(() => setFlash(false), durationMs);
-    return () => clearTimeout(t);
-  }, [value, durationMs]);
-  return flash;
+export function useFlashOnChange(value: unknown, flashOnMount = false): number {
+  const [state, setState] = useState(() => ({
+    prev: value,
+    count: flashOnMount && !prefersReducedMotion() ? 1 : 0,
+  }));
+  if (!Object.is(state.prev, value)) {
+    setState({ prev: value, count: prefersReducedMotion() ? 0 : state.count + 1 });
+  }
+  return state.count;
 }
