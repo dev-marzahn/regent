@@ -72,7 +72,7 @@ export function nextSteps(tag) {
     "1. Merge the release PR into master.",
     "2. Wait for that commit's green nightly, or dispatch it by hand:",
     "   gh workflow run nightly.yml --ref master",
-    "3. Check the version on master, then tag it and push the tag on its own (so GitHub starts the Docker and release-notes workflows):",
+    "3. Check the version on master, then tag it and push the tag on its own (so GitHub runs docker-publish.yml for the Docker image and GitHub release):",
     `   git fetch origin && git show origin/master:package.json | grep '"version"'   # must show ${version}`,
     `   git tag -a ${tag} -m ${tag} origin/master && git push origin ${tag}`,
   ].join("\n");

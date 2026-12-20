@@ -70,15 +70,6 @@ export function floatingTags(version, tags) {
   return result;
 }
 
-export function previousTag(version, tags) {
-  const self = parseVersion(version);
-  if (!self) return null;
-  const candidates = tags
-    .map(parseVersion)
-    .filter((v) => v && compareVersions(v, self) < 0 && (!isStable(self) || isStable(v)));
-  return maxOf(candidates)?.raw ?? null;
-}
-
 function gitTags() {
   return execFileSync("git", ["tag", "-l", "v*"], { encoding: "utf8" })
     .split("\n")
@@ -89,8 +80,7 @@ function gitTags() {
 function main([command, version]) {
   const tags = gitTags();
   if (command === "floating" && version) return floatingTags(version, tags).join(" ");
-  if (command === "previous" && version) return previousTag(version, tags) ?? "";
-  console.error("usage: floating-tags.mjs floating <version> | previous <version>");
+  console.error("usage: floating-tags.mjs floating <version>");
   process.exit(2);
 }
 
