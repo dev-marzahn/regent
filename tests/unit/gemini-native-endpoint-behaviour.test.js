@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as fc from "fast-check";
-import { geminiToOpenAIRequest } from "open-sse/translator/request/gemini-to-openai.js";
-import { parseGeminiChatRequest } from "../../src/app/api/v1beta/models/chatRequest.js";
+import { openIsolatedDb } from "./helpers/libSharedDb.js";
 
 function translate(body) {
   return geminiToOpenAIRequest("demo", parseGeminiChatRequest(body), false);
@@ -48,6 +47,11 @@ vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
 }));
 
+const isolatedDb = await openIsolatedDb("regent-gemini-native-");
+afterAll(() => isolatedDb.close());
+
+const { geminiToOpenAIRequest } = await import("open-sse/translator/request/gemini-to-openai.js");
+const { parseGeminiChatRequest } = await import("../../src/app/api/v1beta/models/chatRequest.js");
 const { GET } = await import("../../src/app/api/v1beta/models/route.js");
 const { POST } = await import("../../src/app/api/v1beta/models/[...path]/route.js");
 const { toGeminiUsageMetadata } = await import("open-sse/translator/concerns/usage.js");
