@@ -4,8 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { CustomerView } from "@/ui/customer/CustomerView";
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 const STORAGE_KEY = "regent.customerKey";
 const OLD_KEY = "sk-regent-old-key-0000000000000001";
 const NEW_KEY = "sk-regent-new-key-0000000000000002";
@@ -57,6 +55,7 @@ let root;
 let clipboardWrites;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   sessionStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);

@@ -4,8 +4,9 @@ const mocks = vi.hoisted(() => ({
   buildModelsList: vi.fn(),
 }));
 
-vi.mock("../../src/app/api/v1/models/route.js", () => ({
+vi.mock("../../src/app/api/v1/models/modelsList.js", () => ({
   buildModelsList: mocks.buildModelsList,
+  LLM_KIND: "llm",
 }));
 
 const { GET } = await import("../../src/app/api/v1/models/[...model]/route.js");

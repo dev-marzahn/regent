@@ -19,14 +19,22 @@ Or run the server in Docker (see [DOCKER.md](../DOCKER.md)).
 ## Starting the server
 
 ```bash
-regent                     # start the server and show the menu
-regent --port 8080         # custom port
-regent --host 127.0.0.1    # loopback while in the foreground
-regent --tray              # run in the system tray only
-regent --help              # all options and commands
+regent                                 # start the server and show the menu
+regent --host 127.0.0.1 --port 8080    # this machine only, custom port
 ```
 
-The server listens on all interfaces (`0.0.0.0`) on port 20128 unless you pass `--host` and `--port`. The dashboard is at `http://localhost:20128/dashboard`. Choosing **Hide to Tray** in the menu also turns on auto-start at login. **On Linux and Windows, stay in the foreground if you need loopback access only.** Hide to Tray restarts the server without `--host`, exposing it on all interfaces.
+| Option | Default | Purpose |
+|---|---|---|
+| `-p`, `--port <port>` | `20128` | Port the server listens on |
+| `-H`, `--host <host>` | `0.0.0.0` (all interfaces) | Address the server binds to |
+| `-l`, `--log` | off | Show the server's logs in the terminal |
+| `-t`, `--tray` | off | Show a tray icon instead of the menu. The command stays attached to the terminal |
+| `-h`, `--help` | | Print the options and commands, then exit |
+| `-v`, `--version` | | Print the version, then exit |
+
+With the default port, the dashboard is at `http://localhost:20128/dashboard`.
+
+**Don't use Hide to Tray or auto-start if you need loopback access only.** Choosing **Hide to Tray** in the menu also turns on auto-start at login (on Linux, only in a graphical session). Auto-start runs the server with the default host and port, and macOS starts it as soon as you turn it on. On Linux and Windows, Hide to Tray also restarts the server without `--host`.
 
 ---
 

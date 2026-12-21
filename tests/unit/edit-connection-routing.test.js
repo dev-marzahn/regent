@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const EditConnectionModal = (await import("@/shared/components/EditConnectionModal")).default;
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -20,6 +20,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 
 const dialog = () => document.querySelector("[role=dialog]");

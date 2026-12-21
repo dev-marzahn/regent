@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -59,6 +59,10 @@ beforeEach(() => {
   mocks.get.mockImplementation(
     async (_provider, exclude) => accounts.find((a) => !exclude.has(a.connectionId)) || null,
   );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 it("hands a missing-ffmpeg refusal back without cooling down the account", async () => {

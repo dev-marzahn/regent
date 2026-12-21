@@ -7,12 +7,11 @@ const { Switch } = await import("@/ui/Switch");
 const { Checkbox } = await import("@/ui/Checkbox");
 const { FilterChip } = await import("@/ui/Filter");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 let container;
 let root;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -22,6 +21,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function render(node) {
