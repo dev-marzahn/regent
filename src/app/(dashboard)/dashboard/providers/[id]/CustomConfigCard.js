@@ -113,7 +113,7 @@ export default function CustomConfigCard({ providerId }) {
                     placeholder="Header-Name"
                     aria-label="Header name"
                     spellCheck={false}
-                    className={cn(inputClass, "h-8 w-44 font-mono text-xs")}
+                    className={cn(inputClass, "w-44 font-mono text-xs")}
                   />
                   <input
                     value={row.value}
@@ -122,7 +122,7 @@ export default function CustomConfigCard({ providerId }) {
                     aria-label="Header value"
                     spellCheck={false}
                     title={overridden ? "Overridden" : row.name.trim() in builtin ? "Registry default" : ""}
-                    className={cn(inputClass, "h-8 min-w-0 flex-1 font-mono text-xs", overridden && "border-warning")}
+                    className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "border-warning")}
                   />
                   <IconButton
                     icon="delete"

@@ -357,6 +357,8 @@ export default defineConfig({
       "!/tests/unit/buttons-browser.test.js",
       "!/tests/unit/choice-controls.test.js",
       "!/tests/unit/choice-controls.browser.test.js",
+      "!/tests/unit/fields-catalogue.test.js",
+      "!/tests/unit/fields-catalogue-styles.test.js",
       "!/tests/unit/google-ai-plan-*.js",
       "!/tests/unit/key-limits-*.test.js",
       "!/tests/unit/provider-overview.test.js",
