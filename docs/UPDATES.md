@@ -15,7 +15,7 @@ In file mode, restore reinstates the archived key files. If you set `CREDENTIALS
 
 ## Update notice
 
-The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list; the only thing about your install it sends is the running version, in its `User-Agent`. Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
+The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list and compares against the base package version (so a canary build offers the next stable release rather than the one it builds on); the only thing about your install it sends is that version, in its `User-Agent`. Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
 
 ## Docker image tags
 
@@ -36,6 +36,16 @@ To update automatically, pin a floating tag (`:100`) and let a watcher pull it:
 
 - [Watchtower](https://containrrr.dev/watchtower/) pulls and restarts the container when the tag moves.
 - [Diun](https://crazymax.dev/diun/) only notifies you, if you'd rather update by hand.
+
+## Checking the running version
+
+In a window at least 768px wide, open **Settings & account** (the gear icon at the bottom of the left rail) to see the running version under **Elizabeth's Proxy**:
+
+- A `canary` image shows its full build version (for example `v102.11.0+5.<sha>`) beside a **Canary** badge.
+- A `nightly` image is the matching `canary` image retagged, so it shows the same build version and **Canary** badge.
+- A stable release image, a source checkout, or a build without `APP_VERSION` shows the plain version (`v102.11.0`) unmarked.
+
+**Settings → About** also shows the running version (including the full build version on `canary` and `nightly` images, without the **Canary** badge) and is available on all window sizes, including mobile.
 
 ## Redeploy webhook
 
