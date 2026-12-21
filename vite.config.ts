@@ -450,6 +450,7 @@ export default defineConfig({
       "!/tests/unit/claude-cache-anchor-props.test.js",
       "!/tests/unit/claude-headers-behaviour.test.js",
       "!/tests/unit/claude-model-thinking-behaviour.test.js",
+      "!/tests/unit/claude-opus-5-6.test.js",
       "!/tests/unit/claude-request-normalization-props.test.js",
       "!/tests/unit/cli-connect-behaviour.test.js",
       "!/tests/unit/cli-tools-active-models.test.js",
