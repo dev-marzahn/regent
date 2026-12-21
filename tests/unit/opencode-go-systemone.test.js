@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { handleSystemoneCore } from "../../open-sse/handlers/systemoneCore.js";
 
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: vi.fn(async () => [{ provider: "opencode-go", isActive: true }]),
   getCombos: vi.fn(async () => []),
@@ -9,7 +10,7 @@ vi.mock("@/lib/localDb", () => ({
 }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
 
-const { buildModelsList } = await import("../../src/app/api/v1/models/route.js");
+const { buildModelsList } = await import("../../src/app/api/v1/models/modelsList.js");
 const model = "jev-1.14";
 const alias = `ocg/${model}`;
 

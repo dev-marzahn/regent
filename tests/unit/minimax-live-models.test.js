@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const db = vi.hoisted(() => ({ connection: null }));
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: async () => [db.connection],
   getCombos: async () => [],
@@ -11,7 +12,7 @@ vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }
 vi.mock("@/models", () => ({ getProviderConnectionById: async () => db.connection }));
 
 import { resolveMiniMaxModels } from "../../open-sse/services/minimaxModels.js";
-import { buildModelsList } from "@/app/api/v1/models/route.js";
+import { buildModelsList } from "@/app/api/v1/models/modelsList.js";
 import { GET as getDashboardModels } from "@/app/api/providers/[id]/models/route.js";
 
 const OPENAI = "https://api.minimax.io/v1/models";
