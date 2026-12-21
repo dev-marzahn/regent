@@ -357,6 +357,7 @@ export default defineConfig({
       "!/tests/unit/choice-controls.browser.test.js",
       "!/tests/unit/google-ai-plan-*.js",
       "!/tests/unit/key-limits-*.test.js",
+      "!/tests/unit/provider-overview.test.js",
       "!/tests/unit/provider-sync-contracts.test.js",
       "!/tests/unit/registry-index.test.js",
       "!/tests/unit/opencode-console.test.js",

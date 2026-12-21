@@ -59,7 +59,7 @@ export function ProviderOverview({
             {attention.map((p) => (
               <div
                 key={p.id}
-                className="flex gap-4 rounded-2xl border border-danger-border bg-danger-soft p-4"
+                className="flex min-w-0 gap-4 rounded-2xl border border-danger-border bg-danger-soft p-4"
               >
                 <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface shadow-soft">
                   <ProviderLogo
@@ -84,7 +84,7 @@ export function ProviderOverview({
                   <p className="mt-0.5 text-[13px] text-text-muted">
                     {p.stats.error} of {p.stats.total} accounts failing
                   </p>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       variant="inverse"
                       size="sm"
