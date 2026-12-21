@@ -75,7 +75,7 @@ const {
 } = require("./src/cli/utils/launcherProcess");
 const { ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime");
 const { ensureTrayRuntime } = require("./hooks/trayRuntime");
-const { DEFAULT_HOST, parseLauncherArgs } = require("./src/cli/utils/launcherArgs");
+const { DEFAULT_HOST, backgroundLauncherArgs, parseLauncherArgs } = require("./src/cli/utils/launcherArgs");
 const args = process.argv.slice(2);
 
 // Subcommands (`regent xai video …`) run against an already-running gateway
@@ -508,6 +508,7 @@ function startServer(updatePromise) {
     try {
       const { initTray } = require("./src/cli/tray/tray");
       initTray({
+        host,
         port,
         onQuit: () => {
           isShuttingDown = true;
@@ -587,7 +588,7 @@ function startServer(updatePromise) {
           // Enable auto startup on OS boot
           try {
             const { enableAutoStart } = require("./src/cli/tray/autostart");
-            enableAutoStart(__filename);
+            enableAutoStart({ cliPath: __filename, host, port });
           } catch (e) { }
 
           if (process.platform === "darwin") {
@@ -608,7 +609,7 @@ function startServer(updatePromise) {
           // Windows/Linux: spawn detached bgProcess (systray works fine in child)
           console.log(`\n⏳ Starting background process... (tray icon will appear in ~3s)`);
 
-          const bgProcess = spawn(process.execPath, [__filename, "--tray", "--skip-update", "-p", port.toString()], {
+          const bgProcess = spawn(process.execPath, [__filename, ...backgroundLauncherArgs({ host, port })], {
             detached: true,
             stdio: "ignore",
             windowsHide: true,
