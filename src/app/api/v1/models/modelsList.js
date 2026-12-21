@@ -1,0 +1,660 @@
+import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
+import {
+  ALIAS_TO_ID,
+  AI_PROVIDERS,
+  FREE_PROVIDERS,
+  getProviderAlias,
+  isAnthropicCompatibleProvider,
+  isOpenAICompatibleProvider,
+} from "@/shared/constants/providers";
+import { getProviderConnections, getCombos, getCustomModels, getModelAliases } from "@/lib/localDb";
+import { getDisabledModels } from "@/lib/disabledModelsDb";
+import { resolveKiroModels } from "open-sse/services/kiroModels.js";
+import { resolveKimchiModels } from "open-sse/services/kimchiModels.js";
+import { resolveQoderModels, routableQoderModels } from "open-sse/services/qoderModels.js";
+import { resolveCopilotModels } from "open-sse/services/copilotModels.js";
+import { resolveClinepassModels, resolveClineModels } from "open-sse/services/clinepassModels.js";
+import { resolveGrokCliModels } from "open-sse/services/grokCliModels.js";
+import { resolveCursorModels } from "open-sse/services/cursorModels.js";
+import { resolveZedModels } from "open-sse/shared/zedAuth.js";
+import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
+import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
+import { createOpencodeFreeModelsResolver } from "open-sse/services/opencodeModels.js";
+import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
+import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { runWithProxyOptions, proxyOptionsFromConfig } from "open-sse/utils/proxyScope.js";
+import {
+  capabilitiesFromServiceKind,
+  getCapabilitiesForModel,
+  aggregateComboCapabilities,
+} from "open-sse/providers/capabilities.js";
+import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
+import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
+
+export const INTERNAL_MODELS_FETCH_HEADER = "x-9r-internal-models-fetch";
+
+export const LLM_KIND = "llm";
+
+async function withConnectionProxy(conn, fn) {
+  const proxyOptions = proxyOptionsFromConfig(
+    await resolveConnectionProxyConfig(conn?.providerSpecificData || {}),
+  );
+  return runWithProxyOptions(proxyOptions, fn);
+}
+
+async function resolveQoderLiveModels(conn, provider) {
+  const result = await resolveQoderModels({
+    provider,
+    accessToken: conn.accessToken,
+    apiKey: conn.apiKey,
+    refreshToken: conn.refreshToken,
+    email: conn.email,
+    displayName: conn.displayName,
+    providerSpecificData: conn.providerSpecificData || {},
+  });
+  const models = routableQoderModels(result);
+  if (!models.length) return null;
+  return { models: models.map((m) => ({ id: m.id, name: m.name })) };
+}
+
+const ALIAS_TO_PROVIDER_ID = {
+  ...Object.fromEntries(Object.entries(PROVIDER_ID_TO_ALIAS).map(([id, alias]) => [alias, id])),
+  ...ALIAS_TO_ID,
+};
+
+function comboSeatCapabilities(seat) {
+  const slash = seat.indexOf("/");
+  if (slash <= 0) return null;
+  const alias = seat.slice(0, slash);
+  const model = seat
+    .slice(slash + 1)
+    .replace(/\([^()]+\)\s*$/, "")
+    .trim();
+  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
+}
+
+const resolveOpencodeFreeModels = createOpencodeFreeModelsResolver();
+
+const LIVE_MODEL_RESOLVERS = {
+  minimax: (conn) => resolveMiniMaxModels(conn),
+  opencode: resolveOpencodeFreeModels,
+  kiro: async (conn) => {
+    const result = await resolveKiroModels(
+      {
+        connectionId: conn.id,
+        accessToken: conn.accessToken,
+        refreshToken: conn.refreshToken,
+        providerSpecificData: conn.providerSpecificData || {},
+      },
+      { log: console },
+    );
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  qoder: async (conn) => resolveQoderLiveModels(conn, "qoder"),
+  "qoder-cn": async (conn) => resolveQoderLiveModels(conn, "qoder-cn"),
+  kimchi: async (conn) => {
+    const result = await resolveKimchiModels(
+      {
+        accessToken: conn.accessToken,
+        apiKey: conn.apiKey,
+        providerSpecificData: conn.providerSpecificData || {},
+      },
+      { log: console },
+    );
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  github: async (conn) => {
+    const result = await resolveCopilotModels(
+      {
+        accessToken: conn.accessToken,
+        refreshToken: conn.refreshToken,
+        providerSpecificData: conn.providerSpecificData || {},
+      },
+      {
+        log: console,
+        onCredentialsRefreshed: async (refreshed) => {
+          await updateProviderCredentials(conn.id, {
+            copilotToken: refreshed.copilotToken,
+            copilotTokenExpiresAt: refreshed.copilotTokenExpiresAt,
+            existingProviderSpecificData: conn.providerSpecificData || {},
+          });
+        },
+      },
+    );
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  clinepass: async (conn) => {
+    const result = await resolveClinepassModels({
+      accessToken: conn.accessToken,
+      apiKey: conn.apiKey,
+    });
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  cline: async (conn) => {
+    const result = await resolveClineModels({
+      accessToken: conn.accessToken,
+      apiKey: conn.apiKey,
+    });
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  "grok-cli": async (conn) => {
+    const proxy = await resolveConnectionProxyConfig(conn.providerSpecificData || {});
+    const result = await resolveGrokCliModels(
+      {
+        ...conn,
+        connectionId: conn.id,
+      },
+      {
+        log: console,
+        proxyOptions: {
+          connectionProxyEnabled: proxy.connectionProxyEnabled === true,
+          connectionProxyUrl: proxy.connectionProxyUrl || "",
+          connectionNoProxy: proxy.connectionNoProxy || "",
+          vercelRelayUrl: proxy.vercelRelayUrl || "",
+          strictProxy: proxy.strictProxy === true,
+        },
+        onCredentialsRefreshed: async (refreshed) => {
+          await updateProviderCredentials(conn.id, {
+            ...refreshed,
+            existingProviderSpecificData: conn.providerSpecificData || {},
+          });
+        },
+      },
+    );
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  cursor: async (conn) => {
+    const result = await resolveCursorModels(
+      {
+        accessToken: conn.accessToken,
+        providerSpecificData: conn.providerSpecificData || {},
+      },
+      { log: console },
+    );
+    return result?.models?.length ? { models: result.models } : null;
+  },
+  zed: async (conn) => {
+    const result = await resolveZedModels({
+      accessToken: conn.accessToken,
+      providerSpecificData: conn.providerSpecificData || {},
+    });
+    if (!result?.models?.length) return null;
+    return {
+      models: result.models
+        .filter((m) => !m.isDisabled)
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          capabilities: m.supportsTools ? { tools: true } : undefined,
+        })),
+    };
+  },
+  commandcode: async () => {
+    const result = await resolveCommandCodeModels();
+    if (!result?.models?.length) return null;
+    return { models: result.models.map(({ id, name }) => ({ id, name })) };
+  },
+};
+
+const parseOpenAIStyleModels = (data) => {
+  if (Array.isArray(data)) return data;
+  return data?.data || data?.models || data?.results || [];
+};
+
+const MODEL_TYPE_TO_KIND = {
+  image: "image",
+  tts: "tts",
+  embedding: "embedding",
+  stt: "stt",
+  imageToText: "imageToText",
+  video: "video",
+  systemone: "systemone",
+};
+
+function modelKind(model) {
+  const k = model?.kind || model?.type;
+  if (!k) return LLM_KIND;
+  return MODEL_TYPE_TO_KIND[k] || LLM_KIND;
+}
+
+function inferKindFromUnknownModelId(modelId) {
+  const lower = String(modelId).toLowerCase();
+  if (/embed/.test(lower)) return "embedding";
+  if (/tts|speech|audio|voice/.test(lower)) return "tts";
+  if (/image|imagen|dall-?e|flux|sdxl|sd-|stable-diffusion/.test(lower)) return "image";
+  return LLM_KIND;
+}
+
+async function fetchCompatibleModelIds(connection) {
+  if (!connection?.apiKey) return [];
+
+  const baseUrl =
+    typeof connection?.providerSpecificData?.baseUrl === "string"
+      ? connection.providerSpecificData.baseUrl.trim().replace(/\/$/, "")
+      : "";
+
+  if (!baseUrl) return [];
+
+  let url = `${baseUrl}/models`;
+  const headers = {
+    "Content-Type": "application/json",
+  };
+
+  if (isOpenAICompatibleProvider(connection.provider)) {
+    headers.Authorization = `Bearer ${connection.apiKey}`;
+  } else if (isAnthropicCompatibleProvider(connection.provider)) {
+    if (url.endsWith("/messages/models")) {
+      url = url.slice(0, -9);
+    } else if (url.endsWith("/messages")) {
+      url = `${url.slice(0, -9)}/models`;
+    }
+    headers["x-api-key"] = connection.apiKey;
+    headers["anthropic-version"] = "2023-06-01";
+    headers.Authorization = `Bearer ${connection.apiKey}`;
+  } else {
+    return [];
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { ...headers, [INTERNAL_MODELS_FETCH_HEADER]: "1" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) return [];
+
+    const data = await response.json();
+    const rawModels = parseOpenAIStyleModels(data);
+
+    return Array.from(
+      new Set(
+        rawModels
+          .map((model) => model?.id || model?.name || model?.model)
+          .filter((modelId) => typeof modelId === "string" && modelId.trim() !== ""),
+      ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function providerMatchesKinds(providerId, kindFilter) {
+  const provider = AI_PROVIDERS[providerId];
+  const kinds =
+    Array.isArray(provider?.serviceKinds) && provider.serviceKinds.length > 0
+      ? provider.serviceKinds
+      : [LLM_KIND];
+  return kindFilter.some((k) => kinds.includes(k));
+}
+
+function comboMatchesKinds(combo, kindFilter) {
+  const kind = combo?.kind || LLM_KIND;
+  return kindFilter.includes(kind);
+}
+
+function comboSeatLimits(combo, combosByName, visiting = new Set()) {
+  const name = typeof combo?.name === "string" ? combo.name : null;
+  if (name) {
+    if (visiting.has(name)) return { contextWindow: undefined, maxOutput: undefined };
+    visiting.add(name);
+  }
+
+  let contextWindow = Infinity;
+  let maxOutput = Infinity;
+  try {
+    for (const seat of Array.isArray(combo?.models) ? combo.models : []) {
+      if (typeof seat !== "string") continue;
+      const slash = seat.indexOf("/");
+      if (slash <= 0) {
+        const nested = combosByName.get(seat);
+        if (nested) {
+          const nestedLimits = comboSeatLimits(nested, combosByName, visiting);
+          if (Number.isFinite(nestedLimits.contextWindow)) {
+            contextWindow = Math.min(contextWindow, nestedLimits.contextWindow);
+          }
+          if (Number.isFinite(nestedLimits.maxOutput)) {
+            maxOutput = Math.min(maxOutput, nestedLimits.maxOutput);
+          }
+          continue;
+        }
+      }
+      const caps = comboSeatCapabilities(seat) || getCapabilitiesForModel(null, seat);
+      if (Number.isFinite(caps?.contextWindow)) {
+        contextWindow = Math.min(contextWindow, caps.contextWindow);
+      }
+      if (Number.isFinite(caps?.maxOutput)) {
+        maxOutput = Math.min(maxOutput, caps.maxOutput);
+      }
+    }
+  } finally {
+    if (name) visiting.delete(name);
+  }
+
+  return {
+    contextWindow: Number.isFinite(contextWindow) ? contextWindow : undefined,
+    maxOutput: Number.isFinite(maxOutput) ? maxOutput : undefined,
+  };
+}
+
+function stripProviderPrefix(modelId, outputAlias, staticAlias, providerId) {
+  if (modelId.startsWith(`${outputAlias}/`)) return modelId.slice(outputAlias.length + 1);
+  if (modelId.startsWith(`${staticAlias}/`)) return modelId.slice(staticAlias.length + 1);
+  if (modelId.startsWith(`${providerId}/`)) return modelId.slice(providerId.length + 1);
+  return modelId;
+}
+
+export async function buildModelsList(kindFilter, options = {}) {
+  const skipDynamicFetch = options.skipDynamicFetch === true;
+  let connections = [];
+  try {
+    connections = await getProviderConnections();
+    connections = connections.filter((c) => c.isActive !== false);
+  } catch {
+    console.log("Could not fetch providers, returning all models");
+  }
+
+  let combos = [];
+  try {
+    combos = await getCombos();
+  } catch {
+    console.log("Could not fetch combos");
+  }
+
+  let customModels = [];
+  try {
+    customModels = await getCustomModels();
+  } catch {
+    console.log("Could not fetch custom models");
+  }
+
+  let modelAliases = {};
+  try {
+    modelAliases = await getModelAliases();
+  } catch {
+    console.log("Could not fetch model aliases");
+  }
+
+  let disabledByAlias = {};
+  try {
+    disabledByAlias = await getDisabledModels();
+  } catch {
+    console.log("Could not fetch disabled models");
+  }
+  const isDisabled = (alias, modelId) =>
+    Array.isArray(disabledByAlias[alias]) && disabledByAlias[alias].includes(modelId);
+
+  const activeConnectionByProvider = new Map();
+  for (const conn of connections) {
+    if (!activeConnectionByProvider.has(conn.provider)) {
+      activeConnectionByProvider.set(conn.provider, conn);
+    }
+  }
+
+  for (const [id, provider] of Object.entries(FREE_PROVIDERS || {})) {
+    if (provider?.noAuth && !activeConnectionByProvider.has(id)) {
+      activeConnectionByProvider.set(id, {
+        id: "noauth",
+        provider: id,
+        isActive: true,
+      });
+    }
+  }
+
+  const models = [];
+  const combosByName = new Map(
+    combos.filter((c) => typeof c?.name === "string").map((c) => [c.name, c]),
+  );
+
+  const comboByName = Object.fromEntries(combos.map((c) => [c.name, c.models]));
+
+  for (const combo of combos) {
+    if (!comboMatchesKinds(combo, kindFilter)) continue;
+    const entry = {
+      id: combo.name,
+      object: "model",
+      owned_by: "combo",
+    };
+    if (combo.kind === "webSearch" || combo.kind === "webFetch") {
+      entry.kind = combo.kind;
+    } else {
+      const comboCaps = aggregateComboCapabilities(
+        combo.models,
+        comboByName,
+        comboSeatCapabilities,
+      );
+      if (comboCaps) entry.capabilities = comboCaps;
+      const { contextWindow, maxOutput } = comboSeatLimits(combo, combosByName);
+      if (Number.isFinite(contextWindow)) entry.context_length = contextWindow;
+      if (Number.isFinite(maxOutput)) entry.max_completion_tokens = maxOutput;
+    }
+    models.push(entry);
+  }
+
+  if (connections.length === 0) {
+    for (const [alias, providerModels] of Object.entries(PROVIDER_MODELS)) {
+      const providerId = ALIAS_TO_PROVIDER_ID[alias] || alias;
+      if (!providerMatchesKinds(providerId, kindFilter)) continue;
+      for (const model of providerModels) {
+        if (!kindFilter.includes(modelKind(model))) continue;
+        if (isDisabled(alias, model.id) || isDisabled(providerId, model.id)) continue;
+        models.push({
+          id: `${alias}/${model.id}`,
+          object: "model",
+          owned_by: alias,
+          capabilities: getCapabilitiesForModel(alias, model.id),
+        });
+      }
+    }
+
+    for (const customModel of customModels) {
+      if (!customModel?.id || (customModel.type && customModel.type !== "llm")) continue;
+      if (!kindFilter.includes(LLM_KIND)) continue;
+      const providerAlias = customModel.providerAlias;
+      if (!providerAlias) continue;
+
+      const modelId = String(customModel.id).trim();
+      if (!modelId) continue;
+
+      models.push({
+        id: `${providerAlias}/${modelId}`,
+        object: "model",
+        owned_by: providerAlias,
+      });
+    }
+  } else {
+    for (const [providerId, conn] of activeConnectionByProvider.entries()) {
+      if (!providerMatchesKinds(providerId, kindFilter)) continue;
+
+      const staticAlias = PROVIDER_ID_TO_ALIAS[providerId] || providerId;
+      const outputAlias = (
+        conn?.providerSpecificData?.prefix ||
+        getProviderAlias(providerId) ||
+        staticAlias
+      ).trim();
+      const providerModels = PROVIDER_MODELS[staticAlias] || [];
+      let enabledModels = conn?.providerSpecificData?.enabledModels;
+      if (providerId === "azure") {
+        const pooledModels = connections
+          .filter((connection) => connection.provider === providerId)
+          .flatMap((connection) => getAzureDeploymentPool(connection.providerSpecificData));
+        enabledModels = [...(Array.isArray(enabledModels) ? enabledModels : []), ...pooledModels];
+      }
+      const hasExplicitEnabledModels = Array.isArray(enabledModels) && enabledModels.length > 0;
+      const isCompatibleProvider =
+        isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId);
+      const catalogProvider = isCompatibleProvider ? outputAlias : providerId;
+
+      const staticModelKindById = new Map(providerModels.map((m) => [m.id, modelKind(m)]));
+      let liveModelKindById = new Map();
+      let liveCapabilitiesById = new Map();
+      const modelNameById = new Map(
+        providerModels.filter((m) => m?.id && m.name).map((m) => [m.id, m.name]),
+      );
+
+      let rawModelIds = hasExplicitEnabledModels
+        ? Array.from(
+            new Set(
+              enabledModels.filter(
+                (modelId) => typeof modelId === "string" && modelId.trim() !== "",
+              ),
+            ),
+          )
+        : providerModels.map((model) => model.id);
+
+      if (isCompatibleProvider && rawModelIds.length === 0 && !skipDynamicFetch) {
+        rawModelIds = await withConnectionProxy(conn, () => fetchCompatibleModelIds(conn));
+      }
+
+      const liveResolver = LIVE_MODEL_RESOLVERS[providerId];
+      if (liveResolver && !hasExplicitEnabledModels) {
+        try {
+          const live = await withConnectionProxy(conn, () => liveResolver(conn));
+          if (live?.models?.length) {
+            rawModelIds = live.models.map((m) => m.id);
+            liveModelKindById = new Map(
+              live.models.filter((m) => m?.id).map((m) => [m.id, modelKind(m)]),
+            );
+            liveCapabilitiesById = new Map(
+              live.models.filter((m) => m?.id && m.capabilities).map((m) => [m.id, m.capabilities]),
+            );
+            for (const m of live.models) {
+              if (m?.id && typeof m.name === "string" && m.name) modelNameById.set(m.id, m.name);
+            }
+          }
+        } catch (err) {
+          console.log(`Live model fetch failed for ${providerId}: ${err?.message || err}`);
+        }
+      }
+
+      const modelIds = rawModelIds
+        .map((modelId) => stripProviderPrefix(modelId, outputAlias, staticAlias, providerId))
+        .filter((modelId) => typeof modelId === "string" && modelId.trim() !== "");
+
+      const customModelKindById = new Map();
+      const customModelIds = customModels
+        .filter((m) => {
+          if (!m?.id) return false;
+          const kind = getModelKind(m) || LLM_KIND;
+          if (
+            !kindFilter.includes(kind) &&
+            !(kind === "imageToText" && kindFilter.includes(LLM_KIND))
+          ) {
+            return false;
+          }
+          const alias = m.providerAlias;
+          return alias === staticAlias || alias === outputAlias || alias === providerId;
+        })
+        .map((m) => {
+          const modelId = String(m.id).trim();
+          if (modelId) customModelKindById.set(modelId, getModelKind(m) || LLM_KIND);
+          const customName = typeof m.name === "string" ? m.name.trim() : "";
+          if (modelId && customName && customName !== modelId) {
+            modelNameById.set(modelId, customName);
+          }
+          return modelId;
+        })
+        .filter((modelId) => modelId !== "");
+
+      const aliasModelIds = Object.values(modelAliases || {})
+        .filter((fullModel) => {
+          if (typeof fullModel !== "string" || !fullModel.includes("/")) return false;
+          return (
+            fullModel.startsWith(`${outputAlias}/`) ||
+            fullModel.startsWith(`${staticAlias}/`) ||
+            fullModel.startsWith(`${providerId}/`)
+          );
+        })
+        .map((fullModel) => stripProviderPrefix(fullModel, outputAlias, staticAlias, providerId))
+        .filter((modelId) => typeof modelId === "string" && modelId.trim() !== "");
+
+      const providerDisplayName = AI_PROVIDERS[providerId]?.name || outputAlias;
+      const mergedModelIds = Array.from(
+        new Set([...modelIds, ...customModelIds, ...aliasModelIds]),
+      );
+
+      for (const modelId of mergedModelIds) {
+        const customKind = customModelKindById.get(modelId);
+        const liveKind = liveModelKindById.get(modelId);
+        const kind =
+          customKind ||
+          liveKind ||
+          staticModelKindById.get(modelId) ||
+          inferKindFromUnknownModelId(modelId);
+        const allowAsLlm = kind === "imageToText" && kindFilter.includes(LLM_KIND);
+        if (!kindFilter.includes(kind) && !allowAsLlm) continue;
+        if (
+          isDisabled(outputAlias, modelId) ||
+          isDisabled(staticAlias, modelId) ||
+          isDisabled(providerId, modelId)
+        ) {
+          continue;
+        }
+
+        const model = {
+          id: `${outputAlias}/${modelId}`,
+          object: "model",
+          owned_by: outputAlias,
+          name: `${providerDisplayName}: ${modelNameById.get(modelId) || modelId}`,
+        };
+        const liveCaps = liveCapabilitiesById.get(modelId);
+        const serviceCaps = capabilitiesFromServiceKind(customKind || liveKind);
+        const caps =
+          liveCaps ||
+          serviceCaps ||
+          (kind === LLM_KIND
+            ? getCapabilitiesForModel(providerId, modelId, catalogProvider)
+            : null);
+        if (caps) model.capabilities = caps;
+        if (kind === LLM_KIND || allowAsLlm) {
+          let contextWindow = caps?.contextWindow;
+          let maxOutput = caps?.maxOutput;
+          if (!Number.isFinite(contextWindow) || !Number.isFinite(maxOutput)) {
+            const fallback = getCapabilitiesForModel(providerId, modelId, catalogProvider);
+            if (!Number.isFinite(contextWindow)) contextWindow = fallback.contextWindow;
+            if (!Number.isFinite(maxOutput)) maxOutput = fallback.maxOutput;
+          }
+          if (Number.isFinite(contextWindow)) model.context_length = contextWindow;
+          if (Number.isFinite(maxOutput)) model.max_completion_tokens = maxOutput;
+          const thinkingLevels = getThinkingLevels(providerId, modelId);
+          if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) {
+            model.thinking_levels = thinkingLevels;
+          }
+        }
+        models.push(model);
+      }
+
+      const providerInfo = AI_PROVIDERS[providerId];
+      if (kindFilter.includes("webSearch") && providerInfo?.searchConfig) {
+        models.push({
+          id: `${outputAlias}/search`,
+          object: "model",
+          kind: "webSearch",
+          owned_by: outputAlias,
+        });
+      }
+      if (kindFilter.includes("webFetch") && providerInfo?.fetchConfig) {
+        models.push({
+          id: `${outputAlias}/fetch`,
+          object: "model",
+          kind: "webFetch",
+          owned_by: outputAlias,
+        });
+      }
+    }
+  }
+
+  const dedupedModels = [];
+  const seenModelIds = new Set();
+  for (const model of models) {
+    if (!model?.id || seenModelIds.has(model.id)) continue;
+    seenModelIds.add(model.id);
+    dedupedModels.push(model);
+  }
+
+  return dedupedModels;
+}

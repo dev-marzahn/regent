@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db/index.js", () => db);
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => db);
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
 
@@ -17,7 +18,7 @@ const { getDeclaredCaps, installCustomCapsSource, reloadCustomCaps } = await imp
 const { augmentModelsWithCapacityAdapter } = await import("../../open-sse/services/capacityAdapter.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { stripUnsupportedModalities } = await import("../../open-sse/translator/concerns/modality.js");
-const { buildModelsList } = await import("../../src/app/api/v1/models/route.js");
+const { buildModelsList } = await import("../../src/app/api/v1/models/modelsList.js");
 
 const NODE = "openai-compatible-chat-00000000-0000-0000-0000-000000000000";
 const OTHER_NODE = "openai-compatible-chat-11111111-1111-1111-1111-111111111111";

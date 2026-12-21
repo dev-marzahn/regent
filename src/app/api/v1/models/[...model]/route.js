@@ -1,4 +1,4 @@
-import { buildModelsList } from "../route.js";
+import { buildModelsList, LLM_KIND } from "../modelsList.js";
 import { getKeyAccessContext, filterModelsListForKey } from "@/sse/services/keyAccess.js";
 
 // URL slug → service kind(s). `web` covers both webSearch and webFetch.
@@ -10,8 +10,6 @@ const KIND_SLUG_MAP = {
   "image-to-text": ["imageToText"],
   "web": ["webSearch", "webFetch"],
 };
-
-const LLM_KIND = "llm";
 
 export async function OPTIONS() {
   return new Response(null, {
