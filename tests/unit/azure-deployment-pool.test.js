@@ -11,6 +11,7 @@ const db = vi.hoisted(() => ({
   validateApiKey: vi.fn(),
   updateProviderConnection: vi.fn(),
 }));
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => db);
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
 vi.mock("@/lib/network/connectionProxy", () => ({
@@ -19,7 +20,7 @@ vi.mock("@/lib/network/connectionProxy", () => ({
 }));
 
 const { getProviderCredentials } = await import("../../src/sse/services/auth.js");
-const { buildModelsList } = await import("../../src/app/api/v1/models/route.js");
+const { buildModelsList } = await import("../../src/app/api/v1/models/modelsList.js");
 const executor = new AzureExecutor();
 
 function connection(id, deployment, enabledModels) {

@@ -237,7 +237,7 @@ describe("CommandCode live models over the dashboard and gateway routes", () => 
     expect(JSON.stringify(data)).not.toContain(conn.apiKey);
     expect(stub.calls.map((c) => c.url)).toEqual([COMMANDCODE_MODELS_URL]);
 
-    const { buildModelsList } = await import("@/app/api/v1/models/route.js");
+    const { buildModelsList } = await import("@/app/api/v1/models/modelsList.js");
     const ids = (await buildModelsList(["llm"])).map((m) => m.id);
     expect(ids).toContain("cmc/claude-sonnet-5-5");
     expect(ids).toContain("cmc/deepseek/deepseek-v4.1-flash-fast");

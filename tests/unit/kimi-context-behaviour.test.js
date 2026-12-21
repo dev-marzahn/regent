@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getCapabilitiesForModel, setCatalogSource } from "open-sse/providers/capabilities.js";
 
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: async () => [{ id: "kimi-test", provider: "kimi", isActive: true }],
   getCombos: async () => [],
@@ -9,7 +10,7 @@ vi.mock("@/lib/localDb", () => ({
 }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }));
 
-const { buildModelsList } = await import("../../src/app/api/v1/models/route.js");
+const { buildModelsList } = await import("../../src/app/api/v1/models/modelsList.js");
 afterEach(() => setCatalogSource(null));
 
 describe("Kimi Code K3.1 context metadata", () => {

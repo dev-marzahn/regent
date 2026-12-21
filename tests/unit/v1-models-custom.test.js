@@ -8,10 +8,11 @@ const db = vi.hoisted(() => ({
   getComboByName: vi.fn(async () => null),
   getProviderNodes: vi.fn(async () => []),
 }));
+vi.mock("open-sse/services/opencodeModels.js");
 vi.mock("@/lib/localDb", () => db);
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
 
-const { buildModelsList } = await import("../../src/app/api/v1/models/route.js");
+const { buildModelsList } = await import("../../src/app/api/v1/models/modelsList.js");
 const { getModelInfo } = await import("../../src/sse/services/model.js");
 
 function withKiro(customModels, providerSpecificData = { enabledModels: ["claude-sonnet-4.5"] }) {
