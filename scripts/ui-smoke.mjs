@@ -63,6 +63,7 @@ import {
   VIEWPORTS,
 } from "./pr-shots/instance.mjs";
 import { affectedSections, routeSelected } from "./ui-smoke/affected.mjs";
+import { runPageChecks } from "./ui-smoke/page-checks.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -391,160 +392,10 @@ async function openState(page, state, vp) {
 }
 
 async function checkPage(page, vp, selector) {
-  const found = await page.evaluate(
-    ({ mobile, minTap, selector }) => {
-      const out = [];
-      const describe = (el) => {
-        const tag = el.tagName.toLowerCase();
-        if (el.id) return `${tag}#${el.id}`;
-        const label =
-          el.getAttribute("aria-label") ||
-          el.getAttribute("title") ||
-          el.getAttribute("placeholder") ||
-          el.getAttribute("name") ||
-          (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
-        return label ? `${tag} "${label}"` : `${tag}.${[...el.classList].slice(0, 2).join(".")}`;
-      };
-      const visible = (el) => {
-        const s = getComputedStyle(el);
-        if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0)
-          return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      };
-      // Inside a scroll/clip container (below `stop`), sticking out is the container's business.
-      const clipped = (el, stop = document.body) => {
-        for (let p = el.parentElement; p && p !== stop; p = p.parentElement) {
-          const s = getComputedStyle(p);
-          if (/(auto|scroll|hidden|clip)/.test(s.overflowX)) return true;
-        }
-        return false;
-      };
-
-      // Effective hit area: the box grown by absolutely positioned ::before/::after
-      // overlays (e.g. src/ui/Switch's invisible `after:-inset-*` tap area).
-      const hitArea = (el) => {
-        const b = el.getBoundingClientRect();
-        let { left, top, right, bottom } = b;
-        for (const pseudo of ["::before", "::after"]) {
-          const ps = getComputedStyle(el, pseudo);
-          if (ps.content === "none" || ps.display === "none" || ps.position !== "absolute")
-            continue;
-          const px = (v) => (v === "auto" ? null : parseFloat(v));
-          const [l, t, r, bt] = [px(ps.left), px(ps.top), px(ps.right), px(ps.bottom)];
-          if (l !== null) left = Math.min(left, b.left + l);
-          if (t !== null) top = Math.min(top, b.top + t);
-          if (r !== null) right = Math.max(right, b.right - r);
-          if (bt !== null) bottom = Math.max(bottom, b.bottom - bt);
-        }
-        return { width: right - left, height: bottom - top };
-      };
-
-      const doc = document.documentElement;
-      const vw = doc.clientWidth;
-      if (doc.scrollWidth > vw) {
-        const culprits = [...document.body.querySelectorAll("*")]
-          .filter((el) => visible(el) && el.getBoundingClientRect().right > vw + 1 && !clipped(el))
-          // Keep the outermost offenders only.
-          .filter((el, _, all) => !all.includes(el.parentElement))
-          .slice(0, 5)
-          .map((el) => `${describe(el)} right=${Math.round(el.getBoundingClientRect().right)}`);
-        out.push({
-          check: "overflow",
-          detail: `page scrolls horizontally`,
-          extra: `scrollWidth ${doc.scrollWidth} > ${vw}; ${culprits.join(", ") || "no single culprit"}`,
-        });
-      }
-
-      // A state (dialog, drawer, menu) is usually position:fixed, which never
-      // widens the document: check that it fits the viewport and that nothing in
-      // it sticks out of it or scrolls sideways.
-      const scope = selector ? document.querySelector(selector) : null;
-      if (scope) {
-        const box = scope.getBoundingClientRect();
-        const wide = box.left < -1 || box.right > vw + 1;
-        if (wide) {
-          out.push({
-            check: "overflow",
-            detail: `state wider than the viewport`,
-            extra: `left=${Math.round(box.left)} right=${Math.round(box.right)} viewport ${vw}`,
-          });
-        }
-        const right = Math.min(box.right, vw);
-        const culprits = (wide ? [] : [...scope.querySelectorAll("*")])
-          .filter((el) => {
-            if (!visible(el) || clipped(el, scope)) return false;
-            const r = el.getBoundingClientRect();
-            return r.right > right + 1 || r.left < Math.max(box.left, 0) - 1;
-          })
-          .filter((el, _, all) => !all.includes(el.parentElement))
-          .slice(0, 5);
-        if (culprits.length) {
-          out.push({
-            check: "overflow",
-            detail: `content sticks out of the state: ${describe(culprits[0])}`,
-            extra: culprits
-              .map((el) => `${describe(el)} right=${Math.round(el.getBoundingClientRect().right)}`)
-              .join(", "),
-          });
-        }
-        for (const el of [scope, ...scope.querySelectorAll("*")]) {
-          if (!visible(el) || el.scrollWidth <= el.clientWidth + 1) continue;
-          if (!/(auto|scroll)/.test(getComputedStyle(el).overflowX)) continue;
-          // Only containers about as wide as the state: a deliberately scrolling
-          // code block or table inside it is fine.
-          if (el.clientWidth < box.width * 0.9) continue;
-          out.push({
-            check: "overflow",
-            detail: `${describe(el).slice(0, 40)} in the state scrolls horizontally`,
-            extra: `scrollWidth ${el.scrollWidth} > ${el.clientWidth}`,
-          });
-          break;
-        }
-      }
-
-      // The app shell scrolls inside a full-width container, so the document can
-      // stay put while the page content still overflows sideways.
-      for (const el of document.querySelectorAll("main, [data-scroll-root], body *")) {
-        if (el === doc || !visible(el) || scope?.contains(el)) continue;
-        if (el.clientWidth < doc.clientWidth * 0.9) continue;
-        if (el.scrollWidth <= el.clientWidth + 1) continue;
-        if (!/(auto|scroll)/.test(getComputedStyle(el).overflowX)) continue;
-        out.push({
-          check: "overflow",
-          detail: `container ${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 3).join(".")} scrolls horizontally`,
-          extra: `scrollWidth ${el.scrollWidth} > ${el.clientWidth}`,
-        });
-        break;
-      }
-
-      if (mobile) {
-        const sel =
-          'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=radio], [tabindex]:not([tabindex="-1"])';
-        for (const el of (scope || document).querySelectorAll(sel)) {
-          if (!visible(el) || el.closest("nextjs-portal")) continue;
-          if (el.disabled || el.getAttribute("aria-hidden") === "true") continue;
-          // Inline text links inside running text are exempt (WCAG 2.5.8 "inline").
-          if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
-          // Visually hidden inputs styled through their label: measure the label.
-          let target = el;
-          if (el.tagName === "INPUT" && el.getBoundingClientRect().width <= 1) {
-            target = el.closest("label") || el;
-          }
-          const r = hitArea(target);
-          if (r.width < minTap || r.height < minTap) {
-            out.push({
-              check: "tap",
-              detail: describe(el),
-              extra: `${Math.round(r.width)}x${Math.round(r.height)}`,
-            });
-          }
-        }
-      }
-      return out;
-    },
-    { mobile: vp === "mobile", minTap: MIN_TAP, selector: selector ?? null },
-  );
+  const found = await page.evaluate(runPageChecks, {
+    selector: selector ?? null,
+    minTap: vp === "mobile" ? MIN_TAP : 0,
+  });
 
   await page.addScriptTag({ path: join(root, "node_modules/axe-core/axe.min.js") });
   const axe = await page.evaluate(async (selector) => {
