@@ -184,7 +184,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Retag matching canary image as nightly
+      - name: Add the nightly channel layer to the matching canary image
         env:
           COMMIT: ${{ needs.check.outputs.commit }}
           REPOSITORY: ${{ github.repository }}
@@ -192,16 +192,31 @@ jobs:
           set -euo pipefail
           ghcr_image="ghcr.io/${REPOSITORY,,}"
           image_status="skipped (no matching canary image for ${COMMIT:0:8})"
+          canary_json="$RUNNER_TEMP/canary-image.json"
           canary_digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "${ghcr_image}:canary" 2>/dev/null | jq -r '.digest // empty' || true)"
           if [[ "$canary_digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
-            && image_json="$(docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${canary_digest}" 2>/dev/null)" \
-            && printf '%s' "$image_json" | node scripts/ci/nightly-image.mjs "$COMMIT"; then
-            docker buildx imagetools create \
-              --tag "${ghcr_image}:nightly" \
-              "${ghcr_image}@${canary_digest}"
-            image_status="retagged \`${ghcr_image}:nightly\` from \`${ghcr_image}@${canary_digest}\`"
+            && docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${canary_digest}" > "$canary_json" 2>/dev/null \
+            && node scripts/ci/nightly-image.mjs match "$COMMIT" < "$canary_json"; then
+            platforms="$(node scripts/ci/nightly-image.mjs platforms < "$canary_json")"
+            docker buildx build \
+              --platform "$platforms" \
+              --build-arg "CANARY_IMAGE=${ghcr_image}@${canary_digest}" \
+              --provenance=false \
+              --sbom=false \
+              --metadata-file "$RUNNER_TEMP/nightly-build.json" \
+              --output "type=image,name=${ghcr_image},push-by-digest=true,name-canonical=true,push=true" \
+              - < scripts/ci/nightly-image.Dockerfile
+            nightly_digest="$(jq -r '."containerimage.digest" // empty' "$RUNNER_TEMP/nightly-build.json")"
+            if [[ ! "$nightly_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Unexpected nightly image digest: ${nightly_digest}" >&2
+              exit 1
+            fi
+            docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${nightly_digest}" \
+              | node scripts/ci/nightly-image.mjs verify "$COMMIT" "$canary_json"
+            docker buildx imagetools create --tag "${ghcr_image}:nightly" "${ghcr_image}@${nightly_digest}"
+            image_status="pushed \`${ghcr_image}:nightly\` (digest \`${nightly_digest}\`): \`${ghcr_image}@${canary_digest}\` with \`REGENT_CHANNEL=nightly\` (${platforms})"
           else
-            echo "::notice title=Nightly image not retagged::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
+            echo "::notice title=Nightly image not built::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
           fi
           echo "Image: ${image_status}." | tee "$RUNNER_TEMP/nightly.md" >> "$GITHUB_STEP_SUMMARY"
 

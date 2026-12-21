@@ -17,7 +17,7 @@ for (const [channel, workflow, image] of [
   ["nightly", nightly, nightly.image],
 ]) {
   const { steps } = image;
-  const promote = steps.findIndex((step) => step.run?.includes("docker buildx imagetools create"));
+  const promote = steps.findIndex((step) => step.run?.includes(`--tag "\${`));
 
   it(`checks ${channel} ancestry before moving the image tag`, () => {
     const guard = steps.findIndex((step) =>
