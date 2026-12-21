@@ -352,6 +352,8 @@ export default defineConfig({
       "!/tests/unit/shared-states.test.js",
       "!/tests/unit/buttons.test.js",
       "!/tests/unit/build-version.test.js",
+      "!/tests/unit/ui-smoke-tap.test.js",
+      "!/tests/unit/ui-smoke-tap.browser.test.js",
       "!/tests/unit/buttons-browser.test.js",
       "!/tests/unit/choice-controls.test.js",
       "!/tests/unit/choice-controls.browser.test.js",
