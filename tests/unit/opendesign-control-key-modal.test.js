@@ -9,12 +9,11 @@ const AddApiKeyModal = (await import("@/app/(dashboard)/dashboard/providers/[id]
   .default;
 const EditConnectionModal = (await import("@/shared/components/EditConnectionModal")).default;
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 let container;
 let root;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

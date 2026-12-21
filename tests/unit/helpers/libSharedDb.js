@@ -19,6 +19,7 @@ export function createTempDataDir(prefix) {
 
 export async function openIsolatedDb(prefix) {
   const dir = createTempDataDir(prefix);
+  const fetchBeforeOpen = globalThis.fetch;
   try {
     global._dbAdapter?.instance?.close?.();
   } catch {}
@@ -26,17 +27,16 @@ export async function openIsolatedDb(prefix) {
   vi.resetModules();
   const db = await import("@/lib/db/index.js");
   await db.initDb();
-  const { getAdapter } = await import("@/lib/db/driver.js");
+  const { getAdapter, resetAdapter } = await import("@/lib/db/driver.js");
   const adapter = await getAdapter();
   return {
     db,
     adapter,
     tempDir: dir.tempDir,
     close() {
-      try {
-        global._dbAdapter?.instance?.close?.();
-      } catch {}
-      delete global._dbAdapter;
+      resetAdapter();
+      vi.resetModules();
+      globalThis.fetch = fetchBeforeOpen;
       dir.restore();
     },
   };

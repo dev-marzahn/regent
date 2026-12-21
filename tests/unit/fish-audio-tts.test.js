@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { PROVIDER_MEDIA } from "../../open-sse/providers/index.js";
@@ -52,7 +52,11 @@ describe("Fish Audio TTS request shape", () => {
 
   beforeEach(() => {
     fetchMock = vi.fn(async () => okResponse());
-    global.fetch = fetchMock;
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   const callArgs = () => {
@@ -97,11 +101,14 @@ describe("Fish Audio TTS request shape", () => {
   });
 
   it("surfaces the upstream error message", async () => {
-    global.fetch = vi.fn(async () => ({
-      ok: false,
-      status: 402,
-      text: async () => JSON.stringify({ message: "Insufficient credit" }),
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 402,
+        text: async () => JSON.stringify({ message: "Insufficient credit" }),
+      })),
+    );
 
     await expect(
       handler({ baseUrl: "u", apiKey: "k", text: "t", modelId: "s1", voiceId: "" }),
@@ -114,7 +121,11 @@ describe("Fish Audio via the config-driven dispatcher (issue #5987)", () => {
 
   beforeEach(() => {
     fetchMock = vi.fn(async () => okResponse());
-    global.fetch = fetchMock;
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   const callArgs = () => {

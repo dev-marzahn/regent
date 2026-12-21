@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import "../translator/registerAll.js";
 
 const { executeMock } = vi.hoisted(() => ({
@@ -40,12 +40,15 @@ const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 describe("handleChatCore Headroom diagnostics", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn(async (url) => {
-      if (String(url).includes("/v1/compress")) {
-        throw Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:8787"), { code: "ECONNREFUSED" });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("/v1/compress")) {
+          throw Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:8787"), { code: "ECONNREFUSED" });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
     executeMock.mockResolvedValue({
       response: new Response(JSON.stringify({
         id: "chatcmpl-test",
@@ -56,6 +59,10 @@ describe("handleChatCore Headroom diagnostics", () => {
       headers: {},
       transformedBody: null,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("logs why Headroom was skipped on chat completions", async () => {
@@ -97,9 +104,12 @@ describe("handleChatCore Headroom diagnostics", () => {
   it("scrubs credentials and query strings from Headroom fetch errors", async () => {
     const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() };
 
-    global.fetch = vi.fn(async () => {
-      throw new Error("failed to fetch https://user:secret@example.com:8787/proxy/v1/compress?token=abc123");
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("failed to fetch https://user:secret@example.com:8787/proxy/v1/compress?token=abc123");
+      }),
+    );
 
     await handleChatCore({
       body: { model: "gpt-4o", stream: false, messages: [{ role: "user", content: "hello" }] },
@@ -165,17 +175,20 @@ describe("handleChatCore Headroom diagnostics", () => {
     const original = "very large context that should be replaced";
     const compressed = "compressed context";
 
-    global.fetch = vi.fn(async (url) => {
-      if (String(url).includes("/v1/compress")) {
-        return new Response(JSON.stringify({
-          messages: [{ role: "user", content: compressed }],
-          tokens_before: 100,
-          tokens_after: 10,
-          tokens_saved: 90,
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("/v1/compress")) {
+          return new Response(JSON.stringify({
+            messages: [{ role: "user", content: compressed }],
+            tokens_before: 100,
+            tokens_after: 10,
+            tokens_saved: 90,
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
 
     await handleChatCore({
       body: { model, stream: false, messages: [{ role: "user", content: original }] },
@@ -214,13 +227,16 @@ describe("handleChatCore Headroom diagnostics", () => {
   it("sends compressed Responses tool output through the Antigravity translator to its executor", async () => {
     const original = "search output ".repeat(1000);
     const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() };
-    global.fetch = vi.fn(async (_url, init) => {
-      const payload = JSON.parse(init.body);
-      return new Response(JSON.stringify({
-        messages: payload.messages.map((message) => ({ ...message, content: "short result" })),
-        tokens_before: 1000, tokens_after: 10, tokens_saved: 990,
-      }));
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url, init) => {
+        const payload = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          messages: payload.messages.map((message) => ({ ...message, content: "short result" })),
+          tokens_before: 1000, tokens_after: 10, tokens_saved: 990,
+        }));
+      }),
+    );
 
     await handleChatCore({
       body: {
@@ -268,13 +284,16 @@ describe("handleChatCore Headroom diagnostics", () => {
     expected[2].content[0].content[0].text = "short";
     expected[1].content[0].cache_control = { type: "ephemeral" };
     expected[2].content[0].cache_control = { type: "ephemeral" };
-    global.fetch = vi.fn(async (_url, init) => {
-      const payload = JSON.parse(init.body);
-      return Response.json({
-        messages: payload.messages.map((message) => ({ ...message, content: message.content ? "short" : "" })),
-        tokens_before: 100, tokens_after: 10, tokens_saved: 90,
-      });
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url, init) => {
+        const payload = JSON.parse(init.body);
+        return Response.json({
+          messages: payload.messages.map((message) => ({ ...message, content: message.content ? "short" : "" })),
+          tokens_before: 100, tokens_after: 10, tokens_saved: 90,
+        });
+      }),
+    );
 
     await handleChatCore({
       body: { model, stream: false, max_tokens: 2048, messages, tools: [{ name: "read_pdf", input_schema: { type: "object" } }] },
@@ -299,12 +318,15 @@ describe("handleChatCore Headroom diagnostics", () => {
       type: "function",
       function: { name: "lookup", description: "tool description".repeat(10000) },
     }];
-    global.fetch = vi.fn(async () => new Response(JSON.stringify({
-      messages: [{ role: "user", content: compressed }],
-      tokens_before: 1000,
-      tokens_after: 500,
-      tokens_saved: 500,
-    }), { status: 200 }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({
+        messages: [{ role: "user", content: compressed }],
+        tokens_before: 1000,
+        tokens_after: 500,
+        tokens_saved: 500,
+      }), { status: 200 })),
+    );
 
     await handleChatCore({
       body: { model: "gpt-4o", stream: false, messages: [{ role: "user", content: original }], tools },
@@ -340,17 +362,20 @@ describe("handleChatCore Headroom diagnostics", () => {
     const original = "x".repeat(1000);
     const nearlySame = "x".repeat(990);
 
-    global.fetch = vi.fn(async (url) => {
-      if (String(url).includes("/v1/compress")) {
-        return new Response(JSON.stringify({
-          messages: [{ role: "user", content: nearlySame }],
-          tokens_before: 1000,
-          tokens_after: 100,
-          tokens_saved: 900,
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("/v1/compress")) {
+          return new Response(JSON.stringify({
+            messages: [{ role: "user", content: nearlySame }],
+            tokens_before: 1000,
+            tokens_after: 100,
+            tokens_saved: 900,
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
 
     await handleChatCore({
       body: { model: "gpt-4o", stream: false, messages: [{ role: "user", content: original }] },
@@ -382,9 +407,12 @@ describe("handleChatCore Headroom diagnostics", () => {
     const pxpipeTransform = vi.fn();
     const messages = [{ role: "user", content: "Write polished prose." }];
 
-    global.fetch = vi.fn(async (url) => {
-      throw new Error(`unexpected fetch: ${url}`);
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
 
     await handleChatCore({
       body: { model: "gpt-4o", stream: false, messages },

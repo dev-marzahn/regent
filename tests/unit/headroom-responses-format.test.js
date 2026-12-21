@@ -8,19 +8,23 @@ import { compressWithHeadroom } from "../../open-sse/rtk/headroom.js";
 describe("compressWithHeadroom openai-responses format (#1998)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("keeps body.input in Responses format after compressing an openai-responses request", async () => {
     // Headroom always returns compressed OpenAI-style messages.
-    global.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        messages: [{ role: "user", content: "compressed text" }],
-        tokens_before: 100,
-        tokens_after: 90,
-        tokens_saved: 10,
-      }),
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          messages: [{ role: "user", content: "compressed text" }],
+          tokens_before: 100,
+          tokens_after: 90,
+          tokens_saved: 10,
+        }),
+      })),
+    );
 
     const body = {
       input: [
@@ -49,13 +53,16 @@ describe("compressWithHeadroom openai-responses format (#1998)", () => {
   });
 
   it("never collapses Responses tool/reasoning history into a message (#2132)", async () => {
-    global.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        messages: [{ role: "user", content: "compressed tool history" }],
-        tokens_saved: 10,
-      }),
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          messages: [{ role: "user", content: "compressed tool history" }],
+          tokens_saved: 10,
+        }),
+      })),
+    );
 
     const input = [
       {
