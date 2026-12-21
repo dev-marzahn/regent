@@ -2,7 +2,7 @@
 // nothing here is regent-specific beyond "major" meaning e.g. 100.
 
 const SEMVER =
-  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/;
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z.-]+))?$/;
 
 export function parseVersion(input) {
   const m = SEMVER.exec(String(input ?? "").trim());
@@ -12,6 +12,7 @@ export function parseVersion(input) {
     minor: Number(m[2]),
     patch: Number(m[3]),
     prerelease: m[4] ? m[4].split(".") : [],
+    build: m[5] ?? "",
     raw: `${m[1]}.${m[2]}.${m[3]}${m[4] ? `-${m[4]}` : ""}`,
   };
 }

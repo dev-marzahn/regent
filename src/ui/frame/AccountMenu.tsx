@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../Dialog";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { Icon } from "../Icon";
 import { Popover, MenuItem, MenuSeparator } from "../Popover";
+import { VersionWithTag } from "../BuildTag";
 import { cn } from "../cn";
 import { RailTooltip } from "./Tooltip";
 import { SETTINGS_HREF } from "./nav";
@@ -15,6 +16,9 @@ import { logout, type AuthInfo } from "./useFrameData";
 import { useUpdate } from "./useUpdate";
 
 type Modal = null | "language" | "shutdown";
+
+const VERSION_TEXT =
+  "font-mono text-[length:var(--type-body-small-touch-size)] leading-[var(--type-body-small-touch-line-height)] text-text-muted lg:text-[length:var(--type-body-small-dense-size)] lg:leading-[var(--type-body-small-dense-line-height)]";
 
 /** Everything that used to live in the header's right side, behind one rail button. */
 export function AccountMenu({
@@ -66,7 +70,9 @@ export function AccountMenu({
       >
         <div className="px-3 pb-2 pt-1.5">
           <div className="text-xs font-medium">{APP_CONFIG.name}</div>
-          <div className="font-mono text-[11px] text-text-muted">v{APP_CONFIG.version}</div>
+          <div>
+            <VersionWithTag version={APP_CONFIG.version} versionClassName={VERSION_TEXT} />
+          </div>
           {update && (
             <a
               href={update.url}
