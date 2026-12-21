@@ -25,6 +25,7 @@ import { findPython310, getHeadroomStatus, getInstalledHeadroomExtras, isLoopbac
 afterEach(() => {
   vi.clearAllMocks();
   realpathSync.mockReset().mockImplementation(() => { throw new Error("not found"); });
+  vi.unstubAllGlobals();
 });
 
 describe("headroom detect", () => {
@@ -83,7 +84,7 @@ describe("headroom detect", () => {
   });
 
   it("keeps top-level installed flag true when extras are readable", async () => {
-    global.fetch = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok", { status: 200 })));
     mocks.execSync.mockReturnValue(Buffer.from("C:/Python/Scripts/headroom.exe\n"));
     mocks.execFileSync.mockImplementation((py, args) => {
       if (args[0] === "--version" && (py === "python3" || py === "python")) {
@@ -106,7 +107,7 @@ describe("headroom detect", () => {
   });
 
   it("treats a reachable external proxy as running without local CLI", async () => {
-    global.fetch = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok", { status: 200 })));
     mocks.execSync.mockImplementation((cmd) => {
       if (String(cmd).includes("where") || String(cmd).includes("which")) throw new Error("not found");
       throw new Error("unexpected execSync");

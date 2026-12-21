@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { Backup } from "@/app/(dashboard)/dashboard/profile/settings/General";
 import { useNotificationStore } from "@/store/notificationStore";
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 let container;
 let root;
 let api;
@@ -14,6 +12,7 @@ let downloads;
 let notifications;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

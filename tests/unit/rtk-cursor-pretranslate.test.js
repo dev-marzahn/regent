@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vite-plus/test";
 
 const { executeMock } = vi.hoisted(() => ({
   executeMock: vi.fn(),
@@ -45,18 +45,21 @@ function makeBuildNoise() {
 describe("token savers on Cursor (pre-translate RTK)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn(async (url, init) => {
-      if (String(url).includes("/v1/compress")) {
-        const payload = JSON.parse(init.body);
-        return new Response(JSON.stringify({
-          messages: payload.messages,
-          tokens_before: 8000,
-          tokens_after: 2500,
-          tokens_saved: 5500,
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init) => {
+        if (String(url).includes("/v1/compress")) {
+          const payload = JSON.parse(init.body);
+          return new Response(JSON.stringify({
+            messages: payload.messages,
+            tokens_before: 8000,
+            tokens_after: 2500,
+            tokens_saved: 5500,
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
     executeMock.mockResolvedValue({
       response: new Response(JSON.stringify({
         id: "chatcmpl-test",
@@ -67,6 +70,10 @@ describe("token savers on Cursor (pre-translate RTK)", () => {
       headers: {},
       transformedBody: null,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("compresses role:tool build output before openai→cursor rewrite, then injects Headroom/Caveman/Ponytail", async () => {

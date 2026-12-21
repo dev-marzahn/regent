@@ -1,22 +1,26 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import {
+  ABSENT_DOM_GLOBALS,
+  NODE_PROBE_CONFIG,
+  assertGlobalsRestored,
+  captureGlobalsBaseline,
+} from "./helpers/domGlobalsProbe.js";
 import { mountHappyDom } from "./helpers/happyDom.js";
 
-const ABSENT_DOM_GLOBALS = [
-  "window",
-  "self",
-  "document",
-  "HTMLElement",
-  "Element",
-  "Node",
-  "MouseEvent",
-  "KeyboardEvent",
-  "matchMedia",
-  "getComputedStyle",
-  "EventSource",
-  "IS_REACT_ACT_ENVIRONMENT",
-];
-
-const NODE_TARGET_FILES = ["tests/unit/buttons.test.js"];
+const NODE_TARGET_GROUPS = {
+  sharedNodeWorker: [
+    "tests/unit/buttons.test.js",
+    "tests/unit/headroom-detect.test.js",
+    "tests/unit/headroom-responses-format.test.js",
+    "tests/unit/headroom-chat-core.test.js",
+    "tests/unit/gemini-native-endpoint-behaviour.test.js",
+    "tests/unit/fish-audio-tts.test.js",
+    "tests/unit/stt-multipart-undici.test.js",
+  ],
+  isolatedProxyFetchMock: ["tests/unit/xai-oauth-service.test.js"],
+  isolatedChatCoreMocks: ["tests/unit/rtk-cursor-pretranslate.test.js"],
+  isolatedAuthAndLocalDbMocks: ["tests/unit/gemini-live-stt-local-errors.test.js"],
+};
 const NODE_PROBE_FILE = "tests/unit/helpers/domGlobalsNodeProbe.js";
 
 const HAPPY_DOM_TARGET_FILES = [
@@ -24,39 +28,47 @@ const HAPPY_DOM_TARGET_FILES = [
   "tests/unit/customer-view-ui.test.js",
   "tests/unit/live-update-motion.test.js",
   "tests/unit/edit-connection-routing.test.js",
+  "tests/unit/a11y-controls.test.js",
+  "tests/unit/activation-guard.test.js",
+  "tests/unit/choice-controls.test.js",
+  "tests/unit/dialog-initial-focus.test.js",
+  "tests/unit/key-pricing-ui.test.js",
+  "tests/unit/opendesign-control-key-modal.test.js",
+  "tests/unit/settings-backup-ui.test.js",
+  "tests/unit/usage-live-filters.test.js",
 ];
 const HAPPY_DOM_PROBE_FILE = "tests/unit/helpers/domGlobalsHappyDomProbe.js";
 
 const NESTED_VITEST_TIMEOUT_MS = 30_000;
 
-async function runFilesBeforeProbe(targetFiles, probeFile, environment) {
+async function runFilesWithProbe(targetFiles, probeSetupFile, environment) {
   const { BaseSequencer, startVitest } = await import("vite-plus/test/node");
-  const orderedFiles = [...targetFiles, probeFile];
 
   class FixedOrderSequencer extends BaseSequencer {
     async sort(files) {
       return [...files].sort(
         (a, b) =>
-          orderedFiles.findIndex((file) => a.moduleId.endsWith(file)) -
-          orderedFiles.findIndex((file) => b.moduleId.endsWith(file)),
+          targetFiles.findIndex((file) => a.moduleId.endsWith(file)) -
+          targetFiles.findIndex((file) => b.moduleId.endsWith(file)),
       );
     }
   }
 
   let vitest;
   try {
-    vitest = await startVitest("test", orderedFiles, {
+    vitest = await startVitest("test", targetFiles, {
       watch: false,
       isolate: false,
       maxWorkers: 1,
       fileParallelism: false,
       environment,
-      include: orderedFiles.map((file) => file.replace(/^tests\//, "")),
+      setupFiles: [probeSetupFile],
+      include: targetFiles.map((file) => file.replace(/^tests\//, "")),
       reporters: [],
       sequence: { sequencer: FixedOrderSequencer },
     });
     const modules = vitest.state.getTestModules();
-    expect(modules.map((m) => m.relativeModuleId)).toEqual(orderedFiles);
+    expect(modules.map((m) => m.relativeModuleId)).toEqual(targetFiles);
     for (const mod of modules) {
       expect(mod.errors(), `${mod.relativeModuleId} had module errors`).toEqual([]);
       const tests = [...mod.children.allTests()];
@@ -77,6 +89,7 @@ async function runFilesBeforeProbe(targetFiles, probeFile, environment) {
         ),
     );
     expect(failures).toEqual([]);
+    expect(vitest.state.getUnhandledErrors()).toEqual([]);
   } finally {
     await vitest?.close();
   }
@@ -123,18 +136,76 @@ describe("mountHappyDom", () => {
 });
 
 describe("DOM global isolation across unit test files", () => {
+  it("rejects plain-function fetch stubs and WebSocket stubs against the captured baseline", async () => {
+    const baseline = captureGlobalsBaseline(NODE_PROBE_CONFIG);
+
+    vi.stubGlobal("fetch", async function fetch() {
+      return new Response("stub");
+    });
+    try {
+      await expect(assertGlobalsRestored(baseline, "plain-fetch.test.js")).rejects.toThrow(
+        "plain-fetch.test.js: globalThis.fetch leaked",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    vi.stubGlobal(
+      "WebSocket",
+      class WebSocket {
+        static OPEN = 1;
+      },
+    );
+    try {
+      await expect(assertGlobalsRestored(baseline, "ws-stub.test.js")).rejects.toThrow(
+        "ws-stub.test.js: globalThis.WebSocket leaked",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    await expect(assertGlobalsRestored(baseline, "clean.test.js")).resolves.toBeUndefined();
+  });
+
+  it("rejects a plain-function fetch stub in the happy-dom probe before proxyFetch is imported", async () => {
+    vi.resetModules();
+    const {
+      HAPPY_DOM_PROBE_CONFIG,
+      assertGlobalsRestored: assertFreshGlobalsRestored,
+      captureGlobalsBaseline: captureFreshGlobalsBaseline,
+    } = await import("./helpers/domGlobalsProbe.js");
+    const baseline = captureFreshGlobalsBaseline(HAPPY_DOM_PROBE_CONFIG);
+
+    vi.stubGlobal("fetch", async function fetch() {
+      return new Response("stub");
+    });
+    try {
+      await expect(
+        assertFreshGlobalsRestored(baseline, "happy-dom-plain-fetch.test.js"),
+      ).rejects.toThrow("happy-dom-plain-fetch.test.js: globalThis.fetch leaked");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    await expect(
+      assertFreshGlobalsRestored(baseline, "happy-dom-clean.test.js"),
+    ).resolves.toBeUndefined();
+  });
+
   it(
-    "restores Node globals after buttons.test.js finishes in the same worker",
+    "restores Node globals after each Node unit test file finishes in the same worker",
     async () => {
-      await runFilesBeforeProbe(NODE_TARGET_FILES, NODE_PROBE_FILE, "node");
+      for (const group of Object.values(NODE_TARGET_GROUPS)) {
+        await runFilesWithProbe(group, NODE_PROBE_FILE, "node");
+      }
     },
     NESTED_VITEST_TIMEOUT_MS,
   );
 
   it(
-    "restores manual globals and stubs after the four happy-dom unit test files finish in the same worker",
+    "restores manual globals and stubs after each happy-dom unit test file finishes in the same worker",
     async () => {
-      await runFilesBeforeProbe(HAPPY_DOM_TARGET_FILES, HAPPY_DOM_PROBE_FILE, "happy-dom");
+      await runFilesWithProbe(HAPPY_DOM_TARGET_FILES, HAPPY_DOM_PROBE_FILE, "happy-dom");
     },
     NESTED_VITEST_TIMEOUT_MS,
   );

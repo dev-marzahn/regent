@@ -391,6 +391,7 @@ export default defineConfig({
       "/tests/unit/helpers/*",
       "!/tests/unit/helpers/fakeClock.js",
       "!/tests/unit/helpers/happyDom.js",
+      "!/tests/unit/helpers/domGlobalsProbe.js",
       "!/tests/unit/helpers/domGlobalsNodeProbe.js",
       "!/tests/unit/helpers/domGlobalsHappyDomProbe.js",
       "!/tests/unit/helpers/pxpipeImportGraph.js",

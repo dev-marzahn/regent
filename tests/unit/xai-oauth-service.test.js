@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 // Importing src/lib/oauth/providers.js pulls in proxyFetch.js, which replaces
 // globalThis.fetch with its proxy/MITM-aware wrapper. Through an env proxy that
@@ -14,6 +14,10 @@ describe("xai/oauth service", () => {
     vi.resetModules();
     vi.restoreAllMocks();
     vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("validates discovered endpoints are https x.ai URLs", async () => {

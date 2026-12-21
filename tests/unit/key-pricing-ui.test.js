@@ -25,11 +25,11 @@ const { ByKey } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraff
 const { breakdownPart } = await import("@/app/(dashboard)/dashboard/usage/live/useUsage");
 const { BudgetMeter } = await import("@/ui/budget/Budget");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

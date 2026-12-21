@@ -18,10 +18,10 @@ const ConnectionRow = (await import("@/app/(dashboard)/dashboard/providers/[id]/
   .default;
 const { Overview } = await import("@/app/(dashboard)/dashboard/proxy-pools/workbench/Overview");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -30,6 +30,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 const render = (el) => act(() => root.render(el));
 
@@ -196,7 +197,6 @@ describe("MITM page", () => {
       vi.fn(async () => ({ ok: true, json: async () => ({ running: false, dnsStatus: {} }) })),
     );
   });
-  afterEach(() => vi.unstubAllGlobals());
 
   it("loads its data, labels every text field and loads tool mappings on expand", async () => {
     const MitmPageClient = (await import("@/app/(dashboard)/dashboard/mitm/MitmPageClient"))

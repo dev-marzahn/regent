@@ -6,28 +6,28 @@ import { createElement as h, act } from "react";
 import { createRoot } from "react-dom/client";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { Dialog, ConfirmDialog, fieldAutofocus } = await import("@/ui/Dialog");
 const { BudgetDialog } = await import("@/ui/budget/Budget");
 const { Input, Field } = await import("@/ui/Field");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 
 const setPointer = (fine) => {
-  window.matchMedia = (q) => ({
+  vi.stubGlobal("matchMedia", (q) => ({
     matches: fine && q === "(hover: hover) and (pointer: fine)",
     media: q,
     addEventListener() {},
     removeEventListener() {},
-  });
+  }));
 };
 const render = async (el) => act(async () => root.render(el));
 const panel = () => document.querySelector("[role=dialog]");
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 const budget = () =>
@@ -52,7 +53,7 @@ describe("fieldAutofocus", () => {
     expect(fieldAutofocus()).toBe(true);
     setPointer(false);
     expect(fieldAutofocus()).toBe(false);
-    window.matchMedia = undefined;
+    vi.stubGlobal("matchMedia", undefined);
     expect(fieldAutofocus()).toBe(false);
   });
 });

@@ -11,8 +11,6 @@ const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/Liv
 const { FrameSlotsProvider } = await import("@/ui/frame/slots");
 const page = () => h(FrameSlotsProvider, null, h(LiveTraffic));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 const MODELS = Array.from({ length: 9 }, (_, i) => `model-${i}`);
 const detail = (id, model) => ({
   id,
@@ -48,6 +46,7 @@ class FakeEventSource {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => routes(url) }));
   vi.stubGlobal("fetch", fetchMock);
