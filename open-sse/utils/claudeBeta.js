@@ -100,11 +100,10 @@ const BETA_PROFILE = [
   ],
   [
     BETA.PER_TURN_CONTROL,
-    askedOr(
-      BETA.PER_TURN_CONTROL,
-      ({ model }) =>
-        canonicalModel(model) === "claude-opus-5-5" || /fable-5-1/.test(canonicalModel(model)),
-    ),
+    askedOr(BETA.PER_TURN_CONTROL, ({ model }) => {
+      const id = canonicalModel(model);
+      return id === "claude-opus-5-6" || id === "claude-opus-5-5" || /fable-5-1/.test(id);
+    }),
   ],
   [BETA.TIMING, asked(BETA.TIMING)],
   [BETA.INLINE_TOOLS, askedOr(BETA.INLINE_TOOLS, ({ firstParty, heavy }) => firstParty && heavy)],
