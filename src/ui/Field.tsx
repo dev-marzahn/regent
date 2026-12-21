@@ -8,14 +8,18 @@ import {
   isValidElement,
   useContext,
   useId,
+  useImperativeHandle,
+  useRef,
   useState,
   type AriaAttributes,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { guardActivation, guardKeyActivation } from "./activation";
+import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
@@ -199,38 +203,92 @@ export const Select = forwardRef<
   );
 });
 
-/** Search input with leading icon and optional shortcut hint. */
-export const SearchInput = forwardRef<
-  HTMLInputElement,
-  InputHTMLAttributes<HTMLInputElement> & { shortcut?: string }
->(function SearchInput({ className, shortcut, ...rest }, ref) {
+function clearInput(input: HTMLInputElement) {
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  nativeValue?.set?.call(input, "");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+type SearchInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value"> & {
+  value: string;
+  shortcut?: "/";
+};
+
+export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
+  { className, shortcut, onKeyDown, ...rest },
+  ref,
+) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(
+    ref,
+    () => inputRef.current,
+  );
+  const filled = rest.value !== "";
+  const clearAndFocus = () => {
+    if (!inputRef.current) return;
+    clearInput(inputRef.current);
+    inputRef.current.focus();
+  };
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event);
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!filled) return event.currentTarget.blur();
+    event.stopPropagation();
+    clearInput(event.currentTarget);
+  };
   return (
-    <label
-      className={cn(
-        "flex h-9 min-w-0 items-center gap-2 rounded-lg max-md:h-10 bg-surface px-3 ring-1 ring-border focus-within:ring-accent-ring",
-        className,
-      )}
+    <FieldBox
+      className={cn("ui-search", className)}
+      trailing={
+        <>
+          {shortcut && (
+            <span
+              className="ui-search-end ui-search-hint pointer-events-none"
+              data-shown={!filled || undefined}
+            >
+              <Kbd>{shortcut}</Kbd>
+            </span>
+          )}
+          <span className="ui-search-end" data-shown={filled || undefined}>
+            <IconButton icon="close" label="Clear search" onClick={clearAndFocus} />
+          </span>
+        </>
+      }
     >
-      <Icon name="search" size={17} className="text-text-subtle" />
+      <Icon name="search" size={20} className="pointer-events-none absolute start-4" />
       <input
-        ref={ref}
-        className="h-full min-w-0 flex-1 self-stretch bg-transparent text-[13px] outline-none placeholder:text-text-subtle"
+        aria-label={rest.placeholder}
+        aria-keyshortcuts={shortcut}
         {...rest}
+        ref={inputRef}
+        className="ui-field-slot"
+        data-owns-escape={filled || undefined}
+        onKeyDown={handleKeyDown}
       />
-      {shortcut && <Kbd>{shortcut}</Kbd>}
-    </label>
+    </FieldBox>
   );
 });
 
-export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+const KEY_CAPS = /\w+|\S/gu;
+const MODIFIER_NAMES: Partial<Record<string, string>> = {
+  "⌘": "Command",
+  "⌃": "Control",
+  "⌥": "Option",
+  "⇧": "Shift",
+};
+
+export function Kbd({ children, className }: { children: string; className?: string }) {
   return (
-    <kbd
-      className={cn(
-        "rounded bg-surface-2 px-1.5 font-mono text-[10px] leading-4 text-text-muted",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
+    <span className={cn("inline-flex gap-1", className)}>
+      {children.match(KEY_CAPS)?.map((key) => {
+        const spoken = MODIFIER_NAMES[key];
+        return (
+          <kbd key={key} className={cn("ui-kbd", spoken && "font-sans")}>
+            <span aria-hidden={spoken ? true : undefined}>{key}</span>
+            {spoken && <span className="sr-only">{spoken}</span>}
+          </kbd>
+        );
+      })}
+    </span>
   );
 }

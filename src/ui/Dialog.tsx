@@ -47,6 +47,9 @@ export function initialFocus(panel: HTMLElement, fields: boolean): HTMLElement {
   );
 }
 
+const isRendered = (el: HTMLElement) =>
+  el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+
 /** Open dialog panels, innermost last: only the top one handles Esc / Tab, so a picker opened from a dialog neither closes its parent nor has focus pulled back into it. */
 const openStack: HTMLElement[] = [];
 
@@ -99,12 +102,13 @@ export function Dialog({
     const onKey = (e: KeyboardEvent) => {
       if (panel && openStack[openStack.length - 1] !== panel) return;
       if (e.key === "Escape") {
+        if (e.target instanceof Element && e.target.matches("[data-owns-escape]")) return;
         e.stopPropagation();
         if (dismissRef.current) closeRef.current();
         return;
       }
       if (e.key !== "Tab" || !panel) return;
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isRendered);
       if (!items.length) {
         e.preventDefault();
         return;

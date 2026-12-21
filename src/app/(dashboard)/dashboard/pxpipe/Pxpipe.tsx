@@ -96,9 +96,9 @@ interface PxpipeStats {
 const WINDOWS: { value: WindowId; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "yesterday", label: "Yesterday" },
-  { value: "last7d", label: "7 days" },
-  { value: "last30d", label: "30 days" },
-  { value: "all", label: "All time" },
+  { value: "last7d", label: "7d" },
+  { value: "last30d", label: "30d" },
+  { value: "all", label: "All" },
 ];
 
 const REASON_LABELS: Record<string, string> = {

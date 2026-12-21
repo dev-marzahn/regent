@@ -44,7 +44,26 @@
     resize: vertical;
   }
 
+  .ui-search {
+    @apply rounded-pill p-0;
+  }
+
+  .ui-search > .ui-field-slot {
+    @apply ps-11 pe-10 text-ellipsis;
+  }
+
+  .ui-kbd {
+    @apply relative inline-grid min-w-[calc(1lh+var(--space-4))] place-items-center rounded-tag bg-bg-alt px-1 py-0.5 font-mono text-text-muted;
+    font-size: var(--type-label-small-touch-size);
+    line-height: var(--type-label-small-touch-line-height);
+  }
+
   @media (min-width: 64rem) {
+    .ui-kbd {
+      font-size: var(--type-label-small-dense-size);
+      line-height: var(--type-label-small-dense-line-height);
+    }
+
     .ui-field-box {
       min-height: var(--field-min-height, var(--target-dense));
       font-size: var(--type-body-large-dense-size);
@@ -93,6 +112,15 @@
   .fonts-loaded & > .material-symbols-outlined {
     opacity: var(--disabled-alpha);
   }
+}
+
+.ui-search-end {
+  @apply invisible absolute inset-y-0 end-0 grid aspect-square place-items-center opacity-0;
+  @apply transition-[opacity,visibility] duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none;
+}
+
+.ui-search-end[data-shown]:not(.ui-search:focus-within > .ui-search-hint) {
+  @apply visible opacity-100;
 }
 
 .ui-field-control {

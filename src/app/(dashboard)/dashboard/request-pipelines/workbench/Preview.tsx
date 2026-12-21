@@ -102,7 +102,6 @@ export function Preview({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Eyebrow>Try it · unsaved steps on a sample</Eyebrow>
         <Segmented<Mode>
-          size="sm"
           value={mode}
           onChange={(m) => {
             setMode(m);

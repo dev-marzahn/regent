@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { cn } from "./cn";
 
 export interface SegmentedOption<T extends string> {
@@ -7,44 +8,80 @@ export interface SegmentedOption<T extends string> {
   label: string;
 }
 
-/** Mutually exclusive choice between 2–4 options (scope, mode, format). */
+function placeTab(track: HTMLElement, selected: HTMLElement) {
+  if (!selected.offsetWidth) return;
+  track.style.setProperty("--tab-left", `${selected.offsetLeft}px`);
+  track.style.setProperty("--tab-width", `${selected.offsetWidth}px`);
+}
+
+function distanceOutOfView(scroller: HTMLElement, track: HTMLElement, selected: HTMLElement) {
+  const inset = selected.offsetTop;
+  const start = track.offsetLeft + selected.offsetLeft - scroller.scrollLeft - inset;
+  const end = start + selected.offsetWidth + 2 * inset - scroller.clientWidth;
+  return Math.min(Math.max(0, end), start);
+}
+
+function slideFrom(track: HTMLElement, distance: number) {
+  track.style.transition = "none";
+  track.style.translate = `${distance}px`;
+  track.getBoundingClientRect();
+  track.style.transition = "";
+  track.style.translate = "";
+}
+
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   className,
-  size = "sm",
 }: {
   value: T;
   onChange: (v: T) => void;
   options: SegmentedOption<T>[];
   className?: string;
-  size?: "sm" | "md";
 }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const placedValue = useRef(value);
+
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const track = trackRef.current;
+    const selected = track?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!scroller || !track || !selected) return;
+    placeTab(track, selected);
+    const distance = distanceOutOfView(scroller, track, selected);
+    scroller.scrollLeft += distance;
+    if (placedValue.current !== value) {
+      placedValue.current = value;
+      track.dataset.moved = "";
+      if (distance) slideFrom(track, distance);
+    }
+    const observer = new ResizeObserver(() => placeTab(track, selected));
+    observer.observe(track);
+    track.querySelectorAll('[role="radio"]').forEach((segment) => observer.observe(segment));
+    return () => observer.disconnect();
+  }, [value]);
+
   return (
-    <div
-      role="radiogroup"
-      className={cn("grid rounded-lg bg-surface-2 p-0.5 text-xs", className)}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "truncate rounded-md px-2 transition-colors max-md:px-1",
-            size === "sm" ? "h-7 max-md:h-10" : "h-8 max-md:h-10",
-            value === o.value
-              ? "bg-surface font-medium text-text shadow-sm dark:bg-surface-3"
-              : "text-text-muted hover:text-text",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div ref={scrollerRef} className={cn("ui-segmented ui-label-large", className)}>
+      <div ref={trackRef} role="radiogroup" className="ui-segment-track">
+        <span aria-hidden className="ui-segment-tab">
+          <span key={value} className="ui-segment-notch" />
+        </span>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => onChange(o.value)}
+            className="ui-segment ui-control ui-press-shape"
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

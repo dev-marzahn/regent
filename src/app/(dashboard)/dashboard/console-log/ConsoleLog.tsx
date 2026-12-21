@@ -168,7 +168,7 @@ export function ConsoleLog() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter lines"
             aria-label="Filter lines"
-            className="min-w-0 flex-1 sm:w-56"
+            className="min-w-0 flex-1 self-center sm:w-56"
           />
           <Segmented<Filter>
             value={filter}

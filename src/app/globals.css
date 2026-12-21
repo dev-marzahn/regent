@@ -3,7 +3,9 @@
 @import "./fonts.css";
 @import "./elizabeth.css";
 @import "../ui/states.css";
+@import "../ui/button.css";
 @import "../ui/field.css";
+@import "../ui/segmented.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

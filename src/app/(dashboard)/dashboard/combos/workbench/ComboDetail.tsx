@@ -180,7 +180,7 @@ export function ComboDetail({
             </div>
             {/* Five strategies only fit a segmented control on wide screens; a select below. */}
             <Segmented<Strategy>
-              className="hidden shrink-0 xl:grid"
+              className="hidden shrink-0 xl:block"
               value={strategy}
               onChange={(v) => void api.setSettings(combo.name, { fallbackStrategy: v })}
               options={STRATEGIES.map((v) => ({ value: v, label: STRATEGY_LABEL[v] }))}
