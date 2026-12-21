@@ -205,9 +205,10 @@ describe("Playground hooks", () => {
     void act(() => root?.unmount());
     host?.remove();
     localStorage.clear();
+    vi.unstubAllGlobals();
   });
   function mount(useHook) {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const out = { current: null };
     function Probe() {
       const value = useHook();
@@ -263,10 +264,11 @@ describe("<ModelPicker>", () => {
   afterEach(() => {
     void act(() => root?.unmount());
     host?.remove();
+    vi.unstubAllGlobals();
   });
 
   function render(props) {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);

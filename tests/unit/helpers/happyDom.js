@@ -2,7 +2,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 
-const GLOBAL_KEYS = [
+const WINDOW_GLOBAL_KEYS = [
   "window",
   "self",
   "document",
@@ -12,20 +12,33 @@ const GLOBAL_KEYS = [
   "Event",
   "MouseEvent",
   "KeyboardEvent",
-  "IS_REACT_ACT_ENVIRONMENT",
+  "navigator",
+  "matchMedia",
+  "getComputedStyle",
 ];
+
+const BOUND_WINDOW_METHODS = new Set(["matchMedia", "getComputedStyle"]);
+
+const GLOBAL_KEYS = [...WINDOW_GLOBAL_KEYS, "IS_REACT_ACT_ENVIRONMENT"];
+
+function defineGlobal(key, value) {
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    writable: true,
+    value,
+  });
+}
 
 export function mountHappyDom({ url = "http://localhost:20137/dashboard" } = {}) {
   const saved = new Map(
     GLOBAL_KEYS.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
   );
   const win = new Window({ url });
-  for (const key of GLOBAL_KEYS) {
-    if (key !== "IS_REACT_ACT_ENVIRONMENT") {
-      globalThis[key] = win[key];
-    }
+  for (const key of WINDOW_GLOBAL_KEYS) {
+    const value = BOUND_WINDOW_METHODS.has(key) ? win[key].bind(win) : win[key];
+    defineGlobal(key, value);
   }
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  defineGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -44,16 +57,22 @@ export function mountHappyDom({ url = "http://localhost:20137/dashboard" } = {})
       root = createRoot(container);
     },
     async cleanup() {
-      await act(async () => {
-        root.unmount();
-      });
-      container.remove();
-      win.close();
-      for (const [key, descriptor] of saved) {
-        if (descriptor) {
-          Object.defineProperty(globalThis, key, descriptor);
-        } else {
-          delete globalThis[key];
+      try {
+        await act(async () => {
+          root.unmount();
+        });
+        container.remove();
+      } finally {
+        try {
+          win.close();
+        } finally {
+          for (const [key, descriptor] of saved) {
+            if (descriptor) {
+              Object.defineProperty(globalThis, key, descriptor);
+            } else {
+              delete globalThis[key];
+            }
+          }
         }
       }
     },

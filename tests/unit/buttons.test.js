@@ -1,54 +1,36 @@
-import { Window } from "happy-dom";
 import React, { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { mountHappyDom } from "./helpers/happyDom.js";
 
 const h = React.createElement;
 
-let win;
+let dom;
 let container;
-let root;
 let reducedMotion = false;
 let motionVars = {};
 
 function installDom() {
-  win = new Window({ url: "http://localhost:20137/" });
-  for (const key of [
-    "window",
-    "document",
-    "HTMLElement",
-    "Element",
-    "Node",
-    "Event",
-    "MouseEvent",
-    "KeyboardEvent",
-  ]) {
-    globalThis[key] = win[key];
-  }
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: win.navigator });
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  dom = mountHappyDom({ url: "http://localhost:20137/" });
+  container = dom.container;
   const matchMedia = vi.fn((query) => ({
     matches: query.includes("prefers-reduced-motion") ? reducedMotion : false,
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
-  win.matchMedia = matchMedia;
+  dom.win.matchMedia = matchMedia;
   globalThis.matchMedia = matchMedia;
-  const origGetComputedStyle = win.getComputedStyle.bind(win);
+  const origGetComputedStyle = dom.win.getComputedStyle.bind(dom.win);
   globalThis.getComputedStyle = (el) => {
     const base = origGetComputedStyle(el);
     return {
       getPropertyValue: (name) => motionVars[name] ?? base.getPropertyValue(name),
     };
   };
-  win.getComputedStyle = globalThis.getComputedStyle;
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  dom.win.getComputedStyle = globalThis.getComputedStyle;
 }
 
-const render = (el) => act(async () => root.render(el));
+const render = (el) => act(async () => dom.root.render(el));
 
 const { Button, IconButton } = await import("@/ui/Button");
 const { CodeBlock } = await import("@/ui/CodeBlock");
@@ -66,9 +48,11 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
-  vi.useRealTimers();
-  win.close();
+  try {
+    await dom.cleanup();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("Button structure, primary chip and FileButton", () => {

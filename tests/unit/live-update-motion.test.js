@@ -15,7 +15,6 @@ const { CopyButton } = await import("@/ui/CopyButton");
 const { FrameSlotsProvider, useFrameSlots } = await import("@/ui/frame/slots");
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const GLOBALS_CSS = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
 
@@ -24,8 +23,6 @@ let root;
 let styleEl;
 let origMatchMedia;
 let origClipboard;
-let origFetch;
-let origEventSource;
 let origRootStyle;
 let origReducedMotion;
 
@@ -68,10 +65,9 @@ const render = async (el) => act(async () => root.render(el));
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   origMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
   origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  origFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-  origEventSource = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
   origRootStyle = document.documentElement.getAttribute("style");
   origReducedMotion = window.happyDOM?.settings?.device?.prefersReducedMotion;
   setReducedMotion(false);
@@ -93,13 +89,12 @@ afterEach(async () => {
   else document.documentElement.setAttribute("style", origRootStyle);
   restoreProp(window, "matchMedia", origMatchMedia);
   restoreProp(navigator, "clipboard", origClipboard);
-  restoreProp(globalThis, "fetch", origFetch);
-  restoreProp(globalThis, "EventSource", origEventSource);
   if (window.happyDOM?.settings?.device && origReducedMotion !== undefined) {
     window.happyDOM.settings.device.prefersReducedMotion = origReducedMotion;
   }
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("motion token helpers", () => {
@@ -380,23 +375,29 @@ describe("LiveTraffic feed highlights and InFlight steady mark", () => {
   const setupLiveTraffic = (initialPayload, olderPage = []) => {
     let payload = initialPayload;
     const sources = [];
-    globalThis.fetch = vi.fn(async (url) => {
-      const u = String(url);
-      const body = u.includes("/api/usage/stats")
-        ? payload.stats
-        : u.includes("/api/usage/breakdown")
-          ? payload.breakdown
-          : u.includes("page=2")
-            ? { details: olderPage, pagination: { hasNext: false } }
-            : payload.details;
-      return { ok: true, json: async () => body };
-    });
-    globalThis.EventSource = class {
-      constructor() {
-        sources.push(this);
-      }
-      close() {}
-    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const u = String(url);
+        const body = u.includes("/api/usage/stats")
+          ? payload.stats
+          : u.includes("/api/usage/breakdown")
+            ? payload.breakdown
+            : u.includes("page=2")
+              ? { details: olderPage, pagination: { hasNext: false } }
+              : payload.details;
+        return { ok: true, json: async () => body };
+      }),
+    );
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        constructor() {
+          sources.push(this);
+        }
+        close() {}
+      },
+    );
     return {
       async hydrate() {
         await act(async () => {
@@ -512,22 +513,28 @@ describe("LiveTraffic feed highlights and InFlight steady mark", () => {
     const page2 = [makeDetail("req-2", 50), makeDetail("req-1", 40)];
     const page3 = [makeDetail("req-1", 40), makeDetail("req-0", 30)];
     let payload = makePayload([makeDetail("req-3", 60)], [], true);
-    globalThis.fetch = vi.fn(async (url) => {
-      const u = String(url);
-      const body = u.includes("/api/usage/stats")
-        ? payload.stats
-        : u.includes("/api/usage/breakdown")
-          ? payload.breakdown
-          : u.includes("page=2")
-            ? { details: page2, pagination: { hasNext: true } }
-            : u.includes("page=3")
-              ? { details: page3, pagination: { hasNext: false } }
-              : payload.details;
-      return { ok: true, json: async () => body };
-    });
-    globalThis.EventSource = class {
-      close() {}
-    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const u = String(url);
+        const body = u.includes("/api/usage/stats")
+          ? payload.stats
+          : u.includes("/api/usage/breakdown")
+            ? payload.breakdown
+            : u.includes("page=2")
+              ? { details: page2, pagination: { hasNext: true } }
+              : u.includes("page=3")
+                ? { details: page3, pagination: { hasNext: false } }
+                : payload.details;
+        return { ok: true, json: async () => body };
+      }),
+    );
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        close() {}
+      },
+    );
 
     await render(h(FrameSlotsProvider, null, h(LiveTraffic)));
     await act(async () => {
@@ -588,28 +595,34 @@ describe("LiveTraffic feed highlights and InFlight steady mark", () => {
     const resolvers = [];
     const todayPayload = makePayload([makeDetail("req-today", 50)]);
     const weekPayload = makePayload([makeDetail("req-week", 90)]);
-    globalThis.fetch = vi.fn(async (url) => {
-      const u = String(url);
-      if (u.includes("period=7d")) {
-        await new Promise((r) => {
-          resolvers.push(r);
-        });
-        const body = u.includes("/api/usage/stats") ? weekPayload.stats : weekPayload.breakdown;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const u = String(url);
+        if (u.includes("period=7d")) {
+          await new Promise((r) => {
+            resolvers.push(r);
+          });
+          const body = u.includes("/api/usage/stats") ? weekPayload.stats : weekPayload.breakdown;
+          return { ok: true, json: async () => body };
+        }
+        if (resolvers.length > 0 && u.includes("/api/usage/request-details")) {
+          return { ok: true, json: async () => weekPayload.details };
+        }
+        const body = u.includes("/api/usage/stats")
+          ? todayPayload.stats
+          : u.includes("/api/usage/breakdown")
+            ? todayPayload.breakdown
+            : todayPayload.details;
         return { ok: true, json: async () => body };
-      }
-      if (resolvers.length > 0 && u.includes("/api/usage/request-details")) {
-        return { ok: true, json: async () => weekPayload.details };
-      }
-      const body = u.includes("/api/usage/stats")
-        ? todayPayload.stats
-        : u.includes("/api/usage/breakdown")
-          ? todayPayload.breakdown
-          : todayPayload.details;
-      return { ok: true, json: async () => body };
-    });
-    globalThis.EventSource = class {
-      close() {}
-    };
+      }),
+    );
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        close() {}
+      },
+    );
 
     await render(h(FrameSlotsProvider, null, h(LiveTraffic)));
     await act(async () => {
