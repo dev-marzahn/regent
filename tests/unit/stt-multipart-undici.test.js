@@ -4,6 +4,7 @@ import { handleSttCore } from "open-sse/handlers/sttCore.js";
 describe("STT multipart FormData", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("builds OpenAI-compatible multipart payload with file and model", async () => {

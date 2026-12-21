@@ -5,12 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const { guardActivation, guardKeyActivation } = await import("@/ui/activation");
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 let container;
 let root;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -19,6 +18,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 async function renderSubmitButton({ busy, disabled } = {}) {
