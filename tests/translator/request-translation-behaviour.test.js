@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as fc from "fast-check";
-import "./registerAll.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";

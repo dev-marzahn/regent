@@ -4,7 +4,6 @@ import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.j
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
-import "../translator/registerAll.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 
 // oc/deepseek-v4.1-flash-free (OpenCode Zen free lane) serves exactly low|high|max.

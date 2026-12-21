@@ -8,7 +8,7 @@
 // Skips (console.warn + pass) when: no credential/model, auth/quota status (401/402/403/429),
 // or the model rejects a capability (e.g. image on a non-vision model).
 import { describe, it, expect } from "vite-plus/test";
-import { getProviderCredentials } from "../../../src/sse/services/auth.js";
+import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
 import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
@@ -19,8 +19,6 @@ const CRED_ISSUE = [401, 402, 403, 429];
 // Account/plan/capability rejections -> skip (not a translate bug). Kept specific to avoid masking real bugs.
 const SKIP_MSG_RE = /image|multimodal|vision|modality|unsupported|not support|reasoning_effort|deprecated|temperature|subscription|valid.*plan|embedding|quota|insufficient|model not found|context length|organization policy|disallowed|allowedmodels|failed_precondition/i;
 
-const PROVIDER_FILTER = (process.env.REAL_PROVIDERS || "")
-  .split(",").map((s) => s.trim()).filter(Boolean);
 
 // Tiny 1x1 transparent PNG (data URI body + raw base64) for multimodal scenarios.
 const PNG_B64 =
@@ -246,29 +244,9 @@ const BUILDERS = {
 const FORMATS = Object.keys(BUILDERS);
 const SCENARIOS = ["basic", "multimodal", "tools", "reasoning"];
 
-// Read active providers from DB at module-eval time (one test per provider/format/scenario).
-function targetProviders() {
-  try {
-    const Database = require("better-sqlite3");
-    const os = require("os");
-    const path = require("path");
-    const dbPath = process.env.DATA_DIR
-      ? path.join(process.env.DATA_DIR, "db", "data.sqlite")
-      : path.join(os.homedir(), ".9router", "db", "data.sqlite");
-    const db = new Database(dbPath, { readonly: true });
-    const rows = db.prepare("SELECT DISTINCT provider FROM providerConnections WHERE isActive = 1").all();
-    db.close();
-    let list = rows.map((r) => r.provider).sort();
-    if (PROVIDER_FILTER.length) list = list.filter((p) => PROVIDER_FILTER.includes(p));
-    return list;
-  } catch {
-    return [];
-  }
-}
+const providers = RUN_REAL ? await targetProviders() : [];
 
 describe.skipIf(!RUN_REAL)("REAL all-formats matrix", { tags: ["kind/live", "feature/translator"] }, () => {
-  const providers = RUN_REAL ? targetProviders() : [];
-
   it("has active providers in DB", () => {
     expect(providers.length).toBeGreaterThan(0);
   });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as fc from "fast-check";
-import "./registerAll.js";
 import { translateRequest, translateResponse, initState } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { kiroToClaudeNonStreaming } from "../../open-sse/translator/response/kiro-to-claude.js";

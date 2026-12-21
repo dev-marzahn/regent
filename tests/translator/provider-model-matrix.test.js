@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-import "./registerAll.js";
 import {
   PROVIDER_MODELS,
   PROVIDER_ID_TO_ALIAS,

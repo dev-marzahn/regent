@@ -11,9 +11,6 @@
 //      pass-back requirement on the chat endpoint?
 //
 //   RUN_REAL=1 npx vitest run --config tests/vitest.config.js tests/translator/real/deepseek-official-responses.real.test.js
-//
-// Reads the DeepSeek API key from the local 9router DB (connection id
-// a91b07f2-878a-45b0-beb5-56981409ab0c). Uses handleChatCore for the 9router half.
 import { describe, it, expect } from "vite-plus/test";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
 import { openaiResponsesToOpenAIRequest } from "../../../open-sse/translator/request/openai-responses.js";
@@ -24,21 +21,8 @@ const MODEL = "deepseek-reasoner";
 const TIMEOUT_MS = 120000;
 const CRED_ISSUE = [401, 402, 403, 429];
 
-// API key from the local DB connection (no dashboard/DB writes — read-only).
-function readApiKey() {
-  const Database = require("better-sqlite3");
-  const path = require("path");
-  const dbPath = path.join(process.env.APPDATA, "9router", "db", "data.sqlite");
-  const db = new Database(dbPath, { readonly: true });
-  const rows = db.prepare(
-    "SELECT data FROM providerConnections WHERE provider = ? AND isActive = 0 ORDER BY updatedAt DESC LIMIT 1"
-  ).all("deepseek");
-  db.close();
-  if (!rows.length) return null;
-  try {
-    const data = JSON.parse(rows[0].data);
-    return data.apiKey || null;
-  } catch { return null; }
+if (RUN_REAL && !process.env.DS_KEY) {
+  throw new Error("DS_KEY is not set: these tests need a DeepSeek API key.");
 }
 
 // ---- DIRECT half: raw fetch to the official /responses endpoint ----
@@ -67,7 +51,7 @@ async function directTurn1() {
 }
 
 describe.skipIf(!RUN_REAL)("DIRECT: DeepSeek official /responses endpoint", { tags: ["kind/live", "feature/translator"] }, () => {
-  it("has a DeepSeek API key in the local DB", () => {
+  it("DS_KEY looks like a DeepSeek API key", () => {
     expect(process.env.DS_KEY && process.env.DS_KEY.startsWith("sk-")).toBe(true);
   });
 
