@@ -32,6 +32,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
 COPY . ./
+ARG APP_VERSION
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 

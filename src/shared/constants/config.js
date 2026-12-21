@@ -1,10 +1,14 @@
 import pkg from "../../../package.json" with { type: "json" };
+import { resolveBuildInfo } from "../../lib/buildVersion.js";
+
+const buildInfo = resolveBuildInfo(process.env.APP_VERSION, pkg.version);
 
 // App configuration
 export const APP_CONFIG = {
   name: "Elizabeth's Proxy",
   description: "AI Infrastructure Management",
-  version: pkg.version,
+  version: buildInfo.version,
+  buildKind: buildInfo.buildKind,
   forkedFrom: pkg.forkedFrom,
 };
 
