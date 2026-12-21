@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../Dialog";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { Icon } from "../Icon";
 import { Popover, MenuItem, MenuSeparator } from "../Popover";
-import { Tag } from "../Tag";
+import { VersionWithTag } from "../BuildTag";
 import { cn } from "../cn";
 import { RailTooltip } from "./Tooltip";
 import { SETTINGS_HREF } from "./nav";
@@ -70,11 +70,8 @@ export function AccountMenu({
       >
         <div className="px-3 pb-2 pt-1.5">
           <div className="text-xs font-medium">{APP_CONFIG.name}</div>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className={cn(VERSION_TEXT, APP_CONFIG.buildKind === "canary" && "break-all")}>
-              v{APP_CONFIG.version}
-            </span>
-            {APP_CONFIG.buildKind === "canary" && <Tag tone="warning">Canary</Tag>}
+          <div>
+            <VersionWithTag version={APP_CONFIG.version} versionClassName={VERSION_TEXT} />
           </div>
           {update && (
             <a

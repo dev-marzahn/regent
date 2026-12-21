@@ -9,7 +9,7 @@ import { APP_CONFIG } from "@/shared/constants/config";
 import { STOP_APP, stopApp } from "@/ui/frame/stopApp";
 import { logout } from "@/ui/frame/useFrameData";
 import { useUpdate } from "@/ui/frame/useUpdate";
-import { Note, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import { Note, SettingRow, SettingRowSkeleton, SettingsSection, VersionWithTag } from "@/ui";
 import { notify, type SettingsApi } from "./useSettings";
 
 const LanguageSwitcher = LanguageSwitcherJs as unknown as React.ComponentType<{
@@ -613,7 +613,7 @@ export function About() {
         title="Elizabeth's Proxy"
         hint={
           <>
-            v{APP_CONFIG.version}
+            <VersionWithTag version={APP_CONFIG.version} />
             {base ? ` · based on 9router ${base.version}` : ""}
             {update && (
               <>

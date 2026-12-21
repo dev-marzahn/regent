@@ -16,14 +16,29 @@ vi.mock("../../src/ui/frame/useUpdate", () => ({
 }));
 
 const h = React.createElement;
-const ORIGINAL_APP_VERSION = process.env.APP_VERSION;
+const ENV_KEYS = ["APP_VERSION", "REGENT_CHANNEL"];
+const ORIGINAL_ENV = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
-function restoreAppVersion() {
-  if (ORIGINAL_APP_VERSION === undefined) {
-    delete process.env.APP_VERSION;
+function setEnv(key, value) {
+  if (value === undefined) {
+    delete process.env[key];
   } else {
-    process.env.APP_VERSION = ORIGINAL_APP_VERSION;
+    process.env[key] = value;
   }
+}
+
+function restoreServerEnv() {
+  for (const key of ENV_KEYS) setEnv(key, ORIGINAL_ENV[key]);
+}
+
+async function resolveLayoutBuildKind(appVersion, channel) {
+  setEnv("APP_VERSION", appVersion);
+  setEnv("REGENT_CHANNEL", channel);
+  vi.resetModules();
+  const layout = await import("../../src/app/(dashboard)/layout.js");
+  expect(layout.dynamic).toBe("force-dynamic");
+  const element = layout.default({ children: null });
+  return element.props.value;
 }
 
 describe("resolveBuildInfo", () => {
@@ -47,6 +62,15 @@ describe("resolveBuildInfo", () => {
     });
   });
 
+  it("calls a build-metadata version nightly only on the nightly channel", () => {
+    expect(resolveBuildInfo("102.11.0+5.abc1234", "102.11.0", "nightly").buildKind).toBe("nightly");
+    for (const channel of [undefined, "", "canary", "Nightly", "stable"]) {
+      expect(resolveBuildInfo("102.11.0+5.abc1234", "102.11.0", channel).buildKind).toBe("canary");
+    }
+    expect(resolveBuildInfo("102.11.0", "102.10.0", "nightly").buildKind).toBe("stable");
+    expect(resolveBuildInfo(undefined, "102.11.0", "nightly").buildKind).toBe("stable");
+  });
+
   it("resolves stable release versions without build metadata", () => {
     expect(resolveBuildInfo("102.11.0", "102.10.0")).toEqual({
       version: "102.11.0",
@@ -65,7 +89,7 @@ describe("resolveBuildInfo", () => {
         buildKind: "stable",
       });
     }
-    expect(resolveBuildInfo("unknown", "102.11.0+local.1")).toEqual({
+    expect(resolveBuildInfo("unknown", "102.11.0+local.1", "nightly")).toEqual({
       version: "102.11.0",
       buildKind: "stable",
     });
@@ -78,7 +102,7 @@ describe("resolveBuildInfo", () => {
 
 describe("build version wiring", () => {
   afterEach(() => {
-    restoreAppVersion();
+    restoreServerEnv();
     vi.resetModules();
   });
 
@@ -88,7 +112,7 @@ describe("build version wiring", () => {
 
     const { APP_CONFIG } = await import("../../src/shared/constants/config.js");
     expect(APP_CONFIG.version).toBe("102.11.0+5.abc1234");
-    expect(APP_CONFIG.buildKind).toBe("canary");
+    expect("buildKind" in APP_CONFIG).toBe(false);
 
     expect(currentVersion()).toBe(pkg.version);
     const sameStable = [{ tag: `v${pkg.version}`, url: "https://example.invalid/same" }];
@@ -126,7 +150,33 @@ describe("build version wiring", () => {
   });
 });
 
-describe("AccountMenu version display", () => {
+async function renderOpenAccountMenu(dom, buildKind) {
+  const { BuildKindProvider } = await import("../../src/ui/BuildTag.tsx");
+  const { AccountMenu } = await import("../../src/ui/frame/AccountMenu.tsx");
+  await act(async () => {
+    dom.root.render(
+      h(BuildKindProvider, { value: buildKind }, h(AccountMenu, { auth: {}, active: false })),
+    );
+  });
+  const trigger = dom.container.querySelector('button[aria-label="Settings & account"]');
+  await act(async () => {
+    trigger.click();
+  });
+}
+
+async function renderAbout(dom, buildKind) {
+  const { BuildKindProvider } = await import("../../src/ui/BuildTag.tsx");
+  const { About } =
+    await import("../../src/app/(dashboard)/dashboard/profile/settings/General.tsx");
+  await act(async () => {
+    dom.root.render(h(BuildKindProvider, { value: buildKind }, h(About)));
+  });
+}
+
+describe.each([
+  ["the account menu", renderOpenAccountMenu],
+  ["Settings › About", renderAbout],
+])("build tag in %s", (_surface, render) => {
   let dom;
 
   beforeEach(() => {
@@ -135,51 +185,44 @@ describe("AccountMenu version display", () => {
 
   afterEach(async () => {
     await dom.cleanup();
-    restoreAppVersion();
+    restoreServerEnv();
     vi.resetModules();
   });
 
-  async function renderOpenMenu(appVersion) {
-    if (appVersion === undefined) {
-      delete process.env.APP_VERSION;
-    } else {
-      process.env.APP_VERSION = appVersion;
-    }
-    vi.resetModules();
-    const { AccountMenu } = await import("../../src/ui/frame/AccountMenu.tsx");
-
-    await act(async () => {
-      dom.root.render(h(AccountMenu, { auth: {}, active: false }));
-    });
-    const trigger = dom.container.querySelector('button[aria-label="Settings & account"]');
-    await act(async () => {
-      trigger.click();
-    });
+  async function renderBuild(appVersion, channel) {
+    const buildKind = await resolveLayoutBuildKind(appVersion, channel);
+    await render(dom, buildKind);
+    return document.body.textContent ?? "";
   }
 
-  it("shows the full canary version and Canary mark for canary builds", async () => {
-    await renderOpenMenu("102.11.0+5.abc1234");
-    const text = document.body.textContent ?? "";
+  it("shows the full canary version and the Canary tag on a canary build", async () => {
+    const text = await renderBuild("102.11.0+5.abc1234");
     expect(text).toContain("v102.11.0+5.abc1234");
     expect(text).toContain("Canary");
+    expect(text).not.toContain("Nightly");
   });
 
-  it("shows a stable version without the Canary mark", async () => {
-    await renderOpenMenu("102.11.0");
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("v102.11.0");
+  it("shows the Nightly tag and not Canary when the server runs on the nightly channel", async () => {
+    const text = await renderBuild("102.11.0+5.abc1234", "nightly");
+    expect(text).toContain("v102.11.0+5.abc1234");
+    expect(text).toContain("Nightly");
     expect(text).not.toContain("Canary");
   });
 
-  it("falls back to package.json unmarked when APP_VERSION is unknown or absent", async () => {
-    await renderOpenMenu("unknown");
-    expect(document.body.textContent ?? "").toContain(`v${pkg.version}`);
-    expect(document.body.textContent ?? "").not.toContain("Canary");
+  it("shows a stable version untagged, even on the nightly channel", async () => {
+    const text = await renderBuild("102.11.0", "nightly");
+    expect(text).toContain("v102.11.0");
+    expect(text).not.toContain("Canary");
+    expect(text).not.toContain("Nightly");
+  });
 
-    await dom.remount();
-
-    await renderOpenMenu(undefined);
-    expect(document.body.textContent ?? "").toContain(`v${pkg.version}`);
-    expect(document.body.textContent ?? "").not.toContain("Canary");
+  it("falls back to package.json untagged when APP_VERSION is unknown or absent", async () => {
+    for (const appVersion of ["unknown", undefined]) {
+      const text = await renderBuild(appVersion, "nightly");
+      expect(text).toContain(`v${pkg.version}`);
+      expect(text).not.toContain("Canary");
+      expect(text).not.toContain("Nightly");
+      await dom.remount();
+    }
   });
 });
