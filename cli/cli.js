@@ -75,6 +75,7 @@ const {
 } = require("./src/cli/utils/launcherProcess");
 const { ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime");
 const { ensureTrayRuntime } = require("./hooks/trayRuntime");
+const { DEFAULT_HOST, parseLauncherArgs } = require("./src/cli/utils/launcherArgs");
 const args = process.argv.slice(2);
 
 // Subcommands (`regent xai video …`) run against an already-running gateway
@@ -115,6 +116,9 @@ if (args[0] === "backup" || args[0] === "restore") {
   return;
 }
 
+const { output, port, host, showLog, trayMode } = parseLauncherArgs(args, { hasTerminal: process.stdin.isTTY });
+if (output) return console.log(output);
+
 // Self-heal SQLite runtime deps (sql.js + better-sqlite3) into ~/.regent/runtime
 // so the server can resolve them via NODE_PATH. Best-effort — sql.js is required,
 // better-sqlite3 is optional. Logs to stderr only on failure.
@@ -126,9 +130,6 @@ try { ensureTrayRuntime({ silent: true }); } catch {}
 // Configuration constants
 const APP_NAME = pkg.name; // Use from package.json
 const INSTALL_CMD_LATEST = `npm i -g ${APP_NAME}@latest --prefer-online`;
-
-const DEFAULT_PORT = 20128;
-const DEFAULT_HOST = "0.0.0.0";
 
 // First non-internal IPv4 — the address remote peers actually reach when bound to 0.0.0.0.
 function getLanIp() {
@@ -155,69 +156,6 @@ const PROCESS_IDENTIFIERS = [
   'regent',
   '9router'
 ];
-
-// Parse arguments
-let port = DEFAULT_PORT;
-let host = DEFAULT_HOST;
-let noBrowser = false;
-let skipUpdate = false;
-let showLog = false;
-let trayMode = false;
-
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--port" || args[i] === "-p") {
-    port = parseInt(args[i + 1], 10) || DEFAULT_PORT;
-    i++;
-  } else if (args[i] === "--host" || args[i] === "-H") {
-    host = args[i + 1] || DEFAULT_HOST;
-    i++;
-  } else if (args[i] === "--no-browser" || args[i] === "-n") {
-    noBrowser = true;
-  } else if (args[i] === "--log" || args[i] === "-l") {
-    showLog = true;
-  } else if (args[i] === "--skip-update") {
-    skipUpdate = true;
-  } else if (args[i] === "--tray" || args[i] === "-t") {
-    trayMode = true;
-    process.env.TRAY_MODE = "1";
-  } else if (args[i] === "--help" || args[i] === "-h") {
-    console.log(`
-Usage: ${APP_NAME} [options]
-
-Options:
-  -p, --port <port>   Port to run the server (default: ${DEFAULT_PORT})
-  -H, --host <host>   Host to bind (default: ${DEFAULT_HOST})
-  -n, --no-browser    Don't open browser automatically
-  -l, --log           Show server logs (default: hidden)
-  -t, --tray          Run in system tray mode (background)
-  -h, --help          Show this help message
-  -v, --version       Show version
-
-Commands:
-  connect <server-url> Configure Claude Code for a remote Elizabeth's Proxy server
-                      (${APP_NAME} connect http://host:20128)
-  show [tool…]        Show each CLI tool's current Elizabeth's Proxy config and models
-                      (e.g. ${APP_NAME} show claude)
-  backup [file]       Save a full backup archive (.tar.gz) from the running instance
-                      (e.g. ${APP_NAME} backup regent-backup.tar.gz)
-  restore <file>      Restore a full backup archive into the running instance
-                      (e.g. ${APP_NAME} restore regent-backup.tar.gz)
-  xai video --prompt "..." --output video.mp4
-                      Generate a Grok Imagine video via the running gateway
-                      (see: ${APP_NAME} xai video --help)
-`);
-    process.exit(0);
-  } else if (args[i] === "--version" || args[i] === "-v") {
-    console.log(pkg.version);
-    process.exit(0);
-  }
-}
-
-// Auto-relaunch after update: detached process has no TTY → fallback to tray
-if (skipUpdate && !trayMode && !process.stdin.isTTY) {
-  trayMode = true;
-  process.env.TRAY_MODE = "1";
-}
 
 // Always use Node.js runtime with absolute path
 const RUNTIME = process.execPath;
