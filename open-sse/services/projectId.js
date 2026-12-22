@@ -28,65 +28,24 @@ const discoveryBackoff = new Map();
 const DISCOVERY_BACKOFF_MS = 5 * 60 * 1000;
 
 // ─── Pending-fetch deduplication ─────────────────────────────────────────────
-// connectionId -> { promise: Promise<string|null>, controller: AbortController, startedAt: number }
 const pendingFetches = new Map();
 
 /** Abort and evict a pending fetch that has been running longer than this (2 min). */
 const PENDING_TTL_MS = 2 * 60 * 1000;
 
-// ─── Periodic cleanup ────────────────────────────────────────────────────────
-/** How often the background sweep runs (10 min). */
-const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
-
-let _cleanupTimer = null;
-
-/** Run one sweep immediately: evict stale cache entries and abort orphaned pending fetches. */
-export function cleanupNow() {
+function removeExpiredEntries() {
     const now = Date.now();
-
     for (const [id, entry] of projectIdCache) {
-        if (!entry || now - entry.fetchedAt >= CACHE_TTL_MS) {
-            projectIdCache.delete(id);
-        }
+        if (now - entry.fetchedAt >= CACHE_TTL_MS) projectIdCache.delete(id);
     }
-
-    for (const [id, item] of pendingFetches) {
-        if (!item || typeof item.startedAt !== "number") {
-            pendingFetches.delete(id);
-            continue;
-        }
-        if (now - item.startedAt > PENDING_TTL_MS) {
-            try { item.controller.abort(); } catch (_) { /* ignore */ }
-            pendingFetches.delete(id);
-        }
-    }
-
     for (const [id, until] of discoveryBackoff) {
         if (until <= now) discoveryBackoff.delete(id);
     }
 }
 
-/** Start the periodic background cleanup (idempotent). Called automatically on module load. */
-export function startCacheCleanup() {
-    if (_cleanupTimer) return;
-    _cleanupTimer = setInterval(() => {
-        try { cleanupNow(); } catch (e) {
-            console.warn("[ProjectId] cleanup sweep error:", e?.message ?? e);
-        }
-    }, CLEANUP_INTERVAL_MS);
-    // Unref so the timer doesn't prevent Node from exiting when it is otherwise idle
-    _cleanupTimer?.unref?.();
+function forgetPendingFetch(connectionId, controller) {
+    if (pendingFetches.get(connectionId)?.controller === controller) pendingFetches.delete(connectionId);
 }
-
-/** Stop the periodic background cleanup (e.g. during graceful shutdown). */
-export function stopCacheCleanup() {
-    if (!_cleanupTimer) return;
-    clearInterval(_cleanupTimer);
-    _cleanupTimer = null;
-}
-
-// Start automatically when the module is first imported
-startCacheCleanup();
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -115,6 +74,12 @@ export async function getProjectIdForConnection(connectionId, accessToken, provi
 
     // Each fetch gets its own AbortController so it can be canceled via removeConnection()
     const controller = new AbortController();
+    removeExpiredEntries();
+    const stuckFetchTimer = setTimeout(() => {
+        controller.abort();
+        forgetPendingFetch(connectionId, controller);
+    }, PENDING_TTL_MS);
+    stuckFetchTimer.unref();
 
     const promise = (async () => {
         try {
@@ -131,11 +96,12 @@ export async function getProjectIdForConnection(connectionId, accessToken, provi
             console.warn(`[ProjectId] Error fetching project ID: ${error.message}`);
             return null;
         } finally {
-            pendingFetches.delete(connectionId);
+            clearTimeout(stuckFetchTimer);
+            forgetPendingFetch(connectionId, controller);
         }
     })();
 
-    pendingFetches.set(connectionId, {promise, controller, startedAt: Date.now()});
+    pendingFetches.set(connectionId, {promise, controller});
     return promise;
 }
 

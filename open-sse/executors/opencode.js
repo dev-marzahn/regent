@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
-import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
 import { getThinkingLevels } from "../providers/thinkingLevels.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
+import { SessionStore } from "../utils/sessionStore.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { opencodeTlsFetch, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
@@ -114,34 +114,18 @@ export function generateSessionId(timestamp = Date.now()) {
 // digest is uniform over 2^36 ms, so most translated ids were refused even
 // though their shape matched. Mint with the current time and memoize per
 // conversation so a conversation keeps one stable, valid session.
-const translatedOpencodeSessions = new Map();
 const MAX_TRANSLATED_SESSIONS = 5000;
-const translatedSessionCleanup = setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of translatedOpencodeSessions) {
-    if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) {
-      translatedOpencodeSessions.delete(key);
-    }
-  }
-}, MEMORY_CONFIG.sessionCleanupIntervalMs);
-if (translatedSessionCleanup.unref) translatedSessionCleanup.unref();
+const translatedOpencodeSessions = new SessionStore(MAX_TRANSLATED_SESSIONS);
 
 export function translateSessionId(sessionId, clientTool = "") {
   if (typeof sessionId === "string" && OPENCODE_SESSION_RE.test(sessionId.trim())) {
     return sessionId.trim();
   }
   const key = `${clientTool || "generic"}\0${sessionId || ""}`;
-  const existing = translatedOpencodeSessions.get(key);
-  if (existing) {
-    existing.lastUsed = Date.now();
-    return existing.sessionId;
-  }
-  const translated = `ses_${descendingTimeHex(Date.now(), 1)}${unstableRandom()}`;
-  if (translatedOpencodeSessions.size >= MAX_TRANSLATED_SESSIONS) {
-    translatedOpencodeSessions.delete(translatedOpencodeSessions.keys().next().value);
-  }
-  translatedOpencodeSessions.set(key, { sessionId: translated, lastUsed: Date.now() });
-  return translated;
+  return translatedOpencodeSessions.getOrCreate(
+    key,
+    () => `ses_${descendingTimeHex(Date.now(), 1)}${unstableRandom()}`,
+  );
 }
 
 function normalizeSession(value) {
@@ -168,17 +152,8 @@ function nativeSession(headers) {
 // CLI reuses one long-lived canonical session per conversation. Mirror
 // that: one stable canonical session per downstream identity, evicted
 // after MEMORY_CONFIG.sessionTtlMs like the other session stores.
-const stableOpencodeSessions = new Map();
 const MAX_STABLE_SESSIONS = 1000;
-const stableSessionCleanup = setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of stableOpencodeSessions) {
-    if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) {
-      stableOpencodeSessions.delete(key);
-    }
-  }
-}, MEMORY_CONFIG.sessionCleanupIntervalMs);
-if (stableSessionCleanup.unref) stableSessionCleanup.unref();
+const stableOpencodeSessions = new SessionStore(MAX_STABLE_SESSIONS);
 
 function identityKey(credentials) {
   const connectionId = credentials?.connectionId || credentials?.id;
@@ -193,20 +168,7 @@ function identityKey(credentials) {
 }
 
 export function stableSessionId(credentials) {
-  const key = identityKey(credentials);
-  const existing = stableOpencodeSessions.get(key);
-  if (existing) {
-    existing.lastUsed = Date.now();
-    stableOpencodeSessions.delete(key);
-    stableOpencodeSessions.set(key, existing);
-    return existing.sessionId;
-  }
-  const sessionId = generateSessionId();
-  if (stableOpencodeSessions.size >= MAX_STABLE_SESSIONS) {
-    stableOpencodeSessions.delete(stableOpencodeSessions.keys().next().value);
-  }
-  stableOpencodeSessions.set(key, { sessionId, lastUsed: Date.now() });
-  return sessionId;
+  return stableOpencodeSessions.getOrCreate(identityKey(credentials), () => generateSessionId());
 }
 
 // The memoized sessions above are never refreshed on failure, so once upstream
@@ -216,16 +178,9 @@ export function stableSessionId(credentials) {
 // minted a replacement, which must survive.
 export function forgetOpencodeSession(sessionId) {
   if (!sessionId) return false;
-  let removed = false;
-  for (const store of [stableOpencodeSessions, translatedOpencodeSessions]) {
-    for (const [key, entry] of store) {
-      if (entry.sessionId === sessionId) {
-        store.delete(key);
-        removed = true;
-      }
-    }
-  }
-  return removed;
+  const removedStable = stableOpencodeSessions.deleteValue(sessionId);
+  const removedTranslated = translatedOpencodeSessions.deleteValue(sessionId);
+  return removedStable || removedTranslated;
 }
 
 function bodyHasSessionHints(body) {
