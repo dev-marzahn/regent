@@ -11,8 +11,7 @@ export default {
     notice: {
       signupUrl: "https://kiro.dev",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
   },
   category: "free",
   transport: {

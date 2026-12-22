@@ -35,7 +35,8 @@ export default {
     textIcon: "EX",
     website: "https://example.com",
     notice: { apiKeyUrl: "https://example.com/keys" }, // or signupUrl.
-    // deprecated: true, deprecationNotice: "RISK_NOTICE",
+    // riskNotice: "RISK_NOTICE",
+    // deprecated: true, deprecationNotice: "Shuts down on 1 March.",
     // kindNotice: { image: "Requires paid plan." },
     // mediaPriority: 1,
   },

@@ -37,4 +37,22 @@ describe("provider display split (E1)", () => {
     expect(FREE_TIER_PROVIDERS["cloudflare-ai"].authType).toBe("apikey");
     expect(FREE_TIER_PROVIDERS["cloudflare-ai"].authModes).toEqual(["apikey"]);
   });
+
+  it("no provider is marked deprecated to carry the risk notice", async () => {
+    const { default: REGISTRY } = await import("open-sse/providers/registry/index.js");
+    const misused = REGISTRY.filter(({ display = {} }) => {
+      const { deprecated, deprecationNotice } = display;
+      return /risk.?notice/i.test(deprecationNotice) || (deprecated && !deprecationNotice);
+    });
+    expect(misused.map((r) => r.id)).toEqual([]);
+  });
+
+  it("providers with a ban risk carry the notice's text without being deprecated", async () => {
+    const { AI_PROVIDERS } = await import("../../src/shared/constants/providers.js");
+    for (const id of ["claude", "codex", "github", "kiro", "gemini-cli", "antigravity"]) {
+      expect(AI_PROVIDERS[id].riskNotice, id).toContain("restricted or banned");
+      expect(AI_PROVIDERS[id].deprecated, id).toBeUndefined();
+    }
+    expect(AI_PROVIDERS.openai.riskNotice).toBeUndefined();
+  });
 });

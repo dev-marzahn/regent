@@ -13,8 +13,7 @@ export default {
     notice: {
       signupUrl: "https://claude.ai",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
   },
   category: "oauth",
   transport: {
