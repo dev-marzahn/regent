@@ -1,49 +1,48 @@
-import { DISPLAY_NAME, PROVIDER_KEY, LEGACY_PROVIDER_KEY } from "@/shared/constants/brand.js";
+import { DISPLAY_NAME, PROVIDER_KEY, PROVIDER_KEYS, LEGACY_PROVIDER_KEY } from "@/shared/constants/brand.js";
 import { tomlString } from "@/app/api/cli-tools/configText.js";
+import {
+  STRING_LITERAL,
+  findTable,
+  readTomlString,
+  removeTable,
+  removeTableTree,
+  replaceTableBody,
+  withFinalNewline,
+} from "./tomlTables.js";
 
 export const GROK_MAIN_MODEL_SLOT = PROVIDER_KEY;
 const LEGACY_MAIN_MODEL_SLOT = LEGACY_PROVIDER_KEY;
-export const GROK_BUILTIN_DEFAULT = "grok-build";
 export const GROK_SUBAGENT_TYPES = ["general-purpose", "explore", "plan"];
+const OWN_SLOTS = PROVIDER_KEYS.flatMap((key) => [key, ...GROK_SUBAGENT_TYPES.map((type) => `${key}-${type}`)]);
 
-const UNSET_SENTINEL = `__${PROVIDER_KEY}_unset__`;
-const LEGACY_UNSET_SENTINEL = `__${LEGACY_PROVIDER_KEY}_unset__`;
-const MODELS_SECTION = "models";
-const SUBAGENT_MODELS_SECTION = "subagents.models";
+const UNSET_SENTINELS = PROVIDER_KEYS.map((key) => `__${key}_unset__`);
+const MODELS_SECTION = ["models"];
+const SUBAGENT_MODELS_SECTION = ["subagents", "models"];
+const modelSection = (slot) => ["model", slot];
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const sectionRegExp = (section) =>
-  new RegExp(
-    `^\\[${escapeRegExp(section)}\\][ \\t]*\\r?\\n((?:(?!\\[)[^\\r\\n]*\\r?\\n?)*)`,
-    "m",
-  );
+const stringFieldRegExp = (key) =>
+  new RegExp(`^([ \\t]*${escapeRegExp(key)}[ \\t]*=[ \\t]*)(${STRING_LITERAL})`, "m");
+const markerRegExp = ({ marker }) =>
+  new RegExp(`^# (?:${PROVIDER_KEYS.join("|")})-${marker} = (${STRING_LITERAL})[ \\t]*\\r?\\n?`, "gm");
 
 const modelSlot = (type) => `${GROK_MAIN_MODEL_SLOT}-${type}`;
 
-const previousDefaultRegExp = new RegExp(
-  `^# ${escapeRegExp(PROVIDER_KEY)}-prev-default = "([^"]*)"[ \\t]*\\r?\\n?`,
-  "m",
-);
-const previousSubagentRegExp = (type) =>
-  new RegExp(
-    `^# ${escapeRegExp(PROVIDER_KEY)}-prev-subagent-${escapeRegExp(type)} = "([^"]*)"[ \\t]*\\r?\\n?`,
-    "m",
-  );
+const DEFAULT_MODEL = { section: MODELS_SECTION, key: "default", marker: "prev-default" };
+const subagentModel = (type) => ({
+  section: SUBAGENT_MODELS_SECTION,
+  key: type,
+  marker: `prev-subagent-${type}`,
+});
 
 function getSectionField(toml, section, key) {
-  const match = toml.match(sectionRegExp(section));
-  if (!match) return null;
-  const field = match[1].match(
-    new RegExp(`^[ \\t]*${escapeRegExp(key)}[ \\t]*=[ \\t]*"([^"]*)"`, "m"),
-  );
-  return field ? field[1] : null;
+  const field = findTable(toml, section)?.body.match(stringFieldRegExp(key));
+  return field ? readTomlString(field[2]) : null;
 }
 
 function getSectionNumber(toml, section, key) {
-  const match = toml.match(sectionRegExp(section));
-  if (!match) return null;
-  const field = match[1].match(
+  const field = findTable(toml, section)?.body.match(
     new RegExp(`^[ \\t]*${escapeRegExp(key)}[ \\t]*=[ \\t]*([0-9]+(?:\\.[0-9]+)?)`, "m"),
   );
   if (!field) return null;
@@ -52,49 +51,38 @@ function getSectionNumber(toml, section, key) {
 }
 
 function setSectionField(toml, section, key, value) {
-  const match = toml.match(sectionRegExp(section));
-  const line = `${key} = ${tomlString(value)}`;
-  if (!match) {
-    const prefix = toml.length > 0 && !toml.endsWith("\n") ? `${toml}\n` : toml;
-    return `${prefix}\n[${section}]\n${line}\n`;
-  }
+  const literal = tomlString(value);
+  const line = `${key} = ${literal}\n`;
+  const table = findTable(toml, section);
+  if (!table) return `${toml}\n[${section.join(".")}]\n${line}`;
 
-  const body = match[1] || "";
-  const fieldRegExp = new RegExp(
-    `^[ \\t]*${escapeRegExp(key)}[ \\t]*=[ \\t]*"[^"]*"`,
-    "m",
-  );
-  const nextBody = fieldRegExp.test(body)
-    ? body.replace(fieldRegExp, line)
-    : `${line}\n${body}`;
-  return toml.replace(match[0], `[${section}]\n${nextBody}`);
+  const field = stringFieldRegExp(key);
+  const nextBody = field.test(table.body)
+    ? table.body.replace(field, (_field, assignment) => `${assignment}${literal}`)
+    : `${line}${table.body}`;
+  return replaceTableBody(toml, table, nextBody);
 }
 
 function deleteSectionField(toml, section, key) {
-  const match = toml.match(sectionRegExp(section));
-  if (!match) return toml;
-  const fieldRegExp = new RegExp(
-    `^[ \\t]*${escapeRegExp(key)}[ \\t]*=[^\\r\\n]*\\r?\\n?`,
-    "m",
-  );
-  const nextBody = (match[1] || "").replace(fieldRegExp, "");
-  if (!nextBody.trim()) return toml.replace(match[0], "").replace(/\n{3,}/g, "\n\n");
-  return toml.replace(match[0], `[${section}]\n${nextBody}`);
+  const table = findTable(toml, section);
+  const field = new RegExp(`^[ \\t]*${escapeRegExp(key)}[ \\t]*=[^\\r\\n]*\\r?\\n?`, "m");
+  const nextBody = table.body.replace(field, "");
+  return nextBody ? replaceTableBody(toml, table, nextBody) : removeTable(toml, table);
 }
 
 function parseModelSection(toml, slot) {
-  const match = toml.match(sectionRegExp(`model.${slot}`));
-  if (!match) return null;
-  const body = match[1] || "";
-  const contextWindow = getSectionNumber(toml, `model.${slot}`, "context_window");
+  const section = modelSection(slot);
+  const table = findTable(toml, section);
+  if (!table) return null;
+  const contextWindow = getSectionNumber(toml, section, "context_window");
   return {
-    model: getSectionField(toml, `model.${slot}`, "model"),
-    base_url: getSectionField(toml, `model.${slot}`, "base_url"),
-    name: getSectionField(toml, `model.${slot}`, "name"),
-    api_key: getSectionField(toml, `model.${slot}`, "api_key"),
-    api_backend: getSectionField(toml, `model.${slot}`, "api_backend"),
+    model: getSectionField(toml, section, "model"),
+    base_url: getSectionField(toml, section, "base_url"),
+    name: getSectionField(toml, section, "name"),
+    api_key: getSectionField(toml, section, "api_key"),
+    api_backend: getSectionField(toml, section, "api_backend"),
     context_window: Number.isFinite(contextWindow) && contextWindow > 0 ? contextWindow : null,
-    raw: body,
+    raw: table.body,
   };
 }
 
@@ -115,64 +103,37 @@ function buildModelSection({ slot, model, baseUrl, apiKey, contextWindow, name }
 }
 
 function upsertModelSection(toml, config) {
-  const regexp = sectionRegExp(`model.${config.slot}`);
+  const table = findTable(toml, modelSection(config.slot));
   const section = buildModelSection(config);
-  if (regexp.test(toml)) return toml.replace(regexp, section);
-  const prefix = toml.length > 0 && !toml.endsWith("\n") ? `${toml}\n` : toml;
-  return `${prefix}\n${section}`;
+  return table
+    ? toml.slice(0, table.start) + section + toml.slice(table.end)
+    : `${toml}\n${section}`;
 }
 
-function removeModelSection(toml, slot) {
-  return toml.replace(sectionRegExp(`model.${slot}`), "").replace(/\n{3,}/g, "\n\n");
-}
+const removeModelSection = (toml, slot) => removeTableTree(toml, modelSection(slot));
 
 function insertMarker(toml, marker) {
-  const mainSection = sectionRegExp(`model.${GROK_MAIN_MODEL_SLOT}`);
-  if (mainSection.test(toml)) {
-    return toml.replace(mainSection, (section) => `${marker}${section}`);
-  }
-  const prefix = toml.length > 0 && !toml.endsWith("\n") ? `${toml}\n` : toml;
-  return `${prefix}${marker}`;
+  const position = findTable(toml, modelSection(GROK_MAIN_MODEL_SLOT))?.start ?? toml.length;
+  return toml.slice(0, position) + marker + toml.slice(position);
 }
 
-function rememberPreviousDefault(toml) {
-  if (previousDefaultRegExp.test(toml)) return toml;
-  const current = getSectionField(toml, MODELS_SECTION, "default");
-  if (!current || current === GROK_MAIN_MODEL_SLOT) return toml;
-  return insertMarker(toml, `# ${PROVIDER_KEY}-prev-default = ${tomlString(current)}\n`);
+function rememberPrevious(toml, setting) {
+  const current = getSectionField(toml, setting.section, setting.key);
+  if (OWN_SLOTS.includes(current)) return toml;
+  const next = toml.replace(markerRegExp(setting), "");
+  if (current === null) return next;
+  return insertMarker(next, `# ${PROVIDER_KEY}-${setting.marker} = ${tomlString(current)}\n`);
 }
 
-function restorePreviousDefault(toml) {
-  const previous = toml.match(previousDefaultRegExp)?.[1] || GROK_BUILTIN_DEFAULT;
-  let next = toml.replace(previousDefaultRegExp, "");
-  if (getSectionField(next, MODELS_SECTION, "default") === GROK_MAIN_MODEL_SLOT) {
-    next = setSectionField(next, MODELS_SECTION, "default", previous);
-  }
-  return next;
-}
-
-function rememberPreviousSubagent(toml, type) {
-  const regexp = previousSubagentRegExp(type);
-  if (regexp.test(toml)) return toml;
-  const current = getSectionField(toml, SUBAGENT_MODELS_SECTION, type);
-  const previous = current == null ? UNSET_SENTINEL : current;
-  return insertMarker(
-    toml,
-    `# ${PROVIDER_KEY}-prev-subagent-${type} = ${tomlString(previous)}\n`,
-  );
-}
-
-function restorePreviousSubagent(toml, type) {
-  const regexp = previousSubagentRegExp(type);
-  const previous = toml.match(regexp)?.[1] || UNSET_SENTINEL;
-  let next = toml.replace(regexp, "");
-  if (getSectionField(next, SUBAGENT_MODELS_SECTION, type) !== modelSlot(type)) {
-    return next;
-  }
-  if (previous === UNSET_SENTINEL) {
-    return deleteSectionField(next, SUBAGENT_MODELS_SECTION, type);
-  }
-  return setSectionField(next, SUBAGENT_MODELS_SECTION, type, previous);
+function restorePrevious(toml, setting) {
+  const { section, key } = setting;
+  const marker = markerRegExp(setting).exec(toml);
+  const previous = marker && readTomlString(marker[1]);
+  const next = toml.replace(markerRegExp(setting), "");
+  if (!OWN_SLOTS.includes(getSectionField(next, section, key))) return next;
+  return previous === null || UNSET_SENTINELS.includes(previous)
+    ? deleteSectionField(next, section, key)
+    : setSectionField(next, section, key, previous);
 }
 
 /**
@@ -190,11 +151,11 @@ export function migrateLegacyGrokBuildConfig(toml) {
     ...GROK_SUBAGENT_TYPES.map((type) => [`${LEGACY_MAIN_MODEL_SLOT}-${type}`, modelSlot(type)]),
   ];
   for (const [legacy, current] of slots) {
-    const legacySection = sectionRegExp(`model.${legacy}`);
-    if (!legacySection.test(next)) continue;
-    next = sectionRegExp(`model.${current}`).test(next)
+    const table = findTable(next, modelSection(legacy));
+    if (!table) continue;
+    next = findTable(next, modelSection(current))
       ? removeModelSection(next, legacy)
-      : next.replace(new RegExp(`^\\[model\\.${escapeRegExp(legacy)}\\]`, "m"), `[model.${current}]`);
+      : `${next.slice(0, table.start)}[model.${current}]${next.slice(table.headerEnd)}`;
   }
   if (getSectionField(next, MODELS_SECTION, "default") === LEGACY_MAIN_MODEL_SLOT) {
     next = setSectionField(next, MODELS_SECTION, "default", GROK_MAIN_MODEL_SLOT);
@@ -205,8 +166,7 @@ export function migrateLegacyGrokBuildConfig(toml) {
     }
   }
   const legacyMarker = new RegExp(`^# ${escapeRegExp(LEGACY_MAIN_MODEL_SLOT)}-prev-`, "gm");
-  next = next.replace(legacyMarker, `# ${GROK_MAIN_MODEL_SLOT}-prev-`);
-  return next.split(tomlString(LEGACY_UNSET_SENTINEL)).join(tomlString(UNSET_SENTINEL));
+  return next.replace(legacyMarker, `# ${GROK_MAIN_MODEL_SLOT}-prev-`);
 }
 
 export function parseGrokBuildConfig(rawToml) {
@@ -237,7 +197,7 @@ export function applyGrokBuildConfig(
   toml,
   { baseUrl, apiKey, model, contextWindow, subagentModels },
 ) {
-  let next = rememberPreviousDefault(migrateLegacyGrokBuildConfig(toml));
+  let next = rememberPrevious(migrateLegacyGrokBuildConfig(withFinalNewline(toml)), DEFAULT_MODEL);
   next = upsertModelSection(next, {
     slot: GROK_MAIN_MODEL_SLOT,
     model,
@@ -253,7 +213,7 @@ export function applyGrokBuildConfig(
       const selected = subagentModels[type];
       const slot = modelSlot(type);
       if (selected?.model) {
-        next = rememberPreviousSubagent(next, type);
+        next = rememberPrevious(next, subagentModel(type));
         next = upsertModelSection(next, {
           slot,
           model: selected.model,
@@ -264,7 +224,7 @@ export function applyGrokBuildConfig(
         });
         next = setSectionField(next, SUBAGENT_MODELS_SECTION, type, slot);
       } else {
-        next = restorePreviousSubagent(next, type);
+        next = restorePrevious(next, subagentModel(type));
         next = removeModelSection(next, slot);
       }
     }
@@ -274,14 +234,9 @@ export function applyGrokBuildConfig(
 }
 
 export function resetGrokBuildConfig(toml) {
-  let next = migrateLegacyGrokBuildConfig(toml);
-  for (const type of GROK_SUBAGENT_TYPES) {
-    next = restorePreviousSubagent(next, type);
-    next = removeModelSection(next, modelSlot(type));
-  }
-  next = removeModelSection(next, GROK_MAIN_MODEL_SLOT);
-  next = restorePreviousDefault(next);
-  return next.replace(/\n{3,}/g, "\n\n");
+  const settings = [DEFAULT_MODEL, ...GROK_SUBAGENT_TYPES.map(subagentModel)];
+  const restored = settings.reduce(restorePrevious, toml);
+  return OWN_SLOTS.reduce(removeModelSection, restored);
 }
 
 export function getGrokSubagentSlot(type) {

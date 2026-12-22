@@ -12,38 +12,23 @@ import fs from "fs/promises";
 import os from "os";
 
 import {
-  buildModelBlock,
-  buildDelegationBlock,
-  buildAuxRoleBlock,
-  parseModelBlock,
-  parseDelegationBlock,
-  parseAuxRoles,
   upsertModelBlock,
   upsertDelegationBlock,
   upsertAuxRole,
-  removeModelBlock,
-  removeDelegationBlock,
-  removeAuxRole,
   upsertEnvVar,
-  hasRegentConfig,
+  removeEnvVar,
   isCustomBlock,
-  parseSttBlock,
-  isRegentStt,
   upsertSttRegent,
-  removeSttRegent,
 } from "./hermesYaml.js";
-import { resolveHermesHome, listProfiles, dirExists } from "./hermesProfiles.js";
+import { removeYamlKey } from "./yamlBlocks.js";
+import { readServerIdentity } from "../ownedValues.js";
+import { API_KEY_ENV, isSttPath, readHermesHome } from "./hermesOwned.js";
+import { resolveHermesHome, listHermesHomes, dirExists } from "./hermesProfiles.js";
 
 const { writeConfigFile } = configWriter("hermes");
 
 const execAsync = promisify(exec);
 
-const PROVIDER_NAME = DISPLAY_NAME;
-const API_KEY_ENV = "OPENAI_API_KEY";
-
-// Profile comes from ?profile= on GET (all-statuses calls GET() with no argument at all,
-// so every reader must tolerate a missing request) and from the JSON body on POST/DELETE.
-// POST/DELETE fall back to the query string — callers reach for either.
 const getQueryParam = (request, key) => {
   if (!request) return null;
   try {
@@ -66,32 +51,12 @@ const resolveHome = (profile) => {
   }
 };
 
-const readTextFile = async (file) => {
-  try {
-    return await fs.readFile(file, "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  }
-};
-
-const readConfigYaml = (home) => readTextFile(home.configPath);
-const readEnvFile = (home) => readTextFile(home.envPath);
-
-// Named profile homes are created by `hermes profile create` — never by us: a directory
-// without identity files is not a profile, and we must not fabricate one.
-const writeHomeConfig = async (home, yaml) => {
+const writeConnection = async (home, { config, env }, { yaml, apiKey }) => {
   if (home.isDefault) await fs.mkdir(home.dir, { recursive: true });
-  await writeConfigFile(home.configPath, yaml);
-};
-
-// Only ever upserts the OPENAI_API_KEY line — per-profile .env files also carry bot tokens
-// and messaging-channel credentials that must stay untouched.
-const writeHomeEnv = async (home, apiKey) => {
+  await writeConfigFile(home.configPath, yaml, { owned: config.claimWritten(yaml) });
   if (!apiKey) return;
-  if (home.isDefault) await fs.mkdir(home.dir, { recursive: true });
-  const env = upsertEnvVar(await readEnvFile(home), API_KEY_ENV, apiKey);
-  await writeConfigFile(home.envPath, env);
+  const envText = upsertEnvVar(env.text, API_KEY_ENV, apiKey);
+  await writeConfigFile(home.envPath, envText, { owned: env.claimWritten(envText) });
 };
 
 const checkHermesInstalled = async () => {
@@ -132,20 +97,19 @@ export async function GET(request) {
       return NextResponse.json({ error: `Hermes profile "${home.name}" not found` }, { status: 404 });
     }
 
-    const yaml = await readConfigYaml(home);
-    const model = parseModelBlock(yaml);
-    const delegation = parseDelegationBlock(yaml);
-    const auxiliary = parseAuxRoles(yaml);
-    const stt = parseSttBlock(yaml);
+    const { config, env, hasRegent } = await readHermesHome(home, await readServerIdentity(request));
+    const { model, delegation, auxiliary, stt } = config.settings;
+    const hasRegentModel = config.regentPaths.some(([block]) => block === "model");
+    const hasRegentStt = config.regentPaths.some(isSttPath);
     return NextResponse.json({
       installed: true,
       profile: { name: home.name, dir: home.dir, isDefault: home.isDefault },
       // Model names per slot only: the parsed blocks can carry a literal api_key.
       roles: hermesRoleModels(delegation, auxiliary),
-      stt: { model: isRegentStt(stt) ? stt?.model || null : null },
-      hasRegent: hasRegentConfig(model) || hasRegentConfig(delegation) || Object.values(auxiliary).some(hasRegentConfig),
-      hasRegentStt: isRegentStt(stt),
-      current: hasRegentConfig(model) ? hermesCurrent(model, await readEnvFile(home)) : null,
+      stt: { model: hasRegentStt ? stt.openai.model : null },
+      hasRegent,
+      hasRegentStt,
+      current: hasRegentModel ? hermesCurrent(model, env.text) : null,
       configPath: home.configPath,
     });
   } catch (error) {
@@ -157,45 +121,42 @@ export async function GET(request) {
 // Endpoint + API key across every profile: refresh the 9router blocks each profile already
 // has (models stay per-profile), and wire up profiles that have no main model yet using the
 // model chosen in this request. Profiles on another provider are reported, never rewritten.
-const applyToAllProfiles = async ({ normalizedBaseUrl, apiKey, model }) => {
-  const profiles = await listProfiles();
+const applyToAllProfiles = async ({ normalizedBaseUrl, apiKey, model, identity }) => {
+  const homes = await listHermesHomes();
   const results = [];
-  for (const profile of profiles) {
-    const home = resolveHermesHome(profile.name);
+  for (const home of homes) {
     try {
-      let yaml = await readConfigYaml(home);
-      const main = parseModelBlock(yaml);
+      const tracked = await readHermesHome(home, identity);
+      let yaml = tracked.config.text;
+      const { model: main, delegation, auxiliary } = tracked.config.settings;
 
       if (main?.default && isCustomBlock(main)) {
-        yaml = upsertModelBlock(yaml, buildModelBlock(main.default, normalizedBaseUrl));
-        const delegation = parseDelegationBlock(yaml);
+        yaml = upsertModelBlock(yaml, main.default, normalizedBaseUrl);
         if (delegation?.model && isCustomBlock(delegation)) {
-          yaml = upsertDelegationBlock(yaml, buildDelegationBlock(delegation.model, normalizedBaseUrl));
+          yaml = upsertDelegationBlock(yaml, delegation.model, normalizedBaseUrl);
         }
-        for (const [role, cfg] of Object.entries(parseAuxRoles(yaml))) {
+        for (const [role, cfg] of Object.entries(auxiliary)) {
           if (cfg?.model && isCustomBlock(cfg)) {
-            yaml = upsertAuxRole(yaml, role, buildAuxRoleBlock(role, cfg.model, normalizedBaseUrl));
+            yaml = upsertAuxRole(yaml, role, cfg.model, normalizedBaseUrl);
           }
         }
-        await writeHomeConfig(home, yaml);
-        await writeHomeEnv(home, apiKey);
-        results.push({ profile: profile.name, status: "updated", model: main.default });
+        await writeConnection(home, tracked, { yaml, apiKey });
+        results.push({ profile: home.name, status: "updated", model: main.default });
       } else if (main?.default) {
         results.push({
-          profile: profile.name,
+          profile: home.name,
           status: "skipped",
           reason: `main model uses provider "${main.provider || "unknown"}" — configure this profile individually`,
         });
       } else if (model) {
-        yaml = upsertModelBlock(yaml, buildModelBlock(model, normalizedBaseUrl));
-        await writeHomeConfig(home, yaml);
-        await writeHomeEnv(home, apiKey);
-        results.push({ profile: profile.name, status: "updated", model });
+        yaml = upsertModelBlock(yaml, model, normalizedBaseUrl);
+        await writeConnection(home, tracked, { yaml, apiKey });
+        results.push({ profile: home.name, status: "updated", model });
       } else {
-        results.push({ profile: profile.name, status: "skipped", reason: "no main model configured" });
+        results.push({ profile: home.name, status: "skipped", reason: "no main model configured" });
       }
     } catch (error) {
-      results.push({ profile: profile.name, status: "failed", reason: error.message });
+      results.push({ profile: home.name, status: "failed", reason: error.message });
     }
   }
   const updated = results.filter((r) => r.status === "updated").length;
@@ -235,11 +196,12 @@ export async function POST(request) {
     }
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const identity = await readServerIdentity(request);
 
     // applyToAll refreshes endpoint + API key only (and the model blocks those belong to);
     // the stt wiring is per-profile and follows the single-profile path below.
     if (truthy(body.applyToAll ?? getQueryParam(request, "applyToAll"))) {
-      return await applyToAllProfiles({ normalizedBaseUrl, apiKey, model: defaultSel?.model });
+      return await applyToAllProfiles({ normalizedBaseUrl, apiKey, model: defaultSel?.model, identity });
     }
 
     // Profile target: JSON body first, then ?profile= — callers reach for either.
@@ -250,35 +212,29 @@ export async function POST(request) {
     }
 
     // Update config.yaml — upsert each role block, keep everything else
-    let newYaml = await readConfigYaml(home);
+    const auxiliaryRoles = sel.map(({ role }) => role).filter((role) => role !== "default" && role !== "delegation");
+    const tracked = await readHermesHome(home, identity, auxiliaryRoles);
+    let newYaml = tracked.config.text;
     for (const { role, model: roleModel } of sel) {
       if (role === "default") {
-        newYaml = upsertModelBlock(newYaml, buildModelBlock(roleModel, normalizedBaseUrl));
+        newYaml = upsertModelBlock(newYaml, roleModel, normalizedBaseUrl);
       } else if (role === "delegation") {
-        newYaml = upsertDelegationBlock(newYaml, buildDelegationBlock(roleModel, normalizedBaseUrl));
+        newYaml = upsertDelegationBlock(newYaml, roleModel, normalizedBaseUrl);
       } else {
-        newYaml = upsertAuxRole(newYaml, role, buildAuxRoleBlock(role, roleModel, normalizedBaseUrl));
+        newYaml = upsertAuxRole(newYaml, role, roleModel, normalizedBaseUrl);
       }
     }
-    if (audio) {
-      if (audioEnabled) {
-        newYaml = upsertSttRegent(newYaml, audioModel, normalizedBaseUrl);
-      } else if (isRegentStt(parseSttBlock(newYaml))) {
-        // Never remove stt wiring this endpoint did not write — a user's own STT
-        // provider choice survives an audio-disabled Apply.
-        newYaml = removeSttRegent(newYaml);
-      }
+    if (audioEnabled) {
+      newYaml = upsertSttRegent(newYaml, audioModel, normalizedBaseUrl);
+    } else if (audio) {
+      newYaml = tracked.config.regentPaths.filter(isSttPath).reduce(removeYamlKey, newYaml);
     }
-    await writeHomeConfig(home, newYaml);
-
-    // Update .env — upsert OPENAI_API_KEY only when caller provides one
-    await writeHomeEnv(home, apiKey);
+    await writeConnection(home, tracked, { yaml: newYaml, apiKey });
 
     return NextResponse.json({
       success: true,
       message: home.isDefault ? "Hermes settings applied successfully!" : `Hermes settings applied to profile "${home.name}"!`,
       profile: { name: home.name, dir: home.dir, isDefault: home.isDefault },
-      sttRegent: isRegentStt(parseSttBlock(newYaml)),
       configPath: home.configPath,
     });
   } catch (error) {
@@ -305,65 +261,19 @@ export async function DELETE(request) {
       return NextResponse.json({ error: `Hermes profile "${home.name}" not found` }, { status: 404 });
     }
 
-    let yaml = "";
-    try {
-      yaml = await fs.readFile(home.configPath, "utf-8");
-    } catch (readError) {
-      if (readError.code === "ENOENT") {
-        return NextResponse.json({ success: true, profile: home.name, message: "No config file to reset" });
-      }
-      throw readError;
+    const { config, env } = await readHermesHome(home, await readServerIdentity(request));
+    if (config.regentPaths.length > 0) {
+      await writeConfigFile(home.configPath, config.regentPaths.reduce(removeYamlKey, config.text));
     }
-
-    // Only drop blocks 9router wrote (custom provider) — a model/delegation/aux block owned
-    // by another provider is this profile's own configuration and must survive a reset.
-    const removed = { model: false, delegation: false, auxiliary: [], stt: false };
-    const kept = [];
-
-    const main = parseModelBlock(yaml);
-    if (main && isCustomBlock(main)) {
-      yaml = removeModelBlock(yaml);
-      removed.model = true;
-    } else if (main) {
-      kept.push("model");
+    if (env.regentPaths.length > 0) {
+      await writeConfigFile(home.envPath, removeEnvVar(env.text, API_KEY_ENV));
     }
-
-    const delegation = parseDelegationBlock(yaml);
-    if (delegation && isCustomBlock(delegation)) {
-      yaml = removeDelegationBlock(yaml);
-      removed.delegation = true;
-    } else if (delegation) {
-      kept.push("delegation");
-    }
-
-    for (const [role, cfg] of Object.entries(parseAuxRoles(yaml))) {
-      if (isCustomBlock(cfg)) {
-        yaml = removeAuxRole(yaml, role);
-        removed.auxiliary.push(role);
-      }
-    }
-
-    const sttCfg = parseSttBlock(yaml);
-    if (sttCfg && isRegentStt(sttCfg)) {
-      yaml = removeSttRegent(yaml);
-      removed.stt = true;
-      // User settings living inside the block (language, local, ...) survive the key
-      // removal — report the remainder as kept, like any other preserved section.
-      if (parseSttBlock(yaml)) kept.push("stt");
-    } else if (sttCfg) {
-      kept.push("stt");
-    }
-
-    yaml = yaml.replace(/^\n+/, "");
-    await writeHomeConfig(home, yaml);
 
     const scope = home.isDefault ? "" : ` in profile "${home.name}"`;
     return NextResponse.json({
       success: true,
       profile: home.name,
-      removed,
-      kept,
-      message: `${PROVIDER_NAME} model blocks removed${scope}`,
+      message: `${DISPLAY_NAME} settings removed from Hermes${scope}`,
     });
   } catch (error) {
     console.log("Error resetting hermes settings:", error);

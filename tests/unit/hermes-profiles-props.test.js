@@ -119,7 +119,7 @@ describe("isProfileHome", () => {
 
 describe("listProfiles", () => {
   it("returns only the default profile when there is no profiles dir", async () => {
-    const profiles = await listProfiles(tmpRoot);
+    const profiles = await listProfiles({ root: tmpRoot });
     expect(profiles).toHaveLength(1);
     expect(profiles[0]).toMatchObject({
       name: "default",
@@ -153,7 +153,7 @@ describe("listProfiles", () => {
     await fs.mkdir(invalid, { recursive: true });
     await writeFile(invalid, "config.yaml", NINE_ROUTER_MODEL);
 
-    const profiles = await listProfiles(tmpRoot);
+    const profiles = await listProfiles({ root: tmpRoot });
     expect(profiles.map((p) => p.name)).toEqual(["default", "coder", "research"]);
 
     expect(profiles[0]).toMatchObject({
@@ -179,7 +179,7 @@ describe("listProfiles", () => {
     await fs.mkdir(coder, { recursive: true });
     await writeFile(coder, "config.yaml", NINE_ROUTER_MODEL);
 
-    const coderEntry = (await listProfiles(tmpRoot)).find((p) => p.name === "coder");
+    const coderEntry = (await listProfiles({ root: tmpRoot })).find((p) => p.name === "coder");
     expect(coderEntry.hasRegent).toBe(true);
     expect(coderEntry.baseUrl).toBe(BASE);
   });

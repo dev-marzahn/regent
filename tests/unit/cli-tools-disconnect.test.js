@@ -55,6 +55,14 @@ async function disconnect(route, expectedStatus = 200) {
   expect(response.status).toBe(expectedStatus);
 }
 
+async function status(route) {
+  const response = await route.GET(new Request("http://localhost/"));
+  const { hasRegent, current } = await response.json();
+  return { hasRegent, current };
+}
+
+const NOT_CONNECTED = { hasRegent: false, current: null };
+
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "cli-tools-disconnect-"));
   vi.stubEnv("HOME", home);
@@ -309,6 +317,59 @@ describe("disconnecting Codex", () => {
     write(codexConfig(), config);
     await disconnect(codex);
     expect(read(codexConfig())).toEqual(config);
+  });
+});
+
+describe("reading as connected", () => {
+  const ownUrl = "http://localhost:11434/v1";
+  const ownKilo = { type: "api-key", apiKey: OTHER_KEY, baseUrl: ownUrl, model: "mine" };
+  const ownCline = { actModeApiProvider: "openai", openAiBaseUrl: ownUrl, openAiModelId: "mine" };
+  const setUpKilo = () => write(kiloAuth(), { "openai-compatible": ownKilo });
+  const setUpCline = () => {
+    write(clineState(), ownCline);
+    write(clineSecrets(), { openAiApiKey: OTHER_KEY });
+  };
+
+  it.each([
+    ["Kilo", kilo, setUpKilo, kiloAuth],
+    ["Cline", cline, setUpCline, clineState],
+  ])("%s does not on the user's own local server", async (_name, route, setUp, file) => {
+    setUp();
+    const own = fs.readFileSync(file(), "utf8");
+    expect(await status(route)).toEqual(NOT_CONNECTED);
+    await disconnect(route);
+    expect(fs.readFileSync(file(), "utf8")).toBe(own);
+    expect(fs.existsSync(`${file()}.regent.bak`)).toBe(false);
+  });
+
+  it.each([
+    ["Kilo", kilo, `${REGENT_URL}/v1`],
+    ["Cline", cline, REGENT_URL],
+  ])("%s does from connecting until disconnecting", async (_name, route, baseUrl) => {
+    await connect(route);
+    expect(await status(route)).toEqual({
+      hasRegent: true,
+      current: { baseUrl, hasKey: true, models: { model: "a/m" } },
+    });
+    await disconnect(route);
+    expect(await status(route)).toEqual(NOT_CONNECTED);
+  });
+
+  it("Kilo does while only VS Code still has Regent's key, without showing the user's address", async () => {
+    await connect(kilo);
+    setUpKilo();
+    expect(await status(kilo)).toEqual({ hasRegent: true, current: null });
+    await disconnect(kilo);
+    expect(await status(kilo)).toEqual(NOT_CONNECTED);
+  });
+
+  it("Cline does while Regent's key is left beside the user's own address", async () => {
+    await connect(cline);
+    write(clineState(), ownCline);
+    expect(await status(cline)).toEqual({ hasRegent: true, current: null });
+    await disconnect(cline);
+    expect(await status(cline)).toEqual(NOT_CONNECTED);
+    expect(read(clineState())).toEqual(ownCline);
   });
 });
 

@@ -8,13 +8,11 @@ import {
   ConfigValueError,
 } from "../../src/app/api/cli-tools/configText.js";
 import {
-  buildModelBlock,
-  buildAuxRoleBlock,
-  buildDelegationBlock,
   upsertModelBlock,
+  upsertDelegationBlock,
   upsertAuxRole,
   upsertEnvVar,
-  parseModelBlock,
+  parseHermesConfig,
 } from "../../src/app/api/cli-tools/hermes-settings/hermesYaml.js";
 import { buildCodexProfileToml } from "../../src/app/(dashboard)/dashboard/cli-tools/components/codexConfig.js";
 import { applyGrokBuildConfig } from "../../src/lib/grokBuildConfig.js";
@@ -77,23 +75,23 @@ describe("grok-build TOML", () => {
 
 describe("hermes YAML", () => {
   it("rejects YAML breakouts in model and base_url", () => {
-    expect(() => buildModelBlock(YAML_BREAKOUT, "http://x/v1")).toThrow(ConfigValueError);
-    expect(() => buildDelegationBlock("m", YAML_BREAKOUT)).toThrow(ConfigValueError);
+    expect(() => upsertModelBlock("", YAML_BREAKOUT, "http://x/v1")).toThrow(ConfigValueError);
+    expect(() => upsertDelegationBlock("", "m", YAML_BREAKOUT)).toThrow(ConfigValueError);
   });
 
   it("rejects role names that are not identifiers", () => {
-    expect(() => buildAuxRoleBlock("vision:\n  evil", "m", "http://x/v1")).toThrow(
+    expect(() => upsertAuxRole("", "vision:\n  evil", "m", "http://x/v1")).toThrow(
       ConfigValueError,
     );
-    expect(() => upsertAuxRole("", "a.*", "  a:\n")).toThrow(ConfigValueError);
+    expect(() => upsertAuxRole("", "a.*", "m", "http://x/v1")).toThrow(ConfigValueError);
   });
 
   it("does not expand $-patterns from values during replace", () => {
     const yaml = 'model:\n  default: "old"\nother: keep\n';
-    const out = upsertModelBlock(yaml, buildModelBlock("m$'$&", "http://x/v1"));
+    const out = upsertModelBlock(yaml, "m$'$&", "http://x/v1");
     expect(out).toContain('default: "m$\'$&"');
     expect(out.match(/other: keep/g)).toHaveLength(1);
-    expect(parseModelBlock(out).base_url).toBe("http://x/v1");
+    expect(parseHermesConfig(out).model.base_url).toBe("http://x/v1");
   });
 
   it("rejects a newline in an .env value", () => {

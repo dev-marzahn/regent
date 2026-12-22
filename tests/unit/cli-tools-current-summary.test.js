@@ -3,7 +3,7 @@ import { stringifyTOML } from "confbox";
 import * as S from "../../src/app/api/cli-tools/currentSummary.js";
 import { applyRegentConfig } from "../../src/app/api/cli-tools/deepseek-tui-settings/deepseekConfig.js";
 import { applyGrokBuildConfig, parseGrokBuildConfig } from "../../src/lib/grokBuildConfig.js";
-import { buildModelBlock, parseModelBlock, upsertModelBlock } from "../../src/app/api/cli-tools/hermes-settings/hermesYaml.js";
+import { parseHermesConfig, upsertModelBlock } from "../../src/app/api/cli-tools/hermes-settings/hermesYaml.js";
 
 const KEY = "sk-secret-abc123XYZ";
 const BASE = "http://localhost:20128/v1";
@@ -184,11 +184,11 @@ describe("cli-tools current summary", () => {
   });
 
   it("hermes: main model block + env key presence", () => {
-    const yaml = upsertModelBlock("", buildModelBlock("a/m1", BASE));
-    const r = S.hermesCurrent(parseModelBlock(yaml), `OPENAI_API_KEY=${KEY}\n`);
+    const yaml = upsertModelBlock("", "a/m1", BASE);
+    const r = S.hermesCurrent(parseHermesConfig(yaml).model, `OPENAI_API_KEY=${KEY}\n`);
     expect(r).toEqual({ baseUrl: BASE, hasKey: true, models: { model: "a/m1" } });
     noKey(r);
-    expect(S.hermesCurrent(parseModelBlock(yaml), "").hasKey).toBe(false);
+    expect(S.hermesCurrent(parseHermesConfig(yaml).model, "").hasKey).toBe(false);
     expect(S.hermesCurrent(null)).toBeNull();
   });
 });

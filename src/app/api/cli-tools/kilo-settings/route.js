@@ -5,7 +5,7 @@ import { configWriter } from "../configFile.js";
 import { kiloCurrent } from "../currentSummary.js";
 import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
-import { DISPLAY_NAME, pickProvider, mentionsBrand } from "@/shared/constants/brand.js";
+import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
@@ -81,26 +81,24 @@ const track = async (file, config, { slots, setupIn }, request) => {
 const trackAuth = (auth, request) => track(getAuthPath(), auth, KILO_AUTH, request);
 const trackVscode = (vscode, request) => track(getVscodeSettingsPath(), vscode, KILO_VSCODE, request);
 
-const disconnectAuth = async (auth, request) => {
-  if (!disconnectKiloAuth(auth, await trackAuth(auth, request))) return;
-  await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2));
+const removeFromAuth = async (auth, request) =>
+  auth !== null && disconnectKiloAuth(auth, await trackAuth(auth, request));
+
+const removeFromVscode = async (vscode, request) =>
+  vscode !== null && (await trackVscode(vscode, request)).removeOwned().length > 0;
+
+const readConnection = async (auth, request) => {
+  const authAfter = structuredClone(auth);
+  const isInAuth = await removeFromAuth(authAfter, request);
+  const isInVscode = await removeFromVscode(await readVscodeSettings(), request);
+  const keepsOwnAddress = authAfter?.[KILO_ENTRY]?.baseUrl !== undefined;
+  return {
+    hasRegent: isInAuth || isInVscode,
+    current: isInAuth && !keepsOwnAddress ? kiloCurrent(auth) : null,
+  };
 };
 
-const disconnectVscode = async (vscode, request) => {
-  const removed = (await trackVscode(vscode, request)).removeOwned();
-  if (removed.length === 0) return;
-  await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
-};
-
-const hasRegentConfig = (auth) => {
-  if (!auth) return false;
-  const entry = auth["openai-compatible"] || pickProvider(auth);
-  if (!entry) return false;
-  const baseUrl = entry.baseUrl || entry.baseURL || "";
-  return baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1") || mentionsBrand(baseUrl);
-};
-
-export async function GET() {
+export async function GET(request) {
   try {
     const installed = await checkInstalled();
     if (!installed) {
@@ -110,8 +108,7 @@ export async function GET() {
     return NextResponse.json({
       installed: true,
       settings: { auth: auth ? Object.keys(auth) : [] },
-      hasRegent: hasRegentConfig(auth),
-      current: hasRegentConfig(auth) ? kiloCurrent(auth) : null,
+      ...(await readConnection(auth, request)),
       authPath: getAuthPath(),
     });
   } catch (error) {
@@ -169,8 +166,12 @@ export async function DELETE(request) {
   try {
     const auth = await readJson(getAuthPath());
     const vscode = await readVscodeSettings();
-    if (auth) await disconnectAuth(auth, request);
-    if (vscode) await disconnectVscode(vscode, request);
+    if (await removeFromAuth(auth, request)) {
+      await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2));
+    }
+    if (await removeFromVscode(vscode, request)) {
+      await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
+    }
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} settings removed from Kilo Code` });
   } catch (error) {

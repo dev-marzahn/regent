@@ -92,7 +92,7 @@ async function cleanEach(cleanups) {
 
 // One-time backup of the user's file before we first touched it, then write.
 // A backup taken under the legacy name (.bak-9router) counts as already done.
-function writeFile(file, content, owned = {}) {
+function writeFile(file, content, owned = {}, replaced = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const backup = `${file}.bak-${PROVIDER_KEY}`;
   const hasBackup = PROVIDER_KEYS.some((k) => fs.existsSync(`${file}.bak-${k}`));
@@ -101,7 +101,7 @@ function writeFile(file, content, owned = {}) {
     fs.chmodSync(backup, SECRET_MODE);
   }
   writeSecretFile(file, content);
-  saveOwned(currentDataDir(), file, owned);
+  saveOwned(currentDataDir(), file, owned, replaced);
 }
 
 function writeSecretFile(file, content) {
@@ -109,7 +109,7 @@ function writeSecretFile(file, content) {
   fs.chmodSync(file, SECRET_MODE); // mode above only applies when creating
 }
 
-const writeJson = (file, data, owned) => writeFile(file, toJson(data), owned);
+const writeJson = (file, data, owned, replaced) => writeFile(file, toJson(data), owned, replaced);
 
 const identityOf = ({ baseUrl, apiKey }) => ({
   ownAddresses: [baseUrl].filter(isStr),
@@ -302,6 +302,8 @@ const codex = {
 
 // ── OpenCode ────────────────────────────────────────────────────────────────
 const opencodePath = () => path.join(home(), ".config", "opencode", "opencode.json");
+const trackOpencode = (config) =>
+  toolSetups.trackOpencode({ dataDir: currentDataDir(), file: opencodePath(), config });
 
 const opencode = {
   id: "opencode",
@@ -315,6 +317,9 @@ const opencode = {
   async apply({ baseUrl, apiKey, model }) {
     const file = opencodePath();
     const cfg = readJson(file) || {};
+    const selected = prefixModel(model);
+    const tracked = trackOpencode(cfg);
+    tracked.selectModels({ model: selected, explorerModel: selected });
     cfg.provider = cfg.provider || {};
     // A legacy `9router` entry is carried over to the `regent` key, then removed.
     const p = pickProvider(cfg.provider) || { npm: "@ai-sdk/openai-compatible", options: {}, models: {} };
@@ -323,14 +328,8 @@ const opencode = {
     p.models[model] = { name: model, modalities: { input: ["text", "image"], output: ["text"] } };
     delete cfg.provider[LEGACY_PROVIDER_KEY];
     cfg.provider[PROVIDER_KEY] = p;
-    cfg.model = prefixModel(model);
-    cfg.agent = cfg.agent || {};
-    cfg.agent.explorer = {
-      description: "Fast explorer subagent for codebase exploration",
-      mode: "subagent",
-      model: prefixModel(model),
-    };
-    writeJson(file, cfg);
+    const { owned, replaced } = tracked.claims();
+    writeJson(file, cfg, owned, replaced);
     return [file];
   },
   async show() {
@@ -345,12 +344,7 @@ const opencode = {
   },
   async reset() {
     const file = opencodePath();
-    return editConfig(file, readJson(file), (cfg) => {
-      const isDashboardsEmptyModel = cfg.model === "" && pickProvider(cfg.provider);
-      if (hasProviderPrefix(cfg.model) || isDashboardsEmptyModel) delete cfg.model;
-      for (const key of PROVIDER_KEYS) removeSlot(cfg, ["provider", key]);
-      if (hasProviderPrefix(cfg.agent?.explorer?.model)) removeSlot(cfg, ["agent", "explorer"]);
-    });
+    return editConfig(file, readJson(file), (cfg) => trackOpencode(cfg).disconnect());
   },
 };
 

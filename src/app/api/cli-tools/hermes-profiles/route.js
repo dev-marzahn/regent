@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 // GET - List every Hermes profile on this machine (default home + ~/.hermes/profiles/*).
 // Discovery is filesystem-based: a directory only counts as a profile when it carries one of
 // Hermes' identity files, mirroring what `hermes profile list` accepts.
-export async function GET() {
+export async function GET(request) {
   try {
-    const profiles = await listProfiles();
+    const profiles = await listProfiles({ request });
     return NextResponse.json({ profiles });
   } catch (error) {
     console.error("Error listing hermes profiles:", error);

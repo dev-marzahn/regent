@@ -4,7 +4,7 @@ Point xAI's Grok Build CLI at Elizabeth's Proxy (`regent`) via custom TOML model
 
 ## Configuration
 
-**CLI Tools → Grok Build → Connect** (or **Update**) merges `[models]` and `[model.regent]` into `~/.grok/config.toml` (Windows: `%USERPROFILE%\.grok\config.toml`; also available via **Manual config**), remembering your previous default in a comment marker so **Disconnect** can restore it:
+**CLI Tools → Grok Build → Connect** (or **Update**) merges `[models]` and `[model.regent]` into `~/.grok/config.toml` (Windows: `%USERPROFILE%\.grok\config.toml`; also available via **Manual config**), and keeps your previous default in a `# regent-prev-default` comment so **Disconnect** can restore it:
 
 ```toml
 [models]
@@ -24,7 +24,7 @@ When subagent overrides (`general-purpose`, `explore`, or `plan`) are configured
 
 Run `grok` (or switch inside a session with `/model regent`, and back with `/model grok-build`).
 
-**Disconnect** removes `[model.regent]` and the three subagent slots listed above and restores the previous default model (or `grok-build`).
+**Disconnect** removes `[model.regent]` and the three `[model.regent-<type>]` sections, with everything in them. Where the default or a subagent model still points at one of them, the model you had before comes back, or the line goes if you had none. A model you set yourself after connecting stays, and so does the rest of the file. If nothing else is left, **Disconnect** deletes the file.
 
 ## Known limits
 

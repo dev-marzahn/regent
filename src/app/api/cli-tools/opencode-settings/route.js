@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { opencodeCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
+import { getDataDir } from "@/lib/dataDir.js";
 import { ALIAS_TO_ID } from "@/shared/constants/providers";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
@@ -18,7 +20,6 @@ import {
   LEGACY_PROVIDER_KEY,
   PROVIDER_KEYS,
   pickProvider,
-  deleteProviderKeys,
   hasProviderPrefix,
   stripProviderPrefix,
   prefixModel,
@@ -30,6 +31,8 @@ const execAsync = promisify(exec);
 
 const getConfigDir = () => path.join(os.homedir(), ".config", "opencode");
 const getConfigPath = () => path.join(getConfigDir(), "opencode.json");
+const trackOpencode = (config) =>
+  toolSetups.trackOpencode({ dataDir: getDataDir(), file: getConfigPath(), config });
 
 const ALIAS_TO_PROVIDER_ID = {
   ...Object.fromEntries(Object.entries(PROVIDER_ID_TO_ALIAS).map(([id, alias]) => [alias, id])),
@@ -149,7 +152,13 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const keyToUse = await resolveCliApiKey(apiKey);
-    const effectiveSubagentModel = subagentModel || modelsArray[0];
+    const tracked = trackOpencode(config);
+    const keepsUsersModel = activeModel === "";
+    if (keepsUsersModel) tracked.clearModel();
+    tracked.selectModels({
+      model: keepsUsersModel ? undefined : prefixModel(activeModel || modelsArray[0]),
+      explorerModel: prefixModel(subagentModel || modelsArray[0]),
+    });
 
     // Ensure provider object
     if (!config.provider) config.provider = {};
@@ -182,26 +191,7 @@ export async function POST(request) {
     delete config.provider[LEGACY_PROVIDER_KEY];
     config.provider[PROVIDER_KEY] = existingProvider;
 
-    // Set the active model: prefer explicit activeModel, else first of modelsArray
-    // If activeModel is explicitly empty string, clear the model
-    if (activeModel === "") {
-      config.model = "";
-    } else {
-      const finalActive = activeModel || modelsArray[0];
-      if (finalActive) {
-        config.model = prefixModel(finalActive);
-      }
-    }
-
-    // Add subagent configuration
-    if (!config.agent) config.agent = {};
-    config.agent.explorer = {
-      description: "Fast explorer subagent for codebase exploration",
-      mode: "subagent",
-      model: prefixModel(effectiveSubagentModel),
-    };
-
-    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
+    await writeConfigFile(configPath, JSON.stringify(config, null, 2), tracked.claims());
 
     return NextResponse.json({
       success: true,
@@ -231,14 +221,10 @@ export async function PATCH(request) {
       throw error;
     }
 
-    if (clearActiveModel === true) {
-      // Clear active model but keep models in the list
-      if (hasProviderPrefix(config.model)) {
-        config.model = "";
-      }
+    const tracked = trackOpencode(config);
+    if (clearActiveModel === true && tracked.clearModel().length > 0) {
+      await writeConfigFile(configPath, JSON.stringify(config, null, 2), tracked.claims());
     }
-
-    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -249,6 +235,21 @@ export async function PATCH(request) {
     return NextResponse.json({ error: "Failed to patch settings" }, { status: 500 });
   }
 }
+
+const removeModel = (config, tracked, removedModel) => {
+  const providerKey = PROVIDER_KEYS.find((key) => config.provider?.[key]?.models);
+  const models = config.provider?.[providerKey]?.models ?? {};
+  delete models[removedModel];
+  const [firstRemaining] = Object.keys(models);
+  if (!firstRemaining) {
+    tracked.disconnect();
+    return;
+  }
+  const wasActive =
+    hasProviderPrefix(config.model) && stripProviderPrefix(config.model) === removedModel;
+  tracked.removeExplorer();
+  if (wasActive) tracked.selectModels({ model: `${providerKey}/${firstRemaining}` });
+};
 
 // DELETE - Remove our provider or specific models from config
 export async function DELETE(request) {
@@ -268,35 +269,13 @@ export async function DELETE(request) {
       throw error;
     }
 
-    // If specific model provided, remove just that model
-    const providerKey = PROVIDER_KEYS.find((k) => config.provider?.[k]?.models);
-    if (modelToRemove && providerKey) {
-      const providerModels = config.provider[providerKey].models;
-      delete providerModels[modelToRemove];
-
-      // If no models left, remove the provider
-      if (Object.keys(providerModels).length === 0) {
-        delete config.provider[providerKey];
-        if (hasProviderPrefix(config.model)) delete config.model;
-      } else if (hasProviderPrefix(config.model) && stripProviderPrefix(config.model) === modelToRemove) {
-        // If removed model was active, switch to first remaining model
-        const remainingModels = Object.keys(providerModels);
-        config.model = `${providerKey}/${remainingModels[0]}`;
-      }
-    } else {
-      // No specific model - remove the entire provider (current and legacy keys)
-      deleteProviderKeys(config.provider);
-      if (hasProviderPrefix(config.model)) delete config.model;
+    const connected = JSON.stringify(config);
+    const tracked = trackOpencode(config);
+    if (modelToRemove) removeModel(config, tracked, modelToRemove);
+    else tracked.disconnect();
+    if (JSON.stringify(config) !== connected) {
+      await writeConfigFile(configPath, JSON.stringify(config, null, 2), tracked.claims());
     }
-
-    // Remove subagent configuration
-    if (hasProviderPrefix(config.agent?.explorer?.model)) {
-      delete config.agent.explorer;
-      // Clean up empty agent object
-      if (Object.keys(config.agent).length === 0) delete config.agent;
-    }
-
-    await writeConfigFile(configPath, JSON.stringify(config, null, 2));
 
     return NextResponse.json({
       success: true,
