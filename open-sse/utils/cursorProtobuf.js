@@ -980,19 +980,25 @@ export function decodeAgentValue(bytes) {
     return asBytes(fields.get(PB_VALUE.STRING)[0].value).toString("utf8");
   }
   if (fields.has(PB_VALUE.STRUCT)) {
-    const result = {};
-    for (const entry of decodeMessage(asBytes(fields.get(PB_VALUE.STRUCT)[0].value)).get(PB_STRUCT_FIELDS) || []) {
-      const pair = decodeMessage(asBytes(entry.value));
-      const key = asBytes(pair.get(PB_MAP_KEY)?.[0]?.value).toString("utf8");
-      if (key) result[key] = decodeAgentValue(pair.get(PB_MAP_VALUE)?.[0]?.value);
-    }
-    return result;
+    return decodeAgentValueMap(
+      decodeMessage(asBytes(fields.get(PB_VALUE.STRUCT)[0].value)).get(PB_STRUCT_FIELDS),
+    );
   }
   if (fields.has(PB_VALUE.LIST)) {
     return (decodeMessage(asBytes(fields.get(PB_VALUE.LIST)[0].value)).get(PB_LIST_VALUES) || [])
       .map((item) => decodeAgentValue(item.value));
   }
   return null;
+}
+
+function decodeAgentValueMap(entries = []) {
+  return Object.fromEntries(
+    entries.flatMap((entry) => {
+      const pair = decodeMessage(asBytes(entry.value));
+      const key = asBytes(pair.get(PB_MAP_KEY)?.[0]?.value).toString("utf8");
+      return key ? [[key, decodeAgentValue(pair.get(PB_MAP_VALUE)?.[0]?.value)]] : [];
+    }),
+  );
 }
 
 function toolNameAndSchema(tool) {
@@ -1033,18 +1039,12 @@ export function encodeMcpTools(tools = []) {
  */
 export function decodeMcpArgs(bytes) {
   const msg = decodeMessage(asBytes(bytes));
-  const args = {};
-  for (const entry of msg.get(MCP_ARGS_ENTRY) || []) {
-    const pair = decodeMessage(asBytes(entry.value));
-    const key = asBytes(pair.get(PB_MAP_KEY)?.[0]?.value).toString("utf8");
-    if (key) args[key] = decodeAgentValue(pair.get(PB_MAP_VALUE)?.[0]?.value);
-  }
   const read = (field) => asBytes(msg.get(field)?.[0]?.value).toString("utf8");
   return {
     name: read(MCP_ARGS_NAME),
     toolCallId: read(MCP_ARGS_CALL_ID),
     toolName: read(MCP_ARGS_TOOL_NAME),
-    args,
+    args: decodeAgentValueMap(msg.get(MCP_ARGS_ENTRY)),
   };
 }
 

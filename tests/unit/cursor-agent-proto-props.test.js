@@ -53,6 +53,23 @@ describe("Cursor AgentService protobuf codec", () => {
     );
   });
 
+  it("keeps a __proto__ key nested in a decoded value as an own property", () => {
+    const json = '{"outer":{"__proto__":{"polluted":true},"kept":1}}';
+    const { outer } = decodeAgentValue(encodeAgentValue(JSON.parse(json)));
+
+    expect(JSON.stringify({ outer })).toBe(json);
+    expect(Object.getPrototypeOf(outer)).toBe(Object.prototype);
+  });
+
+  it("keeps a __proto__ tool argument as an own property", () => {
+    const { args } = decodeMcpArgs(
+      Buffer.concat([mapEntry("__proto__", { polluted: true }), mapEntry("kept", 1)]),
+    );
+
+    expect(JSON.stringify(args)).toBe('{"__proto__":{"polluted":true},"kept":1}');
+    expect(Object.getPrototypeOf(args)).toBe(Object.prototype);
+  });
+
   it("maps reasoning effort parameters onto RequestedModel and omits empty/none efforts", async () => {
     await fc.assert(
       fc.property(
