@@ -22,7 +22,8 @@ const claude = TOOLS.find(({ id }) => id === "claude");
 const settingsFile = () => path.join(home, ".claude", "settings.json");
 const otherFile = () => path.join(home, "other.json");
 const codexProfile = () => path.join(home, ".codex", "work.config.toml");
-const recordFile = (dataDir = path.join(home, "data")) => path.join(dataDir, "cli-tool-values.json");
+const recordFile = (dataDir = path.join(home, "data")) =>
+  path.join(dataDir, "cli-tool-values.json");
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
 function writeFile(file, text) {

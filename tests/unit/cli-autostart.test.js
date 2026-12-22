@@ -104,7 +104,10 @@ beforeEach(() => {
     }),
   };
 
-  const cliFs = { ...fs, existsSync: (file) => file.startsWith(path.join(CLI_DIR, "app")) || fs.existsSync(file) };
+  const cliFs = {
+    ...fs,
+    existsSync: (file) => file.startsWith(path.join(CLI_DIR, "app")) || fs.existsSync(file),
+  };
   const fakes = {
     child_process: childProcess,
     systray2: { default: FakeSysTray },
@@ -128,10 +131,13 @@ beforeEach(() => {
       trayStatusCallbacks: () => ({}),
     },
     "./src/cli/utils/input": {
-      selectMenu: () => (menuChoices.length > 0 ? Promise.resolve(menuChoices.shift()) : new Promise(() => {})),
+      selectMenu: () =>
+        menuChoices.length > 0 ? Promise.resolve(menuChoices.shift()) : new Promise(() => {}),
     },
     "./src/cli/utils/display": { clearScreen: vi.fn() },
-    "./src/cli/utils/endpoint": { getEndpoint: () => Promise.resolve({ endpoint: "", tunnelEnabled: false }) },
+    "./src/cli/utils/endpoint": {
+      getEndpoint: () => Promise.resolve({ endpoint: "", tunnelEnabled: false }),
+    },
   };
   const load = Module._load;
   vi.spyOn(Module, "_load").mockImplementation(function (request, parent, isMain) {
@@ -162,15 +168,22 @@ const SERVERS = [
   { argv: ["--host", "127.0.0.1", "--port", "8080"], host: "127.0.0.1", port: "8080" },
   { argv: [], host: "0.0.0.0", port: "20128" },
 ];
-const PLATFORM_SERVERS = PLATFORMS.flatMap((platform) => SERVERS.map((server) => ({ platform, ...server })));
+const PLATFORM_SERVERS = PLATFORMS.flatMap((platform) =>
+  SERVERS.map((server) => ({ platform, ...server })),
+);
 
 describe("Hide to Tray", () => {
-  it.each(PLATFORM_SERVERS)("on $platform writes an auto-start entry for $host:$port", async ({ platform, argv, host, port }) => {
-    menuChoices = [HIDE_TO_TRAY];
-    startCli(platform, argv);
+  it.each(PLATFORM_SERVERS)(
+    "on $platform writes an auto-start entry for $host:$port",
+    async ({ platform, argv, host, port }) => {
+      menuChoices = [HIDE_TO_TRAY];
+      startCli(platform, argv);
 
-    await vi.waitFor(() => expect(readEntry(platform)).toContain(ENTRY_COMMANDS[platform](host, port)));
-  });
+      await vi.waitFor(() =>
+        expect(readEntry(platform)).toContain(ENTRY_COMMANDS[platform](host, port)),
+      );
+    },
+  );
 
   it.each(PLATFORM_SERVERS.filter(({ platform }) => platform !== "darwin"))(
     "on $platform restarts the server in the background on $host:$port",
@@ -182,7 +195,15 @@ describe("Hide to Tray", () => {
       const backgroundArgv = childProcess.spawn.mock.calls
         .map(([, spawnedArgv]) => spawnedArgv)
         .find((spawnedArgv) => spawnedArgv[0] === CLI_PATH);
-      expect(backgroundArgv).toEqual([CLI_PATH, "--tray", "--skip-update", "--host", host, "--port", port]);
+      expect(backgroundArgv).toEqual([
+        CLI_PATH,
+        "--tray",
+        "--skip-update",
+        "--host",
+        host,
+        "--port",
+        port,
+      ]);
 
       childProcess.spawn.mockClear();
       forgetCliModules();
@@ -202,7 +223,9 @@ describe("Hide to Tray", () => {
     menuChoices = [HIDE_TO_TRAY];
     startCli("darwin", ["--host", "127.0.0.1"]);
 
-    await vi.waitFor(() => expect(loadedEntry).toContain(ENTRY_COMMANDS.darwin("127.0.0.1", "20128")));
+    await vi.waitFor(() =>
+      expect(loadedEntry).toContain(ENTRY_COMMANDS.darwin("127.0.0.1", "20128")),
+    );
   });
 });
 
@@ -216,16 +239,21 @@ describe("the tray menu's auto-start item", () => {
     expect(readEntry(platform)).toContain(ENTRY_COMMANDS[platform]("127.0.0.1", "8080"));
   });
 
-  it.each(["linux", "win32"])("on %s turns auto-start off again on a second click", async (platform) => {
-    startCli(platform, ["--tray"]);
-    await vi.waitFor(() => expect(clickTrayItem).not.toBeNull());
-    clickTrayItem(TRAY_AUTOSTART_ITEM);
-    await vi.waitFor(() => expect(trayActions).toEqual(["✓ Auto-start Enabled"]));
-    clickTrayItem(TRAY_AUTOSTART_ITEM);
+  it.each(["linux", "win32"])(
+    "on %s turns auto-start off again on a second click",
+    async (platform) => {
+      startCli(platform, ["--tray"]);
+      await vi.waitFor(() => expect(clickTrayItem).not.toBeNull());
+      clickTrayItem(TRAY_AUTOSTART_ITEM);
+      await vi.waitFor(() => expect(trayActions).toEqual(["✓ Auto-start Enabled"]));
+      clickTrayItem(TRAY_AUTOSTART_ITEM);
 
-    await vi.waitFor(() => expect(trayActions).toEqual(["✓ Auto-start Enabled", "Enable Auto-start"]));
-    expect(fs.existsSync(path.join(home, ENTRY_PATHS[platform]))).toBe(false);
-  });
+      await vi.waitFor(() =>
+        expect(trayActions).toEqual(["✓ Auto-start Enabled", "Enable Auto-start"]),
+      );
+      expect(fs.existsSync(path.join(home, ENTRY_PATHS[platform]))).toBe(false);
+    },
+  );
 
   it("stays off when the entry is refused", async () => {
     startCli("linux", ["--tray", "--host", "a\nHidden=true"]);
@@ -258,14 +286,18 @@ describe("a host or path with special characters", () => {
     expect(enableFor("linux")).toBe(true);
     const entry = readEntry("linux");
     expect(entry).toContain(` "${home}/R & D <1> 50%% it's/cli.js" `);
-    expect(entry).toContain(String.raw` "--host" "a \\"b\\" & <c> \\$d \\${"`"}e\\${"`"} %%f\\\\" "--port" `);
+    expect(entry).toContain(
+      String.raw` "--host" "a \\"b\\" & <c> \\$d \\${"`"}e\\${"`"} %%f\\\\" "--port" `,
+    );
   });
 
   it("stays one argument in the Windows script", () => {
     expect(enableFor("win32", { folder: "R & D it's" })).toBe(true);
     const entry = readEntry("win32");
     expect(entry).toContain(` ""${home}/R & D it's/cli.js"" `);
-    expect(entry).toContain(String.raw` ""--host"" ""a \""b\"" & <c> $d ${"`"}e${"`"} %f\\"" ""--port"" `);
+    expect(entry).toContain(
+      String.raw` ""--host"" ""a \""b\"" & <c> $d ${"`"}e${"`"} %f\\"" ""--port"" `,
+    );
   });
 
   it("is refused on Windows when it would expand as a variable", () => {
@@ -277,7 +309,9 @@ describe("a host or path with special characters", () => {
   it.each(PLATFORMS)("is refused on %s when it holds a line break", (platform) => {
     expect(enableFor(platform, { host: "a\nb", folder: "app" })).toBe(false);
     expect(fs.existsSync(path.join(home, ENTRY_PATHS[platform]))).toBe(false);
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"a\\nb" contains a control character'));
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('"a\\nb" contains a control character'),
+    );
   });
 
   describe.each(PLATFORMS)("with earlier entries on %s", (platform) => {
@@ -294,7 +328,9 @@ describe("a host or path with special characters", () => {
       expect(enableFor(platform, { host: "a\nb", folder: "app" })).toBe(false);
       expect(fs.readFileSync(currentPath(), "utf8")).toBe("earlier");
       expect(fs.readFileSync(legacyPath(), "utf8")).toBe("legacy");
-      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("any existing entry was left as it was"));
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("any existing entry was left as it was"),
+      );
     });
 
     it("replaces them when it is accepted", () => {

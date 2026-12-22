@@ -65,7 +65,9 @@ function withoutOrphansAtEnd(provider) {
       `the fields at the end of "${nameOf(provider)}" may be left over from an earlier disconnect. Remove them by hand if they are, or move them to the top of that provider if they are yours`,
     );
   }
-  const kept = blocks.flatMap((block) => (orphans.includes(block) ? block.filter(isComment) : block));
+  const kept = blocks.flatMap((block) =>
+    orphans.includes(block) ? block.filter(isComment) : block,
+  );
   return withoutOrphansAtEnd([provider[0], ...kept]);
 }
 

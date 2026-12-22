@@ -228,7 +228,8 @@ describe("Oh My Pi settings", () => {
   });
 
   it("keeps the user's comments around the leftovers it removes", async () => {
-    const own = "providers:\n  other:\n    baseUrl: https://other.example/v1\n    apiKey: user-key\n";
+    const own =
+      "providers:\n  other:\n    baseUrl: https://other.example/v1\n    apiKey: user-key\n";
     const commented = ORPHANS.replace("    api:", "    # mine\n\n    api:");
     fs.writeFileSync(modelsYml, `${own}${commented}    # note\n`);
     expect((await DELETE()).status).toBe(200);
