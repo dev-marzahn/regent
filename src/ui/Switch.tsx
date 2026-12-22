@@ -7,6 +7,8 @@ import { cn } from "./cn";
 const TRACK =
   "inline-flex h-(--switch-height) w-(--switch-width) shrink-0 items-center rounded-full border-[length:var(--focus-width)]";
 const TRACK_ON = "border-accent bg-accent";
+const TRACK_ON_DISABLED_IN_ROW =
+  "group-disabled:border-transparent group-disabled:bg-(--ui-disabled-container)";
 const TRACK_OFF = "border-text-subtle bg-surface-2";
 const STANDALONE =
   "ui-control ui-no-state-layer group [--target:var(--target-touch)] lg:[--target:var(--target-dense)] [--ui-layer-inset:calc(var(--focus-width)*-1)]";
@@ -46,7 +48,7 @@ function SwitchThumb({
         className={cn(
           THUMB,
           checked
-            ? "size-(--switch-thumb-on) bg-accent-fg"
+            ? "size-(--switch-thumb-on) bg-accent-fg group-disabled:bg-surface"
             : "size-(--switch-thumb-off) bg-text-subtle",
           className,
         )}
@@ -91,7 +93,7 @@ export function Switch({
       />
       <SwitchThumb
         checked={checked}
-        className={checked ? "group-disabled:bg-surface" : "group-disabled:bg-current"}
+        className={checked ? undefined : "group-disabled:bg-current"}
         halo={<span className={cn(HALO, checked ? "bg-accent" : "bg-text")} />}
       />
     </button>
@@ -115,14 +117,14 @@ export function RowSwitch({
       aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn(ROW, className)}
+      className={cn(ROW, checked && "ui-disabled-text", className)}
     >
       <span
         aria-hidden
         className={cn(
           TRACK,
           "relative transition-colors duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:[transition:none]",
-          checked ? TRACK_ON : TRACK_OFF,
+          checked ? cn(TRACK_ON, TRACK_ON_DISABLED_IN_ROW) : TRACK_OFF,
         )}
       >
         <SwitchThumb checked={checked} />

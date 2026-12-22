@@ -26,7 +26,7 @@ export function ProviderDetail({
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-8 lg:px-8">
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-3 sm:gap-4">
         <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="tile" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-3xl tracking-tight">{p.name}</h1>
@@ -41,7 +41,9 @@ export function ProviderDetail({
         </div>
         {p.stats.total > 0 && (
           <div className="flex shrink-0 items-center gap-2 text-xs text-text-muted">
-            <span aria-hidden>Routing</span>
+            <span aria-hidden className="hidden sm:inline">
+              Routing
+            </span>
             <Switch
               checked={routing}
               label={routing ? `Pause ${p.name}` : `Resume ${p.name}`}

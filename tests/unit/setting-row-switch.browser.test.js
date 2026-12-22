@@ -12,12 +12,13 @@ beforeAll(async () => {
     import React, { useState } from "react";
     import { createRoot } from "react-dom/client";
     import { SettingRow, SettingsSection } from "${ROOT}/src/ui/SettingRow.tsx";
+    import { Switch } from "${ROOT}/src/ui/Switch.tsx";
 
     window.toggles = [];
     window.linkClicks = 0;
 
-    function Row({ title, disabled }) {
-      const [checked, setChecked] = useState(false);
+    function Row({ title, disabled, on = false }) {
+      const [checked, setChecked] = useState(on);
       const onChange = (next) => {
         window.toggles.push([title, next]);
         setChecked(next);
@@ -41,6 +42,14 @@ beforeAll(async () => {
         <Row title="Locked" disabled />
       </SettingsSection>,
     );
+
+    window.showLockedOn = () =>
+      createRoot(document.body.appendChild(document.createElement("div"))).render(
+        <>
+          <Switch label="Alone" checked disabled onChange={() => {}} />
+          <Row title="Locked on" on disabled />
+        </>,
+      );
   `);
   ui = await launchUiBrowser();
 });
@@ -49,8 +58,9 @@ afterAll(async () => {
   await ui?.close();
 });
 
-async function openRows({ width = 1440, hasTouch = false } = {}) {
+async function openRows({ width = 1440, hasTouch = false, theme = "" } = {}) {
   const page = await ui.openPage('<div id="root" style="padding: 20px"></div>', {
+    rootClass: theme,
     contextOptions: { viewport: { width, height: 800 }, hasTouch, reducedMotion: "reduce" },
   });
   await page.addScriptTag({ content: harness });
@@ -138,6 +148,26 @@ describe("a settings row with a switch in Chromium", { tags: ["kind/ui", "featur
       };
     });
     expect(ring).toEqual({ aroundText: true, insidePanel: true });
+    await page.context().close();
+  });
+
+  it.each(["", "dark"])("greys a disabled switch that is on like one alone (%s)", async (theme) => {
+    const page = await openRows({ theme });
+    await page.evaluate(() => window.showLockedOn());
+    const lookOf = (track) =>
+      track.evaluate((el) => {
+        const { backgroundColor, borderTopColor } = getComputedStyle(el);
+        const thumb = getComputedStyle(el.lastElementChild.lastElementChild).backgroundColor;
+        return { backgroundColor, borderTopColor, thumb };
+      });
+    const control = rowSwitch(page, "Locked on");
+    const alone = await lookOf(rowSwitch(page, "Alone"));
+    expect(await lookOf(control.locator(":scope > span"))).toEqual(alone);
+    const opacityOf = (locator) => locator.evaluate((el) => Number(getComputedStyle(el).opacity));
+    expect(await opacityOf(control)).toBe(1);
+    expect(await opacityOf(control.locator("xpath=following-sibling::div"))).toBe(
+      await opacityOf(rowSwitch(page, "Locked")),
+    );
     await page.context().close();
   });
 

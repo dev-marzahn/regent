@@ -6,6 +6,7 @@ import { ModelSelectModal } from "@/shared/components";
 import { ConfirmDialog } from "@/ui";
 import { useNotificationStore as useNotificationStoreJs } from "@/store/notificationStore";
 import { SPECS, bodyFor, settingsUrl, withV1, type Extra, type ToolStatus, type Values } from "./specs";
+import { FilePath } from "./FilePath";
 import { ModelPick } from "./extras";
 import { ComboDialog, ManualConfigDialog } from "./dialogs";
 import { hasManual } from "./manual";
@@ -369,7 +370,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
 
       <Panel className="overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-[12px]">
-          <span className="min-w-0 wrap-anywhere text-text-muted">Written to {spec.file}</span>
+          <span className="min-w-0 wrap-anywhere text-text-muted">Written to <FilePath path={spec.file} /></span>
           <Tag tone={connected ? "success" : "neutral"}>{connected ? "Currently connected" : "Not connected yet"}</Tag>
         </div>
         <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 p-4 text-[12px]">

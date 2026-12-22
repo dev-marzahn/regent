@@ -55,6 +55,22 @@ async function openPanel(toolId) {
   );
 }
 
+describe("the file a tool's settings are written to", () => {
+  it("can break after each slash and still copies as the plain path", async () => {
+    await openPanel("opencode");
+    const line = [...container.querySelectorAll("span")].find((el) =>
+      el.textContent.startsWith("Written to"),
+    );
+    expect(line.textContent).toBe("Written to ~/.config/opencode/opencode.json");
+    expect(line.innerHTML.split("<wbr>")).toEqual([
+      "Written to ~/",
+      ".config/",
+      "opencode/",
+      "opencode.json",
+    ]);
+  });
+});
+
 describe("updating a connected tool that has no model stored", () => {
   it("updates Oh My Pi, which has no model to choose", async () => {
     const update = await openPanel("omp");
