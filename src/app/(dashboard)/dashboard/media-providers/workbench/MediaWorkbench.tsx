@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
+  EmptyState,
   Icon,
   InlineStat,
   ListAddRow,
@@ -25,6 +26,7 @@ import {
 } from "@/ui";
 import { AddCustomEmbeddingModal } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
+import { LoadFailed } from "../../LoadFailed";
 import { useProviders } from "../../providers/useProviders";
 import {
   DEFAULT_KIND,
@@ -35,6 +37,7 @@ import {
   versionOf,
   type MediaCombo,
   type MediaEntry,
+  type MediaKind,
 } from "./model";
 import { MediaDetail } from "./MediaDetail";
 import { MediaComboDetail } from "./MediaComboDetail";
@@ -55,13 +58,77 @@ type Selection = {
   view?: "overview";
 };
 
+function useMediaCombos() {
+  const [combos, setCombos] = useState<MediaCombo[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadCombos = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/combos", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setCombos(((await res.json()).combos ?? []) as MediaCombo[]);
+    } catch (e) {
+      notify().error(`Couldn't load combos: ${(e as Error).message}`);
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(() => void loadCombos(), 0);
+    return () => clearTimeout(t);
+  }, [loadCombos]);
+  return { combos, loading, failed: combos === null && loadFailed, loadCombos };
+}
+
 export function MediaWorkbench() {
+  const params = useSearchParams();
+  const kind = kindById(params.get("kind")) ?? kindById(DEFAULT_KIND)!;
+  const selCombo = params.get("combo");
+  const providersApi = useProviders();
+  const combosApi = useMediaCombos();
+  const needsCombos = !!(kind.combos || selCombo);
+  if (providersApi.failed || (needsCombos && combosApi.failed))
+    return (
+      <LoadFailed
+        title={providersApi.failed ? "Couldn't load your providers" : "Couldn't load your combos"}
+        loading={providersApi.refreshing || combosApi.loading}
+        onRetry={() => {
+          void providersApi.refresh();
+          void combosApi.loadCombos();
+        }}
+        className="p-8"
+      />
+    );
+  return (
+    <Workbench
+      kind={kind}
+      selCombo={selCombo}
+      providersApi={providersApi}
+      combosApi={combosApi}
+      combosMissing={needsCombos && combosApi.combos === null}
+    />
+  );
+}
+
+function Workbench({
+  kind,
+  selCombo,
+  providersApi,
+  combosApi: { combos, loadCombos },
+  combosMissing,
+}: {
+  kind: MediaKind;
+  selCombo: string | null;
+  providersApi: ReturnType<typeof useProviders>;
+  combosApi: ReturnType<typeof useMediaCombos>;
+  combosMissing: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const kind = kindById(params.get("kind")) ?? kindById(DEFAULT_KIND)!;
   const selProvider = params.get("provider");
-  const selCombo = params.get("combo");
   const {
     connections,
     nodes,
@@ -72,8 +139,7 @@ export function MediaWorkbench() {
     refresh,
     runTest,
     setConnectionActive,
-  } = useProviders();
-  const [combos, setCombos] = useState<MediaCombo[] | null>(null);
+  } = providersApi;
   const [q, setQ] = useState("");
   const [addingEmbedding, setAddingEmbedding] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -108,21 +174,6 @@ export function MediaWorkbench() {
       ),
     [navigate, kind.id],
   );
-
-  const loadCombos = useCallback(async () => {
-    try {
-      const res = await fetch("/api/combos", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setCombos(((await res.json()).combos ?? []) as MediaCombo[]);
-    } catch (e) {
-      notify().error(`Couldn't load combos: ${(e as Error).message}`);
-      setCombos((c) => c ?? []);
-    }
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(() => void loadCombos(), 0);
-    return () => clearTimeout(t);
-  }, [loadCombos]);
 
   // Old /media-providers/combo/[id] links only know the combo: take its kind from the combo.
   const combo = combos?.find((c) => c.id === selCombo) ?? null;
@@ -345,12 +396,17 @@ export function MediaWorkbench() {
                 if (deleted) selectItem(null);
               }}
             />
-          ) : loading || (selCombo && combos === null) ? null : hasSelection ? (
-            <div className="px-6 py-16 text-center text-text-muted">
-              {selCombo
-                ? "This combo no longer exists."
-                : `No ${kind.label} provider “${selProvider}”.`}
-            </div>
+          ) : loading || combosMissing ? null : hasSelection ? (
+            <EmptyState
+              variant="empty"
+              title={
+                selCombo
+                  ? "This combo no longer exists"
+                  : `No ${kind.label} provider “${selProvider}”`
+              }
+            >
+              Pick another from the list.
+            </EmptyState>
           ) : (
             <MediaOverview
               kind={kind}
@@ -358,7 +414,7 @@ export function MediaWorkbench() {
               combos={kindCombos}
               onSelect={(id) => navigate({ provider: id, combo: null })}
               hrefFor={hrefFor}
-              onCreateCombo={kind.combos ? createCombo : undefined}
+              onCreateCombo={createCombo}
             />
           )}
         </WorkbenchDetail>

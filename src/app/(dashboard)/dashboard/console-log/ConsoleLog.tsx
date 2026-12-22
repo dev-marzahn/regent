@@ -9,6 +9,7 @@ import {
   CopyButton,
   EmptyState,
   Panel,
+  RunningLine,
   SearchInput,
   Segmented,
   StatusDot,
@@ -71,6 +72,45 @@ function useConsoleStream() {
   }, []);
 
   return { lines, connected };
+}
+
+function NoLines({ connected }: { connected: boolean }) {
+  if (!connected)
+    return (
+      <div className="p-(--space-16)">
+        <RunningLine verb="Connecting">to the server…</RunningLine>
+      </div>
+    );
+  return (
+    <EmptyState variant="empty" icon="receipt_long" title="Nothing logged yet">
+      Lines appear here as the server writes them.
+    </EmptyState>
+  );
+}
+
+function NoMatchingLines({
+  filter,
+  query,
+  onClear,
+}: {
+  filter: Filter;
+  query: string;
+  onClear: () => void;
+}) {
+  const active = [filter === "problems" && "Problems", query && `“${query}”`].filter(Boolean);
+  return (
+    <EmptyState
+      variant="filtered"
+      title="No matching lines"
+      action={
+        <Button variant="tonal" onClick={onClear}>
+          Clear filter
+        </Button>
+      }
+    >
+      Showing {active.join(" and ")} only.
+    </EmptyState>
+  );
 }
 
 export function ConsoleLog() {
@@ -193,14 +233,17 @@ export function ConsoleLog() {
           tabIndex={0}
           className="h-[calc(100dvh-260px)] min-h-64 overflow-y-auto bg-bg-alt py-2 font-mono text-xs leading-5 focus-visible:outline-none focus-visible:shadow-focus"
         >
-          {shown.length === 0 ? (
-            <EmptyState icon="receipt_long" className="m-4">
-              {lines.length === 0
-                ? connected
-                  ? "Nothing logged yet. Lines appear here as the server writes them."
-                  : "Connecting to the server…"
-                : "No lines match this filter."}
-            </EmptyState>
+          {lines.length === 0 ? (
+            <NoLines connected={connected} />
+          ) : shown.length === 0 ? (
+            <NoMatchingLines
+              filter={filter}
+              query={query.trim()}
+              onClear={() => {
+                setFilter("all");
+                setQuery("");
+              }}
+            />
           ) : (
             shown.map((l) => (
               <div

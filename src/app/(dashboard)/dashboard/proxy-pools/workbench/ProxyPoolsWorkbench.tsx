@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
   ListAddRow,
   ListGroup,
+  ListMessage,
   ListRow,
   ListSkeleton,
   MenuItem,
@@ -203,9 +204,7 @@ export function ProxyPoolsWorkbench() {
               (needle ? (
                 <NoMatches query={q.trim()} />
               ) : (
-                <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
-                  No proxy pools yet.
-                </p>
+                <ListMessage>No proxy pools yet.</ListMessage>
               ))}
             <ListAddRow onClick={() => setOpen({ kind: "new" })}>Add proxy pool</ListAddRow>
           </>

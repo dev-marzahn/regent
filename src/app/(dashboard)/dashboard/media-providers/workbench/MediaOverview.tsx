@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AddButton,
   Button,
   EmptyState,
   Icon,
@@ -28,7 +29,7 @@ export function MediaOverview({
   combos: MediaCombo[];
   onSelect: (id: string) => void;
   hrefFor: (selection: { provider: string | null; combo: string | null }) => string;
-  onCreateCombo?: () => void;
+  onCreateCombo: () => void;
 }) {
   const failing = providers.filter((p) => needsAttention(p.status));
   const live = providers.filter((p) => isLive(p) && !needsAttention(p.status));
@@ -105,14 +106,19 @@ export function MediaOverview({
           <div className="mb-3 flex items-center gap-2">
             <h2 className="text-sm font-semibold">Combos</h2>
             <span className="text-xs text-text-subtle">{combos.length}</span>
-            {onCreateCombo && (
+            {combos.length > 0 && (
               <Button className="ml-auto" icon="add" onClick={onCreateCombo}>
                 New combo
               </Button>
             )}
           </div>
           {combos.length === 0 ? (
-            <EmptyState icon="layers">
+            <EmptyState
+              variant="empty"
+              icon="layers"
+              title="No combos yet"
+              action={<AddButton onClick={onCreateCombo}>New combo</AddButton>}
+            >
               A combo tries several {kind.short.toLowerCase()} providers in order (or rotates them)
               under one model name.
             </EmptyState>

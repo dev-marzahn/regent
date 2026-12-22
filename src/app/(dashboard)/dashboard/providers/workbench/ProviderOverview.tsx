@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  AddButton,
   Button,
+  EmptyState,
   LinkedPanel,
   ProviderLogo,
   SectionTitle,
@@ -21,6 +23,7 @@ export function ProviderOverview({
   testing,
   onTest,
   onSelect,
+  onConnect,
   hrefFor,
 }: {
   totals: Totals;
@@ -29,6 +32,7 @@ export function ProviderOverview({
   testing: string | null;
   onTest: (id: string) => void;
   onSelect: (id: string) => void;
+  onConnect: () => void;
   hrefFor: (id: string) => string;
 }) {
   return (
@@ -109,9 +113,13 @@ export function ProviderOverview({
       <section className="mt-10">
         <SectionTitle icon="bolt" title="Live" count={live.length} />
         {live.length === 0 ? (
-          <p className="mt-3 text-text-muted">
-            Nothing is routing yet. Pick a provider from the list to connect it.
-          </p>
+          <EmptyState
+            variant="empty"
+            title="Nothing is routing yet"
+            action={<AddButton onClick={onConnect}>Connect a provider</AddButton>}
+          >
+            Connect a provider to start.
+          </EmptyState>
         ) : (
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {live.map((p) => {

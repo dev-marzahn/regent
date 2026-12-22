@@ -96,12 +96,16 @@ export function Eyebrow({ children, className }: { children: ReactNode; classNam
   return <div className={cn("text-label-medium text-text-muted", className)}>{children}</div>;
 }
 
-export function NoMatches({ query }: { query: string }) {
+export function ListMessage({ children }: { children: ReactNode }) {
   return (
     <p className="cf-fade px-(--space-16) py-(--space-24) text-center text-body-medium text-text-muted">
-      Nothing matches “{query}”.
+      {children}
     </p>
   );
+}
+
+export function NoMatches({ query }: { query: string }) {
+  return <ListMessage>Nothing matches “{query}”.</ListMessage>;
 }
 
 const EMPTY_ICON = { empty: "inbox", filtered: "filter_list", failed: "error" } as const;
