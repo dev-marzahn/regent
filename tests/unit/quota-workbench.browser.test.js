@@ -1,11 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { QuotaWorkbench } from "@/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench";
 import { FrameSlotsProvider } from "@/ui/frame/slots";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { embeddedFont, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const query = vi.hoisted(() => ({ current: "" }));
 
@@ -17,12 +15,8 @@ vi.mock("next/navigation", () => ({
 const h = React.createElement;
 const HOUR = 3_600_000;
 
-const literata = fs.readFileSync(
-  path.resolve(import.meta.dirname, "../../public/fonts/literata/Literata-Regular.woff2"),
-  "base64",
-);
 const headingFont = `
-  @font-face { font-family: "Embedded Literata"; src: url("data:font/woff2;base64,${literata}"); }
+  ${embeddedFont("Embedded Literata", "literata/Literata-Regular.woff2")}
   h1 { font-family: "Embedded Literata" !important; }
 `;
 

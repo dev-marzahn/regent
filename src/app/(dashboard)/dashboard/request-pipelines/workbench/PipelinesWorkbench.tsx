@@ -118,7 +118,7 @@ export function PipelinesWorkbench() {
       >
         <WorkbenchOverviewRow
           icon="alt_route"
-          subtitle="What pipelines do, where they run, templates"
+          subtitle="What they do, where they run, templates"
           onClick={openOverview}
         />
         {listLoading ? (

@@ -328,7 +328,7 @@ function Workbench({
         >
           <WorkbenchOverviewRow
             icon={kind.icon}
-            subtitle={`${kind.short} providers and combos at a glance`}
+            subtitle="Providers and combos at a glance"
             onClick={() => navigate({ view: "overview" })}
           />
           {listLoading ? (

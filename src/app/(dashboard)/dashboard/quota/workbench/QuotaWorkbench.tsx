@@ -6,7 +6,7 @@
 // narrows the same views to it.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
@@ -829,11 +829,13 @@ function AccountDetail({
 
 function RefreshAll({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  const labelId = useId();
   return (
     <Button
       size="sm"
       icon="refresh"
       loading={busy}
+      aria-labelledby={labelId}
       onClick={async () => {
         setBusy(true);
         try {
@@ -843,7 +845,9 @@ function RefreshAll({ onRefresh }: { onRefresh: () => Promise<void> }) {
         }
       }}
     >
-      Refresh all
+      <span id={labelId} className="hidden sm:inline">
+        Refresh all
+      </span>
     </Button>
   );
 }

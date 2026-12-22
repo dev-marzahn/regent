@@ -445,6 +445,7 @@ export default defineConfig({
       "!/tests/unit/setting-row-switch.browser.test.js",
       "!/tests/unit/token-saver-rows.browser.test.js",
       "!/tests/unit/workbench-lists.test.js",
+      "!/tests/unit/workbench-lists.browser.test.js",
       "!/tests/unit/quota-workbench.browser.test.js",
       "!/tests/unit/in-flight-status.test.js",
       "!/tests/unit/dialogs.test.js",

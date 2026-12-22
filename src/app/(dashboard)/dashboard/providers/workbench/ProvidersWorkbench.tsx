@@ -210,7 +210,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
         >
           <WorkbenchOverviewRow
             icon="dns"
-            subtitle="Health, providers needing attention, what's live"
+            subtitle="What needs attention, what's live"
             onClick={openOverview}
           />
           {loading ? (
