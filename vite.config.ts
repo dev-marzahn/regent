@@ -377,6 +377,7 @@ export default defineConfig({
       "!/tests/unit/controls-catalogue.browser.test.js",
       "!/tests/unit/content-components.test.js",
       "!/tests/unit/content-components.browser.test.js",
+      "!/tests/unit/quota-workbench.browser.test.js",
       "!/tests/unit/in-flight-status.test.js",
       "!/tests/unit/dialogs.test.js",
       "!/tests/unit/dialogs.browser.test.js",

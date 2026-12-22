@@ -62,9 +62,9 @@ export function SettingsSection({
 export function SettingRowSkeleton({ stack }: { stack?: boolean }) {
   return (
     <div aria-hidden className={rowClass(stack)}>
-      <div className={cn("grid gap-(--space-2)", rowTextClass(stack))}>
-        <Skeleton className="h-(--type-title-medium-touch-line-height) w-36 lg:h-(--type-title-medium-dense-line-height)" />
-        <Skeleton className="h-(--type-body-medium-touch-line-height) w-56 lg:h-(--type-body-medium-dense-line-height)" />
+      <div className={cn("grid grid-cols-1 gap-(--space-2)", rowTextClass(stack))}>
+        <Skeleton className="h-(--type-title-medium-touch-line-height) w-36 max-w-full lg:h-(--type-title-medium-dense-line-height)" />
+        <Skeleton className="h-(--type-body-medium-touch-line-height) w-56 max-w-full lg:h-(--type-body-medium-dense-line-height)" />
       </div>
       <Skeleton className="h-(--switch-height) w-(--switch-width) rounded-pill" />
     </div>
