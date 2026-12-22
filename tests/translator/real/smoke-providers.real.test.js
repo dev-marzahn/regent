@@ -6,26 +6,15 @@
 //
 // Each provider becomes its own test; providers without an llm model or without an
 // active credential are skipped automatically.
-import { describe, it, expect, beforeAll } from "vite-plus/test";
-import { getProviderConnections } from "../../../src/lib/localDb.js";
-import { getProviderCredentials } from "../../../src/sse/services/auth.js";
+import { describe, it, expect } from "vite-plus/test";
+import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const MAX_TOKENS = 32;
 const TIMEOUT_MS = 90000;
-// Optional comma-separated filter: REAL_PROVIDERS=kiro,codex,antigravity
-const PROVIDER_FILTER = (process.env.REAL_PROVIDERS || "")
-  .split(",").map((s) => s.trim()).filter(Boolean);
-
-// Pick the first plain llm model for a provider (skip image/tts/embedding/etc).
-function firstLlmModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  const llm = models.find((m) => (m.type || "llm") === "llm");
-  return llm?.id || null;
-}
 
 // Drain the full Web Response SSE body into raw text.
 async function drainSSE(response) {
@@ -41,24 +30,19 @@ async function drainSSE(response) {
   return out;
 }
 
-let providerIds = [];
-
-beforeAll(async () => {
-  if (!RUN_REAL) return;
-  providerIds = targetProviders();
-});
+const providers = RUN_REAL ? await targetProviders() : [];
 
 describe.skipIf(!RUN_REAL).concurrent("REAL provider smoke", { tags: ["kind/live", "feature/translator"] }, () => {
   it("has active providers in DB", () => {
-    expect(providerIds.length).toBeGreaterThan(0);
+    expect(providers.length).toBeGreaterThan(0);
   });
 
   // One concurrent test per provider; resolved lazily inside the test.
-  for (const providerId of (RUN_REAL ? targetProviders() : [])) {
+  for (const providerId of providers) {
     it.concurrent(
       `${providerId}: responds to a short prompt`,
       async () => {
-        const model = firstLlmModel(providerId);
+        const model = chatModels(providerId)[0]?.id;
         if (!model) return expect(true).toBe(true); // no llm model → skip silently
 
         const credentials = await getProviderCredentials(providerId, new Set(), model);
@@ -99,25 +83,3 @@ describe.skipIf(!RUN_REAL).concurrent("REAL provider smoke", { tags: ["kind/live
     );
   }
 });
-
-// Read the DB file directly (sync) at module-eval time so vitest can generate one
-// test per provider before beforeAll runs. Applies REAL_PROVIDERS filter.
-// Tolerates any failure (returns []).
-function targetProviders() {
-  try {
-    const Database = require("better-sqlite3");
-    const os = require("os");
-    const path = require("path");
-    const dbPath = process.env.DATA_DIR
-      ? path.join(process.env.DATA_DIR, "db", "data.sqlite")
-      : path.join(os.homedir(), ".9router", "db", "data.sqlite");
-    const db = new Database(dbPath, { readonly: true });
-    const rows = db.prepare("SELECT DISTINCT provider FROM providerConnections WHERE isActive = 1").all();
-    db.close();
-    let list = rows.map((r) => r.provider).sort();
-    if (PROVIDER_FILTER.length) list = list.filter((p) => PROVIDER_FILTER.includes(p));
-    return list;
-  } catch {
-    return [];
-  }
-}

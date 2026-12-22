@@ -9,7 +9,6 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { claudeToOpenAIResponse } from "../../open-sse/translator/response/claude-to-openai.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { createResponsesApiTransformStream } from "../../open-sse/transformer/responsesTransformer.js";
-import "../translator/registerAll.js";
 
 describe("prepareClaudeRequest — context_management scoping", () => {
   const makeBody = () => ({

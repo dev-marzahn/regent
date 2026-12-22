@@ -11,7 +11,6 @@
 // - Responses API: reasoning.summary is OpenAI's explicit ask for summaries.
 // Claude-format clients are untouched — they set display themselves.
 import { describe, it, expect } from "vite-plus/test";
-import "./registerAll.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { selectAnthropicBeta } from "../../open-sse/providers/shared.js";

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import "../translator/registerAll.js";
 
 const { opencodeTlsFetchMock } = vi.hoisted(() => ({
   opencodeTlsFetchMock: vi.fn(),
