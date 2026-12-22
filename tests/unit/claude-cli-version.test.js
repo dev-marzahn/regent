@@ -15,7 +15,7 @@ const ENV_KEYS = [
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 for (const k of ENV_KEYS) delete process.env[k];
 
-const { applyClaudeCliVersion, ensureClaudeCliVersion, getClaudeCliVersion } = await import(
+const { applyClaudeCliVersion, getClaudeCliVersion } = await import(
   "../../open-sse/utils/claudeCliVersion.js"
 );
 const { CLAUDE_CLI_VERSION } = await import("../../open-sse/providers/shared.js");
@@ -81,20 +81,17 @@ describe("claudeCliVersion", () => {
   });
 
   it("ignores a registry answer that is not a plain x.y.z version", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.now() + 15 * 60 * 1000);
-    try {
-      const fetchImpl = vi.fn(
-        async () => new Response(JSON.stringify({ version: "99.0.0; evil=1" }), { status: 200 }),
-      );
-      await ensureClaudeCliVersion(fetchImpl);
-      expect(fetchImpl).toHaveBeenCalledWith(
-        "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
-        expect.any(Object),
-      );
-      expect(getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
-    } finally {
-      vi.useRealTimers();
-    }
+    vi.resetModules();
+    const isolated = await import("../../open-sse/utils/claudeCliVersion.js");
+    await import("../../open-sse/providers/shared.js");
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ version: "99.0.0; evil=1" }), { status: 200 }),
+    );
+    await isolated.ensureClaudeCliVersion(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
+      expect.any(Object),
+    );
+    expect(isolated.getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
   });
 });
