@@ -1,0 +1,41 @@
+{
+  "input": {
+    "provider": "anthropic-compatible-work",
+    "baseUrl": "https://api.anthropic.com/v1",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "apiKey": null,
+    "clientHeaders": [],
+    "stream": true,
+    "model": "claude-opus-5-5",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cliVersion": "99.1.234"
+  },
+  "expected": [
+    [
+      "Content-Type",
+      "application/json"
+    ],
+    [
+      "Authorization",
+      "Bearer sk-ant-oat01-fake-access-token"
+    ],
+    [
+      "anthropic-version",
+      "2023-06-01"
+    ],
+    [
+      "Accept",
+      "application/json"
+    ],
+    [
+      "Accept-Encoding",
+      "gzip, deflate, br, zstd"
+    ],
+    [
+      "Anthropic-Beta",
+      "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,per-turn-control-2026-07-01,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+    ]
+  ]
+}

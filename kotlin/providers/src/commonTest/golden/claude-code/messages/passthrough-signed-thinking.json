@@ -1,0 +1,9 @@
+{
+  "input": {
+    "step": "passthrough",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":1024},\"messages\":[{\"role\":\"user\",\"content\":\"Go\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"one\",\"signature\":\"EgQBAgME\"},{\"type\":\"thinking\",\"thinking\":\"two\",\"signature\":\"CAQSBAEC\"},{\"type\":\"thinking\",\"thinking\":\"three\",\"signature\":\"RWdRQkFnTUU=\"},{\"type\":\"thinking\",\"thinking\":\"four\",\"signature\":\"cache#EgQBAgME\"},{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"EgQBAgME\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\"}]}]}",
+    "provider": "claude",
+    "earlierReply": null
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":1024},\"messages\":[{\"role\":\"user\",\"content\":\"Go\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"one\",\"signature\":\"EgQBAgME\"},{\"type\":\"thinking\",\"thinking\":\"two\",\"signature\":\"CAQSBAEC\"},{\"type\":\"thinking\",\"thinking\":\"three\",\"signature\":\"RWdRQkFnTUU=\"},{\"type\":\"thinking\",\"thinking\":\"four\",\"signature\":\"cache#EgQBAgME\"},{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"EgQBAgME\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{},\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]}]}"
+}

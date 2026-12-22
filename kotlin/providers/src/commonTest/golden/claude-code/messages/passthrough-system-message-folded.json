@@ -1,0 +1,9 @@
+{
+  "input": {
+    "step": "passthrough",
+    "body": "{\"model\":\"claude-haiku-4-5-20251001\",\"max_tokens\":1024,\"system\":\"Be brief.\",\"tools\":[{\"name\":\"Read\",\"description\":\"Runs Read\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}],\"messages\":[{\"role\":\"system\",\"content\":\"Opening note\"},{\"role\":\"user\",\"content\":\"Hello\"},{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"Reminder one\"},\"Reminder two\"]},{\"role\":\"assistant\",\"content\":\"Hi\"},{\"role\":\"system\",\"content\":\"  \"},{\"role\":\"system\",\"content\":\"After the answer\"},{\"role\":\"user\",\"content\":\"More\"}]}",
+    "provider": "claude",
+    "earlierReply": null
+  },
+  "expected": "{\"model\":\"claude-haiku-4-5-20251001\",\"max_tokens\":1024,\"system\":\"Be brief.\",\"tools\":[{\"name\":\"Read\",\"description\":\"Runs Read\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]},\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Opening note\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello\"},{\"type\":\"text\",\"text\":\"Reminder one\\nReminder two\"}]},{\"role\":\"assistant\",\"content\":\"Hi\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"After the answer\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":\"More\"}]}"
+}

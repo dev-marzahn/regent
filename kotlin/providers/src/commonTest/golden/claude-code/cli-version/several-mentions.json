@@ -1,0 +1,25 @@
+{
+  "input": {
+    "headers": [
+      [
+        "user-agent",
+        "claude-cli/2.1.300 wraps claude-cli/1.0.0"
+      ],
+      [
+        "x-note",
+        "claude-cli/10.20.30-beta"
+      ]
+    ],
+    "cliVersion": "98.0.7"
+  },
+  "expected": [
+    [
+      "user-agent",
+      "claude-cli/98.0.7 wraps claude-cli/98.0.7"
+    ],
+    [
+      "x-note",
+      "claude-cli/98.0.7-beta"
+    ]
+  ]
+}

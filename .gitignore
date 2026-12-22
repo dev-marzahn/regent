@@ -23,6 +23,10 @@ cli/.build-home/
 product
 # production
 /build
+/kotlin/build/
+/kotlin/providers/build/
+/kotlin/.gradle/
+/kotlin/.kotlin/
 .idea/
 
 # misc
@@ -71,6 +75,7 @@ Thanks.md
 PUBLIC.en.md
 PR/*
 package-lock.json
+!/kotlin/kotlin-js-store/package-lock.json
 
 
 #Ignore vscode AI rules

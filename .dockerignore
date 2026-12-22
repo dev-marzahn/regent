@@ -13,6 +13,10 @@ out
 build
 dist
 coverage
+kotlin/build
+kotlin/providers/build
+kotlin/.gradle
+kotlin/.kotlin
 
 # Runtime data and logs
 data

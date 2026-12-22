@@ -1,0 +1,11 @@
+{
+  "input": {
+    "step": "identify",
+    "body": "{\"model\":\"claude-opus-5-5\",\"temperature\":1.0,\"messages\":[],\"metadata\":{\"b\":1,\"10\":2,\"2\":3,\"a\":4,\"01\":5,\"-1\":6,\"1.5\":7,\"4294967294\":8,\"4294967295\":9,\"0\":10},\"extra\":{\"whole\":1.0,\"trailing\":2.50,\"exponent\":1E3,\"negativeZero\":-0,\"tiny\":0.0000001,\"small\":0.000001,\"large\":1e21,\"belowLarge\":123456789012345680000,\"beyondSafe\":9007199254740993,\"huge\":12345678901234567890,\"precise\":0.1234567890123456789}}",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "connectionId": "connection-1",
+    "accountUuid": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "sessionId": "session-1"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"temperature\":1,\"messages\":[],\"metadata\":{\"0\":10,\"2\":3,\"10\":2,\"4294967294\":8,\"b\":1,\"a\":4,\"01\":5,\"-1\":6,\"1.5\":7,\"4294967295\":9,\"user_id\":\"{\\\"device_id\\\":\\\"a9b48791ed2d15209742dd449ec06a2f4de12fb93344a0af3586961081b3df95\\\",\\\"account_uuid\\\":\\\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\\\",\\\"session_id\\\":\\\"2592fb6f-7c08-4281-b220-9bf60bf813f3\\\"}\"},\"extra\":{\"whole\":1,\"trailing\":2.5,\"exponent\":1000,\"negativeZero\":0,\"tiny\":1e-7,\"small\":0.000001,\"large\":1e+21,\"belowLarge\":123456789012345680000,\"beyondSafe\":9007199254740992,\"huge\":12345678901234567000,\"precise\":0.12345678901234568},\"system\":[{\"type\":\"text\",\"text\":\"You are Claude Code, Anthropic's official CLI for Claude.\"}]}"
+}

@@ -1,0 +1,19 @@
+{
+  "input": {
+    "step": "translated",
+    "body": "{\"model\":\"claude-sonnet-5-5\",\"max_tokens\":2000,\"thinking\":{\"type\":\"disabled\"},\"output_config\":{\"effort\":\"max\"},\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": "between_tools",
+      "thinkingCanDisable": true,
+      "forcedToolChoice": false
+    },
+    "connectionId": "connection-1",
+    "earlierReply": null
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-sonnet-5-5\",\"max_tokens\":2000,\"thinking\":{\"type\":\"between_tools\"},\"output_config\":{\"effort\":\"high\"},\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "restoredThinking": null
+  }
+}

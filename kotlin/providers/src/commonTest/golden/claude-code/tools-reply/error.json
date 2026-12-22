@@ -1,0 +1,10 @@
+{
+  "input": {
+    "body": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+    "toolNames": {
+      "read_file_ide": "read_file",
+      "lookup_ide": "lookup"
+    }
+  },
+  "expected": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"
+}

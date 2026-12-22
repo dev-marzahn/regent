@@ -1,0 +1,8 @@
+{
+  "input": {
+    "step": "sign",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<system-reminder>Today is Monday.</system-reminder>\"}]},{\"role\":\"user\",\"content\":\"Later message is not sampled\"}]}",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<system-reminder>Today is Monday.</system-reminder>\"}]},{\"role\":\"user\",\"content\":\"Later message is not sampled\"}],\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=99.1.234.429; cc_entrypoint=cli; cch=20878;\"}]}"
+}

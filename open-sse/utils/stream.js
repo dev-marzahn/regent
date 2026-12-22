@@ -1,3 +1,4 @@
+import { restoreClaudeToolNameInChunk } from "@regent/providers";
 import { translateResponse, initState } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
 import { PROVIDERS } from "../config/providers.js";
@@ -6,6 +7,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage, logUsage, formatClientUsage, stripClientUsage, COLORS } from "./usageTracking.js";
 import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
+import { splitToolNameMap } from "./claudeToolNames.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
 import { clientRequestedStreamUsage, placeOpenAIStreamUsage } from "../translator/concerns/streamUsage.js";
@@ -99,8 +101,12 @@ export function createSSEStream(options = {}) {
   // Per-stream decoder with stream:true to correctly handle multi-byte chars split across chunks
   const decoder = new TextDecoder("utf-8", { fatal: false });
 
+  const { claudeToolNames, otherToolNames } = splitToolNameMap(provider, toolNameMap);
+  const restoreClaudeToolName = (chunk) =>
+    claudeToolNames ? restoreClaudeToolNameInChunk(chunk, claudeToolNames) : chunk;
+
   const state = mode === STREAM_MODE.TRANSLATE
-    ? { ...initState(sourceFormat), provider, toolNameMap, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null,
+    ? { ...initState(sourceFormat), provider, toolNameMap: otherToolNames, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null,
         // Which upstream format this stream came from. A response translator can be
         // reached either directly (target === its registered source) or as the second
         // hop of a pivot, and on the terminal null chunk the pivot drops it — so a
@@ -349,14 +355,9 @@ export function createSSEStream(options = {}) {
               // (read -> read_client). On this path nothing restored it, so the
               // client received a call to a tool it never declared and answered
               // "Model tried to call unavailable tool 'read_client'" (#4986).
-              let toolNameRestored = false;
-              if (toolNameMap?.size) {
-                const restored = restoreToolNames(parsed, toolNameMap);
-                if (restored !== parsed) {
-                  parsed = restored;
-                  toolNameRestored = true;
-                }
-              }
+              const restored = restoreToolNames(restoreClaudeToolName(parsed), otherToolNames);
+              const toolNameRestored = restored !== parsed;
+              parsed = restored;
 
               // Ensure OpenAI-required fields are present on streaming chunks (Letta compat)
               let fieldsInjected = false;
@@ -634,7 +635,7 @@ export function createSSEStream(options = {}) {
         currentOpenAIResponsesEvent = null;
 
         // Translate: targetFormat -> openai -> sourceFormat
-        const translated = translateResponse(targetFormat, sourceFormat, parsed, state);
+        const translated = translateResponse(targetFormat, sourceFormat, restoreClaudeToolName(parsed), state);
 
         // Log OpenAI intermediate chunks (if available)
         if (translated?._openaiIntermediate) {
@@ -715,7 +716,7 @@ export function createSSEStream(options = {}) {
           const tailIsDone = tailLine.startsWith("data:") && tailLine.slice(5).trim() === "[DONE]";
           if (!tailIsDone && buffer) {
             let output = buffer;
-            const clientTail = tail && stripClientUsage(tail);
+            const clientTail = tail && stripClientUsage(restoreClaudeToolName(tail));
             if (clientTail && clientTail !== tail) {
               output = `data: ${JSON.stringify(clientTail)}\n`;
             } else if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
@@ -756,7 +757,7 @@ export function createSSEStream(options = {}) {
             const extracted = extractUsage(parsed);
             if (extracted) recordExtractedUsage(extracted);
 
-            const translated = translateResponse(targetFormat, sourceFormat, parsed, state);
+            const translated = translateResponse(targetFormat, sourceFormat, restoreClaudeToolName(parsed), state);
 
             if (translated?._openaiIntermediate) {
               for (const item of translated._openaiIntermediate) {

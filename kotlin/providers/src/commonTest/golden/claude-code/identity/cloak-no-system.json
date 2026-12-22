@@ -1,0 +1,10 @@
+{
+  "input": {
+    "step": "cloak",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "sessionId": "claude:0F8FAD5B-D9CB-469F-A165-70867728950E",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=99.1.234.41b; cc_entrypoint=cli; cch=00000;\"}],\"metadata\":{\"user_id\":\"{\\\"device_id\\\":\\\"ce12de0fbe4921e2b1d955b5d38ec0a57f52ae8d1d34ac0e18deb3ac1839f6d0\\\",\\\"account_uuid\\\":\\\"d85860a5-7958-4093-b250-9191b17b915a\\\",\\\"session_id\\\":\\\"0f8fad5b-d9cb-469f-a165-70867728950e\\\"}\"}}"
+}

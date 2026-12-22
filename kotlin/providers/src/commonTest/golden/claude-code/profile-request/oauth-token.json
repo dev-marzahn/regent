@@ -1,0 +1,34 @@
+{
+  "input": {
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "connectionId": "connection-1",
+    "cliVersion": "99.1.234"
+  },
+  "expected": {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/profile",
+    "headers": [
+      [
+        "Authorization",
+        "Bearer sk-ant-oat01-fake-access-token"
+      ],
+      [
+        "Accept",
+        "application/json"
+      ],
+      [
+        "anthropic-beta",
+        "oauth-2025-04-20"
+      ],
+      [
+        "anthropic-version",
+        "2023-06-01"
+      ],
+      [
+        "User-Agent",
+        "claude-cli/99.1.234 (external, cli)"
+      ]
+    ],
+    "body": null
+  }
+}

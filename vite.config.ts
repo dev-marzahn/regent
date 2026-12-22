@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithOxc } from "vite-plus";
 import { testHomeEnv } from "./tests/setup/testHomeEnv.js";
@@ -27,6 +27,17 @@ for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACH
   delete process.env[k];
 }
 
+const kotlinLibraryDir = r("./kotlin/providers/build/dist/js/productionLibrary");
+
+function withEmptyMissingSources(mapFile: string) {
+  const map = JSON.parse(readFileSync(mapFile, "utf8"));
+  const sourcesContent = map.sources.map((source: string) => {
+    const sourceFile = resolve(dirname(mapFile), source);
+    return existsSync(sourceFile) ? readFileSync(sourceFile, "utf8") : "";
+  });
+  return { ...map, sourcesContent };
+}
+
 export default defineConfig({
   // Legacy UI (src/**/*.js, upstream style) has JSX in .js files, which Next
   // accepts but Vite doesn't: compile those as JSX so tests can render them.
@@ -37,6 +48,13 @@ export default defineConfig({
       async transform(code, id) {
         if (!/\/src\/.*\.js$/.test(id) || !/<\/|\/>/.test(code)) return null;
         return transformWithOxc(code, id, { lang: "jsx", jsx: { runtime: "automatic" } });
+      },
+    },
+    {
+      name: "regent:kotlin-library-source-maps",
+      load(id) {
+        if (!id.startsWith(`${kotlinLibraryDir}/`) || !id.endsWith(".mjs")) return null;
+        return { code: readFileSync(id, "utf8"), map: withEmptyMissingSources(`${id}.map`) };
       },
     },
   ],
@@ -52,6 +70,8 @@ export default defineConfig({
     globals: true,
     include: ["**/*.test.js"],
     strictTags: true,
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     tags: [
       { name: "kind/docker", description: "Tests requiring Docker or Docker Compose" },
       { name: "kind/e2e", description: "End-to-end tests requiring a live running server" },
@@ -94,6 +114,10 @@ export default defineConfig({
   resolve: {
     // Array form so subpath aliases (e.g. "@/lib/db/index.js") resolve correctly.
     alias: [
+      {
+        find: "@regent/providers",
+        replacement: kotlinLibraryDir,
+      },
       { find: /^open-sse\//, replacement: r("./open-sse/") },
       { find: "open-sse", replacement: r("./open-sse") },
       { find: /^@\//, replacement: r("./src/") },
@@ -141,6 +165,7 @@ export default defineConfig({
       "!/docs/SHARING.md",
       "!/scripts",
       "/scripts/*",
+      "!/scripts/build-kotlin.mjs",
       "!/scripts/design-tokens.mjs",
       "!/scripts/release.mjs",
       "!/scripts/rotate-credentials-key.mjs",
@@ -357,7 +382,7 @@ export default defineConfig({
       "!/open-sse/utils/claudeHeaders.js",
       "!/open-sse/utils/claudeIdentity.js",
       "!/open-sse/utils/claudeRequestHeaders.js",
-      "!/open-sse/utils/claudeToolCloaking.js",
+      "!/open-sse/utils/claudeToolNames.js",
       "!/open-sse/utils/tlsImpersonation.js",
       "!/open-sse/utils/proxyScope.js",
       "!/open-sse/utils/tlsFailureHint.js",
@@ -387,6 +412,9 @@ export default defineConfig({
       "!/tests/setup",
       "!/tests/unit",
       "/tests/unit/*",
+      "!/tests/unit/build-kotlin.test.js",
+      "!/tests/unit/claude-code-golden.test.js",
+      "!/tests/unit/kotlin-providers.test.js",
       "!/tests/unit/model-pattern-matching.test.js",
       "!/tests/unit/no-page-analytics.test.js",
       "!/tests/unit/design-lint.test.js",
@@ -428,6 +456,7 @@ export default defineConfig({
       "!/tests/unit/cursor-catalog-tunnel.test.js",
       "!/tests/unit/custom-provider-icon.test.js",
       "!/tests/unit/claude-account-identity.test.js",
+      "!/tests/unit/claude-reply-tool-names.test.js",
       "!/tests/unit/claude-thinking-pipeline.test.js",
       "!/tests/unit/claude-tls-cert-fallback.test.js",
       "!/tests/unit/gemini-live-stt-local-errors.test.js",

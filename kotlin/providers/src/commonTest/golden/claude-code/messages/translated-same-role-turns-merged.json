@@ -1,0 +1,19 @@
+{
+  "input": {
+    "step": "translated",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"one\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"two\"},{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_0\",\"content\":\"early\"}]},{\"role\":\"assistant\",\"content\":\"three\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"four\"}]},{\"role\":\"user\",\"content\":\"five\"}]}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    },
+    "connectionId": "connection-1",
+    "earlierReply": null
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_0\",\"content\":\"early\"},{\"type\":\"text\",\"text\":\"one\"},{\"type\":\"text\",\"text\":\"two\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"three\"},{\"type\":\"text\",\"text\":\"four\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"five\"}]}]}",
+    "restoredThinking": null
+  }
+}

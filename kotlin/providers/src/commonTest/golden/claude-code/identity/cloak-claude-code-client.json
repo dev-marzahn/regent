@@ -1,0 +1,10 @@
+{
+  "input": {
+    "step": "cloak",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=2.1.300.abc; cc_entrypoint=cli; cch=1a2b3;\"},{\"type\":\"text\",\"text\":\"You are Claude Code, Anthropic's official CLI for Claude.\"}],\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"metadata\":{\"user_id\":\"{\\\"device_id\\\":\\\"client-device\\\",\\\"account_uuid\\\":\\\"client-account\\\",\\\"session_id\\\":\\\"0f8fad5b-d9cb-469f-a165-70867728950e\\\"}\"}}",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "sessionId": "claude:my-session",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=2.1.300.abc; cc_entrypoint=cli; cch=1a2b3;\"},{\"type\":\"text\",\"text\":\"You are Claude Code, Anthropic's official CLI for Claude.\"}],\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"metadata\":{\"user_id\":\"{\\\"device_id\\\":\\\"client-device\\\",\\\"account_uuid\\\":\\\"client-account\\\",\\\"session_id\\\":\\\"0f8fad5b-d9cb-469f-a165-70867728950e\\\"}\"}}"
+}

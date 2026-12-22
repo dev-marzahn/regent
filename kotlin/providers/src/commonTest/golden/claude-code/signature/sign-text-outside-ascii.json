@@ -1,0 +1,8 @@
+{
+  "input": {
+    "step": "sign",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":10,\"system\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\",\"messages\":[{\"role\":\"user\",\"content\":\"abcd\\ud83dfg\\udf88 é ☕ und so weiter\"},{\"role\":\"assistant\",\"content\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"}]}",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":10,\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=99.1.234.aa2; cc_entrypoint=cli; cch=000a1;\"},{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"}],\"messages\":[{\"role\":\"user\",\"content\":\"abcd\\ud83dfg\\udf88 é ☕ und so weiter\"},{\"role\":\"assistant\",\"content\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"}]}"
+}

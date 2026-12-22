@@ -23,6 +23,19 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 - `services/` — model resolution, account fallback, combos, token refresh, usage fetchers.
 - `utils/` — streaming, SSE, errors, sessions, `proxyFetch.js` (patches global `fetch`), binary codecs.
 
+## Claude Code requests
+
+The [Kotlin library](../kotlin/README.md) renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in the reply. For a whole JSON reply, `handlers/chatCore/nonStreamingHandler.js` calls it. For a stream from the `claude` provider whose request renamed a tool, `utils/stream.js` calls it on each chunk before any translation, for every client format. `splitToolNameMap` in `utils/claudeToolNames.js` keeps those names from a second lookup: `restoreToolNames` in `utils/opencodeFingerprint.js` and `translator/response/claude-to-openai.js` restore only the names other providers' requests changed. The rest is JavaScript:
+
+- **Signature:** `utils/claudeFingerprint.js`, applied by `finalizeClaudeRequest` in `utils/claudeCloaking.js`.
+- **Billing block and `metadata.user_id` of a translated request:** `applyCloaking` in `utils/claudeCloaking.js`, called by `prepareClaudeRequest` in `translator/formats/claude.js`, adds them where the request has none. In an existing `metadata.user_id` that holds JSON, it replaces a `session_id` that isn't a UUID with one derived from it.
+- **Identity prompt, user id and account profile:** `utils/claudeIdentity.js`.
+- **Message clean-up and cache markers:** `translator/formats/claude.js`. Request parameters: `sanitizeClaudeRequestParams` in `utils/claudeCloaking.js`.
+- **Headers and CLI version:** `utils/claudeRequestHeaders.js`, `utils/claudeBeta.js`, `utils/claudeCliVersion.js`.
+- **Sign-in and token refresh:** `../src/lib/oauth/providers/claude.js`, `services/tokenRefresh/providers.js`.
+
+[Golden fixtures](../kotlin/README.md#golden-fixtures) hold the output of the library and of every JavaScript step above: a change to that output needs its fixtures updated.
+
 ## Conventions
 
 - Config-driven and DRY, camelCase. Take values, models and role/block strings from `config/` and `translator/schema/` constants.

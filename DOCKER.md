@@ -70,6 +70,8 @@ Repeat your `docker run` command with the chosen image, the same volume and the 
 
 ### Build image locally
 
+The Dockerfile brings its own Node, Bun and JDK, so the host needs only Docker.
+
 ```bash
 docker build -t regent .
 
@@ -89,9 +91,11 @@ docker build \
   -t regent .
 ```
 
+`NPM_REGISTRY` also covers the npm packages of the [Kotlin library](kotlin/README.md)'s build. Its other downloads have no mirror argument: Gradle from `services.gradle.org`, and dependencies from Maven Central and the Gradle plugin portal.
+
 ### Publishing
 
-See [release steps and gates](CLAUDE.md#conventions--gotchas). The [publish workflow](.github/workflows/docker-publish.yml) builds and health-checks each platform image on a native runner, then publishes and checks the multi-platform manifest.
+See [release steps and gates](CLAUDE.md#conventions--gotchas). The [publish workflow](.github/workflows/docker-publish.yml) builds each platform image on a native runner from the tagged commit and its Dockerfile, health-checks it, then publishes and checks the multi-platform manifest.
 
 To republish an existing tag, run the workflow by hand (`Build and Push Docker Image`) with `release_tag` (for example `v102.9.0`). With `promote_latest` on, the floating tags move too, under the same highest-release rule. Manual runs and prerelease tag pushes publish the image without creating or editing a GitHub Release.
 

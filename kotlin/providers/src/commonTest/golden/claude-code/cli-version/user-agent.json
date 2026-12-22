@@ -1,0 +1,25 @@
+{
+  "input": {
+    "headers": [
+      [
+        "Accept",
+        "application/json"
+      ],
+      [
+        "User-Agent",
+        "claude-cli/2.1.300 (external, cli)"
+      ]
+    ],
+    "cliVersion": "99.1.234"
+  },
+  "expected": [
+    [
+      "Accept",
+      "application/json"
+    ],
+    [
+      "User-Agent",
+      "claude-cli/99.1.234 (external, cli)"
+    ]
+  ]
+}

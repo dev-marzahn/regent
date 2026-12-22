@@ -12,8 +12,9 @@ import { parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, extractUsageFromResponse, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
-import { decloakToolNames } from "../../utils/claudeToolCloaking.js";
+import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
+import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 
@@ -285,8 +286,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
       });
   }
 
-  // Decloak tool_use names once on raw Claude body, before any translation (INPUT side)
-  responseBody = decloakToolNames(responseBody, toolNameMap);
+  responseBody = restoreClaudeToolNames(responseBody, toolNameMap);
 
   const usage = extractUsageFromResponse(responseBody);
   appendLog({ tokens: usage, status: "200 OK" });
@@ -357,10 +357,11 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     console.error("[RequestDetail] Failed to save:", err.message);
   });
 
+  const { otherToolNames } = splitToolNameMap(provider, toolNameMap);
   return {
     success: true,
     clientUsage,
-    response: new Response(JSON.stringify(restoreToolNames(translatedResponse, toolNameMap)), {
+    response: new Response(JSON.stringify(restoreToolNames(translatedResponse, otherToolNames)), {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...upstreamResponseHeaders(providerResponse.headers) }
     })
   };

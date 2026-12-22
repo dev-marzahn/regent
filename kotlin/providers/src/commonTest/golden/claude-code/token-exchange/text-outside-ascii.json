@@ -1,0 +1,35 @@
+{
+  "input": {
+    "code": "fake-code",
+    "redirectUri": "http://localhost:20128/callback",
+    "codeVerifier": "fake-code-verifier-0123456789-abcdefghijklmnop",
+    "state": "zustand-é-🎈",
+    "reply": {
+      "status": 200,
+      "body": "{\"token_type\":\"Bearer\",\"access_token\":\"sk-ant-oat01-fake-new-token\",\"refresh_token\":\"sk-ant-ort01-fake-new-refresh\",\"expires_in\":28800,\"scope\":\"user:profile user:inference\"}"
+    }
+  },
+  "expected": {
+    "request": {
+      "method": "POST",
+      "url": "https://api.anthropic.com/v1/oauth/token",
+      "headers": [
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "Accept",
+          "application/json"
+        ]
+      ],
+      "body": "{\"code\":\"fake-code\",\"state\":\"zustand-é-🎈\",\"grant_type\":\"authorization_code\",\"client_id\":\"9d1c250a-e61b-44d9-88ed-5944d1962f5e\",\"redirect_uri\":\"http://localhost:20128/callback\",\"code_verifier\":\"fake-code-verifier-0123456789-abcdefghijklmnop\"}"
+    },
+    "tokens": {
+      "accessToken": "sk-ant-oat01-fake-new-token",
+      "refreshToken": "sk-ant-ort01-fake-new-refresh",
+      "expiresIn": 28800,
+      "scope": "user:profile user:inference"
+    }
+  }
+}

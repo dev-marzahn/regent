@@ -26,14 +26,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-
-      # Bun installs only; Node (from .node-version) still runs typecheck, tests and Next.
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
+          gradle-cache-key-file: .github/workflows/pr.yml
 
       - name: Install
         run: bun install --frozen-lockfile
@@ -49,6 +44,10 @@ jobs:
           version="$(ffmpeg -hide_banner -version | head -1)"
           echo "$version"
           echo "$version" | grep -Eq '^ffmpeg version [6-8]\.' || { echo "::error::unexpected ffmpeg series: $version"; exit 1; }
+
+      - name: Kotlin tests
+        working-directory: kotlin
+        run: ./gradlew allTests
 
       - name: Typecheck
         run: bun run typecheck
