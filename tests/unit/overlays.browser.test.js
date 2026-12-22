@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { bundleHarness, launchUiBrowser } from "./helpers/uiBrowser.js";
+import { bundleHarness, finishMotions, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
@@ -82,8 +82,6 @@ const openMenu = async (page) => {
 };
 const focused = (page) => page.evaluate(() => document.activeElement.textContent);
 const closing = (page) => page.locator("[data-closing]");
-const finishMotions = (page) =>
-  page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 const opacityMidway = (page) =>
   page.evaluate(() => {
     const parts = [...document.querySelectorAll("[data-overlay-part]")].filter((part) =>

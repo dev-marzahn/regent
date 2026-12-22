@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { bundleHarness, launchUiBrowser } from "./helpers/uiBrowser.js";
+import { bundleHarness, finishMotions, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
@@ -75,8 +75,6 @@ const surfaceAt = (page, share) =>
       centre: [left + width / 2, top + height / 2],
     };
   }, share);
-const finishMotions = (page) =>
-  page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 const closing = (page) => page.locator("[data-closing]");
 
 async function closeByScrim(page) {

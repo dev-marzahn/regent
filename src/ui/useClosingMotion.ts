@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import { prefersReducedMotion } from "./live/motion";
 
 const PART = "[data-overlay-part]";
-const MOVING = ["opacity", "scale", "translate", "transform"] as const;
+const MOVING = ["opacity", "scale", "translate", "transform", "height"] as const;
 
 type Pose = Record<(typeof MOVING)[number], string>;
 type OverlayIdentity = string | RefObject<HTMLElement | null>;
@@ -14,8 +14,8 @@ const motionsOf = (part: HTMLElement) => part.getAnimations?.() ?? [];
 
 const readPoses = (root: HTMLElement) =>
   partsOf(root).map((part): Pose => {
-    const { opacity, scale, translate, transform } = getComputedStyle(part);
-    return { opacity, scale, translate, transform };
+    const { opacity, scale, translate, transform, height } = getComputedStyle(part);
+    return { opacity, scale, translate, transform, height };
   });
 
 function startMotionFrom({ effect }: Animation, pose: Pose) {

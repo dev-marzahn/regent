@@ -53,7 +53,7 @@ export function useOverlay(
       if (!isTopOverlay(surface)) return;
       if (e.key === "Tab") keepTabInside(surface, e);
       if (e.key !== "Escape") return;
-      if (e.target instanceof Element && e.target.matches("[data-owns-escape]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-owns-escape]")) return;
       e.stopImmediatePropagation();
       escape();
     };
@@ -63,6 +63,11 @@ export function useOverlay(
       removeOverlay(overlay);
     };
   }, [surfaceRef, triggerRef]);
+}
+
+export function keepFocusInOverlay(press: Pick<MouseEvent, "target" | "preventDefault">) {
+  if (openOverlays.length === 0) return;
+  if (press.target instanceof Element && !press.target.closest("button")) press.preventDefault();
 }
 
 function consumePress(press: MouseEvent) {
@@ -90,6 +95,7 @@ export function usePressOutside(
       const surface = surfaceRef.current;
       if (!(e.target instanceof Element) || !isTopOverlay(surface)) return;
       if (surface?.contains(e.target) || triggerRef.current?.contains(e.target)) return;
+      if (e.target.closest("[data-snackbars]")) return;
       if (openOverlays.length > 1) consumePress(e);
       else if (!e.target.closest(FOCUSABLE)) e.preventDefault();
       pressOutside();

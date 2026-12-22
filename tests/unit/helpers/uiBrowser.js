@@ -34,6 +34,9 @@ export function bundleHarness(source) {
   }
 }
 
+export const finishMotions = (page) =>
+  page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
+
 export async function launchUiBrowser() {
   const [browser, css] = await Promise.all([chromium.launch(), compileAppCss()]);
 
