@@ -59,21 +59,32 @@ export function systemOneGroups(connections: Conn[]): PickerGroup[] {
   return groups.sort((a, b) => Number(a.free) - Number(b.free)).map(({ free: _free, ...g }) => g);
 }
 
+type RouterLoad = { groups: PickerGroup[] | null; failed: boolean; loading: boolean };
+
+async function fetchConnections(): Promise<Conn[]> {
+  const res = await fetch("/api/providers", { cache: "no-store" });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  const data: { connections?: Conn[] } = await res.json();
+  return data.connections ?? [];
+}
+
 /** Router candidates, loaded once the smart strategy is shown. */
-export function useRouterModels(enabled: boolean): PickerGroup[] | null {
-  const [groups, setGroups] = useState<PickerGroup[] | null>(null);
+export function useRouterModels(enabled: boolean) {
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<RouterLoad>({ groups: null, failed: false, loading: true });
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    fetch("/api/providers", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { connections: [] }))
-      .then(
-        (d: { connections?: Conn[] }) => alive && setGroups(systemOneGroups(d.connections || [])),
-      )
-      .catch(() => alive && setGroups(systemOneGroups([])));
+    const finish = (connections: Conn[], failed: boolean) =>
+      alive && setLoad({ groups: systemOneGroups(connections), failed, loading: false });
+    fetchConnections().then(
+      (connections) => finish(connections, false),
+      () => finish([], true),
+    );
     return () => {
       alive = false;
+      setLoad((last) => ({ ...last, loading: true }));
     };
-  }, [enabled]);
-  return groups;
+  }, [enabled, attempt]);
+  return { ...load, retry: () => setAttempt(attempt + 1) };
 }
