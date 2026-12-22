@@ -9,6 +9,17 @@
     line-height: var(--type-headline-large-dense-line-height);
   }
 }
+@utility text-headline-small {
+  font-family: var(--type-headline-small-family);
+  font-weight: var(--type-headline-small-weight);
+  letter-spacing: var(--type-headline-small-tracking);
+  font-size: var(--type-headline-small-touch-size);
+  line-height: var(--type-headline-small-touch-line-height);
+  @media (width >= 64rem) {
+    font-size: var(--type-headline-small-dense-size);
+    line-height: var(--type-headline-small-dense-line-height);
+  }
+}
 @utility text-title-large {
   font-family: var(--type-title-large-family);
   font-weight: var(--type-title-large-weight);
@@ -31,6 +42,17 @@
     line-height: var(--type-title-medium-dense-line-height);
   }
 }
+@utility text-body-large {
+  font-family: var(--type-body-large-family);
+  font-weight: var(--type-body-large-weight);
+  letter-spacing: var(--type-body-large-tracking);
+  font-size: var(--type-body-large-touch-size);
+  line-height: var(--type-body-large-touch-line-height);
+  @media (width >= 64rem) {
+    font-size: var(--type-body-large-dense-size);
+    line-height: var(--type-body-large-dense-line-height);
+  }
+}
 @utility text-body-medium {
   font-family: var(--type-body-medium-family);
   font-weight: var(--type-body-medium-weight);
@@ -40,6 +62,17 @@
   @media (width >= 64rem) {
     font-size: var(--type-body-medium-dense-size);
     line-height: var(--type-body-medium-dense-line-height);
+  }
+}
+@utility text-body-small {
+  font-family: var(--type-body-small-family);
+  font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
+  font-size: var(--type-body-small-touch-size);
+  line-height: var(--type-body-small-touch-line-height);
+  @media (width >= 64rem) {
+    font-size: var(--type-body-small-dense-size);
+    line-height: var(--type-body-small-dense-line-height);
   }
 }
 @utility text-label-large {

@@ -2,13 +2,13 @@
 
 import { STOP_APP, stopApp } from "./stopApp";
 import { useRef, useState } from "react";
-import Link from "next/link";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
 import { ConfirmDialog } from "../Dialog";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { Icon } from "../Icon";
 import { Popover, MenuItem, MenuSeparator } from "../Popover";
 import { VersionWithTag } from "../BuildTag";
+import { Tag } from "../Tag";
 import { cn } from "../cn";
 import { RailTooltip } from "./Tooltip";
 import { SETTINGS_HREF } from "./nav";
@@ -17,10 +17,6 @@ import { useUpdate } from "./useUpdate";
 
 type Modal = null | "language" | "shutdown";
 
-const VERSION_TEXT =
-  "font-mono text-[length:var(--type-body-small-touch-size)] leading-[var(--type-body-small-touch-line-height)] text-text-muted lg:text-[length:var(--type-body-small-dense-size)] lg:leading-[var(--type-body-small-dense-line-height)]";
-
-/** Everything that used to live in the header's right side, behind one rail button. */
 export function AccountMenu({
   auth,
   active,
@@ -48,7 +44,6 @@ export function AccountMenu({
           ref={ref}
           type="button"
           aria-label="Settings & account"
-          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className={cn(
             "grid size-9 place-items-center rounded-lg transition-colors",
@@ -66,49 +61,47 @@ export function AccountMenu({
         onClose={() => setOpen(false)}
         anchorRef={ref}
         side={side}
-        className="w-60"
+        className="w-[calc(var(--space-32)*8)]"
       >
-        <div className="px-3 pb-2 pt-1.5">
-          <div className="text-xs font-medium">{APP_CONFIG.name}</div>
+        <div className="px-(--space-12) py-(--space-8)">
+          <div className="text-label-medium">{APP_CONFIG.name}</div>
           <div>
-            <VersionWithTag version={APP_CONFIG.version} versionClassName={VERSION_TEXT} />
+            <VersionWithTag
+              version={APP_CONFIG.version}
+              versionClassName="font-mono text-body-small text-text-muted"
+            />
           </div>
           {update && (
             <a
+              role="menuitem"
               href={update.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-0.5 flex items-center gap-1 text-[11px] text-accent-text hover:underline"
+              className="ui-control my-(--space-2) flex min-h-(--ui-target) items-center gap-(--space-4) rounded-small text-body-small text-accent-text hover:underline"
             >
-              <Icon name="arrow_upward" size={12} />v{update.version} available
+              <Icon name="arrow_upward" size={16} />v{update.version} available
             </a>
           )}
           {APP_CONFIG.forkedFrom && (
-            <div className="text-[11px] text-text-subtle">
+            <div className="text-body-small text-text-muted">
               based on 9router {APP_CONFIG.forkedFrom.version}
             </div>
           )}
           {sso && (
             <div
-              className="mt-1.5 flex items-center gap-1.5 text-xs text-text-muted"
+              className="mt-(--space-6) flex items-center gap-(--space-6) text-body-medium text-text-muted"
               title={auth.displayName}
             >
-              <Icon name="person" size={14} className="text-accent" />
+              <Icon name="person" size={16} className="text-accent" />
               <span className="truncate">{auth.displayName}</span>
-              <span className="rounded bg-accent-soft px-1 text-[10px] font-semibold text-accent-text">
-                {auth.loginMethod}
-              </span>
+              <Tag tone="accent">{auth.loginMethod}</Tag>
             </div>
           )}
         </div>
         <MenuSeparator />
-        <Link
-          href={SETTINGS_HREF}
-          onClick={() => setOpen(false)}
-          className="flex items-center gap-2.5 px-3 py-2 hover:bg-surface-2"
-        >
-          <Icon name="tune" size={18} className="text-text-muted" /> Settings
-        </Link>
+        <MenuItem icon="tune" href={SETTINGS_HREF} onClick={() => setOpen(false)}>
+          Settings
+        </MenuItem>
         <MenuItem icon="language" onClick={() => openModal("language")}>
           Language
         </MenuItem>

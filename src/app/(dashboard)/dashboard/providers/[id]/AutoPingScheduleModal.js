@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { Button, Input } from "@/shared/components";
-import { Dialog } from "@/ui/Dialog";
+import { Input } from "@/shared/components";
+import { Button, Dialog } from "@/ui";
 import { cn } from "@/shared/utils/cn";
 import {
   PING_SCHEDULE_DEFAULTS,
@@ -78,13 +78,14 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
   return (
     <Dialog
       open={isOpen}
+      identity="auto-ping"
       onClose={onClose}
       title="Auto-ping settings"
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={!canSave}>Save</Button>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={handleSave} disabled={!canSave}>Save</Button>
         </>
       }
     >

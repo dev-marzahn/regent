@@ -33,6 +33,7 @@ export { LiveHighlight } from "./live/LiveHighlight";
 export { useFlashOnChange } from "./live/useFlashOnChange";
 export { LiveNumber } from "./live/LiveNumber";
 export { Popover, MenuItem, MenuSeparator, MenuLabel } from "./Popover";
+export { Tooltip } from "./frame/Tooltip";
 export { AppFrame } from "./frame/AppFrame";
 export { TopBarContent, TopBarActions } from "./frame/slots";
 export { ProviderLogo } from "./ProviderLogo";
