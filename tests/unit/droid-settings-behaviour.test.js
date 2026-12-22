@@ -26,7 +26,9 @@ afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-async function modelsAfterConnect(selection) {
+const readModels = () => JSON.parse(fs.readFileSync(settingsPath, "utf-8")).customModels;
+
+async function connect(selection) {
   const response = await POST(
     new Request("http://localhost/api", {
       method: "POST",
@@ -38,7 +40,11 @@ async function modelsAfterConnect(selection) {
     }),
   );
   expect(response.status).toBe(200);
-  const { customModels } = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+  return readModels();
+}
+
+async function modelsAfterConnect(selection) {
+  const customModels = await connect(selection);
   expect(customModels.map((m) => m.index)).toEqual(customModels.map((_, i) => i));
   return customModels.map((m) => m.model);
 }
@@ -71,8 +77,8 @@ describe("Factory Droid model order", () => {
     ]);
   });
 
-  it.each([
-    ["one own model", [{ id: "custom:mine-a", model: "mine-a", index: 0 }], ["mine-a"]],
+  describe.each([
+    ["one own model", [{ id: "custom:mine-a", model: "mine-a", index: 0 }]],
     [
       "own models listed out of order",
       [
@@ -80,15 +86,27 @@ describe("Factory Droid model order", () => {
         { id: "custom:mine-a", model: "mine-a", index: 0 },
         { id: "custom:mine-c", model: "mine-c", index: 2 },
       ],
-      ["mine-a", "mine-b", "mine-c"],
     ],
-  ])("puts %s back in place on disconnect", async (_label, own, expectedOrder) => {
-    fs.writeFileSync(settingsPath, JSON.stringify({ customModels: own }));
-    await modelsAfterConnect({ models: ["demo/one", "demo/two"], activeModel: "demo/one" });
-    expect((await DELETE()).status).toBe(200);
-    const { customModels } = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
-    expect(customModels.map(({ model, index }) => [model, index])).toEqual(
-      expectedOrder.map((model, index) => [model, index]),
+    [
+      "own models with no index or a gap",
+      [
+        { id: "custom:mine-a", model: "mine-a" },
+        { id: "custom:mine-b", model: "mine-b", index: 4 },
+      ],
+    ],
+  ])("with %s", (_label, own) => {
+    it.each(["demo/one", ""])(
+      "disconnect puts them back (active model %j)",
+      async (activeModel) => {
+        fs.writeFileSync(settingsPath, JSON.stringify({ customModels: own }));
+        for (const models of [["demo/one"], ["demo/one", "demo/two"]]) {
+          const connected = await connect({ models, activeModel });
+          const indexes = connected.flatMap(({ index }) => index ?? []);
+          expect(new Set(indexes).size).toBe(indexes.length);
+        }
+        expect((await DELETE()).status).toBe(200);
+        expect(readModels()).toEqual(own);
+      },
     );
   });
 });

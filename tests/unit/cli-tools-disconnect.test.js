@@ -6,7 +6,9 @@ import { parseTOML, stringifyTOML } from "confbox";
 import * as cline from "../../src/app/api/cli-tools/cline-settings/route.js";
 import * as codex from "../../src/app/api/cli-tools/codex-settings/route.js";
 import * as kilo from "../../src/app/api/cli-tools/kilo-settings/route.js";
-import { vscodeUserDir } from "../../src/app/api/cli-tools/kilo-settings/vscodePaths.js";
+import vscodePaths from "../../cli/src/cli/utils/vscodePaths.js";
+
+const { vscodeUserDir } = vscodePaths;
 
 const REGENT_KEY = "sk-0123456789abcdef-abcdefghijklmnopqrstuvwx-89abcdef";
 const REGENT_URL = "http://localhost:20128";
@@ -20,7 +22,7 @@ const clineState = () => path.join(home, ".cline", "data", "globalState.json");
 const clineSecrets = () => path.join(home, ".cline", "data", "secrets.json");
 const codexConfig = () => path.join(home, ".codex", "config.toml");
 const codexAuth = () => path.join(home, ".codex", "auth.json");
-const recordFile = () => path.join(home, "data", "cli-tool-values.json");
+const recordFile = () => path.join(home, ".regent", "cli-tool-values.json");
 
 const isToml = (file) => file.endsWith(".toml");
 const read = (file) => {
@@ -176,7 +178,7 @@ describe("disconnecting Cline", () => {
     write(clineSecrets(), { openRouterApiKey: "mine" });
     await connect(cline);
     await disconnect(cline);
-    expect(read(clineState())).toEqual({ theme: "dark", ...defaultModes });
+    expect(read(clineState())).toEqual({ theme: "dark" });
     expect(read(clineSecrets())).toEqual({ openRouterApiKey: "mine" });
   });
 
@@ -344,7 +346,13 @@ it("records which values are Regent's under their dotted paths", async () => {
       "kilocode.customProvider.name",
       "kilocode.defaultModel",
     ],
-    [clineState()]: ["openAiBaseUrl", "openAiModelId", "planModeOpenAiModelId"],
+    [clineState()]: [
+      "actModeApiProvider",
+      "openAiBaseUrl",
+      "openAiModelId",
+      "planModeApiProvider",
+      "planModeOpenAiModelId",
+    ],
     [clineSecrets()]: ["openAiApiKey"],
     [codexConfig()]: ["agents.default_subagent_model", "model"],
   });

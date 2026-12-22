@@ -2,20 +2,10 @@ import { recogniseSetup, trackSlots } from "./ownedSlots.js";
 
 const valueAt = (config, path) => path.reduce((part, field) => part?.[field], config);
 
-function withDashboardOrigin({ headers, url }) {
-  if (headers.has("origin")) return { headers };
-  const { protocol, host } = new URL(url);
-  const publicProtocol = headers.get("x-forwarded-proto") ?? protocol.replace(":", "");
-  const publicHost = headers.get("x-forwarded-host") ?? headers.get("host") ?? host;
-  const headersWithOrigin = new Headers(headers);
-  headersWithOrigin.set("origin", `${publicProtocol}://${publicHost}`);
-  return { headers: headersWithOrigin };
-}
-
 export async function trackEndpoint({ file, config, paths, selectionSlots = [] }, request) {
   const connection = await recogniseSetup(
     { address: valueAt(config, paths.address), key: valueAt(config, paths.key) },
-    withDashboardOrigin(request),
+    request,
   );
   const endpointSlots = [
     { path: paths.address, goesWith: "address" },

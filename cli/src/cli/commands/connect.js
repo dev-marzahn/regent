@@ -40,7 +40,10 @@ Options:
   --fable|--opus|--sonnet|--haiku <model>
                          Override a Claude Code tier (default: the server's value)
   --print-env            Also print OpenAI-compatible env vars for other CLIs
-  --reset                Remove Elizabeth's Proxy settings from the selected tools and exit
+  --reset                Remove Elizabeth's Proxy settings from the selected tools and exit.
+                         Your own values stay. Name the server and its key to also
+                         remove an older setup that isn't recognised by itself:
+                         regent connect <server-url> --api-key <key> --reset
   -h, --help             Show this help
 
 Models come from the server's own CLI-tools config (set on its dashboard).
@@ -285,15 +288,22 @@ async function runConnect(argv) {
   const tools = await selectTools(opts);
 
   if (opts.reset) {
+    const server = { baseUrl: opts.url && normalizeServerUrl(opts.url), apiKey: opts.apiKey };
     let failed = 0;
+    let untouched = 0;
     for (const t of tools) {
       try {
-        const files = await t.reset();
+        const files = await t.reset(server);
+        if (files.length === 0) untouched++;
         console.log(files.length ? `✅ ${t.name}: removed ${DISPLAY_NAME} settings (${files.join(", ")})` : `• ${t.name}: nothing to reset`);
       } catch (err) {
         failed++;
         console.log(`❌ ${t.name}: ${err.message}`);
       }
+    }
+    const namesServer = server.baseUrl && server.apiKey;
+    if (untouched > 0 && !namesServer) {
+      console.log("   Still set up from an older version? Name its server: regent connect <server-url> --api-key <key> --reset");
     }
     return failed ? 1 : 0;
   }

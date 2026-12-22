@@ -6,7 +6,7 @@ import { ompCurrent } from "../currentSummary.js";
 import { DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { configErrorStatus } from "../configText.js";
-import { removeRegentCredential, setRegentCredential } from "./ompAgentDb.js";
+import ompAgentDb from "../../../../../cli/src/cli/utils/ompAgentDb.js";
 import { holdsRegentFields, removeRegentProvider, setRegentProvider } from "./ompModelsYml.js";
 import fs from "fs/promises";
 import path from "path";
@@ -14,6 +14,7 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 
+const { removeRegentCredential, setRegentCredential } = ompAgentDb;
 const { writeConfigFile, removeConfigFile } = configWriter("omp");
 
 const execAsync = promisify(exec);

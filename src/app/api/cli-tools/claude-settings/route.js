@@ -3,14 +3,10 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { claudeCurrent } from "../currentSummary.js";
-import { claimWritten } from "../ownedValues.js";
-import {
-  EXA_SERVER,
-  EXA_SLOT,
-  readOwnedClaudeValues,
-  removeSettingsValues,
-  settingsValues,
-} from "./claudeOwned.js";
+import { claimWritten, readServerIdentity } from "../ownedValues.js";
+import claudeCompact from "../../../../../cli/src/cli/utils/claudeCompact.js";
+import claudeOwned from "../../../../../cli/src/cli/utils/claudeOwned.js";
+import { getDataDir } from "@/lib/dataDir.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -18,8 +14,9 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { isValidClaudeCompactModel } from "@/shared/constants/cliTools";
-import { readCompactModel, setCompactModel } from "./claudeCompact.js";
 
+const { readCompactModel, setCompactModel } = claudeCompact;
+const { EXA_SERVER, EXA_SLOT, disconnectExa, disconnectSettings, envSlot, settingsValues } = claudeOwned;
 const { writeConfigFile } = configWriter("claude");
 
 const execAsync = promisify(exec);
@@ -61,6 +58,15 @@ const readClaudeFiles = async () => {
   return { settingsFile, settings, mcpFile, mcpConfig: mcpConfig ?? {} };
 };
 
+const readOwnedClaudeValues = (files, identity) =>
+  claudeOwned.readOwnedClaudeValues(files, { dataDir: getDataDir(), identity });
+
+const isConnected = async (settings, request) => {
+  const identity = await readServerIdentity(request);
+  const owned = claudeOwned.readOwnedSettings(getClaudeSettingsPath(), settings, { dataDir: getDataDir(), identity });
+  return ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"].some((key) => envSlot(key) in owned);
+};
+
 const writeExaServer = async (mcpFile, mcpConfig) => {
   mcpConfig.mcpServers = { ...mcpConfig.mcpServers, exa: EXA_SERVER };
   await writeConfigFile(mcpFile, JSON.stringify(mcpConfig, null, 2), {
@@ -69,8 +75,7 @@ const writeExaServer = async (mcpFile, mcpConfig) => {
 };
 
 const removeExaServer = async (mcpFile, mcpConfig) => {
-  delete mcpConfig.mcpServers.exa;
-  if (Object.keys(mcpConfig.mcpServers).length === 0) delete mcpConfig.mcpServers;
+  disconnectExa(mcpConfig);
   await writeConfigFile(mcpFile, JSON.stringify(mcpConfig, null, 2));
 };
 
@@ -109,7 +114,7 @@ const readSettings = async () => {
 };
 
 // GET - Check claude CLI and read current settings
-export async function GET() {
+export async function GET(request) {
   try {
     const isInstalled = await checkClaudeInstalled();
     
@@ -122,7 +127,7 @@ export async function GET() {
     }
 
     const settings = await readSettings();
-    const hasRegent = !!(settings?.env?.ANTHROPIC_BASE_URL);
+    const hasRegent = await isConnected(settings ?? {}, request);
     const claudeJson = await readClaudeJson();
 
     return NextResponse.json({
@@ -158,7 +163,8 @@ export async function POST(request) {
     const files = await readClaudeFiles();
     const { settingsFile, mcpFile, mcpConfig } = files;
     const currentSettings = files.settings ?? {};
-    const owned = await readOwnedClaudeValues({ ...files, settings: currentSettings }, request);
+    const identity = await readServerIdentity(request);
+    const owned = readOwnedClaudeValues({ ...files, settings: currentSettings }, identity);
     const before = settingsValues(currentSettings);
 
     // Normalize ANTHROPIC_BASE_URL to ensure /v1 suffix
@@ -231,7 +237,8 @@ export async function DELETE(request) {
   try {
     const files = await readClaudeFiles();
     const { settingsFile, settings, mcpFile, mcpConfig } = files;
-    const owned = await readOwnedClaudeValues({ ...files, settings: settings ?? {} }, request);
+    const identity = await readServerIdentity(request);
+    const owned = readOwnedClaudeValues({ ...files, settings: settings ?? {} }, identity);
     if (EXA_SLOT in owned.mcp) await removeExaServer(mcpFile, mcpConfig);
 
     if (!settings) {
@@ -241,8 +248,7 @@ export async function DELETE(request) {
       });
     }
 
-    if (settings.env) setCompactModel(settings, "");
-    removeSettingsValues(settings, owned.settings);
+    disconnectSettings(settings, owned.settings);
     await writeConfigFile(settingsFile, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({

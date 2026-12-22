@@ -5,13 +5,16 @@ import { configWriter } from "../configFile.js";
 import { clineCurrent } from "../currentSummary.js";
 import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
+import { getDataDir as getRegentDataDir } from "@/lib/dataDir.js";
 import { DISPLAY_NAME, mentionsBrand } from "@/shared/constants/brand.js";
+import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
 
+const { CLINE_SECRET_SLOTS, trackClineState } = toolSetups;
 const { writeConfigFile } = configWriter("cline");
 
 const execAsync = promisify(exec);
@@ -51,28 +54,20 @@ const readJson = async (filePath) => {
   }
 };
 
-const PROVIDER_MODES = ["actModeApiProvider", "planModeApiProvider"];
-const STATE_SLOTS = [
-  { path: ["openAiBaseUrl"], goesWith: "address" },
-  { path: ["openAiModelId"], goesWith: "address" },
-  { path: ["planModeOpenAiModelId"], goesWith: "address" },
-];
-const SECRET_SLOTS = [{ path: ["openAiApiKey"], goesWith: "key" }];
-
 const readTrackedFiles = async (request) => {
   const stateFile = getGlobalStatePath();
   const secretsFile = getSecretsPath();
   const globalState = (await readJson(stateFile)) || {};
   const secrets = (await readJson(secretsFile)) || {};
   const connection = await recogniseSetup(
-    { address: globalState.openAiBaseUrl, key: secrets.openAiApiKey },
+    { address: globalState.openAiBaseUrl, key: secrets.openAiApiKey, files: [stateFile, secretsFile] },
     request,
   );
   return {
     globalState,
     secrets,
-    trackedState: trackSlots({ file: stateFile, config: globalState, slots: STATE_SLOTS, connection }),
-    trackedSecrets: trackSlots({ file: secretsFile, config: secrets, slots: SECRET_SLOTS, connection }),
+    trackedState: trackClineState({ dataDir: getRegentDataDir(), file: stateFile, state: globalState, connection }),
+    trackedSecrets: trackSlots({ file: secretsFile, config: secrets, slots: CLINE_SECRET_SLOTS, connection }),
   };
 };
 
@@ -123,14 +118,8 @@ export async function POST(request) {
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl.slice(0, -3) : baseUrl;
 
     const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
-    globalState.actModeApiProvider = "openai";
-    globalState.planModeApiProvider = "openai";
-    globalState.openAiBaseUrl = normalizedBaseUrl;
-    globalState.openAiModelId = model;
-    globalState.planModeOpenAiModelId = model;
-    await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2), {
-      owned: trackedState.claimWritten(),
-    });
+    const owned = trackedState.connect({ baseUrl: normalizedBaseUrl, model });
+    await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2), { owned });
 
     secrets.openAiApiKey = apiKey;
     await writeConfigFile(getSecretsPath(), JSON.stringify(secrets, null, 2), {
@@ -148,13 +137,7 @@ export async function DELETE(request) {
   try {
     const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
 
-    const removed = trackedState.removeOwned();
-    if (removed.includes("openAiBaseUrl")) {
-      for (const mode of PROVIDER_MODES) {
-        if (globalState[mode] === "openai") globalState[mode] = "cline";
-      }
-    }
-    if (removed.length > 0) {
+    if (trackedState.disconnect()) {
       await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
     }
     if (trackedSecrets.removeOwned().length > 0) {

@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
+const { homeDataDir } = require("./appDir");
 const { PROVIDER_KEYS } = require("./brand");
 
 const OWNER_ONLY = 0o600;
@@ -26,8 +27,19 @@ function readRecord(dataDir) {
   }
 }
 
-function writeRecordInPlace(dataDir, text) {
-  fs.writeFileSync(recordPath(dataDir), text, { mode: OWNER_ONLY });
+const recordDirs = (dataDir) => [
+  ...new Set([homeDataDir(), dataDir].map((dir) => path.resolve(dir))),
+];
+
+const isEntry = (entry) =>
+  isObject(entry) && typeof entry.salt === "string" && isObject(entry.fingerprints);
+
+function readNewestEntry(dataDir, file) {
+  const entries = recordDirs(dataDir)
+    .map((dir) => readRecord(dir)[path.resolve(file)])
+    .filter(isEntry)
+    .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  return entries[0] ?? null;
 }
 
 function writeRecord(dataDir, record) {
@@ -39,20 +51,24 @@ function writeRecord(dataDir, record) {
     fs.renameSync(draft, recordPath(dataDir));
   } catch {
     fs.rmSync(draft, { force: true });
-    writeRecordInPlace(dataDir, text);
+    fs.writeFileSync(recordPath(dataDir), text, { mode: OWNER_ONLY });
   }
 }
 
+function replaceEntry(dir, file, entry) {
+  const { [path.resolve(file)]: previous, ...others } = readRecord(dir);
+  if (entry) writeRecord(dir, { ...others, [path.resolve(file)]: entry });
+  else if (previous) writeRecord(dir, others);
+}
+
 function updateRecord(dataDir, file, entry) {
-  const record = readRecord(dataDir);
-  const key = path.resolve(file);
-  if (!entry && !Object.hasOwn(record, key)) return;
-  if (entry) record[key] = entry;
-  else delete record[key];
-  try {
-    writeRecord(dataDir, record);
-  } catch (error) {
-    console.warn(`Could not record which tool settings are Regent's (${error.code})`);
+  const stamped = entry && { ...entry, savedAt: Date.now() };
+  for (const dir of recordDirs(dataDir)) {
+    try {
+      replaceEntry(dir, file, stamped);
+    } catch (error) {
+      console.warn(`Could not record in ${dir} which tool settings are Regent's (${error.code})`);
+    }
   }
 }
 
@@ -65,16 +81,41 @@ function fingerprint(salt, value) {
 }
 
 function readOwned(dataDir, file, values) {
-  const entry = readRecord(dataDir)[path.resolve(file)];
-  if (!isObject(entry) || typeof entry.salt !== "string" || !isObject(entry.fingerprints)) {
-    return null;
-  }
+  const entry = readNewestEntry(dataDir, file);
+  if (!entry) return null;
   return pickValues(
     values,
     (slot, value) =>
       Object.hasOwn(entry.fingerprints, slot) &&
       entry.fingerprints[slot] === fingerprint(entry.salt, value),
   );
+}
+
+function readSetupRecord(dataDir, file, { address, key, files = [file] }) {
+  const entries = files.map((setupFile) => readNewestEntry(dataDir, setupFile)).filter(Boolean);
+  const isRecorded = (value) =>
+    value !== undefined &&
+    entries.some(({ salt, fingerprints }) =>
+      Object.values(fingerprints).includes(fingerprint(salt, value)),
+    );
+  const hasAddress = isRecorded(address);
+  const hasKey = isRecorded(key);
+  return { hasAddress, hasKey, isStale: !hasAddress && !hasKey };
+}
+
+function decideOwned({ dataDir, file, values, connection, recognised }) {
+  const recorded = readOwned(dataDir, file, values);
+  if (!recorded) return recognised;
+  const { setup } = connection;
+  if (!setup) return recorded;
+  const setupRecord = readSetupRecord(dataDir, file, setup);
+  if (setupRecord.isStale) return { ...recognised, ...recorded };
+  const isRegentsPair =
+    (setupRecord.hasAddress || connection.isOwnAddress) && (setupRecord.hasKey || connection.key);
+  if (!isRegentsPair) return recorded;
+  const pairValues = [setup.address, setup.key].filter(Boolean);
+  const pair = pickValues(values, (_slot, value) => pairValues.includes(value));
+  return { ...pair, ...recorded };
 }
 
 function saveOwned(dataDir, file, owned) {
@@ -88,7 +129,7 @@ function saveOwned(dataDir, file, owned) {
 }
 
 function copyOwned(dataDir, fromFile, toFile) {
-  updateRecord(dataDir, toFile, readRecord(dataDir)[path.resolve(fromFile)]);
+  updateRecord(dataDir, toFile, readNewestEntry(dataDir, fromFile));
 }
 
 function claimWritten({ before, after, owned }) {
@@ -119,9 +160,17 @@ function isRegentAddress(address, ownAddresses) {
 
 function recogniseConnection({ address, key, ownAddresses, ownKeys }) {
   const ownsKey = typeof key === "string" && (GENERATED_KEY.test(key) || ownKeys.includes(key));
-  const ownsAddress =
-    typeof address === "string" && (ownsKey || isRegentAddress(address, ownAddresses));
-  return { address: ownsAddress, key: ownsKey };
+  const isOwnAddress = typeof address === "string" && isRegentAddress(address, ownAddresses);
+  const ownsAddress = isOwnAddress || (typeof address === "string" && ownsKey);
+  return { address: ownsAddress, key: ownsKey, isOwnAddress };
 }
 
-module.exports = { readOwned, saveOwned, copyOwned, claimWritten, recogniseConnection };
+module.exports = {
+  readOwned,
+  readSetupRecord,
+  decideOwned,
+  saveOwned,
+  copyOwned,
+  claimWritten,
+  recogniseConnection,
+};

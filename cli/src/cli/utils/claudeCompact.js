@@ -1,5 +1,4 @@
-import { CLAUDE_COMPACT_HEADER } from "@/shared/constants/cliTools";
-
+const CLAUDE_COMPACT_HEADER = "x-regent-compact-model";
 const RESTORE_KEY = "_regentCompactRestore";
 const CUSTOM_HEADERS = "ANTHROPIC_CUSTOM_HEADERS";
 const HINT_HEADERS = "CLAUDE_CODE_GATEWAY_HINT_HEADERS";
@@ -20,7 +19,7 @@ function splitCustomHeaders(env) {
   };
 }
 
-export function readCompactModel(env) {
+function readCompactModel(env) {
   return splitCustomHeaders(env).model;
 }
 
@@ -53,7 +52,9 @@ function disableCompactModel(settings) {
   delete settings[RESTORE_KEY];
 }
 
-export function setCompactModel(settings, model) {
+function setCompactModel(settings, model) {
   if (model) enableCompactModel(settings, model);
   else disableCompactModel(settings);
 }
+
+module.exports = { readCompactModel, setCompactModel };

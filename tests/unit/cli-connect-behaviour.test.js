@@ -76,11 +76,7 @@ describe("connect tool writers", () => {
     });
     expect(fs.existsSync(`${f}.bak-regent`)).toBe(true);
     await tool("claude").reset();
-    expect(readJson(f)).toEqual({
-      theme: "dark",
-      hasCompletedOnboarding: true,
-      env: { KEEP: "1" },
-    });
+    expect(readJson(f)).toEqual({ theme: "dark", env: { KEEP: "1" } });
   });
 
   it("claude reads JSON with trailing commas while preserving commas inside strings", async () => {
@@ -111,11 +107,22 @@ describe("connect tool writers", () => {
   it("droid keeps user models and puts ours first", async () => {
     const f = path.join(home, ".factory", "settings.json");
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.stringify({ customModels: [{ id: "mine", model: "m" }] }));
+    const own = {
+      customModels: [
+        { id: "mine", model: "m" },
+        { id: "mine-too", model: "n", index: 4 },
+      ],
+    };
+    fs.writeFileSync(f, JSON.stringify(own));
     await tool("droid").apply(CTX);
-    expect(readJson(f).customModels.map((m) => m.id)).toEqual(["custom:regent-0", "mine"]);
+    await tool("droid").apply(CTX);
+    expect(readJson(f).customModels.map((m) => m.id)).toEqual([
+      "custom:regent-0",
+      "mine",
+      "mine-too",
+    ]);
     await tool("droid").reset();
-    expect(readJson(f).customModels.map((m) => m.id)).toEqual(["mine"]);
+    expect(readJson(f)).toEqual(own);
   });
 
   it("serverModel extractors read the server's `current` summary (never the raw config)", async () => {
@@ -445,10 +452,11 @@ describe("connect run()", () => {
   it("clears a stale Claude tier the server no longer sets", async () => {
     const f = path.join(home, ".claude", "settings.json");
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(
-      f,
-      JSON.stringify({ env: { ANTHROPIC_DEFAULT_HAIKU_MODEL: "old/haiku", KEEP: "1" } }),
-    );
+    const earlierRun = {
+      ANTHROPIC_BASE_URL: "http://gw.test/v1",
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "old/haiku",
+    };
+    fs.writeFileSync(f, JSON.stringify({ env: { ...earlierRun, KEEP: "1" } }));
     mockServer();
     await connect.run(["http://gw.test", "--password", "x", "--tools", "claude"]);
     const env = readJson(f).env;
