@@ -5,11 +5,10 @@ import { createPortal } from "react-dom";
 import { Button } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { useClosingMotion } from "./useClosingMotion";
+import { FOCUSABLE, useOverlay } from "./useOverlay";
 
 const SIZES = { sm: "md:max-w-sm", md: "md:max-w-md", lg: "md:max-w-lg", xl: "md:max-w-xl" };
-
-const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /** Controls that open the on-screen keyboard when focused. */
 const TEXT_ENTRY =
@@ -47,29 +46,7 @@ export function initialFocus(panel: HTMLElement, fields: boolean): HTMLElement {
   );
 }
 
-const isRendered = (el: HTMLElement) =>
-  el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
-
-/** Open dialog panels, innermost last: only the top one handles Esc / Tab, so a picker opened from a dialog neither closes its parent nor has focus pulled back into it. */
-const openStack: HTMLElement[] = [];
-
-/**
- * Modal dialog: centered card on md+, bottom sheet below md. Traps Tab focus,
- * closes on Esc / scrim click (unless `dismissible` is false), locks page scroll
- * and returns focus to whatever was focused when it opened.
- */
-export function Dialog({
-  open,
-  onClose,
-  title,
-  description,
-  footer,
-  size = "md",
-  dismissible = true,
-  className,
-  children,
-}: {
-  open: boolean;
+type DialogSurfaceProps = {
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
@@ -79,70 +56,64 @@ export function Dialog({
   dismissible?: boolean;
   className?: string;
   children?: ReactNode;
-}) {
+};
+
+/**
+ * Modal dialog: centered card on md+, bottom sheet below md. Traps Tab focus,
+ * closes on Esc / scrim click (unless `dismissible` is false), locks page scroll
+ * and returns focus to whatever was focused when it opened.
+ */
+export function Dialog({
+  open,
+  identity,
+  ...surface
+}: DialogSurfaceProps & { open: boolean; identity?: string }) {
+  const mountedId = useId();
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <DialogSurface {...surface} identity={identity ?? mountedId} />,
+    document.body,
+  );
+}
+
+function DialogSurface({
+  identity,
+  onClose,
+  title,
+  description,
+  footer,
+  size = "md",
+  dismissible = true,
+  className,
+  children,
+}: DialogSurfaceProps & { identity: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
-  const closeRef = useRef(onClose);
-  const dismissRef = useRef(dismissible);
+  const dismiss = () => {
+    if (dismissible) onClose();
+  };
+  useClosingMotion(rootRef, identity);
+  useOverlay(panelRef, dismiss);
   useEffect(() => {
-    closeRef.current = onClose;
-    dismissRef.current = dismissible;
-  });
+    if (panelRef.current) initialFocus(panelRef.current, fieldAutofocus()).focus();
+  }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const returnTo = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    if (panel) initialFocus(panel, fieldAutofocus()).focus();
-    if (panel) openStack.push(panel);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const onKey = (e: KeyboardEvent) => {
-      if (panel && openStack[openStack.length - 1] !== panel) return;
-      if (e.key === "Escape") {
-        if (e.target instanceof Element && e.target.matches("[data-owns-escape]")) return;
-        e.stopPropagation();
-        if (dismissRef.current) closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !panel) return;
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isRendered);
-      if (!items.length) {
-        e.preventDefault();
-        return;
-      }
-      const a = items[0];
-      const z = items[items.length - 1];
-      const cur = document.activeElement;
-      if (e.shiftKey && (cur === a || cur === panel)) {
-        e.preventDefault();
-        z.focus();
-      } else if (!e.shiftKey && (cur === z || !panel.contains(cur))) {
-        e.preventDefault();
-        a.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      if (panel && openStack.includes(panel)) openStack.splice(openStack.indexOf(panel), 1);
-      document.body.style.overflow = prevOverflow;
-      returnTo?.focus?.();
-    };
-  }, [open]);
-
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-4">
+  return (
+    <div
+      ref={rootRef}
+      className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-4"
+    >
       <div
         aria-hidden="true"
+        data-overlay-part
         className="fade-in absolute inset-0 bg-scrim backdrop-blur-sm"
-        onClick={() => dismissible && onClose()}
+        onClick={dismiss}
       />
       <div
         ref={panelRef}
+        data-overlay-part
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -187,8 +158,7 @@ export function Dialog({
           </div>
         )}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 

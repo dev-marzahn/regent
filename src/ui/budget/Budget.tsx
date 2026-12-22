@@ -377,6 +377,7 @@ export function BudgetDialog({
   return (
     <Dialog
       open
+      identity="budget"
       onClose={onClose}
       title={title}
       size="lg"

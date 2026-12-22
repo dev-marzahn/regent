@@ -1,16 +1,11 @@
 "use client";
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { useClosingMotion } from "./useClosingMotion";
+import { useOverlay, usePressOutside } from "./useOverlay";
 
 type Side = "right" | "bottom-end" | "bottom-start";
 
@@ -24,26 +19,34 @@ function place(anchor: DOMRect, side: Side): React.CSSProperties {
  * Floating panel anchored to a trigger, rendered in a portal so it escapes
  * overflow clipping (e.g. the scrolling icon rail). Closes on outside click / Esc.
  */
-export function Popover({
-  open,
-  onClose,
-  anchorRef,
-  side = "right",
-  className,
-  children,
-}: {
-  open: boolean;
+export function Popover({ open, ...surface }: PopoverSurfaceProps & { open: boolean }) {
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(<PopoverSurface {...surface} />, document.body);
+}
+
+type PopoverSurfaceProps = {
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
   side?: Side;
   className?: string;
   children: ReactNode;
-}) {
+};
+
+function PopoverSurface({
+  onClose,
+  anchorRef,
+  side = "right",
+  className,
+  children,
+}: PopoverSurfaceProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<React.CSSProperties>({});
+  useClosingMotion(panelRef, anchorRef);
+  useOverlay(panelRef, onClose, anchorRef);
+  usePressOutside(panelRef, onClose, anchorRef);
 
   useLayoutEffect(() => {
-    if (!open || !anchorRef.current) return;
+    if (!anchorRef.current) return;
     let s = place(anchorRef.current.getBoundingClientRect(), side);
     // keep inside the viewport vertically
     const h = panelRef.current?.offsetHeight ?? 0;
@@ -56,37 +59,20 @@ export function Popover({
     if (typeof s.left === "number" && s.left + w > window.innerWidth - 8)
       s = { left: Math.max(8, window.innerWidth - w - 8), top: s.top };
     setStyle({ ...s, maxWidth: "calc(100vw - 16px)" });
-  }, [open, side, anchorRef]);
+  }, [side, anchorRef]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (panelRef.current?.contains(t) || anchorRef.current?.contains(t)) return;
-      onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose, anchorRef]);
-
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
+  return (
     <div
       ref={panelRef}
+      data-overlay-part
       style={style}
       className={cn(
-        "fixed z-[90] min-w-52 overflow-hidden rounded-xl border border-border bg-surface py-1 text-[13px] shadow-elev fade-in",
+        "fixed z-[100] min-w-52 overflow-hidden rounded-xl border border-border bg-surface py-1 text-[13px] shadow-elev fade-in",
         className,
       )}
     >
       {children}
-    </div>,
-    document.body,
+    </div>
   );
 }
 

@@ -292,6 +292,7 @@ function NameDialog({
   return (
     <Dialog
       open
+      identity="combo-name"
       onClose={onClose}
       title={title}
       size="sm"

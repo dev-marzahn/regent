@@ -17,7 +17,7 @@ export function RailTooltip({ label, children }: { label: ReactNode; children: R
     <div
       onMouseEnter={(e) => show(e.currentTarget)}
       onMouseLeave={() => setPos(null)}
-      onFocus={(e) => show(e.currentTarget)}
+      onFocus={(e) => e.target.matches(":focus-visible") && show(e.currentTarget)}
       onBlur={() => setPos(null)}
       onClick={() => setPos(null)}
     >

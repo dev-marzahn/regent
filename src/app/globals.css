@@ -2,6 +2,10 @@
 @import "tailwindcss" source("../../");
 @import "./fonts.css";
 @import "./elizabeth.css";
+@import "../ui/overlay.css";
+@import "../ui/popover.css";
+@import "../ui/dialog.css";
+@import "../ui/snackbar.css";
 @import "../ui/states.css";
 @import "../ui/button.css";
 @import "../ui/field.css";

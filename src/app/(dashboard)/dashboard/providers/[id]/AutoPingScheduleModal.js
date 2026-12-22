@@ -78,6 +78,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
   return (
     <Dialog
       open={isOpen}
+      identity="auto-ping"
       onClose={onClose}
       title="Auto-ping settings"
       size="lg"
