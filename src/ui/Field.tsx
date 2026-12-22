@@ -1,11 +1,8 @@
 "use client";
 
 import {
-  Children,
   createContext,
   forwardRef,
-  Fragment,
-  isValidElement,
   useContext,
   useId,
   useImperativeHandle,
@@ -15,19 +12,29 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
-  type SelectHTMLAttributes,
+  type Ref,
   type TextareaHTMLAttributes,
 } from "react";
-import { guardActivation, guardKeyActivation } from "./activation";
-import { IconButton, ProgressArc } from "./Button";
+import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 type FieldAria = Pick<AriaAttributes, "aria-invalid" | "aria-describedby">;
+type FieldName = Pick<AriaAttributes, "aria-label" | "aria-labelledby">;
 
-const FieldContext = createContext<{ invalid: boolean; describedBy?: string }>({ invalid: false });
+const FieldContext = createContext<{ invalid: boolean; labelId?: string; describedBy?: string }>({
+  invalid: false,
+});
 
-function useFieldAria(own: FieldAria): FieldAria {
+export function useFieldName(own: FieldName): FieldName {
+  const { labelId } = useContext(FieldContext);
+  return {
+    "aria-label": own["aria-label"],
+    "aria-labelledby": own["aria-labelledby"] ?? (own["aria-label"] ? undefined : labelId),
+  };
+}
+
+export function useFieldAria(own: FieldAria): FieldAria {
   const { invalid, describedBy } = useContext(FieldContext);
   return {
     "aria-invalid": own["aria-invalid"] ?? (invalid || undefined),
@@ -37,29 +44,21 @@ function useFieldAria(own: FieldAria): FieldAria {
 
 const isAriaInvalid = (value: AriaAttributes["aria-invalid"]) => value === true || value === "true";
 
-function hasSelectOptions(children: ReactNode): boolean {
-  return Children.toArray(children).some(
-    (child) =>
-      isValidElement<{ children?: ReactNode }>(child) &&
-      (child.type === Fragment || child.type === "optgroup"
-        ? hasSelectOptions(child.props.children)
-        : true),
-  );
-}
-
-function FieldBox({
+export function FieldBox({
+  ref,
   className,
   invalid,
   trailing,
   children,
 }: {
+  ref?: Ref<HTMLSpanElement>;
   className?: string;
   invalid?: AriaAttributes["aria-invalid"];
   trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <span className={cn(inputClass, className)}>
+    <span ref={ref} className={cn(inputClass, className)}>
       {children}
       {isAriaInvalid(invalid) && (
         <Icon name="error" size={20} className="shrink-0 text-danger-text" />
@@ -82,16 +81,21 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const labelId = useId();
   const supportId = useId();
   const support = error || hint;
   const [lastSupport, setLastSupport] = useState(support);
   if (support && support !== lastSupport) setLastSupport(support);
   const visibleSupport = support ?? lastSupport;
   return (
-    <FieldContext value={{ invalid: Boolean(error), describedBy: support ? supportId : undefined }}>
+    <FieldContext
+      value={{ invalid: Boolean(error), labelId, describedBy: support ? supportId : undefined }}
+    >
       <div className={cn("ui-field grid min-w-0 content-start text-start", className)}>
         <label className="ui-field-control">
-          <span className="ui-field-label">{label}</span>
+          <span id={labelId} className="ui-field-label">
+            {label}
+          </span>
           {children}
         </label>
         <span
@@ -153,61 +157,6 @@ export const Textarea = forwardRef<
         className={cn("ui-field-slot", mono && "font-mono")}
         placeholder={placeholder || " "}
       />
-    </FieldBox>
-  );
-});
-
-export const Select = forwardRef<
-  HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement> & { loading?: boolean; placeholder?: string }
->(function Select(
-  { className, children, disabled, loading, placeholder, onClick, onKeyDown, ...rest },
-  ref,
-) {
-  const aria = useFieldAria(rest);
-  const waiting = loading || !hasSelectOptions(children);
-  const unavailable = Boolean(disabled || waiting);
-  const options = waiting ? (
-    <option value="">{loading ? "Loading options" : "Nothing to choose yet"}</option>
-  ) : (
-    <>
-      {placeholder && (
-        <option value="" hidden>
-          {placeholder}
-        </option>
-      )}
-      {children}
-    </>
-  );
-  return (
-    <FieldBox
-      className={className}
-      invalid={aria["aria-invalid"]}
-      trailing={
-        loading ? (
-          <ProgressArc spinning />
-        ) : (
-          <Icon name="expand_more" size={20} className="pointer-events-none" />
-        )
-      }
-    >
-      <select
-        {...rest}
-        {...aria}
-        ref={ref}
-        className={cn(
-          "ui-field-slot appearance-none cursor-pointer disabled:cursor-default",
-          waiting && "whitespace-normal",
-        )}
-        disabled={unavailable}
-        aria-disabled={unavailable || undefined}
-        aria-busy={loading || undefined}
-        data-waiting={(waiting && !disabled) || undefined}
-        onClick={guardActivation(onClick)}
-        onKeyDown={guardKeyActivation(onKeyDown)}
-      >
-        {options}
-      </select>
     </FieldBox>
   );
 });

@@ -4,7 +4,8 @@ export { AddButton, BackButton, Button, IconButton, type ButtonProps } from "./B
 export { FileButton, type FileButtonProps } from "./FileButton";
 export { Switch } from "./Switch";
 export { Checkbox } from "./Checkbox";
-export { Field, Input, Select, SearchInput, Kbd, Textarea, inputClass } from "./Field";
+export { Field, Input, SearchInput, Kbd, Textarea, inputClass } from "./Field";
+export { Select } from "./Select";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { RunningLine, StatusDot, StatusLabel } from "./StatusDot";
 export { Tag } from "./Tag";

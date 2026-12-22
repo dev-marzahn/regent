@@ -3,7 +3,7 @@ import path from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { ICON_FOOTPRINT_CSS, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
@@ -16,7 +16,7 @@ const INTER_MEDIUM_B64 = fs
   .readFileSync(path.join(ROOT, "public/fonts/inter/Inter-Medium.woff2"))
   .toString("base64");
 const TEST_CSS = [
-  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}",
+  ICON_FOOTPRINT_CSS,
   `@font-face{font-family:"Inter";font-style:normal;font-weight:500;src:url(data:font/woff2;base64,${INTER_MEDIUM_B64}) format("woff2")}`,
 ].join("\n");
 

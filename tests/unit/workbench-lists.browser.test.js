@@ -1,6 +1,11 @@
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { bundleHarness, embeddedFont, launchUiBrowser } from "./helpers/uiBrowser.js";
+import {
+  bundleHarness,
+  embeddedFont,
+  ICON_FOOTPRINT_CSS,
+  launchUiBrowser,
+} from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const DASHBOARD = `${ROOT}/src/app/(dashboard)/dashboard`;
@@ -54,7 +59,6 @@ const APP_FONTS = `
     --type-body-medium-family: "Embedded Inter";
     --type-title-large-family: "Embedded Literata";
   }
-  .material-symbols-outlined { width: 1em; overflow: hidden; }
 `;
 
 let ui;
@@ -79,7 +83,7 @@ const topBarTitle = () => page.getByRole("banner").locator("h1");
 
 async function openPage(pathname, width) {
   page = await ui.openPage('<div id="root"></div>', {
-    extraCss: APP_FONTS,
+    extraCss: `${APP_FONTS}${ICON_FOOTPRINT_CSS}`,
     contextOptions: { viewport: { width, height: 800 }, reducedMotion: "reduce" },
   });
   await page.addScriptTag({ content: harness });

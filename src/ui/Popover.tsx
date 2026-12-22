@@ -27,6 +27,9 @@ type PopoverSurfaceProps = {
   children: ReactNode;
 };
 
+export const menuSurfaceClass =
+  "ui-popover fixed z-[100] max-h-[calc(100dvh-var(--space-16))] w-max max-w-[calc(100vw-var(--space-16))] min-w-[calc(var(--space-32)*6)] overflow-y-auto rounded-brand-lg border border-border bg-surface p-(--space-4) text-text shadow-elev outline-none";
+
 const ENTRY_ROW = new Map([
   ["ArrowDown", 0],
   ["ArrowUp", -1],
@@ -107,10 +110,7 @@ function PopoverSurface({
       tabIndex={-1}
       data-overlay-part
       onKeyDown={moveFocus}
-      className={cn(
-        "ui-popover fixed z-[100] max-h-[calc(100dvh-var(--space-16))] w-max max-w-[calc(100vw-var(--space-16))] min-w-[calc(var(--space-32)*6)] overflow-y-auto rounded-brand-lg border border-border bg-surface p-(--space-4) text-text shadow-elev outline-none",
-        className,
-      )}
+      className={cn(menuSurfaceClass, className)}
     >
       {children}
     </div>

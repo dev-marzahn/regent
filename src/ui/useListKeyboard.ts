@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
+const FIELD_OR_DIALOG =
+  "input, textarea, select, [role=combobox], [contenteditable], [role=dialog]";
+
 export interface ListKeyboardOptions {
   /** Row ids in display order. */
   order: string[];
@@ -31,7 +34,7 @@ export function useListKeyboard(opts: ListKeyboardOptions) {
       // Keys belong to an open dialog (e.g. Esc closes it), not to the workbench
       if (document.querySelector("[aria-modal=true]")) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable], [role=dialog]")) {
+      if (target?.closest(FIELD_OR_DIALOG)) {
         if (e.key === "Escape") target.blur();
         return;
       }

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { Dialog } from "@/ui/Dialog";
-import { Field, Input, Select, Textarea } from "@/ui/Field";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { Field, Input, Textarea } from "@/ui/Field";
 
 const h = React.createElement;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,101 +105,5 @@ describe("Field, Input, Textarea", () => {
     const textarea = host.querySelector("textarea");
     expect(textarea.getAttribute("aria-invalid")).toBe("false");
     expect(textarea.getAttribute("aria-describedby")).toBe("own");
-  });
-});
-
-describe("Select", () => {
-  it("renders a native select with field styling, forwards native props, and works inside a Dialog", async () => {
-    const onChange = vi.fn();
-    const onClose = vi.fn();
-    function Harness() {
-      const [val, setVal] = React.useState("b");
-      return h(
-        Dialog,
-        { open: true, onClose, title: "Settings" },
-        h(
-          Field,
-          { label: "Plan" },
-          h(
-            Select,
-            {
-              name: "plan",
-              required: true,
-              value: val,
-              onChange: (e) => {
-                onChange(e.target.value);
-                setVal(e.target.value);
-              },
-            },
-            h("option", { value: "a" }, "Alpha"),
-            h("option", { value: "b" }, "Beta"),
-          ),
-        ),
-      );
-    }
-
-    await render(h(Harness));
-    const select = document.body.querySelector('select[name="plan"]');
-    expect(select).toBeTruthy();
-    expect(select.required).toBe(true);
-    expect(select.value).toBe("b");
-    expect(select.closest(".ui-field-box").textContent).toContain("expand_more");
-
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
-    await act(async () => {
-      setter.call(select, "a");
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(onChange).toHaveBeenCalledWith("a");
-    expect(select.value).toBe("a");
-  });
-
-  it("supports an empty placeholder option and allows picking a value", async () => {
-    const onChange = vi.fn();
-    await render(
-      h(
-        Field,
-        { label: "Region" },
-        h(
-          Select,
-          { defaultValue: "", onChange: (e) => onChange(e.target.value) },
-          h("option", { value: "" }, "Choose a region…"),
-          h("option", { value: "eu" }, "Europe"),
-        ),
-      ),
-    );
-    const select = host.querySelector("select");
-    expect(select.disabled).toBe(false);
-    expect(select.value).toBe("");
-    expect(select.options[0].textContent).toBe("Choose a region…");
-
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
-    await act(async () => {
-      setter.call(select, "eu");
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(onChange).toHaveBeenCalledWith("eu");
-    expect(select.value).toBe("eu");
-  });
-
-  it("cannot be opened while loading or empty", async () => {
-    await render(
-      h(
-        "div",
-        null,
-        h(
-          Select,
-          { "aria-label": "Loading select", loading: true },
-          h("option", { value: "a" }, "A"),
-        ),
-        h(Select, { "aria-label": "Empty select" }),
-      ),
-    );
-    const [loadingSel, emptySel] = [...host.querySelectorAll("select")];
-    expect(loadingSel.disabled).toBe(true);
-    expect(loadingSel.getAttribute("aria-busy")).toBe("true");
-    expect(loadingSel.getAttribute("aria-disabled")).toBe("true");
-    expect(emptySel.disabled).toBe(true);
-    expect(emptySel.getAttribute("aria-disabled")).toBe("true");
   });
 });

@@ -1,13 +1,39 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 export const optionRowClass = ({ checked, danger }: { checked?: boolean; danger?: boolean }) =>
   cn(
-    "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large focus-visible:z-1",
+    "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large focus-visible:z-1 data-focus:z-1",
     danger && "text-danger-text",
     checked && "bg-accent-soft text-accent-text",
   );
+
+export function ListboxOption({
+  checked,
+  highlight,
+  children,
+  ...row
+}: Omit<ComponentProps<"div">, "role" | "className"> & {
+  checked: boolean;
+  highlight?: "focus" | "hover";
+}) {
+  return (
+    <div
+      {...row}
+      role="option"
+      tabIndex={-1}
+      aria-selected={checked}
+      data-focus={highlight === "focus" || undefined}
+      data-hover={highlight === "hover" || undefined}
+      className={cn(optionRowClass({ checked }), "ui-listbox-option")}
+    >
+      <OptionRowContent checked={checked} wrap>
+        {children}
+      </OptionRowContent>
+    </div>
+  );
+}
 
 export function OptionRowContent({
   icon,
@@ -15,18 +41,20 @@ export function OptionRowContent({
   detail,
   trailing,
   checked,
+  wrap,
 }: {
   icon?: string;
   children: ReactNode;
   detail?: ReactNode;
   trailing?: ReactNode;
   checked?: boolean;
+  wrap?: boolean;
 }) {
   return (
     <>
       {icon && <Icon name={icon} size={24} />}
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{children}</span>
+        <span className={cn("block", wrap ? "wrap-anywhere" : "truncate")}>{children}</span>
         {detail && <span className="block text-body-small text-text-muted">{detail}</span>}
       </span>
       {trailing}
