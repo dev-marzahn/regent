@@ -158,7 +158,14 @@ function PickerDialog({
   };
 
   return (
-    <Dialog open onClose={onClose} title={title} size="lg" className="md:h-[min(640px,80dvh)]">
+    <Dialog
+      open
+      identity="model-picker"
+      onClose={onClose}
+      title={title}
+      size="lg"
+      className="md:h-[min(640px,80dvh)]"
+    >
       <div className="sticky -top-4 z-10 -mx-5 -mt-4 bg-surface px-5 pb-2 pt-4">
         <SearchInput
           data-autofocus

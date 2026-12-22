@@ -2,14 +2,20 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "./Button";
+import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
-import { Icon } from "./Icon";
+import { useClosingMotion } from "./useClosingMotion";
+import { FOCUSABLE, useOverlay } from "./useOverlay";
 
-const SIZES = { sm: "md:max-w-sm", md: "md:max-w-md", lg: "md:max-w-lg", xl: "md:max-w-xl" };
-
-const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const SHEET_WIDTH = "w-full max-w-[calc(var(--space-32)*20)]";
+const SIZES = {
+  sm: "md:max-w-[calc(var(--space-32)*12)]",
+  md: "md:max-w-[calc(var(--space-32)*14)]",
+  lg: "md:max-w-[calc(var(--space-32)*16)]",
+  xl: "md:max-w-[calc(var(--space-32)*18)]",
+};
+const GREATEST_HEIGHT =
+  "max-h-[calc(100dvh-var(--space-32)-env(safe-area-inset-top))] md:max-h-[calc(100dvh-var(--space-32))]";
 
 /** Controls that open the on-screen keyboard when focused. */
 const TEXT_ENTRY =
@@ -47,29 +53,9 @@ export function initialFocus(panel: HTMLElement, fields: boolean): HTMLElement {
   );
 }
 
-const isRendered = (el: HTMLElement) =>
-  el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
-
-/** Open dialog panels, innermost last: only the top one handles Esc / Tab, so a picker opened from a dialog neither closes its parent nor has focus pulled back into it. */
-const openStack: HTMLElement[] = [];
-
-/**
- * Modal dialog: centered card on md+, bottom sheet below md. Traps Tab focus,
- * closes on Esc / scrim click (unless `dismissible` is false), locks page scroll
- * and returns focus to whatever was focused when it opened.
- */
-export function Dialog({
-  open,
-  onClose,
-  title,
-  description,
-  footer,
-  size = "md",
-  dismissible = true,
-  className,
-  children,
-}: {
+type DialogProps = {
   open: boolean;
+  identity?: string;
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
@@ -79,116 +65,123 @@ export function Dialog({
   dismissible?: boolean;
   className?: string;
   children?: ReactNode;
-}) {
+};
+
+type ModalProps = DialogProps & { role: "dialog" | "alertdialog"; headerAction?: ReactNode };
+
+export function Dialog(props: DialogProps) {
+  const { onClose, dismissible = true } = props;
+  return (
+    <Modal
+      {...props}
+      role="dialog"
+      headerAction={
+        <IconButton
+          icon="close"
+          label="Close"
+          onClick={onClose}
+          disabled={!dismissible}
+          className="-my-2 -me-2"
+        />
+      }
+    />
+  );
+}
+
+function Modal({ open, identity, ...surface }: ModalProps) {
+  const mountedId = useId();
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <ModalSurface {...surface} identity={identity ?? mountedId} />,
+    document.body,
+  );
+}
+
+function ModalSurface({
+  identity,
+  role,
+  onClose,
+  title,
+  headerAction,
+  description,
+  footer,
+  size = "md",
+  dismissible = true,
+  className,
+  children,
+}: Omit<ModalProps, "open" | "identity"> & { identity: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
-  const closeRef = useRef(onClose);
-  const dismissRef = useRef(dismissible);
+  const dismiss = () => {
+    if (dismissible) onClose();
+  };
+  useClosingMotion(rootRef, identity);
+  useOverlay(panelRef, dismiss);
   useEffect(() => {
-    closeRef.current = onClose;
-    dismissRef.current = dismissible;
-  });
+    if (panelRef.current) initialFocus(panelRef.current, fieldAutofocus()).focus();
+  }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const returnTo = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    if (panel) initialFocus(panel, fieldAutofocus()).focus();
-    if (panel) openStack.push(panel);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const onKey = (e: KeyboardEvent) => {
-      if (panel && openStack[openStack.length - 1] !== panel) return;
-      if (e.key === "Escape") {
-        if (e.target instanceof Element && e.target.matches("[data-owns-escape]")) return;
-        e.stopPropagation();
-        if (dismissRef.current) closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !panel) return;
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isRendered);
-      if (!items.length) {
-        e.preventDefault();
-        return;
-      }
-      const a = items[0];
-      const z = items[items.length - 1];
-      const cur = document.activeElement;
-      if (e.shiftKey && (cur === a || cur === panel)) {
-        e.preventDefault();
-        z.focus();
-      } else if (!e.shiftKey && (cur === z || !panel.contains(cur))) {
-        e.preventDefault();
-        a.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      if (panel && openStack.includes(panel)) openStack.splice(openStack.indexOf(panel), 1);
-      document.body.style.overflow = prevOverflow;
-      returnTo?.focus?.();
-    };
-  }, [open]);
-
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-4">
+  return (
+    <div
+      ref={rootRef}
+      className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-4"
+    >
       <div
         aria-hidden="true"
-        className="fade-in absolute inset-0 bg-scrim backdrop-blur-sm"
-        onClick={() => dismissible && onClose()}
+        data-overlay-part
+        className="dialog-scrim absolute inset-0 bg-scrim"
+        onClick={dismiss}
       />
       <div
         ref={panelRef}
-        role="dialog"
+        data-overlay-part
+        role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          "fade-in relative flex max-h-[88dvh] w-full flex-col overflow-hidden border border-border bg-surface text-[13px] text-text shadow-elev outline-none",
-          "rounded-t-2xl border-b-0 pb-[env(safe-area-inset-bottom)] md:rounded-2xl md:border-b md:pb-0",
+          "dialog-surface text-body-large relative flex flex-col overflow-hidden bg-surface text-text outline-none",
+          "rounded-t-brand-lg pb-[env(safe-area-inset-bottom)] md:rounded-brand-lg md:pb-0",
+          GREATEST_HEIGHT,
+          SHEET_WIDTH,
           SIZES[size],
           className,
         )}
       >
-        <div className="flex shrink-0 items-start gap-3 px-5 pb-1 pt-5">
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="font-display text-xl leading-tight tracking-tight">
-              {title}
-            </h2>
-            {description && (
-              <p id={descId} className="mt-1 text-text-muted">
-                {description}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={!dismissible}
-            aria-label="Close"
-            className="-mr-1.5 -mt-1 grid size-8 shrink-0 place-items-center max-md:size-10 rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40"
-          >
-            <Icon name="close" size={20} />
-          </button>
+        <span
+          aria-hidden="true"
+          className="mt-4 h-1 w-8 shrink-0 self-center rounded-pill bg-text-subtle md:hidden"
+        />
+        <div className="flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6">
+          <h2 id={titleId} className="text-headline-small min-w-0 flex-1 wrap-anywhere">
+            {title}
+          </h2>
+          {headerAction}
         </div>
-        {children != null && (
-          <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {children}
-          </div>
-        )}
+        <div
+          data-dialog-body
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-3 last:pb-6"
+        >
+          {description && (
+            <p
+              id={descId}
+              className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
+            >
+              {description}
+            </p>
+          )}
+          {children}
+        </div>
         {footer && (
-          <div className="flex shrink-0 flex-col-reverse gap-2 px-5 pb-5 pt-2 md:flex-row md:items-center md:justify-end [&>button]:justify-center">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-6 pb-6 pt-2">
             {footer}
           </div>
         )}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
@@ -220,7 +213,8 @@ export function ConfirmDialog({
   loading?: boolean;
 }) {
   return (
-    <Dialog
+    <Modal
+      role="alertdialog"
       open={open}
       onClose={onClose}
       title={title}
@@ -229,7 +223,7 @@ export function ConfirmDialog({
       dismissible={!loading}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={loading} data-autofocus>
+          <Button variant="ghost" onClick={onClose} disabled={loading} data-autofocus>
             {cancelText}
           </Button>
           <Button variant={variant} onClick={onConfirm} loading={loading} icon={confirmIcon}>

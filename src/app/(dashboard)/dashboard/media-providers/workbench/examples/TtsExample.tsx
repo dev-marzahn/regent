@@ -561,7 +561,7 @@ function LanguagePicker({
       )
     : languages;
   return (
-    <Dialog open onClose={onClose} title="Choose a language">
+    <Dialog open identity="tts-language" onClose={onClose} title="Choose a language">
       <SearchInput
         data-autofocus
         value={q}

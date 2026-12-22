@@ -123,9 +123,9 @@
       { "click": "button[type=submit]" },
       { "waitFor": "button:has-text('Rotate key')" },
       { "click": "button:has-text('Rotate key')" },
-      { "waitFor": "[role=dialog]" }
+      { "waitFor": "[role=alertdialog]" }
     ],
-    "selector": "[role=dialog]"
+    "selector": "[role=alertdialog]"
   },
   {
     "name": "playground-model-picker",

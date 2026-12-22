@@ -2,152 +2,178 @@
 
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
-  useState,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
+import { guardActivation } from "./activation";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { useAnchoredPlacement, type Placement } from "./useAnchoredPlacement";
+import { useClosingMotion } from "./useClosingMotion";
+import { useOverlay, usePressOutside } from "./useOverlay";
 
-type Side = "right" | "bottom-end" | "bottom-start";
-
-function place(anchor: DOMRect, side: Side): React.CSSProperties {
-  if (side === "right") return { left: anchor.right + 8, top: anchor.top };
-  if (side === "bottom-start") return { left: anchor.left, top: anchor.bottom + 6 };
-  return { right: window.innerWidth - anchor.right, top: anchor.bottom + 6 };
-}
-
-/**
- * Floating panel anchored to a trigger, rendered in a portal so it escapes
- * overflow clipping (e.g. the scrolling icon rail). Closes on outside click / Esc.
- */
-export function Popover({
-  open,
-  onClose,
-  anchorRef,
-  side = "right",
-  className,
-  children,
-}: {
-  open: boolean;
+type PopoverSurfaceProps = {
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
-  side?: Side;
+  side?: Extract<Placement, "right" | "bottom-end" | "bottom-start">;
   className?: string;
   children: ReactNode;
-}) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [style, setStyle] = useState<React.CSSProperties>({});
+};
 
+export function Popover({ open, ...surface }: PopoverSurfaceProps & { open: boolean }) {
+  const { anchorRef } = surface;
   useLayoutEffect(() => {
-    if (!open || !anchorRef.current) return;
-    let s = place(anchorRef.current.getBoundingClientRect(), side);
-    // keep inside the viewport vertically
-    const h = panelRef.current?.offsetHeight ?? 0;
-    if (typeof s.top === "number" && s.top + h > window.innerHeight - 8)
-      s.top = Math.max(8, window.innerHeight - h - 8);
-    // ...and horizontally: on narrow screens a wide menu would spill off the left/right edge
-    const w = Math.min(panelRef.current?.offsetWidth ?? 0, window.innerWidth - 16);
-    if (typeof s.right === "number" && window.innerWidth - s.right - w < 8)
-      s = { left: 8, top: s.top };
-    if (typeof s.left === "number" && s.left + w > window.innerWidth - 8)
-      s = { left: Math.max(8, window.innerWidth - w - 8), top: s.top };
-    setStyle({ ...s, maxWidth: "calc(100vw - 16px)" });
-  }, [open, side, anchorRef]);
+    anchorRef.current?.setAttribute("aria-haspopup", "menu");
+    anchorRef.current?.setAttribute("aria-expanded", String(open));
+  }, [anchorRef, open]);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(<PopoverSurface {...surface} />, document.body);
+}
+
+const itemsOf = (menu: HTMLElement) => [
+  ...menu.querySelectorAll<HTMLElement>("[role^='menuitem']"),
+];
+
+function nextIndex(key: string, index: number, length: number) {
+  if (key === "ArrowDown") return (index + 1) % length;
+  if (key === "ArrowUp") return index <= 0 ? length - 1 : index - 1;
+  if (key === "Home") return 0;
+  if (key === "End") return length - 1;
+  return null;
+}
+
+function moveFocus(e: KeyboardEvent<HTMLElement>) {
+  e.stopPropagation();
+  const items = itemsOf(e.currentTarget);
+  const current = items.findIndex((item) => item === document.activeElement);
+  const next = nextIndex(e.key, current, items.length);
+  if (next === null) return;
+  e.preventDefault();
+  items[next]?.focus();
+}
+
+function PopoverSurface({
+  onClose,
+  anchorRef,
+  side = "bottom-end",
+  className,
+  children,
+}: PopoverSurfaceProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerId = useId();
+  useAnchoredPlacement(panelRef, anchorRef, side);
+  useClosingMotion(panelRef, anchorRef);
+  useOverlay(panelRef, onClose, anchorRef);
+  usePressOutside(panelRef, onClose, anchorRef);
 
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (panelRef.current?.contains(t) || anchorRef.current?.contains(t)) return;
-      onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose, anchorRef]);
+    const panel = panelRef.current;
+    const anchor = anchorRef.current;
+    if (!panel || !anchor) return;
+    anchor.id ||= triggerId;
+    panel.setAttribute("aria-labelledby", anchor.id);
+    (itemsOf(panel)[0] ?? panel).focus({ preventScroll: true });
+  }, [anchorRef, triggerId]);
 
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
+  return (
     <div
       ref={panelRef}
-      style={style}
+      role="menu"
+      tabIndex={-1}
+      data-overlay-part
+      onKeyDown={moveFocus}
       className={cn(
-        "fixed z-[90] min-w-52 overflow-hidden rounded-xl border border-border bg-surface py-1 text-[13px] shadow-elev fade-in",
+        "ui-popover fixed z-[100] max-h-[calc(100dvh-var(--space-16))] w-max max-w-[calc(100vw-var(--space-16))] min-w-[calc(var(--space-32)*6)] overflow-y-auto rounded-brand-lg border border-border bg-surface p-(--space-4) text-text shadow-elev outline-none",
         className,
       )}
     >
       {children}
-    </div>,
-    document.body,
+    </div>
   );
 }
 
 export function MenuItem({
   icon,
   children,
+  detail,
   onClick,
   href,
   external,
   danger,
   trailing,
-  active,
+  checked,
+  disabled,
 }: {
   icon?: string;
   children: ReactNode;
+  detail?: ReactNode;
   onClick?: () => void;
   href?: string;
   external?: boolean;
   danger?: boolean;
   trailing?: ReactNode;
-  active?: boolean;
+  checked?: boolean;
+  disabled?: boolean;
 }) {
-  const cls = cn(
-    "flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors max-md:min-h-10",
-    danger ? "text-danger-text hover:bg-danger-soft" : "text-text hover:bg-surface-2",
-    active && "bg-accent-soft text-accent-text",
-  );
+  const row = {
+    role: checked === undefined ? "menuitem" : "menuitemcheckbox",
+    "aria-checked": checked,
+    "aria-disabled": disabled || undefined,
+    onClick: guardActivation(onClick),
+    className: cn(
+      "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large focus-visible:z-1",
+      danger && "text-danger-text",
+      checked && "bg-accent-soft text-accent-text",
+    ),
+  };
   const body = (
     <>
-      {icon && <Icon name={icon} size={18} className={danger || active ? "" : "text-text-muted"} />}
-      <span className="flex-1 truncate">{children}</span>
+      {icon && <Icon name={icon} size={24} />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{children}</span>
+        {detail && <span className="block text-body-small text-text-muted">{detail}</span>}
+      </span>
       {trailing}
-      {external && <Icon name="arrow_outward" size={14} className="text-text-subtle" />}
+      {external && <Icon name="arrow_outward" size={16} />}
+      {checked !== undefined && (
+        <Icon
+          name="check"
+          size={20}
+          className={cn(
+            "transition-opacity duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none",
+            !checked && "opacity-0",
+          )}
+        />
+      )}
     </>
   );
   if (href) {
     return (
-      <a
-        href={href}
-        onClick={onClick}
-        className={cls}
-        {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
-      >
+      <Link href={href} {...row} {...(external && { target: "_blank", rel: "noreferrer" })}>
         {body}
-      </a>
+      </Link>
     );
   }
   return (
-    <button type="button" onClick={onClick} className={cls}>
+    <button type="button" {...row}>
       {body}
     </button>
   );
 }
 
 export function MenuSeparator() {
-  return <div className="my-1 h-px bg-border-subtle" />;
+  return <hr className="my-(--space-4) border-border-subtle" />;
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
+    <div className="px-(--space-12) pt-(--space-8) pb-(--space-4) text-label-medium text-text-muted">
       {children}
     </div>
   );
