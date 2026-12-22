@@ -67,7 +67,7 @@ export function ManualConfigDialog({
           )}
         </div>
         {files.map((f, i) => (
-          <CodeBlock key={f.file} title={<span className="font-mono">{f.file}</span>} copy={copies[i]?.content} copyLabel={`Copy ${f.file}`} text={f.content} wrap preClassName="max-h-72" />
+          <CodeBlock inset key={f.file} title={<span className="font-mono">{f.file}</span>} copy={copies[i]?.content} copyLabel={`Copy ${f.file}`} text={f.content} wrap preClassName="max-h-72" />
         ))}
       </div>
     </Dialog>

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { LiveNumber } from "./live/LiveNumber";
+import { StatusDot } from "./StatusDot";
 
 export interface StatItem {
   label: string;
@@ -50,7 +51,7 @@ export function StatGrid({
       {items.map((s) => (
         <div
           key={s.label}
-          className={cn("min-w-0 bg-surface p-5", compactOnMobile && "max-md:p-2.5")}
+          className={cn("relative min-w-0 bg-surface p-5", compactOnMobile && "max-md:p-2.5")}
         >
           <div className="text-label-small text-text-muted">{s.label}</div>
           <div
@@ -93,19 +94,13 @@ export function InlineStat({
   const alert = tone === "danger" && Number(value) > 0;
   const body = (
     <>
-      {tone && !isMissing(value) && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-(--space-8) rounded-full",
-            alert ? "bg-danger-text" : "bg-success-text",
-          )}
-        />
-      )}
-      <b className={cn("tabular-nums text-text", alert && "text-danger-text")}>
-        <Value value={value} />
-      </b>
-      {label}
+      {tone && !isMissing(value) && <StatusDot status={alert ? "error" : "ok"} />}
+      <span className="flex items-baseline gap-(--space-6)">
+        <b className={cn("text-label-large tabular-nums text-text", alert && "text-danger-text")}>
+          <Value value={value} />
+        </b>
+        {label}
+      </span>
     </>
   );
   const cls = "flex items-center gap-1.5 whitespace-nowrap text-body-medium text-text-muted";

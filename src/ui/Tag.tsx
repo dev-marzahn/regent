@@ -29,7 +29,7 @@ export function Tag({
     <span
       title={title}
       className={cn(
-        "cf-tag inline-flex shrink-0 items-center gap-(--space-4) whitespace-nowrap rounded-tag bg-surface-2 px-(--space-6) py-(--space-2) text-label-small",
+        "cf-tag inline-flex shrink-0 items-center gap-(--space-4) whitespace-nowrap rounded-tag bg-surface-2 px-(--space-8) py-(--space-2) text-label-small",
         mono && "font-mono tabular-nums",
         TONES[tone],
         className,

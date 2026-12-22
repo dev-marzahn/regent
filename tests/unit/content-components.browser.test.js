@@ -2,12 +2,14 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { CopyButton } from "@/ui/CopyButton";
-import { EmptyState, ExpandablePanel, LinkedPanel, NoMatches } from "@/ui/Panel";
+import { Select } from "@/ui/Field";
+import { EmptyState, ExpandablePanel, LinkedPanel, NoMatches, Panel } from "@/ui/Panel";
 import { ProviderLogo } from "@/ui/ProviderLogo";
 import { Note, SettingRow, SettingRowSkeleton } from "@/ui/SettingRow";
 import { ListSkeleton } from "@/ui/Skeleton";
 import { InlineStat, StatGrid } from "@/ui/Stat";
 import { RunningLine, StatusLabel } from "@/ui/StatusDot";
+import { Switch } from "@/ui/Switch";
 import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
@@ -79,6 +81,93 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     },
   );
 
+  it.each([
+    ["no-preference", ["background-color", "border-color"]],
+    ["reduce", []],
+  ])(
+    "fades a note's box from one tone to the next, or switches it at once under reduced motion (%s)",
+    async (reducedMotion, expected) => {
+      const page = await open(
+        1440,
+        reducedMotion,
+        h(Note, { tone: "success" }, "Saved"),
+        h(Note, { tone: "danger" }, "Couldn't save"),
+      );
+      const fading = await page.evaluate(async () => {
+        await Promise.all(document.getAnimations().map((animation) => animation.finished));
+        const [note, danger] = document.querySelectorAll(".cf-note");
+        note.className = danger.className;
+        return note.getAnimations().map((animation) => animation.transitionProperty);
+      });
+      const properties = fading.map((name) => name.replace(/^border-.*-color$/, "border-color"));
+      expect(new Set(properties)).toEqual(new Set(expected));
+      await page.context().close();
+    },
+  );
+
+  const switchRow = h(
+    SettingRow,
+    { title: "Require login", hint: "Ask for a password" },
+    h(Switch, { checked: true, label: "Require login", onChange: () => {} }),
+  );
+
+  it.each([
+    [375, "a switch", "100%", switchRow, "beside"],
+    [
+      1440,
+      "a select in a 199px panel",
+      "199px",
+      h(
+        SettingRow,
+        { title: "Scope", hint: "Where the settings are written" },
+        h(Select, { "aria-label": "Scope" }, h("option", null, "This user, every project")),
+      ),
+      "below",
+    ],
+  ])(
+    "places a setting's control by the row's own room at %i: %s",
+    async (width, _name, panel, row, place) => {
+      const page = await open(
+        width,
+        "reduce",
+        h("div", { style: { width: panel } }, h(Panel, { className: "px-(--space-16)" }, row)),
+      );
+      const { text, control, frame } = await page.evaluate(() => {
+        const [textBox, controlBox] = document.querySelector(".flex-wrap").children;
+        const box = (el) => el.getBoundingClientRect().toJSON();
+        return { text: box(textBox), control: box(controlBox), frame: box(textBox.parentElement) };
+      });
+      expect(control.right).toBeLessThanOrEqual(frame.right);
+      if (place === "beside") {
+        expect(control.left).toBeGreaterThanOrEqual(text.right);
+        expect(control.top).toBeLessThan(text.bottom);
+      } else {
+        expect(control.top).toBeGreaterThanOrEqual(text.bottom);
+        expect(text.width).toBe(frame.width);
+      }
+      await page.context().close();
+    },
+  );
+
+  it("adds no page height below a live number at the end of a scrolled pane", async () => {
+    const page = await open(
+      375,
+      "reduce",
+      h(
+        "div",
+        { style: { height: "100vh", overflow: "auto" } },
+        h("div", { style: { height: "1200px" } }),
+        h(StatGrid, { items: [{ label: "Requests", value: 12 }] }),
+      ),
+    );
+    const { content, screen } = await page.evaluate(() => ({
+      content: document.documentElement.scrollHeight,
+      screen: window.innerHeight,
+    }));
+    expect(content).toBe(screen);
+    await page.context().close();
+  });
+
   it("lays the shared hover layer and focus outline over a linked panel", async () => {
     const page = await open(1440, "reduce", h(LinkedPanel, { href: "/x" }, "Providers"));
     const layers = () =>
@@ -146,15 +235,7 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
       const page = await open(
         width,
         "reduce",
-        h(
-          "div",
-          { id: "row" },
-          h(
-            SettingRow,
-            { title: "Port", hint: "Local only" },
-            h("i", { className: "block h-(--switch-height)" }),
-          ),
-        ),
+        h("div", { id: "row" }, switchRow),
         h("div", { id: "row-skeleton" }, h(SettingRowSkeleton)),
         h(ProviderLogo, { name: "OpenAI", size: "row" }),
         h(ListSkeleton, { rows: 1 }),

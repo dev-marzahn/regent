@@ -33,20 +33,22 @@
   [aria-expanded="true"] > .cf-turn {
     rotate: 0.5turn;
   }
-  .cf-fade,
+  .cf-fade {
+    transition: opacity var(--motion-effects-default-duration) var(--motion-effects-default-easing);
+  }
   .cf-note {
+    display: flex;
     transition:
       opacity var(--motion-effects-default-duration) var(--motion-effects-default-easing),
-      display var(--motion-effects-default-duration) allow-discrete;
+      display var(--motion-effects-default-duration) allow-discrete,
+      background-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
+      border-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
   }
   @starting-style {
     .cf-fade,
     .cf-note {
       opacity: 0;
     }
-  }
-  .cf-note {
-    display: flex;
   }
   .cf-note[data-open="false"] {
     display: none;
