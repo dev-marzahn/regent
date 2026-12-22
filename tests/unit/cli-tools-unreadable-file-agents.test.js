@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
+import * as cowork from "../../src/app/api/cli-tools/cowork-settings/route.js";
 import * as hermesProfiles from "../../src/app/api/cli-tools/hermes-profiles/route.js";
 import * as hermes from "../../src/app/api/cli-tools/hermes-settings/route.js";
 import * as openclaw from "../../src/app/api/cli-tools/openclaw-settings/route.js";
@@ -12,6 +13,12 @@ const SECRET = "sk-demo-next-to-the-mistake";
 const REGENT_URL = "http://localhost:20128/v1";
 const REGENT_KEY = "sk-0123456789abcdef-abcdefghijklmnopqrstuvwx-89abcdef";
 
+const APP_SUPPORT = process.platform === "darwin" ? "Library/Application Support" : ".config";
+const COWORK_ROOT = `${APP_SUPPORT}/Claude-3p`;
+const COWORK_META = `${COWORK_ROOT}/configLibrary/_meta.json`;
+const COWORK_APPLIED = `${COWORK_ROOT}/configLibrary/mine.json`;
+const COWORK_APP = `${COWORK_ROOT}/config.json`;
+const COWORK_DESKTOP = `${APP_SUPPORT}/Claude/claude_desktop_config.json`;
 const AGENT_FILE = "agents/writer/models.json";
 
 const jsonMistakes = {
@@ -72,6 +79,15 @@ const OPENCLAW = {
   mistakes: jsonMistakes,
   actions: EVERY_ACTION,
 };
+const COWORK = {
+  name: "Cowork",
+  route: cowork,
+  file: COWORK_APPLIED,
+  own: OWN_JSON,
+  mistakes: jsonMistakes,
+  actions: EVERY_ACTION,
+  setUp: () => write(COWORK_META, '{ "appliedId": "mine" }'),
+};
 const HERMES = {
   name: "Hermes",
   route: hermes,
@@ -80,7 +96,7 @@ const HERMES = {
   mistakes: yamlMistakes,
   actions: EVERY_ACTION,
 };
-const TOOLS = [OPENCODE, OPENCLAW, HERMES];
+const TOOLS = [OPENCODE, OPENCLAW, COWORK, HERMES];
 
 async function expectNothingChanges(tool, unreadableFile, actions = tool.actions) {
   const before = everyFile();
@@ -117,7 +133,8 @@ afterEach(() => {
 });
 
 describe.each(TOOLS)("$name, when its settings file can't be read", (tool) => {
-  const { file, own, mistakes } = tool;
+  const { file, own, mistakes, setUp } = tool;
+  beforeEach(() => setUp?.());
 
   it.each(Object.entries(mistakes))("leaves a file with %s alone", async (_, breakText) => {
     write(file, breakText(own));
@@ -189,6 +206,78 @@ describe("OpenClaw with an agent of its own", () => {
     expect((await disconnect(OPENCLAW)).status).toBe(200);
     expect(read(OPENCLAW.file)).not.toContain(REGENT_KEY);
     expect(fs.existsSync(inHome("agents/main/models.json"))).toBe(false);
+  });
+});
+
+describe("Cowork's files beside the applied config", () => {
+  it.each([COWORK_META, COWORK_APP, COWORK_DESKTOP])(
+    "keep all of them as they were when %s can't be read",
+    async (file) => {
+      COWORK.setUp();
+      write(COWORK_APPLIED, OWN_JSON);
+      const own = file === COWORK_META ? read(COWORK_META) : OWN_JSON;
+      for (const breakText of Object.values(jsonMistakes)) {
+        write(file, breakText(own));
+        await expectNothingChanges(COWORK, file);
+        write(file, own);
+        await connectAndBreak(COWORK, file, breakText);
+        await expectNothingChanges(COWORK, file);
+      }
+      expect(await status(COWORK)).toMatchObject({ installed: true });
+    },
+  );
+
+  it.each([COWORK_APP, COWORK_DESKTOP])(
+    "keep all of them as they were without an applied config when %s can't be read",
+    async (file) => {
+      for (const breakText of Object.values(jsonMistakes)) {
+        write(file, breakText(OWN_JSON));
+        await expectNothingChanges(COWORK, file);
+      }
+    },
+  );
+
+  it.each(["_meta.json", "mine.json"])(
+    "keep all of them as they were when %s can't be read in the first-party folder",
+    async (name) => {
+      const firstPartyLibrary = `${APP_SUPPORT}/Claude/configLibrary`;
+      write(`${firstPartyLibrary}/_meta.json`, '{ "appliedId": "mine" }');
+      write(`${firstPartyLibrary}/mine.json`, OWN_JSON);
+      const file = `${firstPartyLibrary}/${name}`;
+      const own = read(file);
+      for (const breakText of Object.values(jsonMistakes)) {
+        write(file, breakText(own));
+        await expectNothingChanges(COWORK, file);
+      }
+    },
+  );
+
+  it.each([
+    [COWORK_META, { entries: SECRET }],
+    [COWORK_APPLIED, { managedMcpServers: JSON.stringify([{ name: SECRET }]) }],
+    [COWORK_APP, { operonSkipMcpApprovals: [SECRET] }],
+  ])("keep all of them as they were when Connect can't add to %s", async (file, unexpected) => {
+    if (file !== COWORK_META) COWORK.setUp();
+    write(file, JSON.stringify(unexpected));
+    await expectNothingChanges(COWORK, file, [connect]);
+    expect((await (await connect(COWORK)).json()).error).toContain(
+      `can't add to "${Object.keys(unexpected)[0]}"`,
+    );
+  });
+
+  it("keep all of them as they were when Connect can't copy another entry", async () => {
+    const firstPartyLibrary = `${APP_SUPPORT}/Claude/configLibrary`;
+    write(`${firstPartyLibrary}/_meta.json`, '{ "appliedId": "mine" }');
+    write(`${firstPartyLibrary}/mine.json`, OWN_JSON);
+    const other = `${firstPartyLibrary}/other.json`;
+    fs.symlinkSync(inHome("gone.json"), inHome(other));
+    await expectNothingChanges(COWORK, other, [connect]);
+  });
+
+  it("connect when all of them are empty", async () => {
+    for (const file of [COWORK_META, COWORK_APP, COWORK_DESKTOP]) write(file, "");
+    expect((await connect(COWORK)).status).toBe(200);
+    expect(await status(COWORK)).toMatchObject({ installed: true, hasRegent: true });
   });
 });
 
