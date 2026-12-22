@@ -75,11 +75,11 @@ async function backup(toolId, filePath) {
 
 // Write `data`, backing up the previous content. New files are 0600; an existing file
 // keeps at most its owner read/write bits (tightened, never loosened).
-export async function writeConfigFile(toolId, filePath, data, { owned = {} } = {}) {
+export async function writeConfigFile(toolId, filePath, data, { owned = {}, replaced } = {}) {
   const before = await statOrNull(filePath);
   await backup(toolId, filePath);
   await fs.writeFile(filePath, data, { mode: SECRET_MODE });
-  saveOwned(filePath, owned);
+  saveOwned(filePath, owned, replaced);
   await fs.chmod(filePath, before ? before.mode & SECRET_MODE : SECRET_MODE);
 }
 

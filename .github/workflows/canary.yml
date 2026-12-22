@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   version:
-    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@102.0.0
+    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@103.0.0
 
   image:
     needs: version
@@ -30,7 +30,7 @@ jobs:
     needs: [version, image]
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@102.0.0
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@103.0.0
     with:
       channel: canary
       built-version: ${{ needs.version.outputs.version }}

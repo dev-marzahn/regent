@@ -3,15 +3,17 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { jcodeCurrent } from "../currentSummary.js";
+import { removeSlot } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { dotenvString, configErrorStatus } from "../configText.js";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { exec } from "child_process";
-import { promisify } from "util";
+import { isDeepStrictEqual, promisify } from "util";
 import { parseTOML, stringifyTOML } from "confbox";
-import { DISPLAY_NAME, PROVIDER_KEY, LEGACY_PROVIDER_KEY, PROVIDER_KEYS, pickProvider, deleteProviderKeys } from "@/shared/constants/brand.js";
+import { removeTableTree, withFinalNewline } from "@/lib/tomlTables.js";
+import { DISPLAY_NAME, PROVIDER_KEY, LEGACY_PROVIDER_KEY, PROVIDER_KEYS, pickProvider } from "@/shared/constants/brand.js";
 
 const { writeConfigFile, removeConfigFile } = configWriter("jcode");
 
@@ -30,13 +32,6 @@ const getProviderEnvPath = (key = PROVIDER_KEY) => {
   return path.join(configDir, "jcode", envFileName(key));
 };
 
-// Remove the legacy env file (only our own key lived there); ignore if absent.
-const removeLegacyProviderEnv = async () => {
-  try {
-    await removeConfigFile(getProviderEnvPath(LEGACY_PROVIDER_KEY));
-  } catch { /* not present */ }
-};
-
 const checkJcodeInstalled = async () => {
   try {
     const isWindows = os.platform() === "win32";
@@ -53,98 +48,116 @@ const checkJcodeInstalled = async () => {
   }
 };
 
-const readConfig = async () => {
+const readConfigToml = async () => {
   try {
-    const configPath = getConfigPath();
-    const content = await fs.readFile(configPath, "utf-8");
-    return parseTOML(content);
-  } catch (error) {
-    return { providers: {} };
+    return await fs.readFile(getConfigPath(), "utf-8");
+  } catch {
+    return "";
   }
 };
 
-const hasRegentConfig = (config) => {
-  if (!config || !config.providers) return false;
-
-  const providers = config.providers;
-
-  if (pickProvider(providers)) return true;
-
-  for (const [name, provider] of Object.entries(providers)) {
-    if (provider.base_url && provider.base_url.includes("localhost:20128")) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const writeConfig = async (config) => {
-  const configPath = getConfigPath();
-  const content = stringifyTOML(config);
-  await writeConfigFile(configPath, content);
-};
-
-const readProviderEnv = async () => {
+const parseConfig = (toml) => {
   try {
-    const envPath = getProviderEnvPath();
-    const content = await fs.readFile(envPath, "utf-8");
-    const env = {};
-
-    for (const line of content.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-
-      const eqIndex = trimmed.indexOf("=");
-      if (eqIndex > 0) {
-        const key = trimmed.slice(0, eqIndex).trim();
-        let value = trimmed.slice(eqIndex + 1).trim();
-
-        if ((value.startsWith('"') && value.endsWith('"')) ||
-            (value.startsWith("'") && value.endsWith("'"))) {
-          value = value.slice(1, -1);
-        }
-
-        env[key] = value;
-      }
-    }
-
-    return env;
+    return parseTOML(toml);
   } catch {
     return {};
   }
 };
 
-const writeProviderEnv = async (env) => {
-  const envPath = getProviderEnvPath();
-  let content = "# jcode provider environment variables\n";
+const withoutRegentTables = (toml) =>
+  PROVIDER_KEYS.reduce((text, key) => removeTableTree(text, ["providers", key]), toml);
 
-  for (const [key, value] of Object.entries(env)) {
-    content += `${key}=${dotenvString(value, key)}\n`;
+const parseWithoutRegent = (toml) => {
+  const config = parseConfig(toml);
+  for (const key of PROVIDER_KEYS) removeSlot(config, ["providers", key]);
+  return config;
+};
+
+const withProviders = (config) => ({ providers: {}, ...config });
+
+const isTextOf = (config, toml) => {
+  try {
+    return isDeepStrictEqual(withProviders(parseTOML(toml)), withProviders(config));
+  } catch {
+    return false;
   }
+};
 
-  await writeConfigFile(envPath, content);
+const keepTextIfSame = (toml, config) => (isTextOf(config, toml) ? toml : stringifyTOML(config));
+
+const disconnectedToml = (toml) =>
+  keepTextIfSame(withoutRegentTables(toml), parseWithoutRegent(toml));
+
+const connectedToml = (toml, provider) => {
+  const own = parseWithoutRegent(toml);
+  const regent = stringifyTOML({ providers: { [PROVIDER_KEY]: provider } });
+  return keepTextIfSame(`${withFinalNewline(withoutRegentTables(toml))}\n${regent}`, {
+    ...own,
+    providers: { ...own.providers, [PROVIDER_KEY]: provider },
+  });
+};
+
+const readProviderEnv = async (key) => {
+  try {
+    return await fs.readFile(getProviderEnvPath(key), "utf-8");
+  } catch (error) {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  }
+};
+
+const EARLIER_ENV_HEADER = "# jcode provider environment variables";
+const assignmentOf = (name) => `[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*`;
+const REGENT_ASSIGNMENT = `${assignmentOf(`(?:${PROVIDER_KEYS.map(envVarName).join("|")})`)}.*`;
+
+const hasKeyIn = (env) => new RegExp(`^${assignmentOf(envVarName())}["']?[^\\s"'#]`, "m").test(env);
+const hasRegentLine = (env) => new RegExp(`^${REGENT_ASSIGNMENT}`, "m").test(env);
+const withoutRegentLines = (env) =>
+  env.replace(new RegExp(`^(?:${EARLIER_ENV_HEADER}|${REGENT_ASSIGNMENT})(?:\\r?\\n|$)`, "gm"), "");
+
+const removeFromConfig = async () => {
+  const toml = await readConfigToml();
+  if (!pickProvider(parseConfig(toml).providers)) return [];
+  return [{ file: getConfigPath(), content: disconnectedToml(toml) }];
+};
+
+const removeFromEnv = async (key) => {
+  const env = await readProviderEnv(key);
+  if (!hasRegentLine(env)) return [];
+  return [{ file: getProviderEnvPath(key), content: withoutRegentLines(env) }];
+};
+
+const planDisconnect = async () =>
+  (await Promise.all([removeFromConfig(), ...PROVIDER_KEYS.map(removeFromEnv)])).flat();
+
+const applyChanges = async (changes) => {
+  for (const { file, content } of changes) {
+    if (content.trim()) await writeConfigFile(file, content);
+    else await removeConfigFile(file);
+  }
 };
 
 export async function GET() {
-  const isInstalled = await checkJcodeInstalled();
+  try {
+    const isInstalled = await checkJcodeInstalled();
 
-  if (!isInstalled) {
+    if (!isInstalled) {
+      return NextResponse.json({
+        installed: false,
+        message: "jcode not installed. Install via: curl -fsSL https://raw.githubusercontent.com/1jehuang/jcode/master/scripts/install.sh | bash",
+      });
+    }
+
     return NextResponse.json({
-      installed: false,
-      message: "jcode not installed. Install via: curl -fsSL https://raw.githubusercontent.com/1jehuang/jcode/master/scripts/install.sh | bash",
+      installed: true,
+      hasRegent: (await planDisconnect()).length > 0,
+      current: jcodeCurrent(parseConfig(await readConfigToml()), hasKeyIn(await readProviderEnv())),
+      configPath: getConfigPath(),
     });
+  } catch (error) {
+    console.error("Error checking jcode settings:", error);
+    return NextResponse.json({ error: "Failed to check jcode settings" }, { status: configErrorStatus(error) });
   }
-
-  const config = await readConfig();
-  const hasRegent = hasRegentConfig(config);
-
-  return NextResponse.json({
-    installed: true,
-    hasRegent,
-    current: jcodeCurrent(config, Boolean((await readProviderEnv())[envVarName()])),
-    configPath: getConfigPath(),
-  });
 }
 
 export async function POST(request) {
@@ -163,14 +176,7 @@ export async function POST(request) {
       ? baseUrl
       : `${baseUrl}/v1`;
 
-    let config = await readConfig();
-
-    if (!config.providers) {
-      config.providers = {};
-    }
-
-    delete config.providers[LEGACY_PROVIDER_KEY];
-    config.providers[PROVIDER_KEY] = {
+    const content = connectedToml(await readConfigToml(), {
       type: "openai-compatible",
       base_url: normalizedBaseUrl,
       auth: "bearer",
@@ -178,22 +184,21 @@ export async function POST(request) {
       env_file: envFileName(),
       default_model: models && models.length > 0 ? models[0] : "cc/claude-opus-4-7",
       requires_api_key: true,
-    };
+    });
 
     const configDir = getJcodeConfigDir();
     await fs.mkdir(configDir, { recursive: true });
 
-    await writeConfig(config);
+    await writeConfigFile(getConfigPath(), content);
 
     const xdgConfigDir = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
     const jcodeConfigDir = path.join(xdgConfigDir, "jcode");
     await fs.mkdir(jcodeConfigDir, { recursive: true });
 
-    const env = await readProviderEnv();
-    delete env[envVarName(LEGACY_PROVIDER_KEY)];
-    env[envVarName()] = apiKey;
-    await writeProviderEnv(env);
-    await removeLegacyProviderEnv();
+    const ownLines = withoutRegentLines(await readProviderEnv()).replace(/[^\n]$/, "$&\n");
+    const keyLine = `${envVarName()}=${dotenvString(apiKey, envVarName())}\n`;
+    await writeConfigFile(getProviderEnvPath(), `${ownLines}${keyLine}`);
+    await applyChanges(await removeFromEnv(LEGACY_PROVIDER_KEY));
 
     return NextResponse.json({
       success: true,
@@ -211,20 +216,7 @@ export async function POST(request) {
 
 export async function DELETE() {
   try {
-    const config = await readConfig();
-
-    if (!config.providers) {
-      return NextResponse.json({ success: true, message: "No configuration to remove" });
-    }
-
-    deleteProviderKeys(config.providers);
-
-    await writeConfig(config);
-
-    const env = await readProviderEnv();
-    for (const key of PROVIDER_KEYS) delete env[envVarName(key)];
-    await writeProviderEnv(env);
-    await removeLegacyProviderEnv();
+    await applyChanges(await planDisconnect());
 
     return NextResponse.json({
       success: true,

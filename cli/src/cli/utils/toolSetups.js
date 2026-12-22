@@ -1,4 +1,5 @@
-const { PROVIDER_KEYS, deleteProviderKeys, pickProvider } = require("./brand");
+const { isDeepStrictEqual } = require("node:util");
+const { PROVIDER_KEYS, deleteProviderKeys, hasProviderPrefix, pickProvider } = require("./brand");
 const { removeSlot, trackSlots } = require("./ownedSlots");
 
 const KILO_ENTRY = "openai-compatible";
@@ -94,7 +95,54 @@ function disconnectCodexConfig(config, tracked) {
   for (const key of PROVIDER_KEYS) removeSlot(config, ["model_providers", key]);
 }
 
+const OPENCODE_EXPLORER_ROLE = {
+  description: "Fast explorer subagent for codebase exploration",
+  mode: "subagent",
+};
+const OPENCODE_MODEL = {
+  path: ["model"],
+  goesWith: "address",
+  couldBeRegents: (model) => model === "",
+  isRegents: hasProviderPrefix,
+  restores: true,
+};
+const OPENCODE_EXPLORER_MODEL = {
+  path: ["agent", "explorer", "model"],
+  isRegents: hasProviderPrefix,
+  restores: true,
+};
+
+function trackOpencode({ dataDir, file, config }) {
+  const connection = { address: pickProvider(config.provider) !== undefined };
+  const slots = [OPENCODE_MODEL, OPENCODE_EXPLORER_MODEL];
+  const tracked = trackSlots({ dataDir, file, config, slots, connection });
+  const clearModel = () => tracked.removeOwned([OPENCODE_MODEL]);
+  const removeExplorer = () => {
+    const removed = tracked.removeOwned([OPENCODE_EXPLORER_MODEL]);
+    const isRegentsRole = isDeepStrictEqual(config.agent?.explorer, OPENCODE_EXPLORER_ROLE);
+    if (removed.length > 0 && isRegentsRole) removeSlot(config, ["agent", "explorer"]);
+  };
+  return {
+    clearModel,
+    removeExplorer,
+    selectModels({ model, explorerModel }) {
+      if (model) config.model = model;
+      if (explorerModel) {
+        const explorer = config.agent?.explorer ?? OPENCODE_EXPLORER_ROLE;
+        config.agent = { ...config.agent, explorer: { ...explorer, model: explorerModel } };
+      }
+    },
+    disconnect() {
+      clearModel();
+      removeExplorer();
+      for (const key of PROVIDER_KEYS) removeSlot(config, ["provider", key]);
+    },
+    claims: () => ({ owned: tracked.claimWritten(), replaced: tracked.claimReplaced() }),
+  };
+}
+
 module.exports = {
+  trackOpencode,
   KILO_ENTRY,
   KILO_VSCODE_ENTRY,
   KILO_AUTH,
