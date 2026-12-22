@@ -33,7 +33,7 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 - **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). `size` is `sm` (XS; the default), `md` (S) or `lg` (M). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
 - **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle.
 - **`CopyButton`**: `value` to copy, `label` for its name, `size` as on `Button`.
-- **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`.
+- **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`. For an on/off setting in a `SettingRow`, use a [switch row](#settings-rows).
 - **`FilterChip`** has three modes: a toggle (`selected`), a clearable filter (`onClear`) or a picker (`picker`, with `expanded` while its list is open).
 - **`AddButton`**: creates the first or next item of a collection. Put the verb and item in `children` ("Add proxy pool"). `size` is `S` (the default) or `M`. In a workbench list, use [`ListAddRow`](#workbench-list--detail).
 - **`BackButton`**: `destination` names where it goes ("All providers"). It is the visible label, and the accessible name is "Back to All providers". `iconOnly` leaves only the arrow and keeps that name. Navigate in `onClick`. `WorkbenchDetail` brings its own back button.
@@ -77,8 +77,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 ### Facts and figures
 
 - **`Tag`**: a compact fact. `tone` is `neutral` (the default), `accent`, `success`, `warning`, `danger`, `info`, `paused` or `solid-danger`. `mono` is for codes and numbers.
-- **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. `compactOnMobile` tightens a `StatGrid` for drawers and narrow panels.
+- **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. Give each `StatGrid` cell at least 152px, which fits six digits; a narrower cell can cut its value. `compactOnMobile` is for drawers and narrow panels: below `md` it tightens the cells, shrinks the value and its `sub` line, and ends either with an ellipsis when it is too long.
 - **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. `name` is the alternative text, and its first letter replaces a missing or failed image.
+- **Dark logos:** in dark, the bundled icons listed in `DARK_MARKS_ON_CLEAR_GROUND` (`ProviderLogo.tsx`) get a light backing at every size. Add a new icon from `public/providers/` when at least 40% of its square is clear and at least two thirds of its mark has less than 3:1 contrast with the dark `--surface`. `tests/unit/provider-logo.browser.test.js` fails when the list and the icons disagree. Custom icons never get the backing.
 - **`CodeBlock`**: a panel of its own. Pass `inset` when it sits inside another panel, a dialog or a drawer. `text` is the code and `copy` the string its copy button copies. `wrap` breaks long lines instead of scrolling. Screen readers hear `label`, or `title` when that is a string.
 
 ### Notes and empty states
@@ -172,7 +173,8 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 └────┴──────────────────────────────────────────────┘
 ```
 
-- **Rail** (`Rail.tsx`, md+): logo, navigation groups, theme toggle and account menu. Look in the menu for the version and available updates. Below `md`, open the labeled drawer (`MobileNav.tsx`) from the top bar.
+- **Rail** (`Rail.tsx`, md+): logo, navigation groups, theme toggle and account menu. Look in the menu for the version and available updates. A pill marks the current page's entry and slides when the reader moves to another entry in the navigation groups. On Settings, the account button has its own pill, which appears without a slide.
+- **Drawer** (`MobileNav.tsx`, below `md`): the top bar's menu button opens the labeled navigation, with Settings, the theme toggle and Log out at the end. Following a link, Close, Escape or a press on the scrim closes it.
 - **TopBar**: title from `pageMeta.ts` (or breadcrumbs). Pages add to it with portals:
   ```jsx
   <TopBarContent><InlineStat value={10} label="live" /></TopBarContent>
@@ -181,6 +183,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
   The header search (`useHeaderSearchStore`) renders before the actions.
 - **Content**: padded & centered by default. Workbench pages that own their panes are listed in `isFullBleed` (`nav.ts`).
 - New nav entries go in `nav.ts`; new page titles in `pageMeta.ts`.
+- **Page change:** the frame moves the page, so add no entrance of your own. A page further down the rail comes from below, one further up from above, and Settings counts as last. To or from a page outside the rail, the page only fades in, and within one rail entry the page itself doesn't move. The top bar title fades whenever it changes. Under `prefers-reduced-motion: reduce`, the page, title, pill, drawer and workbench detail change instantly.
 
 ## Patterns
 
@@ -190,8 +193,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 ### Workbench (list → detail)
 - **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#workbenchlist-workbenchdetail). Put “Needs attention” first in the list.
-- **Creating items:** pair a secondary “New” beside search with a `ListAddRow` at the end, including on an empty list. Disable both when creation is unavailable. Omit both for read-only lists.
-- **Loading:** `ListSkeleton` from `src/ui`.
+- **Rows:** give each selectable `ListRow` an `id` and set `active` on the selected one. Pass the same id to `WorkbenchList` as `selected`: the list scrolls to that row, and the detail moves in row order. `disabled` fades a row and blocks it. `tone="danger"` on a `ListGroup` colours its heading. A group without rows shows nothing.
+- **Creating items:** pair a secondary “New” beside search with a `ListAddRow`, an M `AddButton`. Put it after the last `ListGroup` of what it adds, never inside the group. Show it on an empty list and hide it during a search. Disable both when creation is unavailable. Omit both for read-only lists.
+- **Loading:** name the page's loading condition once. Pass it to `WorkbenchList` as `loading`, which is required, and show a `ListSkeleton` while it is true. Render `WorkbenchOverviewRow` outside that condition, so the rows don't drop when the list loads.
 - **Overview on mobile:** open the [overview](#overview) from `WorkbenchOverviewRow` at `?view=overview`. In Providers, pass `detailOpen={!!sel || overview}` to both panes and `selected={sel}` to the list. Selecting a provider or tapping Back clears `view`. In Quota, keep `view=overview` across provider and account selections. Back from the overview clears `view`.
 
 - `useListKeyboard` takes row ids in display order. It ignores keys while a dialog is open or focus is in a menu, and inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
@@ -208,7 +212,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 - Don't add a third heading style.
 
 ### Settings rows
-In Settings and Token Saver, pass `stack` to `SettingRow` to keep the control below the hint at all widths. Show `SettingRowSkeleton` while loading, with `stack` if the row has it, and a [`ResultNote`](#notes-and-empty-states) with the result of an action.
+**Switch rows:** for an on/off setting, pass `toggle={{ checked, onChange, disabled }}` to `SettingRow` instead of a `Switch` as its child. A click anywhere on the row flips it, except on a link or button in the text. `title` names the switch for screen readers and `hint` describes it. `disabled` is optional and fades the whole row. A switch row takes no `children` or `stack`. When the row needs another button or several switches, use `Switch` in `children`.
+
+**Other rows:** the control sits beside the text and drops below it when there is no room. Pass `stack` to keep a wide control, such as a form, below the text at all widths. Show `SettingRowSkeleton` while loading, with `stack` if the row has it, and a [`ResultNote`](#notes-and-empty-states) with the result of an action.
 
 **Model selection:** group models by provider in `ModelPicker`. For multiple combo steps, see `ModelSelectModal` in `ComboDetail.tsx`.
 
