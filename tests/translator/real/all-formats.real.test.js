@@ -11,7 +11,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const TIMEOUT_MS = 90000;
@@ -24,17 +24,6 @@ const SKIP_MSG_RE = /image|multimodal|vision|modality|unsupported|not support|re
 const PNG_B64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const PNG_DATA_URI = `data:image/png;base64,${PNG_B64}`;
-
-// Pick first chat LLM, excluding non-chat kinds (embedding/image/tts/stt/...).
-const NON_CHAT_KINDS = new Set(["embedding", "image", "imageToText", "tts", "stt", "video", "music", "webSearch"]);
-function firstLlmModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  const llm = models.find((m) => {
-    const kind = m.kind || m.type || "llm";
-    return kind === "llm" || (!NON_CHAT_KINDS.has(kind) && kind === "llm");
-  }) || models.find((m) => !NON_CHAT_KINDS.has(m.kind || m.type || "llm"));
-  return llm?.id || null;
-}
 
 async function drainSSE(response) {
   if (!response?.body) return "";
@@ -50,7 +39,7 @@ async function drainSSE(response) {
 }
 
 async function prepare(providerId) {
-  const model = firstLlmModel(providerId);
+  const model = chatModels(providerId)[0]?.id;
   if (!model) return null;
   const credentials = await getProviderCredentials(providerId, new Set(), model);
   if (!credentials || credentials.allRateLimited) return null;

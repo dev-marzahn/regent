@@ -10,13 +10,12 @@ import { describe, it, expect, afterAll } from "vite-plus/test";
 import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 import { getCapabilitiesForModel } from "../../../open-sse/providers/capabilities.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const TIMEOUT_MS = 90000;
 const CRED_ISSUE = [401, 402, 403, 429];
-const NON_CHAT_KINDS = new Set(["embedding", "image", "imageToText", "tts", "stt", "video", "music", "webSearch"]);
 
 
 // Valid 16x16 red PNG (1x1 is rejected as malformed by some strict providers).
@@ -80,10 +79,6 @@ async function drainSSE(response) {
     out += decoder.decode(value, { stream: true });
   }
   return out;
-}
-
-function chatModels(providerId) {
-  return getModelsByProviderId(providerId).filter((m) => !NON_CHAT_KINDS.has(m.kind || m.type || "llm"));
 }
 
 const providers = RUN_REAL ? await targetProviders() : [];

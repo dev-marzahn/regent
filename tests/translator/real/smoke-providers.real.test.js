@@ -10,18 +10,11 @@ import { describe, it, expect } from "vite-plus/test";
 import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const MAX_TOKENS = 32;
 const TIMEOUT_MS = 90000;
-
-// Pick the first plain llm model for a provider (skip image/tts/embedding/etc).
-function firstLlmModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  const llm = models.find((m) => (m.type || "llm") === "llm");
-  return llm?.id || null;
-}
 
 // Drain the full Web Response SSE body into raw text.
 async function drainSSE(response) {
@@ -49,7 +42,7 @@ describe.skipIf(!RUN_REAL).concurrent("REAL provider smoke", { tags: ["kind/live
     it.concurrent(
       `${providerId}: responds to a short prompt`,
       async () => {
-        const model = firstLlmModel(providerId);
+        const model = chatModels(providerId)[0]?.id;
         if (!model) return expect(true).toBe(true); // no llm model → skip silently
 
         const credentials = await getProviderCredentials(providerId, new Set(), model);

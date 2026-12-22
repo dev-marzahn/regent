@@ -10,7 +10,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 import { getCapabilitiesForModel } from "../../../open-sse/providers/capabilities.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
@@ -18,15 +18,8 @@ const MAX_TOKENS = 512;
 const TIMEOUT_MS = 120000;
 const EFFORT = process.env.THINK_EFFORT || "high";
 
-// First plain llm model that the capability registry marks as reasoning-capable.
 function firstReasoningModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  for (const m of models) {
-    if ((m.type || "llm") !== "llm") continue;
-    if (/embedding|image|tts|whisper|rerank|vision-model/i.test(m.id)) continue;
-    if (getCapabilitiesForModel(providerId, m.id).reasoning) return m.id;
-  }
-  return null;
+  return chatModels(providerId).find((m) => getCapabilitiesForModel(providerId, m.id).reasoning)?.id;
 }
 
 async function drainSSE(response) {

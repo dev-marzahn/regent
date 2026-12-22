@@ -8,18 +8,11 @@ import { describe, it, expect } from "vite-plus/test";
 import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const TIMEOUT_MS = 90000;
 const CRED_ISSUE = [401, 402, 403, 429];
-
-// Pick the first plain llm model for a provider.
-function firstLlmModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  const llm = models.find((m) => (m.type || "llm") === "llm");
-  return llm?.id || null;
-}
 
 async function drainSSE(response) {
   if (!response?.body) return "";
@@ -36,7 +29,7 @@ async function drainSSE(response) {
 
 // Resolve creds+model for a provider, or null when unavailable (caller skips).
 async function prepare(providerId) {
-  const model = firstLlmModel(providerId);
+  const model = chatModels(providerId)[0]?.id;
   if (!model) {
     console.warn(`[skip] ${providerId}: no llm model`);
     return null;
