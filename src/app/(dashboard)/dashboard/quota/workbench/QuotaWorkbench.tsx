@@ -400,13 +400,12 @@ function AccountRow({
         ) : shown.length ? (
           <span
             className={cn(
-              "mt-1 grid gap-x-3 gap-y-1 transition-opacity duration-300",
+              "mt-1 flex flex-wrap gap-x-3 gap-y-1 transition-opacity duration-300",
               a.loading && "opacity-60",
             )}
-            style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
           >
             {shown.map((w) => (
-              <span key={w.name} className="min-w-0">
+              <span key={w.name} className="min-w-0 flex-auto">
                 <span className="flex justify-between gap-1 text-[10px]">
                   <span className="truncate">{shortName(w.name)}</span>
                   <span

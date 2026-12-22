@@ -406,7 +406,10 @@ function Feed({
         <StatGrid
           className="sm:grid-cols-2"
           items={[
-            { label: "Requests", value: u.totals.requests },
+            {
+              label: "Requests",
+              value: u.totals.requests >= 1e6 ? fmtTokens(u.totals.requests) : u.totals.requests,
+            },
             {
               label: "Est. cost",
               value: fmtCost(u.totals.cost),

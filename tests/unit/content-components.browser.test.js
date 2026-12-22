@@ -149,6 +149,29 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     },
   );
 
+  it.each([375, 1440])(
+    "keeps a settings row's text placeholders clear of its switch placeholder in a 199px panel at %i",
+    async (width) => {
+      const page = await open(
+        width,
+        "reduce",
+        h(
+          "div",
+          { style: { width: "199px" } },
+          h(Panel, { className: "px-(--space-16)" }, h(SettingRowSkeleton)),
+        ),
+      );
+      const [title, hint, control] = await page.evaluate(() =>
+        [...document.querySelectorAll(".skeleton")].map((el) =>
+          el.getBoundingClientRect().toJSON(),
+        ),
+      );
+      expect(title.width).toBeGreaterThan(0);
+      expect(Math.max(title.right, hint.right)).toBeLessThan(control.left);
+      await page.context().close();
+    },
+  );
+
   it("adds no page height below a live number at the end of a scrolled pane", async () => {
     const page = await open(
       375,
