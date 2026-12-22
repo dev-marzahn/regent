@@ -2,10 +2,12 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { openclawCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import {
   agentDirsOf,
+  agentsOf,
   connectSettings,
   disconnectSettings,
   primaryModel,
@@ -48,20 +50,6 @@ const checkOpenClawInstalled = async () => {
   }
 };
 
-// Read current settings.json
-const readSettings = async () => {
-  try {
-    const settingsPath = getOpenClawSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
-  }
-};
-
 // Check if settings has our provider (current `regent` or legacy `9router` key)
 const hasRegentConfig = (settings) => {
   if (!settings || !settings.models || !settings.models.providers) return false;
@@ -70,13 +58,8 @@ const hasRegentConfig = (settings) => {
 
 // Read per-agent models.json and return current model id (current or legacy provider entry)
 const readAgentModel = async (agentDir) => {
-  try {
-    const data = await readAgentFile(agentFileIn(agentDir));
-    const models = pickProvider(data?.providers)?.models;
-    return models?.[0]?.id || null;
-  } catch {
-    return null;
-  }
+  const { config } = await readConfigForStatus(agentFileIn(agentDir), "json");
+  return pickProvider(config.providers)?.models?.[0]?.id || null;
 };
 
 // GET - Check openclaw CLI and read current settings
@@ -92,14 +75,13 @@ export async function GET() {
       });
     }
 
-    const settings = await readSettings();
+    const { config: settings } = await readConfigForStatus(getOpenClawSettingsPath(), "json");
 
     // Enrich agents list with current per-agent model from models.json.
     // Coerce agent.model to its string id when OpenClaw stores it as
     // `{ primary, fallbacks }` so downstream `.startsWith()` calls work.
-    const agentList = settings?.agents?.list || [];
     const enrichedAgents = await Promise.all(
-      agentList.map(async (agent) => {
+      agentsOf(settings).map(async (agent) => {
         const agentModel = agent.agentDir ? await readAgentModel(agent.agentDir) : null;
         // Only what the dashboard shows: never spread the raw agent entry (it can carry keys).
         return {
@@ -125,18 +107,17 @@ export async function GET() {
   }
 }
 
-const connectAgentFile = async (agentDir, endpoint) => {
-  await fs.mkdir(agentDir, { recursive: true });
-  const modelsPath = agentFileIn(agentDir);
-  let existing = {};
-  try {
-    const content = await fs.readFile(modelsPath, "utf-8");
-    existing = JSON.parse(content);
-  } catch { /* No existing */ }
+const readAgentFile = async (agentDir) => {
+  const file = agentFileIn(agentDir);
+  const { config } = await readExistingConfig(file, "json");
+  return { file, config };
+};
 
-  removeProvider(existing, ["providers"]);
-  existing.providers = { ...existing.providers, [PROVIDER_KEY]: providerEntry(endpoint) };
-  await writeConfigFile(modelsPath, JSON.stringify(existing, null, 2));
+const connectAgentFile = async ({ file, config }, endpoint) => {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  removeProvider(config, ["providers"]);
+  config.providers = { ...config.providers, [PROVIDER_KEY]: providerEntry(endpoint) };
+  await writeConfigFile(file, JSON.stringify(config, null, 2));
 };
 
 const writeRemaining = (file, config) =>
@@ -144,26 +125,34 @@ const writeRemaining = (file, config) =>
     ? removeConfigFile(file)
     : writeConfigFile(file, JSON.stringify(config, null, 2));
 
-const readAgentFile = async (file) => {
+const couldHoldAgentFile = async (agentDir) => {
   try {
-    return JSON.parse(await fs.readFile(file, "utf-8"));
+    return (await fs.stat(agentDir)).isDirectory();
   } catch (error) {
-    if (["ENOENT", "ENOTDIR"].includes(error.code)) return {};
-    throw error;
+    return !["ENOENT", "ENOTDIR"].includes(error.code);
   }
 };
 
-const disconnectAgentFile = async (file) => {
-  const config = await readAgentFile(file);
-  if (!pickProvider(config?.providers)) return;
+const readAgentFilesToClean = async (settings) => {
+  const found = await Promise.all(
+    agentDirsOf(settings).map(async (agentDir) =>
+      (await couldHoldAgentFile(agentDir)) ? [await readAgentFile(agentDir)] : [],
+    ),
+  );
+  return found.flat();
+};
+
+const disconnectAgentFile = async ({ file, config }) => {
+  if (!pickProvider(config.providers)) return;
   removeProvider(config, ["providers"]);
   await writeRemaining(file, config);
 };
 
-const disconnectAgentFiles = async (agentDirs) => {
-  const files = agentDirs.map(agentFileIn);
-  const results = await Promise.allSettled(files.map(disconnectAgentFile));
-  return files.filter((_file, index) => results[index].status === "rejected");
+const disconnectAgentFiles = async (agentFiles) => {
+  const results = await Promise.allSettled(agentFiles.map(disconnectAgentFile));
+  return agentFiles
+    .filter((_agentFile, index) => results[index].status === "rejected")
+    .map(({ file }) => file);
 };
 
 // POST - Update our provider settings (merge with existing settings)
@@ -177,25 +166,22 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
     }
 
-    const openclawDir = getOpenClawDir();
     const settingsPath = getOpenClawSettingsPath();
-
-    await fs.mkdir(openclawDir, { recursive: true });
-
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch { /* No existing settings */ }
+    const { config: settings } = await readExistingConfig(settingsPath, "json");
+    const agents = await Promise.all(
+      agentsOf(settings)
+        .filter((agent) => agent.agentDir)
+        .map(async ({ id, agentDir }) => ({ id, agentFile: await readAgentFile(agentDir) })),
+    );
+    await fs.mkdir(getOpenClawDir(), { recursive: true });
 
     const endpoint = { baseUrl: baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`, apiKey };
     const claims = connectSettings(settingsPath, settings, { ...endpoint, model, agentModels });
     await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2), claims);
 
-    const agentsWithFile = (settings.agents.list ?? []).filter((agent) => agent.agentDir);
     const agentWrites = await Promise.allSettled(
-      agentsWithFile.map(({ id, agentDir }) =>
-        connectAgentFile(agentDir, { ...endpoint, models: [agentModels[id] || model] }),
+      agents.map(({ id, agentFile }) =>
+        connectAgentFile(agentFile, { ...endpoint, models: [agentModels[id] || model] }),
       ),
     );
     const failedWrite = agentWrites.find(({ status }) => status === "rejected");
@@ -208,6 +194,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating openclaw settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to update openclaw settings" }, { status: 500 });
   }
 }
@@ -216,23 +203,12 @@ export async function POST(request) {
 export async function DELETE() {
   try {
     const settingsPath = getOpenClawSettingsPath();
-
-    // Read existing settings
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset",
-        });
-      }
-      throw error;
+    const { exists, config: settings } = await readExistingConfig(settingsPath, "json");
+    if (!exists) {
+      return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
 
-    const uncleanedFiles = await disconnectAgentFiles(agentDirsOf(settings));
+    const uncleanedFiles = await disconnectAgentFiles(await readAgentFilesToClean(settings));
     if (uncleanedFiles.length > 0) {
       const error = `Could not remove ${DISPLAY_NAME} and its API key from ${uncleanedFiles.join(", ")}. Check that the file is valid JSON and can be written, then disconnect again.`;
       return NextResponse.json({ error }, { status: 500 });
@@ -248,6 +224,7 @@ export async function DELETE() {
     });
   } catch (error) {
     console.log("Error resetting openclaw settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to reset openclaw settings" }, { status: 500 });
   }
 }

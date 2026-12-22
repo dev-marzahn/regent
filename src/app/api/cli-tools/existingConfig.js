@@ -24,15 +24,20 @@ const PARSERS = {
 };
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export async function readConfigText(file) {
+export async function readTextWithByteOrderMark(file) {
   try {
     return utf8.decode(await fs.readFile(file));
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw new UnreadableConfigError(file);
   }
+}
+
+export async function readConfigText(file) {
+  const text = await readTextWithByteOrderMark(file);
+  return text?.replace(/^\uFEFF/, "") ?? null;
 }
 
 export function parseConfigText(file, content, format) {
