@@ -6,7 +6,8 @@ import { deepseekTuiCurrent } from "../currentSummary.js";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { stringifyTOML } from "confbox";
-import { parseExistingToml, applyRegentConfig, removeRegentConfig } from "./deepseekConfig.js";
+import { trackEndpoint, wouldDisconnectRemove } from "../endpointSlots.js";
+import { REGENT_SLOTS, parseExistingToml, parseTomlOrNull, applyRegentConfig } from "./deepseekConfig.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
@@ -22,42 +23,11 @@ const PROVIDER_NAME = DISPLAY_NAME;
 const getDeepSeekDir = () => path.join(os.homedir(), ".deepseek");
 const getDeepSeekConfigPath = () => path.join(getDeepSeekDir(), "config.toml");
 
-// Simple TOML parser for key = "value" and [section] patterns
-const parseToml = (content) => {
-    const result = {};
-    let currentSection = result;
-
-    const lines = content.split(/\r?\n/);
-    for (const line of lines) {
-        const trimmed = line.trim();
-        // Skip empty lines and comments
-        if (!trimmed || trimmed.startsWith("#")) continue;
-
-        // Section header: [section] or [section.subsection]
-        const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
-        if (sectionMatch) {
-            const sectionName = sectionMatch[1];
-            if (!result[sectionName]) result[sectionName] = {};
-            currentSection = result[sectionName];
-            continue;
-        }
-
-        // Key = "value" or key = value
-        const keyValueMatch = trimmed.match(/^(\w+)\s*=\s*"([^"]*)"$/);
-        if (keyValueMatch) {
-            currentSection[keyValueMatch[1]] = keyValueMatch[2];
-            continue;
-        }
-
-        // Key = value (unquoted)
-        const unquotedMatch = trimmed.match(/^(\w+)\s*=\s*(.+)$/);
-        if (unquotedMatch) {
-            currentSection[unquotedMatch[1]] = unquotedMatch[2].trim();
-        }
-    }
-
-    return result;
-};
+const deepSeekEndpoint = (config) => ({
+    file: getDeepSeekConfigPath(),
+    config,
+    ...REGENT_SLOTS,
+});
 
 const checkDeepSeekInstalled = async () => {
     try {
@@ -84,28 +54,18 @@ const readConfigToml = async () => {
     }
 };
 
-// Detect 9Router by checking if provider is "openai" and base_url points to localhost/127.0.0.1
-const hasRegentConfig = (config) => {
-    if (!config) return false;
-    const provider = config.provider;
-    if (provider !== "openai") return false;
-    const openaiSection = config["providers.openai"];
-    if (!openaiSection?.base_url) return false;
-    return /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(openaiSection.base_url);
-};
-
-export async function GET() {
+export async function GET(request) {
     try {
         const installed = await checkDeepSeekInstalled();
         if (!installed) {
             return NextResponse.json({ installed: false, settings: null, message: "DeepSeek TUI is not installed" });
         }
         const toml = await readConfigToml();
-        const config = parseToml(toml);
+        const hasRegent = await wouldDisconnectRemove(deepSeekEndpoint(parseTomlOrNull(toml)), request);
         return NextResponse.json({
             installed: true,
-            hasRegent: hasRegentConfig(config),
-            current: deepseekTuiCurrent(toml),
+            hasRegent,
+            current: hasRegent ? deepseekTuiCurrent(toml) : null,
             configPath: getDeepSeekConfigPath(),
         });
     } catch (error) {
@@ -125,8 +85,11 @@ export async function POST(request) {
         await fs.mkdir(dir, { recursive: true });
 
         const existing = parseExistingToml(await readConfigToml());
-        const next = applyRegentConfig(existing, baseUrl, await resolveCliApiKey(apiKey), model);
-        await writeConfigFile(getDeepSeekConfigPath(), stringifyTOML(next));
+        const tracked = await trackEndpoint(deepSeekEndpoint(existing), request);
+        applyRegentConfig(existing, baseUrl, await resolveCliApiKey(apiKey), model);
+        await writeConfigFile(getDeepSeekConfigPath(), stringifyTOML(existing), {
+            owned: tracked.claimWritten(),
+        });
 
         return NextResponse.json({
             success: true,
@@ -140,7 +103,7 @@ export async function POST(request) {
     }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
     try {
         const configPath = getDeepSeekConfigPath();
         try {
@@ -150,7 +113,10 @@ export async function DELETE() {
         }
 
         const existing = parseExistingToml(await readConfigToml());
-        await writeConfigFile(configPath, stringifyTOML(removeRegentConfig(existing)));
+        const tracked = await trackEndpoint(deepSeekEndpoint(existing), request);
+        if (tracked.removeOwned().length > 0) {
+            await writeConfigFile(configPath, stringifyTOML(existing));
+        }
         return NextResponse.json({ success: true, message: `${PROVIDER_NAME} settings removed from DeepSeek TUI config` });
     } catch (error) {
         console.log("Error resetting deepseek-tui settings:", error);

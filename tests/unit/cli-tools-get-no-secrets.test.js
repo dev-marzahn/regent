@@ -90,7 +90,7 @@ describe("CLI tool settings GET never returns the API key", () => {
   it("all-statuses batch", async () => {
     for (const [toolId, body] of Object.entries(CASES)) await (await route(toolId)).POST(post(body));
     const { GET } = await import("../../src/app/api/cli-tools/all-statuses/route.js");
-    const text = await (await GET()).text();
+    const text = await (await GET(get())).text();
     expect(text).not.toContain(FAKE_KEY);
     expect(Object.values(JSON.parse(text)).filter((s) => s?.current?.hasKey).length).toBeGreaterThan(10);
   });

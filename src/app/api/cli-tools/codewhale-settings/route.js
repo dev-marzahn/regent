@@ -3,7 +3,12 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { codewhaleCurrent } from "../currentSummary.js";
-import { DISPLAY_NAME, LEGACY_DISPLAY_NAME } from "@/shared/constants/brand.js";
+import {
+  disconnectOpenaiTable,
+  isOpenaiTableConnected,
+  trackOpenaiTable,
+} from "../openaiTable.js";
+import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
 import path from "path";
@@ -12,7 +17,7 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import { parseTOML, stringifyTOML } from "confbox";
 
-const { writeConfigFile, removeConfigFile } = configWriter("codewhale");
+const { writeConfigFile } = configWriter("codewhale");
 
 const execAsync = promisify(exec);
 
@@ -35,15 +40,6 @@ const checkCodewhaleInstalled = async () => {
   }
 };
 
-const hasRegentConfig = (content) => {
-  if (!content) return false;
-  return (
-    content.includes(`managed by ${DISPLAY_NAME}`) ||
-    content.includes(`managed by ${LEGACY_DISPLAY_NAME}`) ||
-    content.includes("localhost:20128")
-  );
-};
-
 const readConfig = async () => {
   try {
     return await fs.readFile(getCodewhaleConfigPath(), "utf-8");
@@ -52,7 +48,7 @@ const readConfig = async () => {
   }
 };
 
-export async function GET() {
+export async function GET(request) {
   try {
     const installed = await checkCodewhaleInstalled();
     if (!installed) {
@@ -68,12 +64,14 @@ export async function GET() {
     try {
       if (content) config = parseTOML(content);
     } catch {}
+    const file = getCodewhaleConfigPath();
+    const hasRegent = await isOpenaiTableConnected({ file, config, content }, request);
 
     return NextResponse.json({
       installed: true,
-      hasRegent: hasRegentConfig(content),
-      current: codewhaleCurrent(config, hasRegentConfig(content)),
-      configPath: getCodewhaleConfigPath(),
+      hasRegent,
+      current: codewhaleCurrent(config, hasRegent),
+      configPath: file,
     });
   } catch (err) {
     return NextResponse.json({ error: { message: err.message } }, { status: 500 });
@@ -105,7 +103,9 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
+    const tracked = await trackOpenaiTable({ file: configPath, config: existing }, request);
     existing.openai = {
+      ...existing.openai,
       base_url: normalizedBaseUrl,
       api_key: await resolveCliApiKey(apiKey),
       model: model || "provider/model-id",
@@ -114,7 +114,7 @@ export async function POST(request) {
     const header = `# CodeWhale config — managed by ${DISPLAY_NAME}\n\n`;
     const content = header + stringifyTOML(existing);
 
-    await writeConfigFile(configPath, content, "utf-8");
+    await writeConfigFile(configPath, content, { owned: tracked.claimWritten() });
 
     return NextResponse.json({
       success: true,
@@ -126,24 +126,18 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
     const configPath = getCodewhaleConfigPath();
-    let existing = {};
+    let setup;
     try {
       const raw = await fs.readFile(configPath, "utf-8");
-      existing = parseTOML(raw);
+      setup = { file: configPath, config: parseTOML(raw), content: raw };
     } catch {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
-    delete existing.openai;
-
-    if (Object.keys(existing).length === 0) {
-      await removeConfigFile(configPath);
-    } else {
-      await writeConfigFile(configPath, stringifyTOML(existing), "utf-8");
-    }
+    await disconnectOpenaiTable("codewhale", setup, request);
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} removed from CodeWhale` });
   } catch (err) {
