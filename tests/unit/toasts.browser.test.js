@@ -92,7 +92,7 @@ const focusedText = (page) => page.evaluate(() => document.activeElement.textCon
 async function openDialogMenu(page) {
   await page.getByRole("button", { name: "Open dialog" }).click();
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "Rename" }).waitFor();
+  await page.getByRole("menuitem", { name: "Rename" }).waitFor();
 }
 
 describe("Toasts in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
@@ -249,10 +249,10 @@ describe("Toasts in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await notify(page, "Escaped");
     await settle(page);
     const overlaysOpen = async () => {
-      expect(await page.getByRole("button", { name: "Rename" }).count()).toBe(1);
+      expect(await page.getByRole("menuitem", { name: "Rename" }).count()).toBe(1);
       expect(await page.getByRole("dialog").count()).toBe(1);
     };
-    await page.getByRole("button", { name: "Rename" }).focus();
+    await page.getByRole("menuitem", { name: "Rename" }).focus();
     await snackbar(page, "Pressed").getByText("Pressed").click();
     await overlaysOpen();
     expect(await focusedText(page)).toBe("Rename");
@@ -268,7 +268,7 @@ describe("Toasts in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await overlaysOpen();
     expect(await focusedText(page)).toBe("Rename");
     await page.keyboard.press("Escape");
-    await expect.poll(() => page.getByRole("button", { name: "Rename" }).count()).toBe(0);
+    await expect.poll(() => page.getByRole("menuitem", { name: "Rename" }).count()).toBe(0);
     expect(await page.getByRole("dialog").count()).toBe(1);
   });
 

@@ -8,8 +8,7 @@ import { Toasts } from "@/ui/frame/Toasts";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const TIMEOUT = "--motion-snackbar-timeout";
-const notify = (kind, ...words) =>
-  act(async () => useNotificationStore.getState()[kind](...words));
+const notify = (kind, ...words) => act(async () => useNotificationStore.getState()[kind](...words));
 const pass = (ms) => act(async () => vi.advanceTimersByTime(ms));
 const messages = () =>
   [...document.querySelectorAll(".snackbar p:last-child")].map((el) => el.textContent);
