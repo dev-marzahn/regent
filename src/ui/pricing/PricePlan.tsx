@@ -325,6 +325,7 @@ export function PlanDialog({
   return (
     <Dialog
       open
+      identity="price-plan"
       onClose={onClose}
       title={title}
       size="lg"

@@ -98,6 +98,7 @@ export function NewPoolDialog({
   return (
     <Dialog
       open
+      identity="new-proxy-pool"
       onClose={onClose}
       title="Add proxy pool"
       dismissible={!saving}
@@ -135,6 +136,7 @@ export function BatchImportDialog({ api, onClose }: { api: ProxyPoolsApi; onClos
   return (
     <Dialog
       open
+      identity="import-proxies"
       onClose={onClose}
       title="Batch import proxies"
       description="Paste one proxy per line."
@@ -433,6 +435,7 @@ export function RelayDialog({
   return (
     <Dialog
       open
+      identity="deploy-relay"
       onClose={onClose}
       title="Deploy relay"
       description="Forward provider requests through an edge network so providers see its IPs, not yours."

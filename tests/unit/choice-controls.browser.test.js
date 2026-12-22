@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { bundleHarness, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -11,14 +9,7 @@ let harnessBundle;
 
 beforeAll(async () => {
   const uiPromise = launchUiBrowser();
-
-  const cacheRoot = path.join(ROOT, "node_modules/.cache");
-  fs.mkdirSync(cacheRoot, { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(cacheRoot, "choice-harness-"));
-  const entry = path.join(tmpDir, "entry.tsx");
-  fs.writeFileSync(
-    entry,
-    `
+  harnessBundle = bundleHarness(`
     import React from "react";
     import { createRoot } from "react-dom/client";
     import { Switch } from "${ROOT}/src/ui/Switch.tsx";
@@ -65,22 +56,7 @@ beforeAll(async () => {
     window.mountDemo = (name) => {
       createRoot(document.getElementById("root")).render(React.createElement(demos[name]));
     };
-    `,
-  );
-  try {
-    harnessBundle = execFileSync(
-      "bun",
-      ["build", entry, "--target=browser", "--format=iife", "--minify"],
-      {
-        cwd: ROOT,
-        encoding: "utf8",
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-
+  `);
   ui = await uiPromise;
 });
 

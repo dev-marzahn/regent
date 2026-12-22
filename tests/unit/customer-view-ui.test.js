@@ -104,7 +104,7 @@ async function signInWithKey(fetchMock, key = OLD_KEY) {
 
 async function openConfirmAndConfirm() {
   await click(buttonByText(container, "Rotate key"));
-  const confirmDialog = document.querySelector('[role="dialog"]');
+  const confirmDialog = document.querySelector('[role="alertdialog"]');
   expect(confirmDialog.textContent).toContain("Rotate this key?");
   expect(confirmDialog.textContent).toContain(
     "Your current key stops working the moment you confirm.",
@@ -221,7 +221,7 @@ describe("CustomerView key rotation", () => {
     await signInWithKey(fetchMock);
     await openConfirmAndConfirm();
 
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(container.textContent).toContain(
       "Too many attempts. Try again in 3 minutes. Your current key still works.",
     );
@@ -287,9 +287,9 @@ describe("CustomerView key rotation", () => {
 
     await signInWithKey(fetchMock);
     await click(buttonByText(container, "Rotate key"));
-    const confirmDialog = document.querySelector('[role="dialog"]');
+    const confirmDialog = document.querySelector('[role="alertdialog"]');
     await click(buttonByText(confirmDialog, "Cancel"));
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

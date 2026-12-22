@@ -108,7 +108,7 @@ describe("Settings Backup section", () => {
     });
     await selectFile(archiveFile, 'input[type="file"][accept*="tar.gz"]');
 
-    const confirmDialog = document.querySelector('[role="dialog"]');
+    const confirmDialog = document.querySelector('[role="alertdialog"]');
     expect(confirmDialog.textContent).toContain("regent-backup.tar.gz");
     await click(buttonByText(confirmDialog, "Restore"));
 
@@ -157,7 +157,7 @@ describe("Settings Backup section", () => {
       type: "application/json",
     });
     await selectFile(jsonFile, 'input[type="file"][accept*="json"]');
-    await click(buttonByText(document.querySelector('[role="dialog"]'), "Restore"));
+    await click(buttonByText(document.querySelector('[role="alertdialog"]'), "Restore"));
     await typePassword("secret-pass");
     await click(buttonByText(document.querySelector('[role="dialog"]'), "Restore"));
 
@@ -186,7 +186,7 @@ describe("Settings Backup section", () => {
     await click(buttonByText(container, "Import JSON"));
     const badFile = new File(["not-json"], "bad.json", { type: "application/json" });
     await selectFile(badFile, 'input[type="file"][accept*="json"]');
-    await click(buttonByText(document.querySelector('[role="dialog"]'), "Restore"));
+    await click(buttonByText(document.querySelector('[role="alertdialog"]'), "Restore"));
     await typePassword("secret-pass");
     await click(buttonByText(document.querySelector('[role="dialog"]'), "Restore"));
     expect(notifications.error).toContain("That file isn't a portable export");

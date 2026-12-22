@@ -441,6 +441,7 @@ function CreateKey({
   return (
     <Dialog
       open
+      identity="new-key"
       onClose={onClose}
       title="New key"
       size="sm"

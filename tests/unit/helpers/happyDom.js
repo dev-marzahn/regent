@@ -12,6 +12,7 @@ const WINDOW_GLOBAL_KEYS = [
   "Event",
   "MouseEvent",
   "KeyboardEvent",
+  "ResizeObserver",
   "navigator",
   "matchMedia",
   "getComputedStyle",
