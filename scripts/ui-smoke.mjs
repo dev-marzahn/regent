@@ -237,7 +237,6 @@ process.exit(fresh.length ? 1 : 0);
 async function openPage(vp, theme) {
   const context = await instance.newContext(vp, theme);
   // Keep runs hermetic: only same-origin and font requests leave the browser
-  // (the dashboard loads analytics, which also differs between CI and laptops).
   await context.route(
     (url) => url.origin !== base && !FONT_HOSTS.includes(url.hostname),
     (r) => r.abort("blockedbyclient"),
