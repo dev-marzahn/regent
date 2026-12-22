@@ -29,15 +29,22 @@ export async function throwUpstreamError(res) {
   throw new Error(msg);
 }
 
-// Parse `model` string as "modelId/voiceId" — match against known model list (longest prefix wins)
-export function parseModelVoice(model, defaultModel = "", defaultVoice = "", knownModels = []) {
-  if (!model) return { modelId: defaultModel, voiceId: defaultVoice };
-  const known = knownModels.map((m) => m.id || m).filter(Boolean).sort((a, b) => b.length - a.length);
-  for (const id of known) {
-    if (model === id) return { modelId: id, voiceId: defaultVoice };
-    if (model.startsWith(`${id}/`)) return { modelId: id, voiceId: model.slice(id.length + 1) };
+export function matchLongestKnownModel(model, knownModels) {
+  const longestFirst = knownModels.map((m) => m.id || m).filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const id of longestFirst) {
+    if (model === id) return { modelId: id };
+    if (model?.startsWith(`${id}/`)) return { modelId: id, voiceId: model.slice(id.length + 1) };
   }
-  const idx = model.lastIndexOf("/");
-  if (idx > 0) return { modelId: model.slice(0, idx), voiceId: model.slice(idx + 1) };
+  return null;
+}
+
+// Parse `model` string as "modelId/voiceId" — match against known model list (longest prefix wins)
+export function parseModelVoice(model, defaultModel = "", defaultVoice = "", knownModels = [], voiceIdInModel) {
+  if (!model) return { modelId: defaultModel, voiceId: defaultVoice };
+  const known = matchLongestKnownModel(model, knownModels);
+  if (known) return { voiceId: defaultVoice, ...known };
+  const lastPart = voiceIdInModel ?? model.slice(model.lastIndexOf("/") + 1);
+  const modelId = model.slice(0, -(lastPart.length + 1));
+  if (modelId) return { modelId, voiceId: lastPart };
   return { modelId: defaultModel || model, voiceId: defaultVoice || model };
 }

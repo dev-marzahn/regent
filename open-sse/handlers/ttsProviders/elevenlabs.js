@@ -61,18 +61,30 @@ const PASSTHROUGH_FIELDS = [
   "pronunciation_dictionary_locators",
 ];
 
+const ELDRIN_VOICE_ID = "6WwXjDDEMyNmFG95zycZ";
+
+const PLAN_REFUSAL_CODES = new Set([
+  "paid_plan_required",
+  "subscription_required",
+  "feature_not_available",
+  "voice_access_denied",
+]);
+
+function parseElevenLabsModelVoice(model, requestedVoice) {
+  if (model?.includes("/")) {
+    const [modelId, voiceId] = model.split("/");
+    return { modelId, voiceId };
+  }
+  if (model?.startsWith("eleven_") && requestedVoice) return { modelId: model, voiceId: requestedVoice };
+  return { modelId: "eleven_flash_v2_5", voiceId: model };
+}
+
 export default {
-  async synthesize(text, model, credentials, audioFormat, { language, options } = {}) {
+  async synthesize(text, model, credentials, audioFormat, { language, options, addedModel } = {}) {
     if (!credentials?.apiKey) throw new Error("ElevenLabs API key required");
-    let modelId = "eleven_flash_v2_5";
-    let voiceId = model;
-    if (model && model.includes("/")) [modelId, voiceId] = model.split("/");
-    // OpenAI-style clients send the voice as its own field: "elevenlabs/eleven_v4" + voice.
-    // A voice inside the model string still wins; a bare non-model id stays the voice id.
-    else if (/^eleven_/.test(model || "") && typeof options?.voice === "string" && options.voice) {
-      modelId = model;
-      voiceId = options.voice;
-    }
+    const requestedVoice = typeof options?.voice === "string" ? options.voice : "";
+    const { modelId, voiceId = requestedVoice || ELDRIN_VOICE_ID } =
+      addedModel ?? parseElevenLabsModelVoice(model, requestedVoice);
 
     const out = OUTPUT_FORMATS[audioFormat] || OUTPUT_FORMATS.mp3;
 
@@ -93,7 +105,8 @@ export default {
       // 400/404/422 name a bad voice, model or body: the request is at fault, not the key,
       // so report 400 and keep the account out of cooldown. Other statuses pass through.
       const status = [400, 404, 422].includes(res.status) ? 400 : res.status;
-      throw Object.assign(new Error(err?.detail?.message || `ElevenLabs TTS failed: ${res.status}`), { status });
+      const requestAtFault = PLAN_REFUSAL_CODES.has(err?.detail?.code);
+      throw Object.assign(new Error(err?.detail?.message || `ElevenLabs TTS failed: ${res.status}`), { status, requestAtFault });
     }
     const buf = await res.arrayBuffer();
     if (buf.byteLength < 1024) throw new Error("ElevenLabs TTS returned empty audio");

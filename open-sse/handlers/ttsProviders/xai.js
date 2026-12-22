@@ -24,15 +24,15 @@ function upstreamFailureMessage(status) {
 }
 
 export default {
-  async synthesize(text, model, credentials, audioFormat = "mp3", { language, options = {}, asJson } = {}) {
+  async synthesize(text, model, credentials, audioFormat = "mp3", { language, options = {}, asJson, addedModel } = {}) {
     if (!credentials?.apiKey) {
       return createErrorResult(HTTP_STATUS.UNAUTHORIZED, "A Grok API key is required for speech synthesis");
     }
 
-    if (model !== defaultModel && !model?.startsWith(`${defaultModel}/`)) {
+    if (!addedModel && model !== defaultModel && !model?.startsWith(`${defaultModel}/`)) {
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Unsupported Grok speech model");
     }
-    const { voiceId } = parseModelVoice(model, defaultModel, defaultVoice, models);
+    const { voiceId = defaultVoice } = addedModel ?? parseModelVoice(model, defaultModel, defaultVoice, models);
 
     const {
       voice,
