@@ -31,6 +31,8 @@ Each list includes combos of the requested kind. Which models appear depends on 
 - **No active connections:** the gateway lists matching models from the static catalog, plus custom chat models for `/v1/models`. A listing doesn't mean the gateway can run the model.
 - **At least one active connection:** the gateway lists matching models from active providers and free providers that need no account. These include MiMo Code Free (`mmf`) and OpenCode Free (`oc`) for chat.
 
+The `web` list never uses the static catalog. The web search skill says when each search id is listed.
+
 ```bash
 curl $REGENT_URL/v1/models -H "Authorization: Bearer $REGENT_KEY"   # chat models and combos
 curl $REGENT_URL/v1/models/stt -H "Authorization: Bearer $REGENT_KEY"   # speech-to-text models
@@ -47,7 +49,7 @@ In place of `stt`, use `image`, `tts`, `embedding`, `image-to-text` or `web` (we
 
 Pass `data[].id` as the request's `model`. A model id is `<provider alias>/<model>`; a combo id is the combo's name. Speech-to-text and embeddings take no combo; send a model id. Chat entries can also carry `capabilities` and token limits.
 
-`/v1/models/info` gives one model's details. Its `params` are the request fields the model's registry entry declares; the provider's adapter may read others. Add `&kind=` (`stt`, `tts`, `image`, `embedding`) when an id names more than one kind of model, as `gemini/gemini-2.5-pro` does:
+`/v1/models/info` gives one model's details. Its `params` are the request fields declared for the model; the provider's adapter may read others or ignore some. Add `&kind=` (`stt`, `tts`, `image`, `embedding`) when an id names more than one kind of model, as `gemini/gemini-2.5-pro` does:
 
 ```bash
 curl "$REGENT_URL/v1/models/info?id=openai/whisper-1" -H "Authorization: Bearer $REGENT_KEY"
