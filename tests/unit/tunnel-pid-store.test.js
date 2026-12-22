@@ -62,6 +62,7 @@ describe("cloudflared PID store and child exit ownership", () => {
     const child1 = createFakeChild(1001);
     const child2 = createFakeChild(2002);
     const spawnMock = vi.fn().mockReturnValueOnce(child1).mockReturnValueOnce(child2);
+    const killProcess = vi.spyOn(process, "kill").mockReturnValue(true);
 
     vi.doMock("child_process", () => ({
       spawn: spawnMock,
@@ -90,6 +91,7 @@ describe("cloudflared PID store and child exit ownership", () => {
     killCloudflared();
     expect(child2.kill).toHaveBeenCalledOnce();
     expect(child1.kill).not.toHaveBeenCalled();
+    expect(killProcess).toHaveBeenCalledExactlyOnceWith(2002);
     expect(loadPid()).toBeNull();
   });
 
