@@ -3,14 +3,20 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { createApiKey } from "@/lib/db/index.js";
-import { DELETE, POST } from "../../src/app/api/cli-tools/claude-settings/route.js";
+import { CLAUDE_COMPACT_HEADER } from "@/shared/constants/cliTools.js";
+import coworkPlugins from "@/shared/constants/coworkPlugins.js";
+import { GET as allStatuses } from "../../src/app/api/cli-tools/all-statuses/route.js";
+import { DELETE, GET, POST } from "../../src/app/api/cli-tools/claude-settings/route.js";
 import { removeConfigFile, restoreBackups } from "../../src/app/api/cli-tools/configFile.js";
 
 const REGENT_KEY = "sk-0123456789abcdef-abcdefghijklmnopqrstuvwx-89abcdef";
 const REGENT_URL = "http://localhost:20128/v1";
 const OTHER_KEY = "sk-other-vendor-token";
 const OTHER_URL = "https://llm.example.com";
-const EXA = { type: "http", url: "https://mcp.exa.ai/mcp" };
+const EXA = {
+  type: "http",
+  url: coworkPlugins.DEFAULT_PLUGINS.find(({ name }) => name === "exa").url,
+};
 const REGENT_ENV = {
   ANTHROPIC_BASE_URL: REGENT_URL,
   ANTHROPIC_AUTH_TOKEN: REGENT_KEY,
@@ -21,7 +27,7 @@ const REGENT_ENV = {
 let home;
 const settingsFile = () => path.join(home, ".claude", "settings.json");
 const mcpFile = () => path.join(home, ".claude.json");
-const recordFile = () => path.join(home, "data", "cli-tool-values.json");
+const recordFile = () => path.join(home, ".regent", "cli-tool-values.json");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
 const editEnv = (env) => {
@@ -64,13 +70,88 @@ beforeEach(() => {
   fs.mkdirSync(path.dirname(settingsFile()));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
-  vi.stubEnv("DATA_DIR", path.join(home, "data"));
+  vi.stubEnv("DATA_DIR", path.dirname(recordFile()));
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+describe("whether Claude Code reads as connected", () => {
+  const openedAt = (host, headers) =>
+    new Request("http://0.0.0.0:3000/", { headers: { host, ...headers } });
+  const readsAsConnected = async (request = openedAt("localhost:3000")) =>
+    (await (await GET(request)).json()).hasRegent;
+  const ownDomain = { ...REGENT_ENV, ANTHROPIC_BASE_URL: "https://ai.example.com/v1" };
+
+  it.each([
+    ["no address", {}, false],
+    ["the user's own address", { ANTHROPIC_BASE_URL: OTHER_URL }, false],
+    [
+      "the user's own local server",
+      { ANTHROPIC_BASE_URL: "http://localhost:4000", ANTHROPIC_AUTH_TOKEN: OTHER_KEY },
+      false,
+    ],
+    ["Regent on this machine", REGENT_ENV, true],
+    ["Regent on its own domain", ownDomain, true],
+  ])("with nothing recorded: %s", async (_name, env, connected) => {
+    write(settingsFile(), { env });
+    expect(await readsAsConnected()).toBe(connected);
+  });
+
+  it("follows the server's own domain, even without a key", async () => {
+    write(settingsFile(), { env: { ANTHROPIC_BASE_URL: "https://tunnel.example.com/v1" } });
+    expect(await readsAsConnected()).toBe(false);
+    vi.stubEnv("BASE_URL", "https://tunnel.example.com");
+    expect(await readsAsConnected()).toBe(true);
+  });
+
+  it("reads the address Connect wrote as Regent's, but not one the user changed it to", async () => {
+    await connect({ env: { ...ownDomain, ANTHROPIC_AUTH_TOKEN: "custom-key" } });
+    expect(await readsAsConnected()).toBe(true);
+    editEnv({ ANTHROPIC_BASE_URL: OTHER_URL, ANTHROPIC_AUTH_TOKEN: OTHER_KEY });
+    expect(await readsAsConnected()).toBe(false);
+    editEnv({ ANTHROPIC_AUTH_TOKEN: REGENT_KEY });
+    expect(await readsAsConnected()).toBe(true);
+  });
+
+  it.each([
+    ["address", { ANTHROPIC_AUTH_TOKEN: OTHER_KEY }],
+    ["key", { ANTHROPIC_BASE_URL: OTHER_URL }],
+  ])("offers Disconnect while only Regent's %s is left", async (_name, changed) => {
+    await connect({ env: ownDomain });
+    editEnv(changed);
+    expect(await readsAsConnected()).toBe(true);
+    await disconnect();
+    expect(read(settingsFile()).env).toEqual(changed);
+    expect(await readsAsConnected()).toBe(false);
+  });
+
+  it.each([
+    ["a mapped port", "http://localhost:8080", openedAt("localhost:8080")],
+    [
+      "its own domain behind a proxy",
+      "https://ai.example.com",
+      openedAt("127.0.0.1:20128", {
+        "x-forwarded-host": "ai.example.com",
+        "x-forwarded-proto": "https",
+      }),
+    ],
+  ])("knows a keyless setup on %s from the page's address", async (_name, address, page) => {
+    write(settingsFile(), { env: { ANTHROPIC_BASE_URL: `${address}/v1` } });
+    expect(await readsAsConnected()).toBe(false);
+    expect(await readsAsConnected(page)).toBe(true);
+    const statuses = await (await allStatuses(page)).json();
+    expect(statuses.claude.hasRegent).toBe(true);
+  });
+});
+
+it("names the compaction model in the header the gateway reads", async () => {
+  await connect({ compactModel: "openai/a" });
+  const { ANTHROPIC_CUSTOM_HEADERS: headers } = read(settingsFile()).env;
+  expect(headers).toBe(`${CLAUDE_COMPACT_HEADER}: openai/a`);
 });
 
 describe("disconnecting a recorded Claude Code setup", () => {
@@ -95,7 +176,7 @@ describe("disconnecting a recorded Claude Code setup", () => {
     expect((await disconnect()).env).toEqual(changed);
   });
 
-  it("keeps another address and key of this same server the user switched to", async () => {
+  it("removes another address and key of this same server the user switched to", async () => {
     vi.stubEnv("BASE_URL", "https://tunnel.example.com");
     const { key } = await createApiKey("second", "0123456789abcdef");
     await connect();
@@ -106,7 +187,7 @@ describe("disconnecting a recorded Claude Code setup", () => {
       ANTHROPIC_AUTH_TOKEN: key,
     };
     editEnv(switched);
-    expect((await disconnect()).env).toEqual(switched);
+    expect(await disconnect()).toEqual({});
   });
 
   it("keeps values the user had set before connecting, even equal to Regent's", async () => {

@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { droidCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
-import { DISPLAY_NAME, LEGACY_DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
+import { DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
+import droidModels from "../../../../../cli/src/cli/utils/droidModels.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
@@ -52,10 +53,6 @@ const readSettings = async () => {
   }
 };
 
-// Our customModels ids: `custom:regent-<i>` (current) or `custom:9Router-<i>` (legacy)
-const MODEL_ID_PREFIXES = [`custom:${PROVIDER_KEY}-`, `custom:${LEGACY_DISPLAY_NAME}`];
-const isOurModel = (m) => typeof m?.id === "string" && MODEL_ID_PREFIXES.some((p) => m.id.startsWith(p));
-
 const regentModelEntries = (models, { baseUrl, apiKey }) =>
   models
     .map((model, i) => ({
@@ -78,7 +75,7 @@ const activeModelFirst = (entries, activeModel) => {
 // Check if settings has our customModels
 const hasRegentConfig = (settings) => {
   if (!settings || !settings.customModels) return false;
-  return settings.customModels.some(isOurModel);
+  return settings.customModels.some(droidModels.isRegentModel);
 };
 
 // GET - Check droid CLI and read current settings
@@ -136,13 +133,12 @@ export async function POST(request) {
       settings = JSON.parse(existingSettings);
     } catch { /* No existing settings */ }
 
-    const userModels = (settings.customModels ?? []).filter((m) => !isOurModel(m));
+    const currentModels = settings.customModels ?? [];
     const regentModels = regentModelEntries(modelsArray, { baseUrl, apiKey });
-    const orderedModels =
+    settings.customModels =
       activeModel === ""
-        ? [...userModels, ...regentModels]
-        : [...activeModelFirst(regentModels, activeModel), ...userModels];
-    settings.customModels = orderedModels.map((m, index) => ({ ...m, index }));
+        ? droidModels.putLast(currentModels, regentModels)
+        : droidModels.putFirst(currentModels, activeModelFirst(regentModels, activeModel));
 
     // Write settings
     await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
@@ -178,18 +174,12 @@ export async function DELETE() {
       throw error;
     }
 
-    // Remove our customModels (current and legacy ids)
-    if (settings.customModels) {
-      settings.customModels = settings.customModels.filter((m) => !isOurModel(m));
-      
-      // Remove customModels array if empty
-      if (settings.customModels.length === 0) {
-        delete settings.customModels;
-      }
+    if (hasRegentConfig(settings)) {
+      const userModels = droidModels.removeRegentModels(settings.customModels);
+      if (userModels.length > 0) settings.customModels = userModels;
+      else delete settings.customModels;
+      await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
     }
-
-    // Write updated settings
-    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,

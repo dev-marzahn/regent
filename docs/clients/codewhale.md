@@ -15,8 +15,8 @@ api_key = "YOUR_REGENT_API_KEY"
 model = "deepseek/deepseek-chat"
 ```
 
-**Disconnect** deletes the `[openai]` section from `~/.codewhale/config.toml` (and removes the file if no other keys remain).
+**Disconnect** removes `base_url`, `api_key` and `model` from `[openai]`, [where they are Regent's](README.md#what-disconnect-removes), and the header comment. Your other keys stay, also those in `[openai]`. It deletes the file if no keys remain.
 
 ## Known limits
 
-- **Connect** / **Update** overwrites the entire `[openai]` section of `~/.codewhale/config.toml`; any extra keys inside `[openai]` are replaced.
+- **Connect** and **Disconnect** rewrite `~/.codewhale/config.toml` without your comments. If the file isn't valid TOML, **Connect** replaces all of it.

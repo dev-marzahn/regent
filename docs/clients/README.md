@@ -20,11 +20,11 @@ A backup can hold your API key, even after **Disconnect**. Delete it when you do
 
 ## What Disconnect removes
 
-Each guide lists what **Disconnect** removes. Entries named `regent` or `9router` in Codex's `config.toml` and Kilo Code's `auth.json` always go, with everything you changed or added in them.
+Each guide lists what **Disconnect** removes. [`regent connect --reset`](../../cli/README.md#removing-the-settings) follows the same rules. Entries named `regent` or `9router` in Codex's `config.toml` and Kilo Code's `auth.json` always go, with everything you changed or added in them.
 
-Where a guide links to this section, a value goes only if Regent wrote it and it hasn't changed since. A value you changed stays, and so does one of your own that **Connect** found already set to the same value. **Disconnect** doesn't bring back values that **Connect** replaced.
+Where a guide links to this section, a value goes only if Regent wrote it and it hasn't changed since. A value you changed stays, and so does one of your own that **Connect** found already set to the same value. The exception is a Regent key next to a Regent address: both always go, also when you swapped the key for another one of the same server. **Disconnect** doesn't bring back values that **Connect** replaced, except two [Claude Code compaction settings](claude.md#configuration).
 
-Regent has no record of a setup written by version 102.11.0 or older, by `regent connect` or by hand. It recognises such a setup in Codex's `config.toml` by a `model_provider` of `regent` or `9router`, and elsewhere by a Regent key or address. It then removes the values that go with it, including a model you changed. A key or address it can't recognise, such as an old tunnel URL without a Regent key, stays: delete it by hand.
+Regent has no record of a setup written by version 102.11.0 or older or by hand. It recognises such a setup in Codex's `config.toml` by a `model_provider` of `regent` or `9router`, and elsewhere by a Regent key or address. It then removes the values that go with it, including a model you changed. Outside Codex's `config.toml`, it does the same when neither the tool's address nor its key matches the record. A key or address it can't recognise, such as an old tunnel URL without a Regent key, stays: delete it by hand.
 
 ## Test a key and model
 

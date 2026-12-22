@@ -145,14 +145,30 @@ describe("Oh My Pi settings", () => {
     reader.exec("BEGIN");
     reader.prepare("SELECT * FROM auth_credentials").all();
 
-    const blocked = await DELETE();
-    expect(blocked.status).toBe(500);
-    expect((await blocked.json()).error.message).toContain("Close Oh My Pi and try again");
+    for (const blocked of [await DELETE(), await DELETE()]) {
+      expect(blocked.status).toBe(500);
+      expect((await blocked.json()).error.message).toContain("Close Oh My Pi and try again");
+    }
 
     reader.exec("COMMIT");
     expect((await DELETE()).status).toBe(200);
     expect(fs.readFileSync(agentDb).includes(OLD_KEY)).toBe(false);
     reader.close();
+  });
+
+  it("disconnect succeeds while Oh My Pi is open when agent.db never held Regent's key", async () => {
+    createAgentDb();
+    const user = new DatabaseSync(agentDb);
+    user.exec("PRAGMA journal_mode = WAL");
+    user.exec("DELETE FROM auth_credentials WHERE provider = '9router'");
+    user.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+    user.exec("UPDATE auth_credentials SET updated_at = 1");
+    user.exec("BEGIN");
+    user.prepare("SELECT * FROM auth_credentials").all();
+    expect((await DELETE()).status).toBe(200);
+    user.exec("COMMIT");
+    user.close();
+    expect(storedProviders()).toEqual(["anthropic"]);
   });
 
   it("disconnect cleans agent.db when models.yml is refused", async () => {

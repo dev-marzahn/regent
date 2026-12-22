@@ -15,8 +15,9 @@ Point Smelt at Elizabeth's Proxy (`regent`) as an OpenAI-compatible endpoint. Ba
 }
 ```
 
-**Disconnect** removes `baseUrl`, `apiKey`, `model`, and `_managedBy` from `~/.smelt/config.json` (and deletes the file if no other keys remain).
+**Disconnect** removes `baseUrl`, `apiKey` and `model` from `~/.smelt/config.json`, [where they are Regent's](README.md#what-disconnect-removes), and always `_managedBy`. Your other keys stay. It deletes the file if no keys remain.
 
 ## Known limits
 
+- If `~/.smelt/config.json` isn't valid JSON, **Connect** replaces all of it.
 - Smelt stores a single active `model` in `~/.smelt/config.json`; click **Update** or edit the file to switch models.

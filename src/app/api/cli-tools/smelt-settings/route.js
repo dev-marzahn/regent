@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { smeltCurrent } from "../currentSummary.js";
+import { trackEndpoint, wouldDisconnectRemove } from "../endpointSlots.js";
 import { DISPLAY_NAME, PROVIDER_KEY, PROVIDER_KEYS } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
@@ -34,13 +35,15 @@ const checkSmeltInstalled = async () => {
   }
 };
 
-const hasRegentConfig = (settings) => {
-  if (!settings) return false;
-  return (
-    PROVIDER_KEYS.includes(settings._managedBy) ||
-    (typeof settings.baseUrl === "string" && settings.baseUrl.length > 0 && settings.baseUrl.includes("20128"))
-  );
-};
+const smeltEndpoint = (config) => ({
+  file: getSmeltConfigPath(),
+  config,
+  paths: { address: ["baseUrl"], key: ["apiKey"], model: ["model"] },
+});
+
+const hasManagedMark = (config) => PROVIDER_KEYS.includes(config?._managedBy);
+const hasRegentConfig = async (config, request) =>
+  hasManagedMark(config) || wouldDisconnectRemove(smeltEndpoint(config), request);
 
 const readConfig = async () => {
   try {
@@ -51,7 +54,7 @@ const readConfig = async () => {
   }
 };
 
-export async function GET() {
+export async function GET(request) {
   try {
     const installed = await checkSmeltInstalled();
     if (!installed) {
@@ -63,11 +66,12 @@ export async function GET() {
     }
 
     const config = await readConfig();
+    const hasRegent = await hasRegentConfig(config, request);
 
     return NextResponse.json({
       installed: true,
-      hasRegent: hasRegentConfig(config),
-      current: smeltCurrent(config, hasRegentConfig(config)),
+      hasRegent,
+      current: smeltCurrent(config, hasRegent),
       configPath: getSmeltConfigPath(),
     });
   } catch (err) {
@@ -95,19 +99,21 @@ export async function POST(request) {
     let existing = {};
     try {
       const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
+      existing = JSON.parse(raw) || {};
     } catch {}
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const updated = {
-      ...existing,
+    const tracked = await trackEndpoint(smeltEndpoint(existing), request);
+    Object.assign(existing, {
       baseUrl: normalizedBaseUrl,
       apiKey: await resolveCliApiKey(apiKey),
       model: model || existing.model || "provider/model-id",
       _managedBy: PROVIDER_KEY,
-    };
+    });
 
-    await writeConfigFile(configPath, JSON.stringify(updated, null, 2), "utf-8");
+    await writeConfigFile(configPath, JSON.stringify(existing, null, 2), {
+      owned: tracked.claimWritten(),
+    });
 
     return NextResponse.json({
       success: true,
@@ -119,7 +125,7 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
     const configPath = getSmeltConfigPath();
     let existing = {};
@@ -130,15 +136,13 @@ export async function DELETE() {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
-    delete existing.baseUrl;
-    delete existing.apiKey;
-    delete existing.model;
-    delete existing._managedBy;
+    const removed = (await trackEndpoint(smeltEndpoint(existing), request)).removeOwned();
+    const wasMarked = hasManagedMark(existing);
+    if (wasMarked) delete existing._managedBy;
 
-    if (Object.keys(existing).length === 0) {
-      await removeConfigFile(configPath);
-    } else {
-      await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+    if (removed.length > 0 || wasMarked) {
+      if (Object.keys(existing).length === 0) await removeConfigFile(configPath);
+      else await writeConfigFile(configPath, JSON.stringify(existing, null, 2));
     }
 
     return NextResponse.json({ success: true, message: `Smelt ${DISPLAY_NAME} settings removed` });

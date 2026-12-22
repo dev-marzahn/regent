@@ -26,7 +26,7 @@ Optional settings written when enabled in the dashboard:
 - **1M context:** appends `[1m]` to each mapped `ANTHROPIC_DEFAULT_*_MODEL` value.
 - **Web search (Exa MCP):** writes `mcpServers.exa` into `~/.claude.json` (Claude Code reads MCP servers from `~/.claude.json`, not `settings.json`).
 
-**Disconnect** removes the fields above and the auto-compact window from `~/.claude/settings.json`, plus `mcpServers.exa` from `~/.claude.json`, [where they are Regent's](README.md#what-disconnect-removes). Regent never overwrites or removes an `exa` server with settings of your own.
+**Disconnect** removes the fields above and the auto-compact window from `~/.claude/settings.json`, plus `mcpServers.exa` from `~/.claude.json`, [where they are Regent's](README.md#what-disconnect-removes). It also removes the `x-regent-compact-model` line from `env.ANTHROPIC_CUSTOM_HEADERS`, and `_regentCompactRestore`. If that key is there, `env.CLAUDE_CODE_GATEWAY_HINT_HEADERS` and `precomputeCompactionEnabled` go back to the values saved in it, or are removed if there were none; if you changed one since, it stays. Your other headers and settings stay. Regent never overwrites or removes an `exa` server with settings of your own.
 
 ## Known limits
 

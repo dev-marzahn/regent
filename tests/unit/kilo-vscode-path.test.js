@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
-import { vscodeUserDir } from "../../src/app/api/cli-tools/kilo-settings/vscodePaths.js";
+import vscodePaths from "../../cli/src/cli/utils/vscodePaths.js";
+
+const { vscodeUserDir } = vscodePaths;
 
 describe("Kilo VS Code settings path", () => {
   it.each([

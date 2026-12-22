@@ -15,8 +15,8 @@ base_url = "http://localhost:20128/v1"
 model = "cc/claude-sonnet-5-5"
 ```
 
-**Disconnect** deletes the `[openai]` section from `~/.forge/config.toml` (and removes the file if no other keys remain).
+**Disconnect** removes `api_key`, `base_url` and `model` from `[openai]`, [where they are Regent's](README.md#what-disconnect-removes), and the header comment. Your other keys stay, also those in `[openai]`. It deletes the file if no keys remain.
 
 ## Known limits
 
-- **Connect** / **Update** overwrites the entire `[openai]` section of `~/.forge/config.toml`; any extra keys inside `[openai]` are replaced.
+- **Connect** and **Disconnect** rewrite `~/.forge/config.toml` without your comments. If the file isn't valid TOML, **Connect** replaces all of it.
