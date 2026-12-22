@@ -35,15 +35,22 @@ export function useProxyPools() {
   const [health, setHealth] = useState<{ current: number; total: number } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const refresh = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await fetch("/api/proxy-pools?includeUsage=true", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
       const data = await res.json();
-      if (res.ok) setPools(data.proxyPools || []);
-      else setPools((prev) => prev ?? []);
+      setPools(data.proxyPools || []);
+      setLoadFailed(false);
     } catch (error) {
       console.log("Error fetching proxy pools:", error);
-      setPools((prev) => prev ?? []);
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -361,6 +368,8 @@ export function useProxyPools() {
   return {
     pools,
     list,
+    loading,
+    failed: !pools && loadFailed,
     testingId,
     bulkBusy,
     health,

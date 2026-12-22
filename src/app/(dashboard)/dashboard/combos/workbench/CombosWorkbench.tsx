@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AddButton,
   Button,
   Dialog,
   EmptyState,
@@ -11,8 +12,10 @@ import {
   Input,
   ListAddRow,
   ListGroup,
+  ListMessage,
   ListRow,
   ListSkeleton,
+  NoMatches,
   SearchInput,
   Segmented,
   StatusDot,
@@ -22,6 +25,7 @@ import {
   useListKeyboard,
   type Status,
 } from "@/ui";
+import { LoadFailed } from "../../LoadFailed";
 import { ComboDetail } from "./ComboDetail";
 import { STRATEGY_LABEL, useCombos, type Combo, type CombosApi } from "./useCombos";
 import { VisionAdapter } from "./VisionAdapter";
@@ -77,6 +81,16 @@ export function CombosWorkbench() {
   const failing = all.filter((c) => statusOf(api, c) === "error").length;
 
   useListKeyboard({ order, selected: selId, onSelect: select, searchRef });
+
+  if (api.failed)
+    return (
+      <LoadFailed
+        title="Couldn't load your combos"
+        loading={api.loading}
+        onRetry={api.retry}
+        className="p-8"
+      />
+    );
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -156,24 +170,21 @@ export function CombosWorkbench() {
                 ))}
               </ListGroup>
             )}
-            {!shown.length && (
-              <div className="px-3 py-6 text-[13px] text-text-muted">
-                <p className="break-words [overflow-wrap:anywhere]">
+            {!shown.length &&
+              (needle ? (
+                <div className="grid justify-items-center pb-6 [overflow-wrap:anywhere]">
+                  <NoMatches query={q.trim()} />
+                  <Button size="sm" variant="ghost" onClick={() => setQ("")}>
+                    Clear search
+                  </Button>
+                </div>
+              ) : (
+                <ListMessage>
                   {all.length
-                    ? needle
-                      ? `No combo or step matches “${q.trim()}”.`
-                      : "Nothing needs attention."
+                    ? "Nothing needs attention."
                     : "No combos yet. A combo is a list of models tried in order, or in turns, under one name."}
-                </p>
-                {needle && (
-                  <div className="mt-2">
-                    <Button size="sm" variant="ghost" className="-ml-2" onClick={() => setQ("")}>
-                      Clear search
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
+                </ListMessage>
+              ))}
             {!needle && (
               <ListAddRow className="mb-2" onClick={() => setNaming({ mode: "new" })}>
                 Add combo
@@ -225,11 +236,22 @@ export function CombosWorkbench() {
                 )}
               </p>
             </div>
-            <EmptyState icon="layers">
-              A combo is a list of models under one name. Apps send that name as the model; regent
-              tries the steps in order, in turns, by a router model&rsquo;s pick, or all at once.
-              Pick one to see its steps.
-            </EmptyState>
+            {!api.combos ? null : !all.length ? (
+              <EmptyState
+                variant="empty"
+                icon="layers"
+                title="No combos yet"
+                action={<AddButton onClick={() => setNaming({ mode: "new" })}>Add combo</AddButton>}
+              >
+                A combo is a list of models under one name. Apps send that name as the model.
+              </EmptyState>
+            ) : (
+              <EmptyState icon="layers">
+                A combo is a list of models under one name. Apps send that name as the model; regent
+                tries the steps in order, in turns, by a router model&rsquo;s pick, or all at once.
+                Pick one to see its steps.
+              </EmptyState>
+            )}
           </div>
         )}
       </WorkbenchDetail>

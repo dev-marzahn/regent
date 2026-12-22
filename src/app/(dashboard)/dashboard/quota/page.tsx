@@ -8,7 +8,10 @@ import { QuotaPage } from "./workbench/QuotaPage";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  const initial = await listQuotaConnections();
+  const initial = await listQuotaConnections().catch((error: unknown) => {
+    console.error("[Quota] Failed to list accounts:", error);
+    return null;
+  });
   return (
     <Suspense>
       <QuotaPage initial={initial} />

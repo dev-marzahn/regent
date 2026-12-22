@@ -24,6 +24,7 @@ export function useProviders() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [nodes, setNodes] = useState<ProviderNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(true);
   // Bumps on every successful refresh; embedded views re-fetch their own data on change.
   const [dataVersion, setDataVersion] = useState(0);
   const [live, setLive] = useState(false);
@@ -44,8 +45,10 @@ export function useProviders() {
           fetch("/api/providers"),
           fetch("/api/provider-nodes"),
         ]);
-        if (cRes.ok) setConnections(((await cRes.json()).connections ?? []) as Connection[]);
-        if (nRes.ok) setNodes(((await nRes.json()).nodes ?? []) as ProviderNode[]);
+        if (!cRes.ok || !nRes.ok) return;
+        const [cBody, nBody] = await Promise.all([cRes.json(), nRes.json()]);
+        setConnections((cBody.connections ?? []) as Connection[]);
+        setNodes((nBody.nodes ?? []) as ProviderNode[]);
         setDataVersion((v) => v + 1);
       } catch {
         // keep last good data; the stream will trigger another try
@@ -54,12 +57,14 @@ export function useProviders() {
       }
     };
     inflight.current = (async () => {
+      setRefreshing(true);
       do {
         again.current = false;
         await fetchOnce();
       } while (again.current);
     })().finally(() => {
       inflight.current = null;
+      setRefreshing(false);
     });
     return inflight.current;
   }, []);
@@ -164,6 +169,8 @@ export function useProviders() {
     connections,
     nodes,
     loading,
+    refreshing,
+    failed: !loading && dataVersion === 0,
     dataVersion,
     live,
     testing,

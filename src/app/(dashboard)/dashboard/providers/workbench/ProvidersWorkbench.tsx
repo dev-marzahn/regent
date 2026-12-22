@@ -8,6 +8,7 @@ import {
   InlineStat,
   ListAddRow,
   ListGroup,
+  ListMessage,
   ListRow,
   NoMatches,
   ProviderLogo,
@@ -25,6 +26,7 @@ import {
   WorkbenchOverviewRow,
   useListKeyboard,
 } from "@/ui";
+import { LoadFailed } from "../../LoadFailed";
 import { KIND_LABEL, cooldownsOf, versionOf, type ProviderEntry } from "../model";
 import { useProviders } from "../useProviders";
 import { ProviderOverview } from "./ProviderOverview";
@@ -35,6 +37,20 @@ import { isLive, totalsOf } from "./totals";
 type Scope = "live" | "all";
 
 export function ProvidersWorkbench() {
+  const api = useProviders();
+  if (api.failed)
+    return (
+      <LoadFailed
+        title="Couldn't load your providers"
+        loading={api.refreshing}
+        onRetry={() => void api.refresh()}
+        className="p-8"
+      />
+    );
+  return <Workbench api={api} />;
+}
+
+function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -49,7 +65,7 @@ export function ProvidersWorkbench() {
     setConnectionActive,
     runTest,
     clearCooldown,
-  } = useProviders();
+  } = api;
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("live");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -76,6 +92,11 @@ export function ProvidersWorkbench() {
     const next = new URLSearchParams(params.toString());
     next.set("view", "overview");
     router.replace(`${pathname}?${next}`, { scroll: false });
+  };
+  const showAllProviders = () => {
+    setQ("");
+    setScope("all");
+    select(null);
   };
 
   const totals = useMemo(() => totalsOf(providers), [providers]);
@@ -220,7 +241,12 @@ export function ProvidersWorkbench() {
                       ))}
                 </ListGroup>
               ))}
-              {order.length === 0 && <NoMatches query={q} />}
+              {order.length === 0 &&
+                (searching ? (
+                  <NoMatches query={q} />
+                ) : (
+                  <ListMessage>No providers in use yet.</ListMessage>
+                ))}
               {scope === "live" && !searching && (
                 <div className="mt-2 space-y-2 px-2">
                   <ListAddRow onClick={() => setScope("all")}>Connect another provider</ListAddRow>
@@ -279,6 +305,7 @@ export function ProvidersWorkbench() {
               testing={testing}
               onTest={runTest}
               onSelect={select}
+              onConnect={showAllProviders}
               hrefFor={hrefFor}
             />
           )}

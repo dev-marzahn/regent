@@ -22,6 +22,7 @@ import {
   TopBarContent,
 } from "@/ui";
 import { cn } from "@/ui/cn";
+import { LoadFailed } from "../../LoadFailed";
 import { AreaChart, Spark, type Metric } from "./shared";
 import { RequestDrawer } from "./RequestDrawer";
 import {
@@ -40,10 +41,30 @@ import {
   type Usage,
 } from "./useUsage";
 
+type FeedFilter = "all" | "errors";
+
 export function LiveTraffic() {
   const [period, setPeriod] = useState<Period>("today");
   const [scope, setScope] = useState<Scope>(NO_SCOPE);
-  const { data, dataScope, loadOlder, hasMore } = useUsage(period, scope);
+  const { data, dataScope, loadOlder, hasMore, loading, failed, reconnect } = useUsage(
+    period,
+    scope,
+  );
+  const [filter, setFilter] = useState<FeedFilter>("all");
+  if (failed)
+    return (
+      <div className="space-y-4">
+        <Segmented<Period>
+          label="Period"
+          value={period}
+          onChange={setPeriod}
+          options={PERIODS}
+          className="max-w-sm"
+        />
+        <ScopeChips scope={scope} keys={data?.byKey ?? []} onChange={setScope} />
+        <LoadFailed title="Couldn't load usage" loading={loading} onRetry={reconnect} />
+      </div>
+    );
   if (!data) return <p className="text-sm text-text-muted">Loading usage…</p>;
   return (
     <Feed
@@ -53,6 +74,8 @@ export function LiveTraffic() {
       setPeriod={setPeriod}
       scope={scope}
       setScope={setScope}
+      filter={filter}
+      setFilter={setFilter}
       loadOlder={loadOlder}
       hasMore={hasMore}
     />
@@ -90,6 +113,8 @@ function Feed({
   setPeriod,
   scope,
   setScope,
+  filter,
+  setFilter,
   loadOlder,
   hasMore,
 }: {
@@ -99,11 +124,12 @@ function Feed({
   setPeriod: (p: Period) => void;
   scope: Scope;
   setScope: (s: Scope) => void;
+  filter: FeedFilter;
+  setFilter: (f: FeedFilter) => void;
   loadOlder: () => Promise<void>;
   hasMore: boolean;
 }) {
   const now = useNow();
-  const [filter, setFilter] = useState<"all" | "errors">("all");
   const [metric, setMetric] = useState<Metric>("requests");
   const [manualPause, setManualPause] = useState(false);
   const [hovering, setHovering] = useState(false);
@@ -190,7 +216,6 @@ function Feed({
     return () => window.removeEventListener("resize", measure);
   }, [drawerOpen]);
   const hasCredits = u.totals.credits > 0 || u.chart.some((p) => p.credits > 0);
-  const keyName = u.byKey.find((k) => k.key === scope.key)?.name ?? "Selected key";
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -246,7 +271,7 @@ function Feed({
               {scope.key && " This list isn't narrowed by key."}
             </p>
           </div>
-          <Segmented<"all" | "errors">
+          <Segmented<FeedFilter>
             label="Show requests"
             value={filter}
             onChange={setFilter}
@@ -362,18 +387,13 @@ function Feed({
                     }
                   />
                 ))
-              ) : filter === "errors" ? (
-                <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
-                  No failed requests in this window.
-                </p>
-              ) : scope.model && logged ? (
-                <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
-                  No logged requests for this model.
-                </p>
               ) : (
-                <EmptyState icon="sensors" className="m-4">
-                  Waiting for traffic…
-                </EmptyState>
+                <NoRequests
+                  errorsOnly={filter === "errors"}
+                  model={u.feedModel}
+                  onShowAll={() => setFilter("all")}
+                  onClearModel={() => changeScope({ ...scope, model: null })}
+                />
               )}
             </div>
           </div>
@@ -402,7 +422,7 @@ function Feed({
         )}
       >
         <Segmented<Period> label="Period" value={period} onChange={setPeriod} options={PERIODS} />
-        <ScopeChips scope={scope} keyName={keyName} onChange={changeScope} />
+        <ScopeChips scope={scope} keys={u.byKey} onChange={changeScope} />
         <StatGrid
           className="sm:grid-cols-2"
           items={[
@@ -484,6 +504,45 @@ function Feed({
         />
       )}
     </div>
+  );
+}
+
+function NoRequests({
+  errorsOnly,
+  model,
+  onShowAll,
+  onClearModel,
+}: {
+  errorsOnly: boolean;
+  model: string | null;
+  onShowAll: () => void;
+  onClearModel: () => void;
+}) {
+  if (!errorsOnly && !model)
+    return (
+      <EmptyState variant="empty" icon="sensors" title="No requests yet">
+        Requests appear here as they come through the gateway.
+      </EmptyState>
+    );
+  const modelName = model && <span className="break-all font-mono text-text">{model}</span>;
+  return (
+    <EmptyState
+      variant="filtered"
+      title={errorsOnly ? "No failed requests" : "No logged requests to this model"}
+      action={
+        <Button variant="tonal" onClick={errorsOnly ? onShowAll : onClearModel}>
+          Clear filter
+        </Button>
+      }
+    >
+      {!errorsOnly ? (
+        <>Showing {modelName} only.</>
+      ) : modelName ? (
+        <>Showing errors for {modelName}.</>
+      ) : (
+        "Showing errors only."
+      )}
+    </EmptyState>
   );
 }
 
@@ -653,14 +712,15 @@ const signedCost = (n: number) => (n < 0 ? `−${fmtCost(-n)}` : fmtCost(n));
 
 function ScopeChips({
   scope,
-  keyName,
+  keys,
   onChange,
 }: {
   scope: Scope;
-  keyName: string;
+  keys: Usage["byKey"];
   onChange: (s: Scope) => void;
 }) {
   if (!scope.model && !scope.key) return null;
+  const keyName = keys.find((k) => k.key === scope.key)?.name ?? "Selected key";
   return (
     <div className="flex flex-wrap items-center gap-2">
       {scope.model && (

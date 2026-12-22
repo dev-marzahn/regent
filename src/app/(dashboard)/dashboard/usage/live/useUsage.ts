@@ -4,6 +4,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNotificationStore } from "@/store/notificationStore";
 
 export type Period = "today" | "24h" | "7d" | "30d" | "all";
 export const PERIODS: { value: Period; label: string }[] = [
@@ -96,6 +97,7 @@ export interface Usage {
   perMinute: number[];
   /** Newest logged requests, or the stats' recent list when logging is off. */
   feed: FeedItem[];
+  feedModel: string | null;
   logging: boolean;
 }
 
@@ -194,8 +196,11 @@ export function breakdownPart(b: Raw) {
   };
 }
 
-const getJson = (url: string): Promise<Raw> =>
-  fetch(url).then((r) => (r.ok ? r.json() : Promise.resolve({})));
+async function getJson(url: string): Promise<Raw> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Request failed (${r.status})`);
+  return r.json();
+}
 
 function query(params: Record<string, string | number | null>) {
   const q = new URLSearchParams();
@@ -231,6 +236,7 @@ export function assembleUsage({
     active: (stats.activeRequests ?? []) as Active[],
     perMinute: ((stats.last10Minutes ?? []) as Raw[]).map((m) => num(m.requests)),
     feed: logging ? ((details.details ?? []) as Raw[]).map(feedItemOf) : recent,
+    feedModel: model,
     logging,
   };
 }
@@ -245,6 +251,9 @@ export function useUsage(period: Period, scope: Scope) {
   const [loaded, setLoaded] = useState<{ scopeKey: string; data: Usage } | null>(null);
   const [older, setOlder] = useState<OlderPages>({ model: null, page: 1, items: [] });
   const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failedScope, setFailedScope] = useState<string | null>(null);
+  const [connection, setConnection] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestLoad = useRef(0);
   const { model, key } = scope;
@@ -253,6 +262,7 @@ export function useUsage(period: Period, scope: Scope) {
   const load = useCallback(async (): Promise<void> => {
     const loadId = ++latestLoad.current;
     let s: Raw, b: Raw, d: Raw, anyLogged: Raw | null;
+    setLoading(true);
     try {
       [s, b, d, anyLogged] = await Promise.all([
         getJson(`/api/usage/stats?period=${period}`),
@@ -261,9 +271,14 @@ export function useUsage(period: Period, scope: Scope) {
         model ? getJson(LOGGING_PROBE_URL) : null,
       ]);
     } catch {
+      if (loadId !== latestLoad.current) return;
+      setFailedScope(requestedScope);
+      setLoading(false);
       return;
     }
     if (loadId !== latestLoad.current) return;
+    setFailedScope(null);
+    setLoading(false);
     setHasMore(!!d.pagination?.hasNext);
     setLoaded({
       scopeKey: requestedScope,
@@ -293,7 +308,8 @@ export function useUsage(period: Period, scope: Scope) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
     };
-  }, [load]);
+  }, [load, connection]);
+  const reconnect = () => setConnection((n) => n + 1);
 
   const current = useMemo<OlderPages>(
     () => (older.model === model ? older : { model, page: 1, items: [] }),
@@ -301,7 +317,13 @@ export function useUsage(period: Period, scope: Scope) {
   );
   const loadOlder = useCallback(async () => {
     const page = current.page + 1;
-    const d = await getJson(feedUrl(page, model));
+    let d: Raw;
+    try {
+      d = await getJson(feedUrl(page, model));
+    } catch {
+      useNotificationStore.getState().error("Couldn't load older requests");
+      return;
+    }
     const items = ((d.details ?? []) as Raw[]).map(feedItemOf);
     setOlder({ model, page, items: [...current.items, ...items] });
     setHasMore(!!d.pagination?.hasNext);
@@ -323,6 +345,9 @@ export function useUsage(period: Period, scope: Scope) {
 
   return {
     data: merged,
+    loading,
+    failed: failedScope === requestedScope && loaded?.scopeKey !== requestedScope,
+    reconnect,
     dataScope: loaded?.scopeKey ?? "",
     loadOlder,
     hasMore: hasMore && !!data?.logging,

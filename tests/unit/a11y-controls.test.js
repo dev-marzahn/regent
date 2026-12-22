@@ -175,7 +175,7 @@ describe("proxy pools overview", () => {
       { id: "a", name: "Office egress", proxyUrl: "http://a", isActive: true },
       { id: "b", name: "Residential EU", proxyUrl: "http://b", isActive: true },
     ];
-    render(h(Overview, { api: { list: pools }, onOpen: () => {}, onAdd: () => {} }));
+    render(h(Overview, { api: { pools, list: pools }, onOpen: () => {}, onAdd: () => {} }));
     const boxes = [...container.querySelectorAll("input[type=checkbox]")];
     expect(boxes.map(labelOf)).toEqual(
       expect.arrayContaining(["Select Office egress", "Select Residential EU"]),

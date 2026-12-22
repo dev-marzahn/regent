@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { Button, Icon, IconButton, Tag, cn, inputClass } from "@/ui";
+import { Button, ExpandablePanel, Icon, IconButton, Tag, cn, inputClass } from "@/ui";
 import { useNotificationStore } from "@/store/notificationStore";
 
 // Mirrors the server-side gate in /api/providers/[id]/overrides — client check is UX only
@@ -11,7 +11,6 @@ const HEADER_NAME_RE = /^[A-Za-z0-9-]+$/;
 
 export default function CustomConfigCard({ providerId }) {
   const notify = useNotificationStore();
-  const [expanded, setExpanded] = useState(false);
   const [rows, setRows] = useState([{ name: "", value: "" }]);
   const [builtin, setBuiltin] = useState({});
   const [hasOverride, setHasOverride] = useState(false);
@@ -87,66 +86,58 @@ export default function CustomConfigCard({ providerId }) {
   if (Object.keys(builtin).length === 0 && !hasOverride) return null;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-surface">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-surface-2/60"
-      >
-        <Icon name="tune" size={18} className="text-text-muted" />
-        <span className="text-[13px] font-medium">Custom headers</span>
-        {hasOverride && <Tag tone="success">active</Tag>}
-        <Icon name={expanded ? "expand_less" : "expand_more"} size={18} className="ml-auto text-text-subtle" />
-      </button>
-
-      {expanded && (
-        <div className="border-t border-border px-4 py-3">
-          <div className="flex flex-col gap-2">
-            {rows.map((row, i) => {
-              const overridden = row.name.trim() in builtin && row.value !== builtin[row.name.trim()];
-              return (
-                <div key={i} className="flex items-center gap-2">
-                  <input
-                    value={row.name}
-                    onChange={(e) => setRow(i, "name", e.target.value)}
-                    placeholder="Header-Name"
-                    aria-label="Header name"
-                    spellCheck={false}
-                    className={cn(inputClass, "w-44 font-mono text-xs")}
-                  />
-                  <input
-                    value={row.value}
-                    onChange={(e) => setRow(i, "value", e.target.value)}
-                    placeholder="Value"
-                    aria-label="Header value"
-                    spellCheck={false}
-                    title={overridden ? "Overridden" : row.name.trim() in builtin ? "Registry default" : ""}
-                    className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "inset-ring-1 inset-ring-warning [--field-focus-edge:var(--warning)]")}
-                  />
-                  <IconButton
-                    icon="delete"
-                    label="Remove header"
-                    onClick={() => setRows((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : [{ name: "", value: "" }]))}
-                    className="hover:bg-danger-soft hover:text-danger-text"
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 flex items-center gap-2">
-            <Button variant="ghost" icon="add" onClick={() => setRows((prev) => [...prev, { name: "", value: "" }])}>
-              Add header
-            </Button>
-            <div className="ml-auto flex gap-2">
-              <Button disabled={saving} onClick={resetToBuiltin}>Reset</Button>
-              <Button variant="primary" loading={saving} onClick={save}>Save</Button>
+    <ExpandablePanel
+      title={
+        <span className="flex items-center gap-(--space-8)">
+          <Icon name="tune" size={18} className="text-text-muted" />
+          Custom headers
+          {hasOverride && <Tag tone="success">active</Tag>}
+        </span>
+      }
+    >
+      <div className="flex flex-col gap-4 md:gap-2">
+        {rows.map((row, i) => {
+          const overridden = row.name.trim() in builtin && row.value !== builtin[row.name.trim()];
+          return (
+            <div key={i} className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+              <input
+                value={row.name}
+                onChange={(e) => setRow(i, "name", e.target.value)}
+                placeholder="Header-Name"
+                aria-label="Header name"
+                spellCheck={false}
+                className={cn(inputClass, "w-full font-mono text-xs md:w-44")}
+              />
+              <input
+                value={row.value}
+                onChange={(e) => setRow(i, "value", e.target.value)}
+                placeholder="Value"
+                aria-label="Header value"
+                spellCheck={false}
+                title={overridden ? "Overridden" : row.name.trim() in builtin ? "Registry default" : ""}
+                className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "inset-ring-1 inset-ring-warning [--field-focus-edge:var(--warning)]")}
+              />
+              <IconButton
+                icon="delete"
+                label="Remove header"
+                onClick={() => setRows((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : [{ name: "", value: "" }]))}
+                className="hover:bg-danger-soft hover:text-danger-text"
+              />
             </div>
-          </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="ghost" icon="add" onClick={() => setRows((prev) => [...prev, { name: "", value: "" }])}>
+          Add header
+        </Button>
+        <div className="ml-auto flex gap-2">
+          <Button disabled={saving} onClick={resetToBuiltin}>Reset</Button>
+          <Button variant="primary" loading={saving} onClick={save}>Save</Button>
         </div>
-      )}
-    </section>
+      </div>
+    </ExpandablePanel>
   );
 }
 
