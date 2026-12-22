@@ -280,6 +280,12 @@ describe("a page still loading", () => {
     await open(page());
     expect(text()).not.toMatch(SAYS_NONE);
   });
+
+  it("Combos doesn't offer combos to pick", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    await open(combos());
+    expect(container.querySelector("main").textContent).toMatch(/Loading combos…$/);
+  });
 });
 
 describe("with nothing stored", () => {
@@ -363,10 +369,10 @@ describe("filters that hide everything", () => {
     expect(text()).toContain(`Requests to ${MODEL}`);
   });
 
-  it("Usage names a model without requests and clears it", async () => {
+  it("Usage names a model the log doesn't hold and clears it", async () => {
     await open(usage());
     await click("idle-model");
-    expect(text()).toContain("No requests to this model");
+    expect(text()).toContain("No logged requests to this model");
     expect(text()).toContain("Showing idle-model only.");
     await click("Clear filter");
     expect(container.querySelector(`[data-req="${REQUEST.id}"]`)).not.toBeNull();
@@ -378,7 +384,7 @@ describe("filters that hide everything", () => {
     server.state = "erroring";
     await click("Clear filter");
     expect(text()).toContain("Couldn't load usage");
-    expect(text()).not.toMatch(/No requests|idle-model/);
+    expect(text()).not.toMatch(/No (logged )?requests|idle-model/);
     await click("Retry");
     expect(text()).toContain("Couldn't load usage");
     server.state = "up";
@@ -493,7 +499,7 @@ describe("one Quota account that can't be read", () => {
       server.state = state;
       await click("Refresh");
       expect(pane.querySelector("[role=alert]").textContent).toContain(
-        "Couldn't read this account's limits.",
+        "Couldn't refresh this account's limits, so these may be out of date.",
       );
       expect(pane.textContent).toContain("90%");
     },

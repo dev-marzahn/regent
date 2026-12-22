@@ -21,6 +21,7 @@ import {
   ProviderLogo,
   SearchInput,
   ListGroup,
+  ListMessage,
   ListRow,
   ListSkeleton,
   Segmented,
@@ -210,9 +211,9 @@ export function QuotaWorkbench({
         ) : !groups.length && query ? (
           <NoMatches query={query} />
         ) : !groups.length ? (
-          <p className="px-2.5 py-6 text-[13px] text-text-muted">
+          <ListMessage>
             No accounts are {scope === "low" ? "running low" : "turned off"}.
-          </p>
+          </ListMessage>
         ) : (
           <>
             <WorkbenchOverviewRow
@@ -684,8 +685,6 @@ function ProviderDetail({
   );
 }
 
-const LIMITS_FAILED = "Couldn't read this account's limits";
-
 function AccountDetail({
   a,
   siblings,
@@ -711,11 +710,12 @@ function AccountDetail({
           <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size="tile" />
           <div>
             <h1 className="break-all font-display text-3xl">{a.label}</h1>
-            <div className="mt-1 flex items-center gap-2 text-sm text-text-muted">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 whitespace-nowrap text-sm text-text-muted">
               {providerName(a.provider)}
               {a.plan && <span>· {a.plan}</span>}
-              <span>·</span>
-              <AccountStatus a={a} />
+              <span className="flex items-center gap-2">
+                · <AccountStatus a={a} />
+              </span>
             </div>
           </div>
         </div>
@@ -723,13 +723,13 @@ function AccountDetail({
       </div>
       {a.error && !unreadable && (
         <Note tone="danger">
-          {LIMITS_FAILED}. {a.error}
+          Couldn&apos;t refresh this account&apos;s limits, so these may be out of date. {a.error}
         </Note>
       )}
       {unreadable ? (
         <EmptyState
           variant="failed"
-          title={LIMITS_FAILED}
+          title="Couldn't read this account's limits"
           action={
             <Button
               variant="tonal"

@@ -12,6 +12,7 @@ import {
   Input,
   ListAddRow,
   ListGroup,
+  ListMessage,
   ListRow,
   ListSkeleton,
   NoMatches,
@@ -178,11 +179,11 @@ export function CombosWorkbench() {
                   </Button>
                 </div>
               ) : (
-                <p className="px-3 py-6 text-[13px] text-text-muted">
+                <ListMessage>
                   {all.length
                     ? "Nothing needs attention."
                     : "No combos yet. A combo is a list of models tried in order, or in turns, under one name."}
-                </p>
+                </ListMessage>
               ))}
             {!needle && (
               <ListAddRow className="mb-2" onClick={() => setNaming({ mode: "new" })}>
@@ -235,7 +236,7 @@ export function CombosWorkbench() {
                 )}
               </p>
             </div>
-            {api.combos && !all.length ? (
+            {!api.combos ? null : !all.length ? (
               <EmptyState
                 variant="empty"
                 icon="layers"

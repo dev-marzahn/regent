@@ -39,7 +39,7 @@ raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/PastePanel.tsx 
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/piCaps.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/workbench/CliToolsWorkbench.tsx :: 2
 raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/ComboDetail.tsx :: 22
-raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench.tsx :: 2
+raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench.tsx :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/VisionAdapter.tsx :: 8
 raw-font-size :: src/app/(dashboard)/dashboard/endpoint/gatehouse/Gatehouse.tsx :: 12
 raw-font-size :: src/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard.tsx :: 11
@@ -69,7 +69,7 @@ raw-font-size :: src/app/(dashboard)/dashboard/proxy-pools/workbench/PoolDetail.
 raw-font-size :: src/app/(dashboard)/dashboard/proxy-pools/workbench/ProxyPoolsWorkbench.tsx :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/pxpipe/Pxpipe.tsx :: 9
 raw-font-size :: src/app/(dashboard)/dashboard/quota/workbench/parts.tsx :: 9
-raw-font-size :: src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx :: 9
+raw-font-size :: src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx :: 8
 raw-font-size :: src/app/(dashboard)/dashboard/quota/workbench/ResetTimeline.tsx :: 2
 raw-font-size :: src/app/(dashboard)/dashboard/request-pipelines/workbench/Overview.tsx :: 11
 raw-font-size :: src/app/(dashboard)/dashboard/request-pipelines/workbench/PipelineDetail.tsx :: 5

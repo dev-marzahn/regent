@@ -62,24 +62,34 @@ function useMediaCombos() {
   const [combos, setCombos] = useState<MediaCombo[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const loadCombos = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/combos", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setCombos(((await res.json()).combos ?? []) as MediaCombo[]);
+      setLoadFailed(false);
     } catch (e) {
-      notify().error(`Couldn't load combos: ${(e as Error).message}`);
       setLoadFailed(true);
+      throw e;
     } finally {
       setLoading(false);
     }
   }, []);
+  const loadQuietly = useCallback(() => load().catch(() => {}), [load]);
+  const refresh = () =>
+    load().catch((e: Error) => notify().error(`Couldn't load combos: ${e.message}`));
   useEffect(() => {
-    const t = setTimeout(() => void loadCombos(), 0);
+    const t = setTimeout(() => void loadQuietly(), 0);
     return () => clearTimeout(t);
-  }, [loadCombos]);
-  return { combos, loading, failed: combos === null && loadFailed, loadCombos };
+  }, [loadQuietly]);
+  return {
+    combos,
+    loading,
+    failed: combos === null && loadFailed,
+    retry: loadQuietly,
+    refresh,
+  };
 }
 
 export function MediaWorkbench() {
@@ -96,7 +106,7 @@ export function MediaWorkbench() {
         loading={providersApi.refreshing || combosApi.loading}
         onRetry={() => {
           void providersApi.refresh();
-          void combosApi.loadCombos();
+          void combosApi.retry();
         }}
         className="p-8"
       />
@@ -116,7 +126,7 @@ function Workbench({
   kind,
   selCombo,
   providersApi,
-  combosApi: { combos, loadCombos },
+  combosApi: { combos, refresh: refreshCombos },
   combosMissing,
 }: {
   kind: MediaKind;
@@ -237,7 +247,7 @@ function Workbench({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      await loadCombos();
+      await refreshCombos();
       navigate({ provider: null, combo: data.id });
     } catch (e) {
       notify().error(`Couldn't create the combo: ${(e as Error).message}`);
@@ -375,9 +385,9 @@ function Workbench({
               combo={combo}
               kind={kindById(combo.kind) ?? kind}
               connections={connections}
-              onChanged={() => void loadCombos()}
+              onChanged={() => void refreshCombos()}
               onDeleted={() => {
-                void loadCombos();
+                void refreshCombos();
                 selectItem(null);
               }}
             />
@@ -404,6 +414,7 @@ function Workbench({
                   ? "This combo no longer exists"
                   : `No ${kind.label} provider “${selProvider}”`
               }
+              className="p-8"
             >
               Pick another from the list.
             </EmptyState>

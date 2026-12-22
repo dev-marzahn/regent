@@ -95,18 +95,18 @@ export default function CustomConfigCard({ providerId }) {
         </span>
       }
     >
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-4 md:gap-2">
         {rows.map((row, i) => {
           const overridden = row.name.trim() in builtin && row.value !== builtin[row.name.trim()];
           return (
-            <div key={i} className="flex items-center gap-2">
+            <div key={i} className="flex flex-wrap items-center gap-2 md:flex-nowrap">
               <input
                 value={row.name}
                 onChange={(e) => setRow(i, "name", e.target.value)}
                 placeholder="Header-Name"
                 aria-label="Header name"
                 spellCheck={false}
-                className={cn(inputClass, "w-44 font-mono text-xs")}
+                className={cn(inputClass, "w-full font-mono text-xs md:w-44")}
               />
               <input
                 value={row.value}

@@ -528,7 +528,7 @@ function NoRequests({
   return (
     <EmptyState
       variant="filtered"
-      title={errorsOnly ? "No failed requests" : "No requests to this model"}
+      title={errorsOnly ? "No failed requests" : "No logged requests to this model"}
       action={
         <Button variant="tonal" onClick={errorsOnly ? onShowAll : onClearModel}>
           Clear filter

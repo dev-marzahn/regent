@@ -8,7 +8,8 @@ import { MediaWorkbench } from "@/app/(dashboard)/dashboard/media-providers/work
 import CustomConfigCard from "@/app/(dashboard)/dashboard/providers/[id]/CustomConfigCard";
 import ProviderManager from "@/app/(dashboard)/dashboard/providers/[id]/ProviderManager";
 import { ProvidersWorkbench } from "@/app/(dashboard)/dashboard/providers/workbench/ProvidersWorkbench";
-import { FrameSlotsProvider } from "@/ui/frame/slots";
+import { useNotificationStore } from "@/store/notificationStore";
+import { FrameSlotsProvider, useFrameSlots } from "@/ui/frame/slots";
 import { STATUS } from "@/ui/status";
 
 const location = vi.hoisted(() => {
@@ -74,6 +75,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   location.search = "";
+  useNotificationStore.getState().clearAll();
 });
 
 afterEach(async () => {
@@ -92,6 +94,7 @@ const button = (label, within = document) =>
   [...within.querySelectorAll("button")].find((b) => b.textContent.includes(label));
 const buttons = (label) =>
   [...host.querySelectorAll("button")].filter((b) => b.textContent.includes(label));
+const toasts = () => useNotificationStore.getState().notifications.map((n) => n.message);
 const click = (el) => act(async () => el.click());
 const type = (input, value) =>
   act(async () => {
@@ -114,8 +117,24 @@ const serve = (routes) =>
 describe("Console Log", () => {
   const send = (message) => act(async () => stream.onmessage({ data: JSON.stringify(message) }));
   const log = () => host.querySelector("[role=log]");
+  const topBar = () => host.querySelector("header");
+  const TopBar = () => h("header", { ref: useFrameSlots().setCenter });
 
-  beforeEach(() => render(h(ConsoleLog)));
+  beforeEach(() => render(h(React.Fragment, null, h(TopBar), h(ConsoleLog))));
+
+  it("reconnects only after it has been connected", async () => {
+    const shows = (label, status) => {
+      expect(topBar().textContent).toContain(label);
+      expect(topBar().querySelector(`.${STATUS[status].dot}`)).not.toBeNull();
+    };
+    shows("Connecting…", "pending");
+    await act(async () => stream.onerror());
+    shows("Connecting…", "pending");
+    await act(async () => stream.onopen());
+    shows("Live", "ok");
+    await act(async () => stream.onerror());
+    shows("Reconnecting…", "error");
+  });
 
   it("shows it is connecting, then that nothing is logged yet", async () => {
     expect(log().textContent).toBe("Connecting to the server…");
@@ -203,6 +222,7 @@ describe("a first load that fails", () => {
     await click(button("Retry"));
     await settle(() => expect(button("Retry").getAttribute("aria-busy")).not.toBe("true"));
     expect(emptyState(title)).toBeTruthy();
+    expect(toasts()).toEqual([]);
 
     Object.assign(routes, { "GET /api/provider-nodes": {} }, working());
     await click(button("Retry"));
@@ -230,7 +250,20 @@ describe("a first load that fails", () => {
     expect(navigations).not.toHaveBeenCalled();
   });
 
-  it("keeps the combos on screen when a later refresh fails", async () => {
+  it("raises no toast when a Retry for the providers also finds the combos down", async () => {
+    const routes = { ...working(), "GET /api/providers": 500 };
+    serve(routes);
+    location.search = "kind=webSearch";
+    await render(h(MediaWorkbench));
+    await settle(() => expect(emptyState(PROVIDERS)).toBeTruthy());
+
+    routes["GET /api/combos"] = 500;
+    await click(button("Retry"));
+    await settle(() => expect(button("Retry").getAttribute("aria-busy")).not.toBe("true"));
+    expect(toasts()).toEqual([]);
+  });
+
+  it("keeps the combos on screen and raises a toast when a later refresh fails", async () => {
     const routes = { ...working(), "POST /api/combos": { id: "k2" } };
     serve(routes);
     location.search = "kind=webSearch";
@@ -242,6 +275,7 @@ describe("a first load that fails", () => {
     await settle(() => expect(location.search).toContain("combo=k2"));
     expect(host.querySelector('[data-id="c:k1"]')).not.toBeNull();
     expect(emptyState(COMBOS)).toBeUndefined();
+    expect(toasts()).toEqual(["Couldn't load combos: HTTP 500"]);
   });
 
   it("keeps the providers on screen when a later refresh fails", async () => {

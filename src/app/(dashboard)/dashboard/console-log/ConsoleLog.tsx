@@ -41,9 +41,15 @@ const LEVEL_CLASS: Record<Level, string> = {
 
 type Line = { id: number; text: string; level: Level };
 
+const CONNECTION = {
+  connecting: { status: "pending", label: "Connecting…" },
+  live: { status: "ok", label: "Live" },
+  reconnecting: { status: "error", label: "Reconnecting…" },
+} as const;
+
 function useConsoleStream() {
   const [lines, setLines] = useState<Line[]>([]);
-  const [connected, setConnected] = useState(false);
+  const [connection, setConnection] = useState<keyof typeof CONNECTION>("connecting");
   const seq = useRef(0);
 
   useEffect(() => {
@@ -54,8 +60,8 @@ function useConsoleStream() {
         const next = [...prev, ...texts.map(wrap)];
         return next.length > MAX ? next.slice(-MAX) : next;
       });
-    es.onopen = () => setConnected(true);
-    es.onerror = () => setConnected(false);
+    es.onopen = () => setConnection("live");
+    es.onerror = () => setConnection((c) => (c === "connecting" ? c : "reconnecting"));
     es.onmessage = (e) => {
       let msg: { type: string; logs?: string[]; line?: string; lines?: string[] };
       try {
@@ -71,7 +77,7 @@ function useConsoleStream() {
     return () => es.close();
   }, []);
 
-  return { lines, connected };
+  return { lines, connection };
 }
 
 function NoLines({ connected }: { connected: boolean }) {
@@ -114,7 +120,7 @@ function NoMatchingLines({
 }
 
 export function ConsoleLog() {
-  const { lines, connected } = useConsoleStream();
+  const { lines, connection } = useConsoleStream();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [following, setFollowing] = useState(true);
@@ -171,8 +177,8 @@ export function ConsoleLog() {
     <div className="space-y-4">
       <TopBarContent>
         <span className="flex items-center gap-2 text-xs text-text-muted">
-          <StatusDot status={connected ? "ok" : "error"} />
-          {connected ? "Live" : "Reconnecting…"}
+          <StatusDot status={CONNECTION[connection].status} />
+          {CONNECTION[connection].label}
           <span className="text-text-subtle">·</span>
           <b className="tabular-nums text-text">{lines.length}</b> lines
           {problems > 0 && (
@@ -234,7 +240,7 @@ export function ConsoleLog() {
           className="h-[calc(100dvh-260px)] min-h-64 overflow-y-auto bg-bg-alt py-2 font-mono text-xs leading-5 focus-visible:outline-none focus-visible:shadow-focus"
         >
           {lines.length === 0 ? (
-            <NoLines connected={connected} />
+            <NoLines connected={connection === "live"} />
           ) : shown.length === 0 ? (
             <NoMatchingLines
               filter={filter}

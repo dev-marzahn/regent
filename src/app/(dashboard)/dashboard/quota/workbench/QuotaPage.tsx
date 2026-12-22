@@ -24,7 +24,7 @@ export function QuotaPage({ initial }: { initial: Record<string, unknown>[] | nu
         variant="empty"
         icon="data_usage"
         title="No accounts report quota yet"
-        className="p-8"
+        className="mx-auto w-full max-w-4xl p-8"
         action={
           <AddButton onClick={() => router.push("/dashboard/providers")}>
             Connect an account
