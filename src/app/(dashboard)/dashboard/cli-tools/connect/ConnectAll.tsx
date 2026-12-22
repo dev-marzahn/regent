@@ -81,7 +81,7 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
           {tools.map((t) => {
             const r = results?.find((x) => x.id === t.id);
             return (
-              <li key={t.id} className="flex items-center gap-2 text-[13px]">
+              <li key={t.id} className="flex flex-wrap items-center gap-x-2 text-[13px]">
                 <Icon
                   name={!r ? "radio_button_unchecked" : r.ok ? "check_circle" : "error"}
                   size={16}
@@ -89,7 +89,7 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
                   className={!r ? "text-text-subtle" : r.ok ? "text-success-text" : "text-danger-text"}
                 />
                 <span>{t.name}</span>
-                {r?.error && <span className="truncate text-[12px] text-danger-text">{r.error}</span>}
+                {r?.error && <span className="basis-full pl-6 text-[12px] text-danger-text wrap-anywhere">{r.error}</span>}
               </li>
             );
           })}
