@@ -301,7 +301,7 @@ describe("Settings → Customer pricing", () => {
 
     await click(button("Delete"));
     expect(document.body.textContent).toContain("2 keys move to the default plan");
-    await click(button("Delete plan", "[role=dialog]"));
+    await click(button("Delete plan", "[role=alertdialog]"));
     await wait(() => expect(toast.success).toHaveBeenCalledWith("Plan deleted"));
     expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "DELETE")).toBe(
       true,

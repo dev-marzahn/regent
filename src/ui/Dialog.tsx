@@ -67,13 +67,14 @@ type DialogProps = {
   children?: ReactNode;
 };
 
-type ModalProps = DialogProps & { headerAction?: ReactNode };
+type ModalProps = DialogProps & { role: "dialog" | "alertdialog"; headerAction?: ReactNode };
 
 export function Dialog(props: DialogProps) {
   const { onClose, dismissible = true } = props;
   return (
     <Modal
       {...props}
+      role="dialog"
       headerAction={
         <IconButton
           icon="close"
@@ -98,6 +99,7 @@ function Modal({ open, identity, ...surface }: ModalProps) {
 
 function ModalSurface({
   identity,
+  role,
   onClose,
   title,
   headerAction,
@@ -135,7 +137,7 @@ function ModalSurface({
       <div
         ref={panelRef}
         data-overlay-part
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
@@ -212,6 +214,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Modal
+      role="alertdialog"
       open={open}
       onClose={onClose}
       title={title}

@@ -72,8 +72,9 @@ afterAll(async () => {
   await ui?.close();
 });
 
-async function openHarness({ width = 1440, ...contextOptions } = {}) {
+async function openHarness({ width = 1440, theme = "", ...contextOptions } = {}) {
   const page = await ui.openPage('<div id="root"></div>', {
+    rootClass: theme,
     contextOptions: { viewport: { width, height: HEIGHT }, ...contextOptions },
   });
   await page.addScriptTag({ content: harness });
@@ -134,6 +135,24 @@ describe("Menus in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     const disabled = page.getByRole("menuitem", { name: /^Pause/, disabled: true });
     expect(await disabled.count()).toBe(1);
   });
+
+  it.each(["light", "dark"])(
+    "shows a focused row's whole ring above a checked row in %s",
+    async (theme) => {
+      const page = await openHarness({ theme });
+      await trigger(page, "Top start").focus();
+      await page.keyboard.press("Enter");
+      await menu(page).waitFor();
+      await settled(page);
+      expect(await focused(page)).toBe("Rename");
+      const row = await page.getByRole("menuitem", { name: "Rename" }).boundingBox();
+      const ringEdge = (y) =>
+        page.screenshot({ clip: { x: row.x + 20, y, width: row.width - 40, height: 2 } });
+      const top = await ringEdge(row.y - 4);
+      const bottom = await ringEdge(row.y + row.height + 2);
+      expect(bottom.equals(top)).toBe(true);
+    },
+  );
 
   it.each(WIDTHS)("opens beside its trigger and inside the viewport at %i", async (width) => {
     const page = await openHarness({ width });

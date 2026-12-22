@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { ConfirmDialog, Dialog } from "@/ui/Dialog";
+import { useListKeyboard } from "@/ui/useListKeyboard";
 
 const h = React.createElement;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -11,19 +12,18 @@ let root;
 const onClose = vi.fn();
 const onConfirm = vi.fn();
 
+const modal = () => document.querySelector("[aria-modal=true]");
 const button = (name) =>
-  [...document.querySelectorAll("[role=dialog] button")].find(
+  [...modal().querySelectorAll("button")].find(
     (el) => el.getAttribute("aria-label") === name || el.textContent.startsWith(name),
   );
 const click = (el) => act(async () => el.click());
-const pressEscape = () =>
+const press = (target, key) =>
   act(async () =>
-    document.activeElement.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    ),
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
   );
-const pressScrim = () =>
-  click(document.querySelector("[role=dialog]").parentElement.firstElementChild);
+const pressEscape = () => press(document.activeElement, "Escape");
+const pressScrim = () => click(modal().parentElement.firstElementChild);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -69,6 +69,32 @@ it("a confirm dialog closes from Cancel, Escape and the scrim until its request 
   expect(onClose).toHaveBeenCalledTimes(3);
   expect(onConfirm).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["dialog", Dialog, { description: "Gone for good." }],
+  ["alertdialog", ConfirmDialog, { message: "Gone for good.", onConfirm }],
+])(
+  "is announced as %s with its title and text, and the workbench keys rest behind it",
+  async (role, Overlay, text) => {
+    const onSelect = vi.fn();
+    function Workbench({ open }) {
+      useListKeyboard({ order: ["a", "b"], selected: "a", onSelect });
+      return h(Overlay, { open, onClose, title: "Delete it?", ...text });
+    }
+    await act(async () => root.render(h(Workbench, { open: true })));
+    const textOf = (attribute) =>
+      document.getElementById(modal().getAttribute(attribute)).textContent;
+    expect(modal().getAttribute("role")).toBe(role);
+    expect(textOf("aria-labelledby")).toBe("Delete it?");
+    expect(textOf("aria-describedby")).toBe("Gone for good.");
+    await press(document.body, "j");
+    expect(onSelect).not.toHaveBeenCalled();
+
+    await act(async () => root.render(h(Workbench, { open: false })));
+    await press(document.body, "j");
+    expect(onSelect).toHaveBeenCalledWith("b");
+  },
+);
 
 it("a dialog that can't be dismissed closes only from its own action", async () => {
   await act(async () =>

@@ -127,7 +127,7 @@ export function MenuItem({
     "aria-disabled": disabled || undefined,
     onClick: guardActivation(onClick),
     className: cn(
-      "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large",
+      "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large focus-visible:z-1",
       danger && "text-danger-text",
       checked && "bg-accent-soft text-accent-text",
     ),
