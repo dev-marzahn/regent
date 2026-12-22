@@ -33,10 +33,16 @@ Point Open Claw at Elizabeth's Proxy (`regent`) over the OpenAI Chat Completions
 }
 ```
 
-**Connect** also adds each selected model to `agents.defaults.models` (as `"regent/<model>": {}`), and for every agent in `agents.list` with an `agentDir`, writes `<agentDir>/models.json` with `providers.regent`.
+**Connect** also adds each selected model to `agents.defaults.models` (as `"regent/<model>": {}`), and for every agent in `agents.list` with an `agentDir`, adds `providers.regent` to `<agentDir>/models.json`. A model you pick for one agent replaces that agent's primary model in `agents.list`. Fallbacks stay as they are.
 
-**Disconnect** removes `models.providers.regent`, all `regent/*` entries from `agents.defaults.models`, and `agents.defaults.model.primary` when it points at `regent/*`.
+**Disconnect** removes the `regent` provider, API key included, from `openclaw.json` and from the `models.json` of every agent in `agents.list`, and all `regent/*` entries from `agents.defaults.models`. Where the default or an agent's primary model points at `regent/*`, the model that **Connect** replaced comes back, or the setting goes if there was none. A model of another provider that you set after connecting stays, and so do your other settings. **Disconnect** deletes a file with nothing else left in it, but not an agent folder that **Connect** created.
+
+If an agent's `models.json` can't be read or written, **Disconnect** names the file in an error and leaves `openclaw.json` connected. Fix the file, then use **Disconnect** again.
 
 ## Known limits
 
-- **Disconnect** leaves per-agent `agents.list[i].model` overrides in `openclaw.json` and the files at `<agentDir>/models.json`. Check both for `regent` entries before switching providers.
+- If you delete an agent or change its `agentDir` while connected, its old `models.json` keeps the API key after **Disconnect**. Delete `providers.regent` from that file by hand, and any `models.json.regent.bak` next to it.
+- After a **Disconnect** in version 102.11.0 or older, agent files can still hold the API key. Use **Connect**, then **Disconnect** to remove it.
+- **Disconnect** leaves `regent/*` models that you added as fallbacks. Delete them by hand.
+- If `openclaw.json` or an agent's `models.json` has comments or trailing commas, **Connect** replaces the whole file and your settings are only in its [backup](README.md#backups). Make it plain JSON first.
+- If you add comments or trailing commas to `openclaw.json` while connected, the dashboard can't disconnect it and the API key stays in the file. With comments, it doesn't show the connection either. Make the file plain JSON, then use **Disconnect**.
