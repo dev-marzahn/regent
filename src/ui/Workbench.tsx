@@ -1,16 +1,52 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { BackButton } from "./Button";
 import { cn } from "./cn";
+import { BeforeChange, captureLeaving, fadeInAfterLeaving, slide } from "./contentMotion";
 import { Icon } from "./Icon";
 import { Kbd } from "./Field";
 import { ListRow } from "./ListRow";
+import { prefersReducedMotion } from "./live/motion";
 
-/**
- * The workbench list pane: 330px beside the detail on md+, full width below
- * (and hidden while the detail pane is open, so mobile shows list *or* detail).
- * Scrolls the row with `data-id === selected` into view.
- */
+const BEFORE_OVERVIEW = -2;
+
+const isShown = (pane: HTMLElement) => pane.getClientRects().length > 0;
+
+function changingPane(list: HTMLElement | null, selected: string | null) {
+  const detail = list?.parentElement?.querySelector<HTMLElement>(":scope > [data-detail-pane]");
+  if (!list || !detail) return null;
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-id]")];
+  const pane = isShown(detail) ? detail : list;
+  return {
+    pane,
+    besideList: pane === detail && isShown(list),
+    place: pane === detail ? rows.findIndex((row) => row.dataset.id === selected) : BEFORE_OVERVIEW,
+  };
+}
+
+function captureDetailChange(
+  list: HTMLElement | null,
+  previous: string | null,
+  current: string | null,
+) {
+  const from = changingPane(list, previous);
+  if (!from) return null;
+  const leave = captureLeaving(from.pane);
+  return () => {
+    const to = changingPane(list, current);
+    if (!to || (to.pane === from.pane && previous === current)) return;
+    const forward = to.place >= from.place;
+    const rightToLeft = getComputedStyle(to.pane).direction === "rtl";
+    const ahead = to.besideList ? "0 var(--space-24)" : "var(--space-32) 0";
+    const behind = to.besideList ? "0 calc(var(--space-24) * -1)" : "calc(var(--space-32) * -1) 0";
+    const entersAhead = to.besideList ? forward : forward !== rightToLeft;
+    leave(entersAhead ? behind : ahead);
+    slide(to.pane, entersAhead ? ahead : behind, "0 0", "spatial-default");
+    fadeInAfterLeaving(to.pane);
+  };
+}
+
 export function WorkbenchList({
   selected,
   detailOpen = !!selected,
@@ -18,45 +54,39 @@ export function WorkbenchList({
   hints,
   children,
 }: {
-  /** Selected row id, highlighted and scrolled into view. */
   selected: string | null;
-  /**
-   * Whether the detail pane is showing on mobile, which hides the list there.
-   * Defaults to `!!selected`; pass it when the detail can open with no
-   * row selected (the mobile overview screen).
-   */
   detailOpen?: boolean;
-  /** Search, scope, kind switch… (padded `space-y-2 p-3`). */
   header: ReactNode;
-  /** Keyboard hints for the footer, e.g. `[["↑↓", "move"], ["esc", "overview"]]`. */
   hints?: [key: string, label: string][];
-  /** `ListGroup`s / `ListSkeleton`. */
   children: ReactNode;
 }) {
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (selected)
-      bodyRef.current
-        ?.querySelector(`[data-id="${CSS.escape(selected)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
+    if (!selected) return;
+    listRef.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion() ? "instant" : "smooth",
+    });
   }, [selected]);
 
   return (
     <section
+      ref={listRef}
       className={cn(
-        "flex w-full shrink-0 flex-col border-r border-border bg-pane md:w-[330px]",
+        "flex w-full shrink-0 flex-col border-border bg-pane md:w-(--list-pane) md:border-e",
         detailOpen && "hidden md:flex",
       )}
     >
-      <div className="space-y-2 p-3">{header}</div>
-      <div
-        ref={bodyRef}
-        className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6"
-      >
+      <BeforeChange
+        of={{ detailOpen, selected }}
+        capture={(from, to) => captureDetailChange(listRef.current, from.selected, to.selected)}
+      />
+      <div className="space-y-2 p-(--gutter-list-header)">{header}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6">
         {children}
       </div>
       {hints && hints.length > 0 && (
-        <div className="hidden gap-3 border-t border-border px-3 py-2 text-[11px] text-text-subtle md:flex">
+        <div className="text-label-small hidden gap-3 border-t border-border px-3 py-2 text-text-subtle md:flex">
           {hints.map(([key, label]) => (
             <span key={key}>
               <Kbd>{key}</Kbd> {label}
@@ -68,67 +98,49 @@ export function WorkbenchList({
   );
 }
 
-/**
- * The detail / overview pane next to `WorkbenchList`. While `detailOpen` it
- * starts with a ghost `← {backLabel}` button on mobile; otherwise it is hidden
- * on mobile (the list shows instead).
- */
 export function WorkbenchDetail({
   detailOpen,
   backLabel,
   onBack,
   children,
 }: {
-  /** Something is selected, or the mobile overview screen is open. */
   detailOpen: boolean;
-  /** e.g. "All providers". */
   backLabel: string;
   onBack: () => void;
   children: ReactNode;
 }) {
   return (
     <main
+      data-detail-pane
       className={cn(
         "min-w-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]",
         !detailOpen && "hidden md:block",
       )}
     >
       {detailOpen && (
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex min-h-10 items-center gap-1 px-4 pt-2 text-[13px] text-text-muted hover:text-text md:hidden"
-        >
-          <Icon name="arrow_back" size={16} /> {backLabel}
-        </button>
+        <div className="px-2 pt-2 md:hidden">
+          <BackButton destination={backLabel} onClick={onBack} />
+        </div>
       )}
       {children}
     </main>
   );
 }
 
-/**
- * Mobile-only first row of a `WorkbenchList` that opens the page's overview
- * as its own screen (desktop already shows it with nothing selected). The
- * page keeps that screen in the URL as `?view=overview` and passes
- * `detailOpen={!!sel || overview}` to `WorkbenchList` and `WorkbenchDetail`.
- */
 export function WorkbenchOverviewRow({
   icon,
   subtitle,
   onClick,
 }: {
-  /** Material icon for the page, e.g. "dns". */
   icon: string;
-  /** What the overview holds, one short line. */
   subtitle: string;
   onClick: () => void;
 }) {
   return (
     <ListRow
-      className="md:hidden"
+      className="mb-3 md:hidden"
       onClick={onClick}
-      leading={<Icon name={icon} size={16} className="text-text-muted" />}
+      leading={<Icon name={icon} size={20} className="text-text-muted" />}
       title="Overview"
       subtitle={subtitle}
       trailing={<Icon name="chevron_right" size={16} className="text-text-subtle" />}

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
+import { RowSwitch, type SwitchState } from "./Switch";
 
 const rowClass = (stack?: boolean) =>
   cn(
@@ -15,24 +16,68 @@ const rowClass = (stack?: boolean) =>
 const rowTextClass = (stack?: boolean) =>
   stack ? "min-w-0 sm:max-w-md" : "min-w-1/2 flex-[999_1_0]";
 
-export function SettingRow({
-  title,
-  hint,
-  children,
-  stack,
-}: {
+interface RowText {
   title: ReactNode;
   hint?: ReactNode;
-  children?: ReactNode;
-  stack?: boolean;
-}) {
+}
+
+type SettingRowProps = RowText &
+  (
+    | { toggle: SwitchState; children?: never; stack?: never }
+    | { toggle?: never; children?: ReactNode; stack?: boolean }
+  );
+
+function TitleAndHint({
+  title,
+  hint,
+  titleId,
+  hintId,
+}: RowText & { titleId?: string; hintId?: string }) {
+  return (
+    <>
+      <div id={titleId} className="text-title-medium text-text">
+        {title}
+      </div>
+      {hint && (
+        <div id={hintId} className="mt-(--space-2) text-body-medium text-text-muted">
+          {hint}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SettingRow({ title, hint, toggle, children, stack }: SettingRowProps) {
+  if (toggle) return <SwitchRow title={title} hint={hint} toggle={toggle} />;
   return (
     <div className={rowClass(stack)}>
       <div className={rowTextClass(stack)}>
-        <div className="text-title-medium text-text">{title}</div>
-        {hint && <div className="mt-(--space-2) text-body-medium text-text-muted">{hint}</div>}
+        <TitleAndHint title={title} hint={hint} />
       </div>
       {children && <div className="min-w-0">{children}</div>}
+    </div>
+  );
+}
+
+function SwitchRow({ title, hint, toggle }: RowText & { toggle: SwitchState }) {
+  const titleId = useId();
+  const hintId = useId();
+  return (
+    <div className="grid grid-cols-1 *:[grid-area:1/1]">
+      <RowSwitch
+        {...toggle}
+        labelledBy={titleId}
+        describedBy={hint ? hintId : undefined}
+        className="-mx-(--space-12)"
+      />
+      <div
+        className={cn(
+          "pointer-events-none relative self-center py-(--space-12) pe-[calc(var(--switch-width)+var(--space-16))] transition-opacity duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:[transition:none] [&_:is(a,button)]:pointer-events-auto",
+          toggle.disabled && "opacity-(--disabled-alpha)",
+        )}
+      >
+        <TitleAndHint title={title} hint={hint} titleId={titleId} hintId={hintId} />
+      </div>
     </div>
   );
 }

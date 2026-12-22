@@ -6,6 +6,30 @@ import { cn } from "./cn";
 
 const BUNDLED_ICON = /^\/providers\/([^/]+)\.png$/i;
 
+const DARK_MARKS_ON_CLEAR_GROUND = new Set([
+  "chutes",
+  "coqui",
+  "desearch",
+  "elevenlabs",
+  "featherless",
+  "grok-cli",
+  "grok-web",
+  "kilo-gateway",
+  "llm7",
+  "novita",
+  "ollama",
+  "ollama-local",
+  "sambanova",
+  "tavily",
+  "tencent",
+  "venice",
+  "vercel",
+  "vercel-ai-gateway",
+  "windsurf",
+  "xai",
+  "xquik",
+]);
+
 function iconSource(src?: string | null, providerId?: string) {
   if (!src) return providerId ? getProviderIconSrc(providerId) : null;
   const bundled = src.match(BUNDLED_ICON);
@@ -55,10 +79,18 @@ export function ProviderLogo({
       </span>
     );
   }
+  const bundledId = source.match(BUNDLED_ICON)?.[1];
+  const needsLightBacking = bundledId && DARK_MARKS_ON_CLEAR_GROUND.has(bundledId);
   return (
     <span
       style={style}
-      className={cn(box, !inline && "border border-border bg-surface", className)}
+      className={cn(
+        box,
+        !inline && "border border-border bg-surface",
+        needsLightBacking && "dark:bg-inverse",
+        needsLightBacking && inline && "dark:p-(--space-2)",
+        className,
+      )}
     >
       <img
         src={source}
@@ -67,8 +99,7 @@ export function ProviderLogo({
         decoding="async"
         className={cn("object-contain", inline ? "size-full" : "size-[70%] rounded-small")}
         onError={() => {
-          const bundled = source.match(BUNDLED_ICON);
-          if (bundled) markProviderIconMissing(bundled[1]);
+          if (bundledId) markProviderIconMissing(bundledId);
           setFailedSource(source);
         }}
       />

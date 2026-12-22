@@ -14,13 +14,14 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function ListSkeleton({ rows = 8 }: { rows?: number }) {
   return (
-    <div className="space-y-1 pt-2" aria-hidden>
+    <div className="ui-list-group" aria-hidden>
+      <Skeleton className="text-label-medium mx-(--gutter-list-header) mb-1 h-[1lh] w-24" />
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex min-h-(--cf-list-row) items-center gap-3 px-2.5">
+        <div key={i} className="ui-list-row">
           <Skeleton className="size-(--cf-avatar) shrink-0 rounded-pill" />
           <div className="flex-1">
-            <Skeleton className="h-(--type-body-large-touch-line-height) w-32 lg:h-(--type-body-large-dense-line-height)" />
-            <Skeleton className="h-(--type-body-small-touch-line-height) w-20 lg:h-(--type-body-small-dense-line-height)" />
+            <Skeleton className="text-title-medium h-[1lh] w-32" />
+            <Skeleton className="text-body-medium h-[1lh] w-20" />
           </div>
         </div>
       ))}

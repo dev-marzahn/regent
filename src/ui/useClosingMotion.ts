@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { captureScroll, stripIdentity } from "./leavingSurface";
 import { prefersReducedMotion } from "./live/motion";
 
 const PART = "[data-overlay-part]";
@@ -35,8 +36,8 @@ function startFrom(root: HTMLElement, poses: Pose[]) {
 
 function retire(root: HTMLElement) {
   root.inert = true;
+  stripIdentity(root);
   root.dataset.closing = "";
-  for (const el of root.querySelectorAll("[id]:not(svg *)")) el.removeAttribute("id");
   for (const el of root.querySelectorAll("[aria-modal]")) el.removeAttribute("aria-modal");
 }
 
@@ -64,9 +65,7 @@ export function useClosingMotion(
     return () => {
       if (prefersReducedMotion()) return;
       const poses = readPoses(root);
-      const scrolled = [root, ...root.querySelectorAll("*")]
-        .filter((el) => el.scrollTop || el.scrollLeft)
-        .map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop }));
+      const restoreScroll = captureScroll(root);
       const place = document.createComment("");
       root.before(place);
       queueMicrotask(() => {
@@ -75,7 +74,7 @@ export function useClosingMotion(
         closingCopies.set(identity, root);
         place.replaceWith(root);
         startFrom(root, poses);
-        for (const { el, left, top } of scrolled) el.scrollTo({ left, top, behavior: "instant" });
+        restoreScroll();
         const motions = partsOf(root).flatMap(motionsOf);
         void Promise.allSettled(motions.map((motion) => motion.finished)).then(() =>
           removeCopy(root, identity),

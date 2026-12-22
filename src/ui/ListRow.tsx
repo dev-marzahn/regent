@@ -1,20 +1,17 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Children, useId, type ReactNode } from "react";
+import { AddButton } from "./Button";
 import { cn } from "./cn";
-import { Icon } from "./Icon";
 import { LiveHighlight } from "./live/LiveHighlight";
 
-/**
- * Row in a list pane. Pass `version` (any value that changes when the row's
- * live data changes) to get the live-update flash.
- */
 export function ListRow({
   leading,
   title,
   subtitle,
   trailing,
   active,
+  disabled,
   onClick,
   version,
   id,
@@ -25,6 +22,7 @@ export function ListRow({
   subtitle?: ReactNode;
   trailing?: ReactNode;
   active?: boolean;
+  disabled?: boolean;
   onClick?: () => void;
   version?: unknown;
   id?: string;
@@ -34,20 +32,20 @@ export function ListRow({
     <button
       type="button"
       data-id={id}
+      disabled={disabled}
       onClick={onClick}
       aria-current={active || undefined}
-      className={cn(
-        "relative isolate flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left max-md:min-h-11 text-[13px] transition-colors",
-        active ? "bg-accent-soft ring-1 ring-accent-ring" : "hover:bg-surface-2",
-        className,
-      )}
+      className={cn("ui-control ui-list-row", className)}
     >
+      <span aria-hidden className="ui-list-mark" />
       <LiveHighlight value={version} />
       {leading}
-      <div className="min-w-0 flex-1">
-        <div className={cn("truncate", active && "font-medium")}>{title}</div>
-        {subtitle && <div className="truncate text-[11px] text-text-muted">{subtitle}</div>}
-      </div>
+      <span className="min-w-0 flex-1">
+        <span className="text-title-medium block truncate">{title}</span>
+        {subtitle && (
+          <span className="text-body-medium block truncate text-text-muted">{subtitle}</span>
+        )}
+      </span>
       {trailing}
     </button>
   );
@@ -64,52 +62,43 @@ export function ListGroup({
   tone?: "danger";
   children: ReactNode;
 }) {
+  const labelId = useId();
+  if (Children.toArray(children).length === 0) return null;
   return (
-    <div className="mb-2">
-      <div
+    <section className="ui-list-group" aria-labelledby={labelId}>
+      <h3
+        id={labelId}
         className={cn(
-          "px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider",
-          tone === "danger" ? "text-danger-text" : "text-text-subtle",
+          "text-label-medium px-(--gutter-list-header) pb-1",
+          tone === "danger" ? "text-danger-text" : "text-text-muted",
         )}
       >
         {title} {count != null && <span className="font-normal">{count}</span>}
-      </div>
+      </h3>
       {children}
-    </div>
+    </section>
   );
 }
 
-/**
- * Dashed "Add …" row at the end of a list: the in-list twin of the header's
- * secondary "New" button. The label goes in children ("Add proxy pool").
- */
 export function ListAddRow({
-  icon = "add",
   onClick,
   disabled,
   className,
   children,
 }: {
-  icon?: string;
   onClick: () => void;
   disabled?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <AddButton
+      size="M"
       onClick={onClick}
       disabled={disabled}
-      className={cn(
-        "flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-left text-[12px] text-text-muted transition-colors max-md:min-h-10",
-        "hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:shadow-focus",
-        "disabled:pointer-events-none disabled:opacity-50",
-        className,
-      )}
+      className={cn("ui-list-add flex", className)}
     >
-      <Icon name={icon} size={16} className="shrink-0" />
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
+      {children}
+    </AddButton>
   );
 }

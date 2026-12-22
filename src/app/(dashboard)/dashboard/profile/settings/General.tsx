@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button, Field, FileButton, Input, Segmented, Switch, Tag } from "@/ui";
+import { Button, Field, FileButton, Input, Segmented, Tag } from "@/ui";
 import { ConfirmDialog, Dialog } from "@/ui";
 import LanguageSwitcherJs from "@/shared/components/LanguageSwitcher";
 import { useTheme as useThemeJs } from "@/shared/hooks/useTheme";
@@ -231,13 +231,11 @@ export function Network({ api }: { api: SettingsApi }) {
           <SettingRow
             title="Send provider traffic through a proxy"
             hint="For networks that block AI providers directly. Takes effect immediately."
-          >
-            <Switch
-              checked={s.outboundProxyEnabled === true}
-              onChange={(v) => void api.save({ outboundProxyEnabled: v }).catch(() => {})}
-              label="Outbound proxy"
-            />
-          </SettingRow>
+            toggle={{
+              checked: s.outboundProxyEnabled === true,
+              onChange: (v) => void api.save({ outboundProxyEnabled: v }).catch(() => {}),
+            }}
+          />
           {s.outboundProxyEnabled === true && (
             <SettingRow stack title="Proxy">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -318,14 +316,12 @@ export function RequestLogging({ api }: { api: SettingsApi }) {
                 the content.
               </>
             }
-          >
-            <Switch
-              checked={on}
-              disabled={envLocked}
-              onChange={(v) => void api.save({ enableObservability: v }).catch(() => {})}
-              label="Save request bodies"
-            />
-          </SettingRow>
+            toggle={{
+              checked: on,
+              disabled: envLocked,
+              onChange: (v) => void api.save({ enableObservability: v }).catch(() => {}),
+            }}
+          />
           {envLocked && (
             <div className="py-3">
               <Note tone="warning">

@@ -73,7 +73,7 @@ function Source({ href, children }: { href: string; children: ReactNode }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-normal text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-inset-y-3.5"
+      className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-normal text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-top-4 after:bottom-0"
     >
       {children}
       <Icon name="open_in_new" size={11} />
@@ -147,13 +147,11 @@ export function TokenSaver() {
                 </>
               }
               hint="Trims long command output your agent sends back (git, grep, ls, tree, logs) before it reaches the model. Usually 60–90% fewer input tokens. Errors are left as they are."
-            >
-              <Switch
-                label="Shrink tool output"
-                checked={value("rtkEnabled") !== false}
-                onChange={(v) => set({ rtkEnabled: v })}
-              />
-            </SettingRow>
+              toggle={{
+                checked: value("rtkEnabled") !== false,
+                onChange: (v) => set({ rtkEnabled: v }),
+              }}
+            />
             <SettingRow
               title={
                 <>
@@ -162,15 +160,12 @@ export function TokenSaver() {
                 </>
               }
               hint="Sends each request through a Headroom server first, which shortens it before it goes to the model. Needs a running Headroom server (set up below)."
-            >
-              <Switch
-                label="Compress the whole conversation"
-                checked={!!value("headroomEnabled")}
-                onChange={(v) =>
-                  set({ headroomEnabled: v, headroomUrl: s.headroomUrl || DEFAULT_URL })
-                }
-              />
-            </SettingRow>
+              toggle={{
+                checked: !!value("headroomEnabled"),
+                onChange: (v) =>
+                  set({ headroomEnabled: v, headroomUrl: s.headroomUrl || DEFAULT_URL }),
+              }}
+            />
           </>
         )}
       </SettingsSection>
@@ -253,11 +248,10 @@ function CustomPrompt({
       <SettingRow
         title="Custom system prompt"
         hint="Adds your text to the system prompt of every chat request, for every API key, alongside the savers above. House style, a language, a coding convention. Logs record only its length."
-      >
-        <Switch label="Custom system prompt" checked={enabled} onChange={onEnabled} />
-      </SettingRow>
+        toggle={{ checked: enabled, onChange: onEnabled }}
+      />
       {enabled && (
-        <div className="-mt-1 space-y-2 pb-4">
+        <div className="space-y-2 pb-4">
           <Textarea
             aria-label="Custom system prompt text"
             rows={5}
@@ -330,11 +324,9 @@ function StyleRow({
   );
   return (
     <div>
-      <SettingRow title={title} hint={hint}>
-        <Switch label={name} checked={enabled} onChange={onEnabled} />
-      </SettingRow>
+      <SettingRow title={title} hint={hint} toggle={{ checked: enabled, onChange: onEnabled }} />
       {enabled && (
-        <div className="-mt-1 space-y-1.5 pb-4">
+        <div className="space-y-1.5 pb-4">
           {groups.map((g) => (
             <Segmented
               key={g.label}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "../cn";
 import { Rail } from "./Rail";
@@ -19,16 +19,22 @@ import { useFrameData } from "./useFrameData";
 export function AppFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const { flags, auth } = useFrameData();
   const fullBleed = isFullBleed(pathname);
 
   return (
     <FrameSlotsProvider>
-      <div className="flex h-dvh w-full overflow-hidden bg-bg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-[13px] text-text">
+      <div className="text-body-large flex h-dvh w-full overflow-hidden bg-bg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-text">
         <Rail flags={flags} auth={auth} />
-        <MobileNav open={menuOpen} onClose={() => setMenuOpen(false)} flags={flags} />
+        <MobileNav
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          menuRef={menuRef}
+          flags={flags}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar onMenu={() => setMenuOpen(true)} />
+          <TopBar menuRef={menuRef} onMenu={() => setMenuOpen(true)} />
           <main
             className={cn(
               "min-h-0 flex-1",
