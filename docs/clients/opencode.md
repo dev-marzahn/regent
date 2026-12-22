@@ -46,7 +46,6 @@ If you already have an `explorer` agent, **Connect** changes only its `model`: y
 ## Known limits
 
 - **Disconnect** leaves `regent/` models that you set anywhere else, such as in another agent. Delete them by hand.
-- If `opencode.json` has comments or trailing commas, **Connect** in the dashboard replaces the whole file and your settings are only in its [backup](README.md#backups). Make it plain JSON first.
-- If you add comments or trailing commas to `opencode.json` while connected, the dashboard can't disconnect it and the API key stays in the file. With comments, it doesn't show the connection either. Make the file plain JSON, then use **Disconnect**.
+- A comment in `opencode.json` stops **Connect** and **Disconnect**, although OpenCode accepts it: see [Files Regent can't read](README.md#files-regent-cant-read).
 - Every model you want to switch to in OpenCode must be listed under `provider.regent.models`.
 - When you pass a model name in `config.model` or `agent.explorer.model`, OpenCode requires the `regent/` provider prefix (`regent/<provider>/<model>`).

@@ -38,7 +38,7 @@ jcode --provider-profile regent
 
 ## Known limits
 
-- If `config.toml` isn't valid TOML, **Connect** replaces the whole file and your settings are only in its [backup](README.md#backups), while **Disconnect** removes the API key but leaves `config.toml` as it is. Fix the file first.
+- If `config.toml` isn't valid TOML, see [Files Regent can't read](README.md#files-regent-cant-read).
 - If `config.toml` holds all providers in one inline table (`providers = { … }`), **Connect** and **Disconnect** drop the file's comments.
 - You must launch jcode with `--provider-profile regent` (or set it as your default profile) for it to use `[providers.regent]`.
 - Select at least one model to enable **Connect**. It writes the first selection as `default_model` in `[providers.regent]`.
