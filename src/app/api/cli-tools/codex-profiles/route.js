@@ -84,7 +84,7 @@ export async function POST(request) {
 
     const filePath = path.join(codexDir, `${cleanName}.config.toml`);
     const content = buildCodexProfileToml({ name: cleanName, model: cleanModel });
-    await writeConfigFile(filePath, content, "utf-8");
+    await writeConfigFile(filePath, content);
 
     return NextResponse.json({
       success: true,

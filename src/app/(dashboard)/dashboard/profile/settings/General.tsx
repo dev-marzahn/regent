@@ -389,7 +389,7 @@ const BACKUP_SPECS: Record<
     importError: "Couldn't restore the portable export",
     importSuccess: "Portable export restored",
     confirmMessage: (name) =>
-      `Restoring ${name} replaces all providers, accounts, keys, combos and settings here. Download a backup first if you might want them back.`,
+      `Restoring ${name} replaces all providers, accounts, keys, combos and settings here, except the redeploy hook, SMTP password and Resend key. Download a backup first if you might want them back.`,
   },
 };
 
@@ -485,7 +485,7 @@ export function Backup({ api }: { api: SettingsApi }) {
     <SettingsSection id="backup" icon="save" title="Backup">
       <SettingRow
         title="Download full backup"
-        hint="Complete archive of your database and credentials key (.tar.gz). Contains your secrets, so keep it safe."
+        hint="Complete archive of your database and credentials key (.tar.gz). Contains your secrets, including the redeploy hook, SMTP password and Resend key, so keep it safe."
       >
         <Button
           size="sm"
@@ -514,7 +514,7 @@ export function Backup({ api }: { api: SettingsApi }) {
       </SettingRow>
       <SettingRow
         title="Portable export"
-        hint="Plain JSON export for moving between instances or restoring a 9router backup. Contains your secrets."
+        hint="Plain JSON export for moving between instances or restoring a 9router backup. Contains your secrets, except the redeploy hook, SMTP password and Resend key."
       >
         <span className="flex flex-wrap items-center gap-2">
           <Button
@@ -655,7 +655,12 @@ export function About() {
         title="Stop Elizabeth's Proxy"
         hint="Shuts down the gateway and this dashboard. Nothing can use it until you start it again."
       >
-        <Button size="sm" variant="dangerTonal" icon="power_settings_new" onClick={() => setStop(true)}>
+        <Button
+          size="sm"
+          variant="dangerTonal"
+          icon="power_settings_new"
+          onClick={() => setStop(true)}
+        >
           Stop
         </Button>
       </SettingRow>

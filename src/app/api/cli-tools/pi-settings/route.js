@@ -191,7 +191,7 @@ export async function POST(request) {
       models: modelList,
     };
 
-    await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+    await writeConfigFile(configPath, JSON.stringify(existing, null, 2));
 
     return NextResponse.json({
       success: true,
@@ -217,7 +217,7 @@ export async function DELETE() {
     if (pickProvider(existing.providers)) {
       deleteProviderKeys(existing.providers);
       if (Object.keys(existing.providers).length === 0) delete existing.providers;
-      await writeConfigFile(configPath, JSON.stringify(existing, null, 2), "utf-8");
+      await writeConfigFile(configPath, JSON.stringify(existing, null, 2));
     }
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} removed from Pi` });

@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { execSync } = require("child_process");
+const { backgroundLauncherArgs } = require("../utils/launcherArgs");
 
 // Current names. The fork was called 9Router before; entries it created under
 // the legacy names are removed whenever auto-start is enabled or disabled.
@@ -63,26 +64,35 @@ function getCliJsPath(cliPath) {
   return null;
 }
 
-/**
- * Enable auto startup on OS boot
- * @param {string} cliPath - Optional path to cli.js (defaults to auto-detect)
- * @returns {boolean} success
- */
-function enableAutoStart(cliPath) {
+function getLaunchCommand({ cliPath, host, port }) {
+  const routerScript = getCliJsPath(cliPath);
+  if (!routerScript) throw new Error("cli.js was not found");
+  const command = [process.execPath, routerScript, ...backgroundLauncherArgs({ host, port })];
+  const unwritable = command.find((argument) => /\p{Cc}/u.test(argument));
+  if (unwritable) throw new Error(`${JSON.stringify(unwritable)} contains a control character`);
+  return command;
+}
+
+function enableAutoStart(server) {
   const platform = process.platform;
 
   if (!["darwin", "win32", "linux"].includes(platform)) return false;
   if (platform === "linux" && !process.env.DISPLAY) return false;
 
-  removeLegacyAutoStart();
   try {
-    if (platform === "darwin") return enableMacOS(cliPath);
-    if (platform === "win32") return enableWindows(cliPath);
-    if (platform === "linux") return enableLinux(cliPath);
+    const command = getLaunchCommand(server);
+    if (platform === "darwin") return enableMacOS(command);
+    if (platform === "win32") return enableWindows(command);
+    return enableLinux(command);
   } catch (err) {
-    // Silent fail — autostart is optional
+    console.error(`⚠️  Auto-start was not turned on, and any existing entry was left as it was: ${err.message}`);
+    return false;
   }
-  return false;
+}
+
+function replaceEntry(entryPath, content) {
+  fs.writeFileSync(entryPath, content);
+  removeLegacyAutoStart();
 }
 
 /**
@@ -168,7 +178,11 @@ function isAgentSelfMacOS() {
   }
 }
 
-function enableMacOS(cliPath) {
+function escapeXml(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function enableMacOS(command) {
   const launchAgentsDir = path.join(os.homedir(), "Library", "LaunchAgents");
   const plistPath = path.join(launchAgentsDir, `${APP_LABEL}.plist`);
 
@@ -176,18 +190,14 @@ function enableMacOS(cliPath) {
     fs.mkdirSync(launchAgentsDir, { recursive: true });
   }
 
-  const nodePath = process.execPath;
-  const routerScript = getCliJsPath(cliPath);
-  // Don't write a broken plist that references a non-existent script.
-  if (!routerScript) return false;
-
   // Invoke node + cli.js directly with absolute paths — no shell wrapper.
   // The previous design ran `zsh -l -c "..."` so a login shell would source
   // nvm/.zshrc and set PATH; that's fragile (nvm.sh sourcing varies by user,
   // some setups don't put node on PATH from a non-interactive login shell).
   // EnvironmentVariables.PATH explicitly includes node's bin dir so child
   // processes spawned by cli.js (npm install at runtime, etc.) resolve.
-  const launchPath = `${path.dirname(nodePath)}:/usr/local/bin:/usr/bin:/bin`;
+  const launchPath = `${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`;
+  const programArguments = command.map((argument) => `        <string>${escapeXml(argument)}</string>`).join("\n");
 
   const plistContent = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -197,15 +207,12 @@ function enableMacOS(cliPath) {
     <string>${APP_LABEL}</string>
     <key>ProgramArguments</key>
     <array>
-        <string>${nodePath}</string>
-        <string>${routerScript}</string>
-        <string>--tray</string>
-        <string>--skip-update</string>
+${programArguments}
     </array>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>${launchPath}</string>
+        <string>${escapeXml(launchPath)}</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>
@@ -218,7 +225,7 @@ function enableMacOS(cliPath) {
 </dict>
 </plist>`;
 
-  fs.writeFileSync(plistPath, plistContent);
+  replaceEntry(plistPath, plistContent);
 
   // If we're the running agent already, launchctl unload/load would send
   // ourselves SIGTERM. Skip it — the plist file is updated on disk and
@@ -266,22 +273,28 @@ function disableMacOS() {
 
 // ============ Windows ============
 
-function enableWindows(cliPath) {
+function quoteWindowsArgument(argument) {
+  const escaped = argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1");
+  return `"${escaped}"`;
+}
+
+function toVbsString(text) {
+  if (/%[^%]+%/.test(text)) throw new Error(`Windows would replace the text between the % signs in ${text}`);
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function enableWindows(command) {
   const startupDir = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
   const vbsPath = path.join(startupDir, `${APP_NAME}.vbs`);
 
   if (!fs.existsSync(startupDir)) return false;
 
-  const nodePath = process.execPath;
-  const routerScript = getCliJsPath(cliPath);
-  if (!routerScript) return false;
-
   // Run node + cli.js directly, hidden window. Avoids the fragile
   // `regent.cmd` lookup that depended on the npm prefix path.
   const vbsContent = `Set WshShell = CreateObject("WScript.Shell")
-WshShell.Run """${nodePath}"" ""${routerScript}"" --tray --skip-update", 0, False
+WshShell.Run ${toVbsString(command.map(quoteWindowsArgument).join(" "))}, 0, False
 `;
-  fs.writeFileSync(vbsPath, vbsContent);
+  replaceEntry(vbsPath, vbsContent);
   return true;
 }
 
@@ -295,7 +308,12 @@ function disableWindows() {
 
 // ============ Linux ============
 
-function enableLinux(cliPath) {
+function quoteDesktopArgument(argument) {
+  const quoted = `"${argument.replace(/["`$\\]/g, "\\$&")}"`;
+  return quoted.replaceAll("\\", "\\\\").replaceAll("%", "%%");
+}
+
+function enableLinux(command) {
   const autostartDir = path.join(os.homedir(), ".config", "autostart");
   const desktopPath = path.join(autostartDir, `${APP_NAME}.desktop`);
 
@@ -304,20 +322,16 @@ function enableLinux(cliPath) {
     catch (e) { return false; }
   }
 
-  const nodePath = process.execPath;
-  const routerScript = getCliJsPath(cliPath);
-  if (!routerScript) return false;
-
   const desktopContent = `[Desktop Entry]
 Type=Application
 Name=Elizabeth's Proxy
 Comment=Elizabeth's Proxy AI router
-Exec=${nodePath} ${routerScript} --tray --skip-update
+Exec=${command.map(quoteDesktopArgument).join(" ")}
 Hidden=false
 NoDisplay=false
 X-GNOME-Autostart-enabled=true
 `;
-  fs.writeFileSync(desktopPath, desktopContent);
+  replaceEntry(desktopPath, desktopContent);
   return true;
 }
 

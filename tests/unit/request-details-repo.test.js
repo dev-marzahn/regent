@@ -4,6 +4,7 @@ import path from "node:path";
 import * as fc from "fast-check";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vite-plus/test";
 import { getInputTokens } from "@/app/(dashboard)/dashboard/usage/components/tokenDisplay.js";
+import { saveAndFlushRequestDetail } from "./helpers/libSharedDb.js";
 
 const originalDataDir = process.env.DATA_DIR;
 let tempDir;
@@ -11,12 +12,8 @@ let db;
 let adapter;
 
 async function saveDetail(detail) {
-  await db.saveRequestDetail(detail);
-  for (let i = 0; i < 20; i++) {
-    if (await db.getRequestDetailById(detail.id)) return;
-    await new Promise((r) => setImmediate(r));
-  }
-  throw new Error(`requestDetail ${detail.id} did not flush`);
+  await saveAndFlushRequestDetail(detail);
+  expect(await db.getRequestDetailById(detail.id)).not.toBeNull();
 }
 
 beforeAll(async () => {

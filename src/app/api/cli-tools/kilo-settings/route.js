@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { kiloCurrent } from "../currentSummary.js";
+import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { DISPLAY_NAME, pickProvider, deleteProviderKeys, mentionsBrand } from "@/shared/constants/brand.js";
 import { exec } from "child_process";
@@ -70,6 +71,48 @@ const readJson = async (filePath) => {
   }
 };
 
+const AUTH_ENTRY = "openai-compatible";
+const AUTH_SLOTS = [
+  { path: [AUTH_ENTRY, "apiKey"], goesWith: "key" },
+  { path: [AUTH_ENTRY, "baseUrl"], goesWith: "address" },
+  { path: [AUTH_ENTRY, "model"], goesWith: "address" },
+];
+const VSCODE_PROVIDER = "kilocode.customProvider";
+const VSCODE_SLOTS = [
+  { path: [VSCODE_PROVIDER, "apiKey"], goesWith: "key" },
+  { path: [VSCODE_PROVIDER, "baseURL"], goesWith: "address" },
+  { path: [VSCODE_PROVIDER, "name"], goesWith: "address" },
+  { path: ["kilocode.defaultModel"], goesWith: "address" },
+];
+
+const trackAuth = async (auth, request) => {
+  const { baseUrl: address, apiKey: key } = auth[AUTH_ENTRY] ?? {};
+  const connection = await recogniseSetup({ address, key }, request);
+  return trackSlots({ file: getAuthPath(), config: auth, slots: AUTH_SLOTS, connection });
+};
+
+const trackVscode = async (vscode, request) => {
+  const { baseURL: address, apiKey: key } = vscode[VSCODE_PROVIDER] ?? {};
+  const connection = await recogniseSetup({ address, key }, request);
+  return trackSlots({ file: getVscodeSettingsPath(), config: vscode, slots: VSCODE_SLOTS, connection });
+};
+
+const disconnectAuth = async (auth, request) => {
+  const removed = (await trackAuth(auth, request)).removeOwned();
+  if (removed.length === 0 && !pickProvider(auth)) return;
+  const remaining = Object.keys(auth[AUTH_ENTRY] ?? {});
+  const isOnlyType = remaining.every((field) => field === "type");
+  if (removed.length > 0 && isOnlyType) delete auth[AUTH_ENTRY];
+  deleteProviderKeys(auth);
+  await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2));
+};
+
+const disconnectVscode = async (vscode, request) => {
+  const removed = (await trackVscode(vscode, request)).removeOwned();
+  if (removed.length === 0) return;
+  await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
+};
+
 const hasRegentConfig = (auth) => {
   if (!auth) return false;
   const entry = auth["openai-compatible"] || pickProvider(auth);
@@ -111,22 +154,28 @@ export async function POST(request) {
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
     const auth = (await readJson(getAuthPath())) || {};
-    auth["openai-compatible"] = {
+    const trackedAuth = await trackAuth(auth, request);
+    auth[AUTH_ENTRY] = {
       type: "api-key",
       apiKey,
       baseUrl: normalizedBaseUrl,
       model,
     };
-    await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2));
+    await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2), {
+      owned: trackedAuth.claimWritten(),
+    });
 
     // Best-effort: update VS Code extension settings
     try {
       const vscode = await readVscodeSettings();
       if (vscode) {
-        vscode["kilocode.customProvider"] = { name: DISPLAY_NAME, baseURL: normalizedBaseUrl, apiKey };
+        const trackedVscode = await trackVscode(vscode, request);
+        vscode[VSCODE_PROVIDER] = { name: DISPLAY_NAME, baseURL: normalizedBaseUrl, apiKey };
         vscode["kilocode.defaultModel"] = model;
         await fs.mkdir(vscodeUserDir(), { recursive: true });
-        await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
+        await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2), {
+          owned: trackedVscode.claimWritten(),
+        });
       }
     } catch { /* VS Code settings not writable */ }
 
@@ -137,24 +186,12 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
     const auth = await readJson(getAuthPath());
-    if (!auth) {
-      return NextResponse.json({ success: true, message: "No settings file to reset" });
-    }
-    delete auth["openai-compatible"];
-    deleteProviderKeys(auth);
-    await writeConfigFile(getAuthPath(), JSON.stringify(auth, null, 2));
-
-    try {
-      const vscode = await readVscodeSettings();
-      if (vscode && ("kilocode.customProvider" in vscode || "kilocode.defaultModel" in vscode)) {
-        delete vscode["kilocode.customProvider"];
-        delete vscode["kilocode.defaultModel"];
-        await writeConfigFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
-      }
-    } catch { /* ignore */ }
+    const vscode = await readVscodeSettings();
+    if (auth) await disconnectAuth(auth, request);
+    if (vscode) await disconnectVscode(vscode, request);
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} settings removed from Kilo Code` });
   } catch (error) {

@@ -1,25 +1,23 @@
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, existsSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
+import { getProviderCredentials } from "./liveConnections.js";
 import { CommandCodeExecutor } from "../../../open-sse/executors/commandcode.js";
 import { openaiToCommandCodeRequest } from "../../../open-sse/translator/request/openai-to-commandcode.js";
+import { proxyOptionsFromCredentials } from "../../../open-sse/utils/proxyScope.js";
 
-describe("Live verification: CommandCode real upstream call", { tags: ["kind/live", "feature/translator"] }, () => {
+const RUN_REAL = process.env.RUN_REAL === "1";
+
+async function commandCodeCredentials(model) {
+  const credentials = await getProviderCredentials("commandcode", new Set(), model);
+  if (credentials.allRateLimited) {
+    throw new Error(`Every commandcode connection in REAL_DATA_DIR is locked for ${model} until ${credentials.retryAfter}.`);
+  }
+  return credentials;
+}
+
+describe.skipIf(!RUN_REAL)("Live verification: CommandCode real upstream call", { tags: ["kind/live", "feature/translator"] }, () => {
   it("authenticates and streams SSE response via CommandCodeExecutor", async () => {
-    const authPath = join(homedir(), ".commandcode", "auth.json");
-    if (!existsSync(authPath)) {
-      console.log("Skipping live test: ~/.commandcode/auth.json not found");
-      return;
-    }
-
-    const auth = JSON.parse(readFileSync(authPath, "utf8"));
-    if (!auth.apiKey) {
-      console.log("Skipping live test: No apiKey in auth.json");
-      return;
-    }
-
     const model = "deepseek/deepseek-v4-flash";
+    const credentials = await commandCodeCredentials(model);
     const body = {
       messages: [{ role: "user", content: "Katakan 'Halo Alwa' saja!" }],
       max_tokens: 30,
@@ -33,7 +31,8 @@ describe("Live verification: CommandCode real upstream call", { tags: ["kind/liv
     const result = await executor.execute({
       model,
       body: transformed,
-      credentials: { apiKey: auth.apiKey },
+      credentials,
+      proxyOptions: proxyOptionsFromCredentials(credentials),
       stream: true,
     });
 
@@ -56,12 +55,8 @@ describe("Live verification: CommandCode real upstream call", { tags: ["kind/liv
   }, 30000);
 
   it("handles multi-turn with tool result omitting tool name live upstream", async () => {
-    const authPath = join(homedir(), ".commandcode", "auth.json");
-    if (!existsSync(authPath)) return;
-    const auth = JSON.parse(readFileSync(authPath, "utf8"));
-    if (!auth.apiKey) return;
-
     const model = "deepseek/deepseek-v4-flash";
+    const credentials = await commandCodeCredentials(model);
     const body = {
       messages: [
         { role: "user", content: "What is the time?" },
@@ -86,7 +81,8 @@ describe("Live verification: CommandCode real upstream call", { tags: ["kind/liv
     const result = await executor.execute({
       model,
       body: transformed,
-      credentials: { apiKey: auth.apiKey },
+      credentials,
+      proxyOptions: proxyOptionsFromCredentials(credentials),
       stream: true,
     });
 

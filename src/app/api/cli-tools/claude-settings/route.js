@@ -3,27 +3,26 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { claudeCurrent } from "../currentSummary.js";
-import { RESET_ENV_KEYS } from "./claudeEnv.js";
+import { claimWritten } from "../ownedValues.js";
+import {
+  EXA_SERVER,
+  EXA_SLOT,
+  readOwnedClaudeValues,
+  removeSettingsValues,
+  settingsValues,
+} from "./claudeOwned.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
-import { DEFAULT_PLUGINS } from "@/shared/constants/coworkPlugins";
 import { isValidClaudeCompactModel } from "@/shared/constants/cliTools";
 import { readCompactModel, setCompactModel } from "./claudeCompact.js";
 
 const { writeConfigFile } = configWriter("claude");
 
 const execAsync = promisify(exec);
-
-// Exa MCP def — reuse from coworkPlugins (DRY).
-const EXA_PLUGIN = DEFAULT_PLUGINS.find((p) => p.name === "exa");
-const buildExaMcpEntry = () => ({
-  type: EXA_PLUGIN.transport,
-  url: EXA_PLUGIN.url,
-});
 
 // Get claude settings path based on OS
 const getClaudeSettingsPath = () => {
@@ -43,23 +42,37 @@ const readClaudeJson = async () => {
   }
 };
 
-const writeClaudeJsonMcp = async (mcpServers) => {
-  const filePath = getClaudeJsonPath();
-  let data = {};
+const readJsonOrNull = async (filePath) => {
   try {
-    data = JSON.parse(await fs.readFile(filePath, "utf-8"));
+    return JSON.parse(await fs.readFile(filePath, "utf-8"));
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (error.code === "ENOENT") return null;
+    throw error;
   }
-  if (mcpServers && Object.keys(mcpServers).length > 0) {
-    data.mcpServers = { ...(data.mcpServers || {}), ...mcpServers };
-  } else if (data.mcpServers) {
-    delete data.mcpServers.exa;
-    if (Object.keys(data.mcpServers).length === 0) delete data.mcpServers;
-  }
-  await writeConfigFile(filePath, JSON.stringify(data, null, 2));
 };
 
+const readClaudeFiles = async () => {
+  const settingsFile = getClaudeSettingsPath();
+  const mcpFile = getClaudeJsonPath();
+  const [settings, mcpConfig] = await Promise.all([
+    readJsonOrNull(settingsFile),
+    readJsonOrNull(mcpFile),
+  ]);
+  return { settingsFile, settings, mcpFile, mcpConfig: mcpConfig ?? {} };
+};
+
+const writeExaServer = async (mcpFile, mcpConfig) => {
+  mcpConfig.mcpServers = { ...mcpConfig.mcpServers, exa: EXA_SERVER };
+  await writeConfigFile(mcpFile, JSON.stringify(mcpConfig, null, 2), {
+    owned: { [EXA_SLOT]: EXA_SERVER },
+  });
+};
+
+const removeExaServer = async (mcpFile, mcpConfig) => {
+  delete mcpConfig.mcpServers.exa;
+  if (Object.keys(mcpConfig.mcpServers).length === 0) delete mcpConfig.mcpServers;
+  await writeConfigFile(mcpFile, JSON.stringify(mcpConfig, null, 2));
+};
 
 // Check if claude CLI is installed (via which/where or config file exists)
 const checkClaudeInstalled = async () => {
@@ -142,22 +155,11 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid compact model" }, { status: 400 });
     }
 
-    const settingsPath = getClaudeSettingsPath();
-    const claudeDir = path.dirname(settingsPath);
-
-    // Ensure .claude directory exists
-    await fs.mkdir(claudeDir, { recursive: true });
-
-    // Read current settings
-    let currentSettings = {};
-    try {
-      const content = await fs.readFile(settingsPath, "utf-8");
-      currentSettings = JSON.parse(content);
-    } catch (error) {
-      if (error.code !== "ENOENT") {
-        throw error;
-      }
-    }
+    const files = await readClaudeFiles();
+    const { settingsFile, mcpFile, mcpConfig } = files;
+    const currentSettings = files.settings ?? {};
+    const owned = await readOwnedClaudeValues({ ...files, settings: currentSettings }, request);
+    const before = settingsValues(currentSettings);
 
     // Normalize ANTHROPIC_BASE_URL to ensure /v1 suffix
     if (env.ANTHROPIC_BASE_URL) {
@@ -196,13 +198,20 @@ export async function POST(request) {
       delete newSettings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     }
 
+    const written = claimWritten({
+      before,
+      after: settingsValues(newSettings),
+      owned: owned.settings,
+    });
     if (compactModel !== undefined) setCompactModel(newSettings, compactModel.trim());
-    await writeConfigFile(settingsPath, JSON.stringify(newSettings, null, 2));
 
-    // Exa MCP toggle — write to ~/.claude.json (CLI reads mcpServers from here).
-    if (EXA_PLUGIN) {
-      await writeClaudeJsonMcp(exaMcpEnabled ? { exa: buildExaMcpEntry() } : null);
-    }
+    const ownsExa = EXA_SLOT in owned.mcp;
+    const canWriteExa = ownsExa || !mcpConfig.mcpServers?.exa;
+    if (exaMcpEnabled && canWriteExa) await writeExaServer(mcpFile, mcpConfig);
+    if (!exaMcpEnabled && ownsExa) await removeExaServer(mcpFile, mcpConfig);
+
+    await fs.mkdir(path.dirname(settingsFile), { recursive: true });
+    await writeConfigFile(settingsFile, JSON.stringify(newSettings, null, 2), { owned: written });
 
     return NextResponse.json({
       success: true,
@@ -218,44 +227,23 @@ export async function POST(request) {
 }
 
 
-// DELETE - Reset settings (remove env fields)
-export async function DELETE() {
+export async function DELETE(request) {
   try {
-    const settingsPath = getClaudeSettingsPath();
+    const files = await readClaudeFiles();
+    const { settingsFile, settings, mcpFile, mcpConfig } = files;
+    const owned = await readOwnedClaudeValues({ ...files, settings: settings ?? {} }, request);
+    if (EXA_SLOT in owned.mcp) await removeExaServer(mcpFile, mcpConfig);
 
-    // Read current settings
-    let currentSettings = {};
-    try {
-      const content = await fs.readFile(settingsPath, "utf-8");
-      currentSettings = JSON.parse(content);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset",
-        });
-      }
-      throw error;
-    }
-
-    // Remove specified env fields
-    if (currentSettings.env) {
-      setCompactModel(currentSettings, "");
-      RESET_ENV_KEYS.forEach((key) => {
-        delete currentSettings.env[key];
+    if (!settings) {
+      return NextResponse.json({
+        success: true,
+        message: "No settings file to reset",
       });
-      
-      // Clean up empty env object
-      if (Object.keys(currentSettings.env).length === 0) {
-        delete currentSettings.env;
-      }
     }
 
-    // Remove injected MCP servers (Exa) from ~/.claude.json
-    await writeClaudeJsonMcp(null);
-
-    // Write updated settings
-    await writeConfigFile(settingsPath, JSON.stringify(currentSettings, null, 2));
+    if (settings.env) setCompactModel(settings, "");
+    removeSettingsValues(settings, owned.settings);
+    await writeConfigFile(settingsFile, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,

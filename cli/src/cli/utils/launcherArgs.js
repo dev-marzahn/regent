@@ -71,4 +71,8 @@ function parseLauncherArgs(argv, { hasTerminal }) {
   return options;
 }
 
-module.exports = { DEFAULT_HOST, parseLauncherArgs };
+function backgroundLauncherArgs({ host, port }) {
+  return ["--tray", "--skip-update", "--host", host, "--port", String(port)];
+}
+
+module.exports = { DEFAULT_HOST, backgroundLauncherArgs, parseLauncherArgs };

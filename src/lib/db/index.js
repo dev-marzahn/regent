@@ -114,7 +114,7 @@ export async function importDb(payload) {
     throw new Error("Invalid database payload");
   }
   const db = await getAdapter();
-  const { NON_EXPORTED_SETTING_KEYS, stripRemovedSettingKeys } = await import("./repos/settingsRepo.js");
+  const { SETTING_KEYS_LEFT_OUT_OF_JSON_EXPORT, stripRemovedSettingKeys } = await import("./repos/settingsRepo.js");
   const currentSettings = parseJson(db.get(`SELECT data FROM settings WHERE id = 1`)?.data, {});
   let budgets = null;
   if (Array.isArray(payload.budgets)) {
@@ -174,7 +174,7 @@ export async function importDb(payload) {
     // Settings
     if (payload.settings) {
       const next = stripRemovedSettingKeys(payload.settings);
-      for (const k of NON_EXPORTED_SETTING_KEYS) {
+      for (const k of SETTING_KEYS_LEFT_OUT_OF_JSON_EXPORT) {
         if (currentSettings[k] === undefined) delete next[k];
         else next[k] = currentSettings[k];
       }
