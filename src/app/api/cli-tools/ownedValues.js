@@ -5,7 +5,8 @@ import ownedValues from "../../../../cli/src/cli/utils/ownedValues.js";
 export const { claimWritten, recogniseConnection } = ownedValues;
 
 export const readOwned = (file, values) => ownedValues.readOwned(getDataDir(), file, values);
-export const saveOwned = (file, owned) => ownedValues.saveOwned(getDataDir(), file, owned);
+export const saveOwned = (file, owned, replaced) =>
+  ownedValues.saveOwned(getDataDir(), file, owned, replaced);
 export const copyOwned = (fromFile, toFile) =>
   ownedValues.copyOwned(getDataDir(), fromFile, toFile);
 
