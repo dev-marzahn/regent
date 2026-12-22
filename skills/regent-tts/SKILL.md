@@ -13,7 +13,7 @@ The request's `model` names the model and the voice together:
 
 | Provider | `model` |
 |---|---|
-| OpenAI | `openai/<model>/<voice>`, e.g. `openai/gpt-4o-mini-tts/alloy`; `openai/<voice>` uses `gpt-4o-mini-tts` |
+| OpenAI | `openai/<model>`, e.g. `openai/tts-1`, speaks with `alloy`; `openai/<model>/<voice>`, e.g. `openai/tts-1/nova`, picks the voice; `openai/<voice>` uses `gpt-4o-mini-tts` |
 | ElevenLabs | `el/<model_id>/<voice_id>`, or `el/<voice_id>` with `eleven_flash_v2_5` |
 | Edge TTS (no account) | `edge-tts/<voice>`, e.g. `edge-tts/en-US-AriaNeural` |
 | Google TTS (no account) | `google-tts/<language code>`, e.g. `google-tts/en` |
@@ -43,7 +43,7 @@ Save an MP3 (OpenAI, ElevenLabs, Edge TTS, Google TTS and local-device give MP3 
 curl --fail -X POST "$REGENT_URL/v1/audio/speech" \
   -H "Authorization: Bearer $REGENT_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"openai/gpt-4o-mini-tts/alloy","input":"Hello world"}' \
+  -d '{"model":"openai/gpt-4o-mini-tts","input":"Hello world"}' \
   --output speech.mp3
 ```
 

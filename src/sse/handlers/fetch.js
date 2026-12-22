@@ -6,7 +6,6 @@ import {
   isValidApiKey,
 } from "../services/auth.js";
 import { getSettings, getCombos } from "@/lib/localDb";
-import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
 import { handleFetchCore } from "open-sse/handlers/fetch/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -16,6 +15,7 @@ import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo
 import { getKeyAccessContext, enforceKeyAccessProvider } from "../services/keyAccess.js";
 import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { resolveWebProvider } from "../services/webProvider.js";
 
 /**
  * Handle web fetch (URL extraction) request for the SSE/Next.js server.
@@ -93,10 +93,13 @@ export async function handleFetch(request) {
   // Combo expansion: providerInput may be a combo name → run fallback/round-robin across providers
   const combos = await getCombos();
   const comboModels = getComboModelsFromData(providerInput, combos);
+  const { provider, refusal } = comboModels ? {} : resolveWebProvider(providerInput, "fetch");
+  if (refusal) return refusal;
+  const target = comboModels ? providerInput : provider.id;
 
   // Per-key access control: the provider IS the model here, so a
   // restricted key needs the provider id (or the combo) on its list.
-  const keyAccessDenied = await enforceKeyAccessProvider(await getKeyAccessContext(request), providerInput, comboModels);
+  const keyAccessDenied = await enforceKeyAccessProvider(await getKeyAccessContext(request), target, comboModels);
   if (keyAccessDenied) return keyAccessDenied;
   // Spend budget (hard stop): refused before any upstream call; fail-open.
   const overBudget = await enforceBudget(request);
@@ -110,7 +113,10 @@ export async function handleFetch(request) {
       body,
       signal: request?.signal,
       models: comboModels,
-      handleSingleModel: (b, m) => handleSingleProviderFetch(b, m, request, apiKey, settings),
+      handleSingleModel: async (memberBody, member) => {
+        const resolved = resolveWebProvider(member, "fetch");
+        return resolved.refusal ?? handleSingleProviderFetch(memberBody, member, resolved.provider);
+      },
       log,
       comboName: providerInput,
       comboStrategy,
@@ -118,21 +124,14 @@ export async function handleFetch(request) {
     });
   }
 
-  return handleSingleProviderFetch(body, providerInput, request, apiKey, settings);
+  return handleSingleProviderFetch(body, providerInput, provider);
 }
 
-async function handleSingleProviderFetch(body, providerInput, request, apiKey, settings) {
+async function handleSingleProviderFetch(body, providerInput, resolvedProvider) {
   const targetUrl = body.url;
   const format = body.format;
   const maxCharacters = body.max_characters;
-  const providerId = resolveProviderId(providerInput);
-  const resolvedProvider = AI_PROVIDERS[providerId];
-
-  if (!resolvedProvider) {
-    log.warn("FETCH", "Unknown provider", { provider: providerInput });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, `Unknown provider: ${providerInput}`);
-  }
-
+  const providerId = resolvedProvider.id;
   const providerConfig = resolvedProvider.fetchConfig;
   if (!providerConfig) {
     log.warn("FETCH", "Provider does not support web fetch", { provider: providerId });

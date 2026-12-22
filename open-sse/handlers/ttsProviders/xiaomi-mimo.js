@@ -9,7 +9,7 @@ const DEFAULT_MODEL = "mimo-v2.5-tts";
 const DEFAULT_VOICE = "mimo_default";
 
 export default {
-  synthesize(text, model, credentials, responseFormat, { style, language } = {}) {
+  synthesize(text, model, credentials, _audioFormat, { style, language } = {}) {
     if (!credentials?.apiKey) throw new Error("xiaomi-mimo API key required");
     return synthesizeMiMo(text, model, credentials.apiKey, style, language);
   },

@@ -24,7 +24,7 @@ function upstreamFailureMessage(status) {
 }
 
 export default {
-  async synthesize(text, model, credentials, responseFormat, { language, options = {} } = {}) {
+  async synthesize(text, model, credentials, audioFormat = "mp3", { language, options = {}, asJson } = {}) {
     if (!credentials?.apiKey) {
       return createErrorResult(HTTP_STATUS.UNAUTHORIZED, "A Grok API key is required for speech synthesis");
     }
@@ -44,7 +44,7 @@ export default {
       with_timestamps,
       replace,
     } = options;
-    const codec = output_format?.codec ?? (responseFormat === "json" ? "mp3" : responseFormat);
+    const codec = output_format?.codec ?? audioFormat;
     const audioType = AUDIO_TYPES.get(codec);
     if (!audioType) {
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Unsupported Grok speech output format");
@@ -76,9 +76,11 @@ export default {
       return createErrorResult(upstream.status, upstreamFailureMessage(upstream.status));
     }
 
-    if (responseFormat === "json" && with_timestamps !== true) {
-      const audio = Buffer.from(await upstream.arrayBuffer());
-      return { base64: audio.toString("base64"), format: codec };
+    if (asJson) {
+      const { audio, ...details } = with_timestamps === true
+        ? await upstream.json()
+        : { audio: Buffer.from(await upstream.arrayBuffer()).toString("base64") };
+      return { base64: audio, format: codec, details };
     }
 
     return {

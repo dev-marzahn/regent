@@ -1,8 +1,10 @@
 // OpenAI TTS — model format: "tts-model/voice"
 import { Buffer } from "node:buffer";
+import { TTS_MODELS_CONFIG } from "../../config/ttsModels.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 const DEFAULT_TTS_MODEL = PROVIDER_MEDIA["openai"]?.ttsConfig?.defaultModel;
+const VOICE_IDS = new Set(TTS_MODELS_CONFIG.openai.allVoices.map((voice) => voice.id));
 
 export default {
   async synthesize(text, model, credentials) {
@@ -13,8 +15,10 @@ export default {
     if (model && model.includes("/")) {
       const parts = model.split("/");
       if (parts.length === 2) [ttsModel, voice] = parts;
-    } else if (model) {
+    } else if (VOICE_IDS.has(model)) {
       voice = model;
+    } else if (model) {
+      ttsModel = model;
     }
 
     const baseUrl = (credentials.baseUrl || "https://api.openai.com").replace(/\/+$/, "");

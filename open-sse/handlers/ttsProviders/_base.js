@@ -7,13 +7,16 @@ export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/5
 export async function responseToBase64(res, defaultFormat = "mp3") {
   const buf = await res.arrayBuffer();
   if (buf.byteLength < 100) throw new Error("Upstream returned empty audio");
+  return { base64: Buffer.from(buf).toString("base64"), format: audioFormatOf(res, defaultFormat) };
+}
+
+export function audioFormatOf(res, defaultFormat) {
   const ctype = res.headers.get("content-type") || "";
-  let format = defaultFormat;
-  if (ctype.includes("wav")) format = "wav";
-  else if (ctype.includes("mpeg") || ctype.includes("mp3")) format = "mp3";
-  else if (ctype.includes("ogg")) format = "ogg";
-  else if (ctype.includes("pcm")) format = "pcm";
-  return { base64: Buffer.from(buf).toString("base64"), format };
+  if (ctype.includes("wav")) return "wav";
+  if (ctype.includes("mpeg") || ctype.includes("mp3")) return "mp3";
+  if (ctype.includes("ogg")) return "ogg";
+  if (ctype.includes("pcm")) return "pcm";
+  return defaultFormat;
 }
 
 export async function throwUpstreamError(res) {
