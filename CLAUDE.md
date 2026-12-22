@@ -31,7 +31,7 @@ bun run build && bun run start
 - Run `bun install --frozen-lockfile` before the first typecheck, lint or test in a fresh checkout. If `vp` is not on `PATH`, use `bunx vp …` or the `bun run` scripts. Chromium for browser scripts: `bunx playwright@1.63.0 install chromium`.
 
 ### PRs
-- UI changes need screenshots of demo data (the repo is public): `scripts/pr-shots.mjs` (usage in its header; `--shots` for dialogs and other states), published with `node scripts/pr-shots-publish.mjs --pr <n>`.
+- UI changes need screenshots of demo data (the repo is public): `scripts/pr-shots.mjs` (usage in its header; `--shots` for dialogs and other states).
 
 ### CLI package
 Run coverage before packaging. The generated `cli/app/` tree falls under the `cli/**` coverage glob.
