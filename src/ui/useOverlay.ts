@@ -1,6 +1,14 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
-type OpenOverlay = { surface: HTMLElement; returnTo: Element | null };
+type TabBehaviour = "stays inside" | "closes and moves on" | "leaves it open";
+
+type OpenOverlay = {
+  surface: HTMLElement;
+  returnTo: Element | null;
+  tab: TabBehaviour;
+  close: () => void;
+};
 
 const openOverlays: OpenOverlay[] = [];
 
@@ -25,6 +33,19 @@ function keepTabInside(surface: HTMLElement, e: KeyboardEvent) {
   (e.shiftKey ? items.at(-1) : items[0])?.focus();
 }
 
+function handleTab(overlay: OpenOverlay, e: KeyboardEvent) {
+  if (overlay.tab === "stays inside") keepTabInside(overlay.surface, e);
+  if (overlay.tab !== "closes and moves on") return;
+  const below = openOverlays[openOverlays.indexOf(overlay) - 1];
+  flushSync(overlay.close);
+  if (below) handleTab(below, e);
+}
+
+function needsFocus({ surface, tab }: OpenOverlay) {
+  const current = document.activeElement;
+  return tab === "leaves it open" ? current === document.body : !surface.contains(current);
+}
+
 function removeOverlay(overlay: OpenOverlay) {
   const index = openOverlays.indexOf(overlay);
   openOverlays.splice(index, 1);
@@ -34,35 +55,37 @@ function removeOverlay(overlay: OpenOverlay) {
     return;
   }
   if (overlay.returnTo instanceof HTMLElement) overlay.returnTo.focus();
-  const below = openOverlays.at(-1)?.surface;
-  if (below && !below.contains(document.activeElement)) below.focus();
+  const below = openOverlays.at(-1);
+  if (below && needsFocus(below)) below.surface.focus();
 }
 
 export function useOverlay(
   surfaceRef: RefObject<HTMLElement | null>,
-  onEscape: () => void,
+  onClose: () => void,
   triggerRef?: RefObject<HTMLElement | null>,
+  tab: TabBehaviour = "stays inside",
 ) {
-  const escape = useEffectEvent(onEscape);
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
-    const overlay = { surface, returnTo: triggerRef?.current ?? document.activeElement };
+    const returnTo = triggerRef?.current ?? document.activeElement;
+    const overlay = { surface, returnTo, tab, close: () => close() };
     openOverlays.push(overlay);
     const onKey = (e: KeyboardEvent) => {
       if (!isTopOverlay(surface)) return;
-      if (e.key === "Tab") keepTabInside(surface, e);
+      if (e.key === "Tab") handleTab(overlay, e);
       if (e.key !== "Escape") return;
       if (e.target instanceof Element && e.target.closest("[data-owns-escape]")) return;
       e.stopImmediatePropagation();
-      escape();
+      close();
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
       removeOverlay(overlay);
     };
-  }, [surfaceRef, triggerRef]);
+  }, [surfaceRef, triggerRef, tab]);
 }
 
 export function keepFocusInOverlay(press: Pick<MouseEvent, "target" | "preventDefault">) {

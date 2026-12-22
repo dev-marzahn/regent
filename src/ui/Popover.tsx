@@ -10,10 +10,11 @@ import {
   type RefObject,
 } from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { guardActivation } from "./activation";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { OptionRowContent, optionRowClass } from "./OptionRow";
 import { useAnchoredPlacement, type Placement } from "./useAnchoredPlacement";
 import { useClosingMotion } from "./useClosingMotion";
 import { useOverlay, usePressOutside } from "./useOverlay";
@@ -26,14 +27,32 @@ type PopoverSurfaceProps = {
   children: ReactNode;
 };
 
+const ENTRY_ROW = new Map([
+  ["ArrowDown", 0],
+  ["ArrowUp", -1],
+]);
+
 export function Popover({ open, ...surface }: PopoverSurfaceProps & { open: boolean }) {
   const { anchorRef } = surface;
+  const panelRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    anchorRef.current?.setAttribute("aria-haspopup", "menu");
-    anchorRef.current?.setAttribute("aria-expanded", String(open));
+    const trigger = anchorRef.current;
+    if (!trigger) return;
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", String(open));
+    const enterMenu = (e: globalThis.KeyboardEvent) => {
+      const row = ENTRY_ROW.get(e.key);
+      if (row === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!open) flushSync(() => trigger.click());
+      if (panelRef.current) itemsOf(panelRef.current).at(row)?.focus();
+    };
+    trigger.addEventListener("keydown", enterMenu);
+    return () => trigger.removeEventListener("keydown", enterMenu);
   }, [anchorRef, open]);
   if (!open || typeof document === "undefined") return null;
-  return createPortal(<PopoverSurface {...surface} />, document.body);
+  return createPortal(<PopoverSurface {...surface} panelRef={panelRef} />, document.body);
 }
 
 const itemsOf = (menu: HTMLElement) => [
@@ -59,17 +78,17 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
 }
 
 function PopoverSurface({
+  panelRef,
   onClose,
   anchorRef,
   side = "bottom-end",
   className,
   children,
-}: PopoverSurfaceProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
+}: PopoverSurfaceProps & { panelRef: RefObject<HTMLDivElement | null> }) {
   const triggerId = useId();
   useAnchoredPlacement(panelRef, anchorRef, side);
   useClosingMotion(panelRef, anchorRef);
-  useOverlay(panelRef, onClose, anchorRef);
+  useOverlay(panelRef, onClose, anchorRef, "closes and moves on");
   usePressOutside(panelRef, onClose, anchorRef);
 
   useEffect(() => {
@@ -79,7 +98,7 @@ function PopoverSurface({
     anchor.id ||= triggerId;
     panel.setAttribute("aria-labelledby", anchor.id);
     (itemsOf(panel)[0] ?? panel).focus({ preventScroll: true });
-  }, [anchorRef, triggerId]);
+  }, [panelRef, anchorRef, triggerId]);
 
   return (
     <div
@@ -126,32 +145,18 @@ export function MenuItem({
     "aria-checked": checked,
     "aria-disabled": disabled || undefined,
     onClick: guardActivation(onClick),
-    className: cn(
-      "ui-control flex min-h-(--ui-target) w-full items-center gap-(--space-12) rounded-medium px-(--space-12) py-(--space-4) text-start text-label-large focus-visible:z-1",
-      danger && "text-danger-text",
-      checked && "bg-accent-soft text-accent-text",
-    ),
+    className: optionRowClass({ checked, danger }),
   };
-  const body = (
+  const end = (
     <>
-      {icon && <Icon name={icon} size={24} />}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{children}</span>
-        {detail && <span className="block text-body-small text-text-muted">{detail}</span>}
-      </span>
       {trailing}
       {external && <Icon name="arrow_outward" size={16} />}
-      {checked !== undefined && (
-        <Icon
-          name="check"
-          size={20}
-          className={cn(
-            "transition-opacity duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none",
-            !checked && "opacity-0",
-          )}
-        />
-      )}
     </>
+  );
+  const body = (
+    <OptionRowContent icon={icon} detail={detail} trailing={end} checked={checked}>
+      {children}
+    </OptionRowContent>
   );
   if (href) {
     return (

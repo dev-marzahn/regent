@@ -72,11 +72,7 @@ afterEach(async () => {
 describe("a popover opened from a dialog", () => {
   beforeEach(() => click("Menu"));
 
-  it("takes Tab in both directions and leaves the dialog open on Escape", async () => {
-    expect(focused()).toBe("Rename");
-    await press("Tab", { shiftKey: true });
-    expect(focused()).toBe("Copy");
-    await press("Tab");
+  it("takes the arrow keys and leaves the dialog open on Escape", async () => {
     expect(focused()).toBe("Rename");
     await press("ArrowUp");
     expect(focused()).toBe("Copy");
