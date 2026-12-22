@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { cn } from "./cn";
 
 export interface SegmentedOption<T extends string> {
@@ -7,44 +8,124 @@ export interface SegmentedOption<T extends string> {
   label: string;
 }
 
-/** Mutually exclusive choice between 2–4 options (scope, mode, format). */
+function placeTab(track: HTMLElement, selected: HTMLElement) {
+  if (!selected.offsetWidth) return;
+  track.style.setProperty("--tab-left", `${selected.offsetLeft}px`);
+  track.style.setProperty("--tab-width", `${selected.offsetWidth}px`);
+}
+
+function distanceOutOfView(scroller: HTMLElement, track: HTMLElement, selected: HTMLElement) {
+  const inset = selected.offsetTop;
+  const start = track.offsetLeft + selected.offsetLeft - scroller.scrollLeft - inset;
+  const end = start + selected.offsetWidth + 2 * inset - scroller.clientWidth;
+  return Math.min(Math.max(0, end), start);
+}
+
+function slideFrom(track: HTMLElement, distance: number) {
+  track.style.transition = "none";
+  track.style.translate = `${distance}px`;
+  track.getBoundingClientRect();
+  track.style.transition = "";
+  track.style.translate = "";
+}
+
+function segmentAfterKey(key: string, index: number, count: number, mirrored: boolean) {
+  switch (key) {
+    case "ArrowDown":
+    case mirrored ? "ArrowLeft" : "ArrowRight":
+      return (index + 1) % count;
+    case "ArrowUp":
+    case mirrored ? "ArrowRight" : "ArrowLeft":
+      return (index - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+  }
+}
+
 export function Segmented<T extends string>({
+  label,
   value,
   onChange,
   options,
+  disabled,
   className,
-  size = "sm",
 }: {
+  label: string;
   value: T;
   onChange: (v: T) => void;
   options: SegmentedOption<T>[];
+  disabled?: boolean;
   className?: string;
-  size?: "sm" | "md";
 }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const placedValue = useRef(value);
+
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const track = trackRef.current;
+    const selected = track?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!scroller || !track || !selected) return;
+    placeTab(track, selected);
+    const distance = distanceOutOfView(scroller, track, selected);
+    scroller.scrollLeft += distance;
+    if (placedValue.current !== value) {
+      placedValue.current = value;
+      track.dataset.moved = "";
+      if (distance) slideFrom(track, distance);
+    }
+    const observer = new ResizeObserver(() => placeTab(track, selected));
+    observer.observe(track);
+    track.querySelectorAll('[role="radio"]').forEach((segment) => observer.observe(segment));
+    return () => observer.disconnect();
+  }, [value]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const { direction } = getComputedStyle(event.currentTarget);
+    const next = segmentAfterKey(event.key, index, options.length, direction === "rtl");
+    if (next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onChange(options[next].value);
+    trackRef.current
+      ?.querySelectorAll<HTMLElement>('[role="radio"]')
+      [next].focus({ preventScroll: true });
+  };
+
+  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+
   return (
-    <div
-      role="radiogroup"
-      className={cn("grid rounded-lg bg-surface-2 p-0.5 text-xs", className)}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "truncate rounded-md px-2 transition-colors max-md:px-1",
-            size === "sm" ? "h-7 max-md:h-10" : "h-8 max-md:h-10",
-            value === o.value
-              ? "bg-surface font-medium text-text shadow-sm dark:bg-surface-3"
-              : "text-text-muted hover:text-text",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div ref={scrollerRef} className={cn("ui-segmented ui-label-large", className)}>
+      <div
+        ref={trackRef}
+        role="radiogroup"
+        aria-label={label}
+        aria-disabled={disabled || undefined}
+        className="ui-segment-track"
+      >
+        <span aria-hidden className="ui-segment-tab">
+          <span key={value} className="ui-segment-notch" />
+        </span>
+        {options.map((o, index) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            aria-label={o.label}
+            tabIndex={o.value === tabStop ? 0 : -1}
+            disabled={disabled}
+            onClick={() => onChange(o.value)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+            className="ui-segment ui-control ui-press-shape"
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

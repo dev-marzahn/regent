@@ -1,0 +1,76 @@
+@layer components {
+  :root {
+    --button-xs: var(--target-dense);
+    --button-s: calc(var(--target-dense) + var(--space-8));
+    --button-m: calc(var(--target-dense) + var(--space-24));
+    --ui-target: var(--target-touch);
+  }
+
+  .ui-label-large {
+    font-size: var(--type-label-large-touch-size);
+    line-height: var(--type-label-large-touch-line-height);
+  }
+
+  .ui-button {
+    --ui-layer-inset: calc(var(--hairline) * -1);
+    --ui-btn-h: var(--button-xs);
+    --ui-btn-gap: var(--space-8);
+    --ui-rest-radius: calc(var(--ui-btn-h) / 2);
+    --ui-press-radius: var(--radius-medium);
+    height: var(--ui-btn-h);
+    gap: var(--ui-btn-gap);
+  }
+
+  .ui-button-sm {
+    --ui-btn-gap: var(--space-4);
+  }
+
+  .ui-button-md {
+    --ui-btn-h: var(--button-s);
+  }
+
+  .ui-button-lg {
+    --ui-btn-h: var(--button-m);
+    --ui-press-radius: var(--radius-brand-lg);
+    font-size: var(--type-title-medium-touch-size);
+    line-height: var(--type-title-medium-touch-line-height);
+  }
+
+  .ui-button-square {
+    --ui-rest-radius: var(--radius-medium);
+    --ui-press-radius: var(--radius-small);
+  }
+
+  .ui-button-square.ui-button-lg {
+    --ui-rest-radius: var(--radius-brand-lg);
+    --ui-press-radius: var(--radius-medium);
+  }
+
+  .ui-button-add {
+    --ui-rest-radius: var(--radius-brand);
+    --ui-press-radius: var(--ui-rest-radius);
+    height: auto;
+    min-height: var(--ui-btn-h);
+  }
+
+  .ui-button-add.ui-button-lg {
+    --ui-btn-gap: var(--space-12);
+    --ui-rest-radius: var(--radius-brand-lg);
+  }
+
+  @media (min-width: 64rem) {
+    :root {
+      --ui-target: var(--target-dense);
+    }
+
+    .ui-label-large {
+      font-size: var(--type-label-large-dense-size);
+      line-height: var(--type-label-large-dense-line-height);
+    }
+
+    .ui-button-lg {
+      font-size: var(--type-title-medium-dense-size);
+      line-height: var(--type-title-medium-dense-line-height);
+    }
+  }
+}

@@ -247,6 +247,7 @@ function Feed({
             </p>
           </div>
           <Segmented<"all" | "errors">
+            label="Show requests"
             value={filter}
             onChange={setFilter}
             options={[
@@ -400,7 +401,7 @@ function Feed({
           selected && "lg:invisible",
         )}
       >
-        <Segmented<Period> value={period} onChange={setPeriod} options={PERIODS} />
+        <Segmented<Period> label="Period" value={period} onChange={setPeriod} options={PERIODS} />
         <ScopeChips scope={scope} keyName={keyName} onChange={changeScope} />
         <StatGrid
           className="sm:grid-cols-2"
@@ -438,6 +439,7 @@ function Feed({
           <div className="mb-3 flex items-center justify-between gap-2">
             <Eyebrow>Trend</Eyebrow>
             <Segmented<Metric>
+              label="Trend"
               value={metric}
               onChange={setMetric}
               options={[

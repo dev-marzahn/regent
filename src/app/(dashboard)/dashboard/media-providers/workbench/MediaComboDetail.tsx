@@ -282,6 +282,7 @@ export function MediaComboDetail({
             </div>
           </div>
           <Segmented<"fallback" | "round-robin">
+            label="How it picks"
             className="shrink-0"
             value={roundRobin ? "round-robin" : "fallback"}
             onChange={(v) => void toggleRoundRobin(v === "round-robin")}

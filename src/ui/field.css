@@ -1,0 +1,300 @@
+@layer components {
+  .ui-field-box {
+    --field-fill: var(--surface-3);
+    --field-ink: var(--text);
+    --field-focus-edge: var(--accent);
+    --field-target: var(--target-touch);
+    --field-line-height: var(--type-body-large-touch-line-height);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    width: 100%;
+    min-width: 0;
+    min-height: var(--field-min-height, var(--field-target));
+    padding-block: 0;
+    padding-inline: var(--space-12);
+    border: 0;
+    border-radius: var(--radius-brand);
+    background-color: var(--field-fill);
+    color: var(--field-ink);
+    font-size: var(--type-body-large-touch-size);
+    line-height: var(--field-line-height);
+    text-align: start;
+  }
+
+  .ui-field-slot {
+    flex: 1 1 0%;
+    align-self: stretch;
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    outline: none;
+  }
+
+  .ui-field-slot::placeholder {
+    color: var(--text-subtle);
+  }
+
+  select.ui-field-slot {
+    padding-block: var(--field-edge, calc((var(--field-target) - var(--field-line-height)) / 2));
+  }
+
+  .ui-field-slot:is([data-waiting], :has(> option[hidden]:checked)) {
+    color: var(--text-subtle);
+    opacity: 1;
+  }
+
+  .ui-field-slot:has(> option[hidden]:checked) {
+    white-space: normal;
+  }
+
+  select.ui-field-slot > :is(option, optgroup) {
+    color: var(--text);
+  }
+
+  textarea.ui-field-slot {
+    min-height: calc(var(--field-line-height) * 3);
+    resize: vertical;
+  }
+
+  .ui-search {
+    @apply rounded-pill p-0;
+  }
+
+  .ui-search > .ui-field-slot {
+    @apply ps-11 pe-12 text-ellipsis;
+  }
+
+  .ui-kbd {
+    @apply relative inline-grid min-w-[calc(1lh+var(--space-4))] place-items-center rounded-tag bg-bg-alt px-1 py-0.5 font-mono text-text-muted;
+    font-size: var(--type-label-small-touch-size);
+    line-height: var(--type-label-small-touch-line-height);
+  }
+
+  @media (min-width: 64rem) {
+    .ui-kbd {
+      font-size: var(--type-label-small-dense-size);
+      line-height: var(--type-label-small-dense-line-height);
+    }
+
+    .ui-field-box {
+      --field-target: var(--target-dense);
+      --field-line-height: var(--type-body-large-dense-line-height);
+      font-size: var(--type-body-large-dense-size);
+    }
+  }
+}
+
+.ui-control.ui-field-box:is(input, textarea, :has(> :is(input, textarea))) {
+  cursor: text;
+}
+
+:where(.ui-field-box[aria-invalid="true"], .ui-field-box:has([aria-invalid="true"])) {
+  --field-fill: var(--danger-container);
+  --field-ink: var(--on-danger-container);
+  --field-focus-edge: var(--danger);
+}
+
+:where(.ui-field-box:focus-within, .ui-field-box:focus-visible) {
+  --field-fill: var(--surface);
+  --field-ink: var(--text);
+  box-shadow: inset 0 0 0 var(--focus-width) var(--field-focus-edge);
+}
+
+.ui-control.ui-field-box:is(:focus-within, :focus-visible)::after {
+  opacity: 0;
+}
+
+:where(
+  .ui-field-box:is(:disabled, [aria-disabled="true"]),
+  .ui-field-box:has(> .ui-field-slot:is(:disabled, [aria-disabled="true"]):not([data-waiting]))
+) {
+  --field-fill: var(--surface-2);
+  --field-ink: var(--text);
+}
+
+.ui-control.ui-field-box:has(> .ui-field-slot:is(:disabled, [aria-disabled="true"])) {
+  opacity: 1;
+  pointer-events: none;
+
+  &:not(:has(> [data-waiting])) {
+    & > :not(.ui-search-end, .material-symbols-outlined),
+    .fonts-loaded & > .material-symbols-outlined,
+    & .ui-kbd {
+      opacity: var(--disabled-alpha);
+    }
+  }
+}
+
+.ui-search-end {
+  @apply invisible absolute inset-y-0 end-2 grid place-items-center opacity-0;
+  @apply transition-[opacity,visibility] duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none;
+}
+
+.ui-search-end[data-shown]:not(.ui-search:focus-within > .ui-search-hint) {
+  @apply visible opacity-100;
+}
+
+.ui-field-control {
+  --field-min-height: var(--target-touch);
+  --field-label-room: var(--type-body-small-touch-line-height);
+  --field-value-room: var(--type-body-large-touch-line-height);
+  --field-edge: calc(
+    (var(--field-min-height) - var(--field-label-room) - var(--field-value-room)) / 2
+  );
+  position: relative;
+  display: grid;
+}
+
+.ui-field-label {
+  display: block;
+  margin-bottom: var(--space-6);
+  font-size: var(--type-body-small-touch-size);
+  line-height: var(--type-body-small-touch-line-height);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ui-field-control:has(.ui-field-box) .ui-field-box {
+  padding-inline: var(--space-16);
+}
+
+.ui-field-control:has(.ui-field-box) .ui-field-slot {
+  padding-top: var(--field-label-room);
+}
+
+.ui-field-control:not(:focus-within) .ui-field-slot:has(> option[hidden]:checked) {
+  color: transparent;
+  white-space: nowrap;
+}
+
+.ui-field-control:has(.ui-field-box) select.ui-field-slot,
+.ui-field-control > :is(input, textarea, select).ui-field-box {
+  padding-top: calc(var(--field-label-room) + var(--field-edge));
+}
+
+.ui-field-control:has(.ui-field-box) > .ui-field-label {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: var(--space-16);
+  inset-block-start: calc((var(--field-min-height) - var(--field-value-room)) / 2);
+  margin: 0;
+  max-width: calc(100% - var(--space-32));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--text-subtle);
+  pointer-events: none;
+  font-size: var(--type-body-large-touch-size);
+  line-height: var(--field-value-room);
+  transition:
+    inset-block-start var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
+    font-size var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
+    line-height var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
+    color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-field-control:focus-within > .ui-field-label {
+  color: var(--accent-text);
+}
+
+.ui-field-control:has([aria-invalid="true"]) > .ui-field-label {
+  color: var(--danger-text);
+}
+
+.ui-field:has(
+  :is(input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]):not(
+    [data-waiting]
+  )
+) {
+  & .ui-field-label {
+    color: var(--text);
+  }
+
+  & :is(.ui-field-label, .ui-field-support) {
+    opacity: var(--disabled-alpha);
+  }
+}
+
+.ui-field-control:not(:focus-within) .ui-field-slot::placeholder {
+  opacity: 0;
+}
+
+.ui-field-support-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
+    opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-field-support-wrap[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ui-field-support {
+  display: block;
+  padding: var(--space-4) var(--space-16) 0;
+  font-size: var(--type-body-small-touch-size);
+  line-height: var(--type-body-small-touch-line-height);
+  color: var(--text-subtle);
+  transition: color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-field-support[data-error] {
+  color: var(--danger-text);
+}
+
+.ui-field-control:is(
+    :focus-within,
+    :has(:is(input, textarea):not(:placeholder-shown)),
+    :has(select):not(:has(option[hidden]:checked)),
+    :has(textarea.ui-field-box)
+  )
+  > .ui-field-label {
+  inset-block-start: var(--field-edge);
+  font-size: var(--type-body-small-touch-size);
+  line-height: var(--field-label-room);
+}
+
+@media (min-width: 64rem) {
+  .ui-field-control {
+    --field-label-room: var(--type-body-small-dense-line-height);
+    --field-value-room: var(--type-body-large-dense-line-height);
+  }
+
+  .ui-field-control:has(.ui-field-box) > .ui-field-label {
+    font-size: var(--type-body-large-dense-size);
+  }
+
+  .ui-field-label,
+  .ui-field-support,
+  .ui-field-control:is(
+      :focus-within,
+      :has(:is(input, textarea):not(:placeholder-shown)),
+      :has(select):not(:has(option[hidden]:checked)),
+      :has(textarea.ui-field-box)
+    )
+    > .ui-field-label {
+    font-size: var(--type-body-small-dense-size);
+    line-height: var(--type-body-small-dense-line-height);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-field-control:has(.ui-field-box) > .ui-field-label,
+  .ui-field-label,
+  .ui-field-support-wrap,
+  .ui-field-support {
+    transition: none;
+  }
+}

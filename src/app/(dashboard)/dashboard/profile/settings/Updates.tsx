@@ -169,6 +169,7 @@ export function Updates() {
             }
           >
             <Segmented
+              label="Follow"
               value={hook.channel}
               onChange={(v) => void patch({ channel: v })}
               options={[

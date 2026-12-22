@@ -180,6 +180,7 @@ export function Overview({
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Segmented
+                label="Show proxy pools"
                 value={filter}
                 onChange={(v) => {
                   if (busy) return;

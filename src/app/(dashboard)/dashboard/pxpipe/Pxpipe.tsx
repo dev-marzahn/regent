@@ -96,9 +96,9 @@ interface PxpipeStats {
 const WINDOWS: { value: WindowId; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "yesterday", label: "Yesterday" },
-  { value: "last7d", label: "7 days" },
-  { value: "last30d", label: "30 days" },
-  { value: "all", label: "All time" },
+  { value: "last7d", label: "7d" },
+  { value: "last30d", label: "30d" },
+  { value: "all", label: "All" },
 ];
 
 const REASON_LABELS: Record<string, string> = {
@@ -279,6 +279,7 @@ export function Pxpipe() {
         <div className="flex flex-wrap items-center gap-2">
           <SectionTitle icon="savings" title="Token savings (estimated)" />
           <Segmented
+            label="Token savings period"
             value={windowId}
             onChange={setWindowId}
             options={WINDOWS}

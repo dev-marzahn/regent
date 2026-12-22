@@ -1,0 +1,55 @@
+@layer components {
+  .ui-segmented {
+    @apply relative min-w-0 overflow-x-auto rounded-medium bg-container-high;
+    scrollbar-width: none;
+  }
+}
+
+.ui-segment-track {
+  @apply relative flex w-max min-w-full p-(--segment-inset);
+  @apply transition-[translate] duration-(--motion-spatial-default-duration) ease-spatial-default motion-reduce:transition-none;
+}
+
+.ui-segment {
+  --ui-rest-radius: var(--segment-radius);
+  --ui-press-radius: var(--radius-tag);
+  @apply min-h-(--ui-target) min-w-(--ui-target) flex-auto px-3 font-medium whitespace-nowrap text-text-muted aria-checked:text-text;
+}
+
+.ui-segmented:has(> [aria-disabled="true"]) {
+  opacity: var(--disabled-alpha);
+}
+
+.ui-segment-track[aria-disabled="true"] > .ui-segment:disabled {
+  opacity: 1;
+}
+
+.ui-segment-tab {
+  @apply absolute inset-y-(--segment-inset) left-0 w-(--tab-width) rounded-(--segment-radius) bg-container-bright;
+  @apply transition-[translate,width,border-radius] duration-(--motion-spatial-fast-duration) ease-spatial-fast motion-reduce:transition-none;
+  translate: var(--tab-left);
+}
+
+.ui-segment-track:not([style*="--tab-width"]:has(> [aria-checked="true"])) > .ui-segment-tab {
+  display: none;
+}
+
+.ui-segment-track:has(> [aria-checked="true"]:is(:active, [data-pressed])) > .ui-segment-tab {
+  border-radius: var(--radius-tag);
+}
+
+.ui-segment-notch {
+  @apply absolute inset-x-0 bottom-(--focus-offset) mx-auto h-(--focus-width) w-(--icon-inline) rounded-pill bg-accent;
+}
+
+[data-moved] .ui-segment-notch {
+  animation: ui-segment-stretch var(--motion-spatial-fast-duration)
+    var(--motion-spatial-fast-easing);
+  @apply motion-reduce:animate-none;
+}
+
+@keyframes ui-segment-stretch {
+  50% {
+    width: calc(var(--icon-inline) * 2);
+  }
+}

@@ -187,6 +187,7 @@ export function QuotaWorkbench({
               shortcut="/"
             />
             <Segmented<Scope>
+              label="Show accounts"
               value={scope}
               onChange={setScope}
               options={[

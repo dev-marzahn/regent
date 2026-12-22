@@ -396,6 +396,7 @@ export function GenericExample({
       {kind === "image" && (
         <Row label="Output">
           <Segmented
+            label="Output"
             value={output}
             onChange={setOutput}
             options={[

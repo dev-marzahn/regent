@@ -174,6 +174,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
         }
       >
         <Segmented
+          label="How people sign in"
           value={mode}
           onChange={setMode}
           options={[
@@ -188,6 +189,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
         hint="OpenID Connect for Google, Microsoft, Authentik and most others. SAML for enterprise setups like Okta or AWS IAM Identity Center."
       >
         <Segmented
+          label="Provider type"
           value={kind}
           onChange={(v) => {
             setKind(v);

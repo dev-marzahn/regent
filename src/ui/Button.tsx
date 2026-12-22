@@ -6,45 +6,23 @@ import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 const BASE =
-  "ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent font-medium [--button-xs:var(--target-dense)] [--button-s:calc(var(--target-dense)+var(--space-8))] [--button-m:calc(var(--target-dense)+var(--space-24))] [--ui-layer-inset:calc(var(--hairline)*-1)] [--ui-target:var(--target-touch)] lg:[--ui-target:var(--target-dense)]";
-const LABEL =
-  "text-[length:var(--type-label-large-touch-size)] leading-[var(--type-label-large-touch-line-height)] lg:text-[length:var(--type-label-large-dense-size)] lg:leading-[var(--type-label-large-dense-line-height)]";
-const TITLE =
-  "text-[length:var(--type-title-medium-touch-size)] leading-[var(--type-title-medium-touch-line-height)] lg:text-[length:var(--type-title-medium-dense-size)] lg:leading-[var(--type-title-medium-dense-line-height)]";
+  "ui-button ui-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent font-medium";
 const HIT =
   "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
-const ARC =
-  "size-[var(--icon-inline)] rounded-pill border-[length:var(--icon-stroke)] border-current border-e-transparent";
-
-const ROUND = "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var(--radius-medium)]";
-const ROUND_LG =
-  "[--ui-rest-radius:calc(var(--ui-btn-h)/2)] [--ui-press-radius:var(--radius-brand-lg)]";
-const SQ_LG = "[--ui-rest-radius:var(--radius-brand-lg)] [--ui-press-radius:var(--radius-medium)]";
-const SM_H =
-  "h-[var(--button-xs)] [--ui-btn-h:var(--button-xs)] [--ui-btn-gap:var(--space-4)] px-3 gap-[var(--ui-btn-gap)]";
-const MD_H =
-  "h-[var(--button-s)] [--ui-btn-h:var(--button-s)] [--ui-btn-gap:var(--space-8)] px-4 gap-[var(--ui-btn-gap)]";
-const LG_H =
-  "h-[var(--button-m)] [--ui-btn-h:var(--button-m)] [--ui-btn-gap:var(--space-8)] px-6 gap-[var(--ui-btn-gap)]";
 const CENTER_IDLE =
   "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
 const SHIFT_IDLE =
   "ltr:translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)] rtl:-translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)]";
 
 export const BUTTON_SIZES = {
-  sm: { cls: `${SM_H} ${LABEL}`, chip: "size-6", pad: "pe-1", icon: 20, iconOnly: 20 },
-  md: { cls: `${MD_H} ${LABEL}`, chip: "size-7", pad: "pe-1.5", icon: 20, iconOnly: 24 },
-  lg: { cls: `${LG_H} ${TITLE}`, chip: "size-10", pad: "pe-2", icon: 24, iconOnly: 24 },
+  sm: { cls: "ui-button-sm px-3", chip: "size-6", pad: "pe-1", icon: 20, iconOnly: 20 },
+  md: { cls: "ui-button-md px-4", chip: "size-7", pad: "pe-1.5", icon: 20, iconOnly: 24 },
+  lg: { cls: "ui-button-lg px-6", chip: "size-10", pad: "pe-2", icon: 24, iconOnly: 24 },
 } as const;
 export const ICON_WIDTHS = {
   sm: { uniform: "w-8", narrow: "w-7", wide: "w-10" },
   md: { uniform: "w-10", narrow: "w-8", wide: "w-13" },
   lg: { uniform: "w-14", narrow: "w-12", wide: "w-18" },
-} as const;
-const RADII = {
-  sm: { round: ROUND, square: "" },
-  md: { round: ROUND, square: "" },
-  lg: { round: ROUND_LG, square: SQ_LG },
 } as const;
 const VARIANTS = {
   primary: "bg-accent text-accent-fg ui-disabled-contained",
@@ -98,6 +76,18 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
 }
 
+export function ProgressArc({ spinning }: { spinning: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "size-[var(--icon-inline)] shrink-0 rounded-pill border-[length:var(--icon-stroke)] border-current border-e-transparent",
+        spinning && "animate-spin motion-reduce:animate-none",
+      )}
+    />
+  );
+}
+
 function BusySlot({
   busy,
   className,
@@ -113,20 +103,29 @@ function BusySlot({
         {children}
       </span>
       <span aria-hidden className="ui-busy-indicator">
-        <span className={cn(ARC, busy && "animate-spin motion-reduce:animate-none")} />
+        <ProgressArc spinning={busy} />
       </span>
     </span>
   );
 }
 
-function resolveSlot(
-  hasLabel: boolean,
-  hasChip: boolean,
-  name: string | undefined,
-  spec: (typeof BUTTON_SIZES)[ButtonSize],
-  disabled: boolean | undefined,
-  children: ReactNode,
-) {
+function resolveSlot({
+  hasLabel,
+  hasChip,
+  name,
+  iconSize,
+  chipClass,
+  disabled,
+  children,
+}: {
+  hasLabel: boolean;
+  hasChip: boolean;
+  name?: string;
+  iconSize: number;
+  chipClass: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   if (!hasLabel) {
     return {
       kind: "iconOnly" as const,
@@ -134,7 +133,7 @@ function resolveSlot(
       content: (
         <>
           {children}
-          {name && <Icon name={name} size={spec.icon} />}
+          {name && <Icon name={name} size={iconSize} />}
         </>
       ),
     };
@@ -142,15 +141,15 @@ function resolveSlot(
   if (hasChip) {
     return {
       kind: "chip" as const,
-      className: cn("rounded-pill", spec.chip, !disabled && "bg-accent-chip"),
-      content: <Icon name={name ?? "arrow_forward"} size={spec.icon - 4} />,
+      className: cn("rounded-pill", chipClass, !disabled && "bg-accent-chip"),
+      content: <Icon name={name ?? "arrow_forward"} size={iconSize - 4} />,
     };
   }
   if (name) {
     return {
       kind: "icon" as const,
       className: undefined,
-      content: <Icon name={name} size={spec.icon} />,
+      content: <Icon name={name} size={iconSize} />,
     };
   }
   return {
@@ -160,21 +159,49 @@ function resolveSlot(
   };
 }
 
-export function Button(props: ButtonProps) {
-  const { variant = "secondary", size = "sm", shape = "round", icon, trailingIcon, ...p } = props;
-  const { loading, iconOnly, disabled, className, children, type = "button", ...rest } = p;
+function ButtonBase({
+  iconPosition,
+  variant = "secondary",
+  size = "sm",
+  iconSize = BUTTON_SIZES[size].icon,
+  shape = "round",
+  icon,
+  trailingIcon,
+  loading,
+  iconOnly,
+  disabled,
+  className,
+  children,
+  type = "button",
+  ...rest
+}: ButtonProps & { iconPosition: "start" | "end"; iconSize?: number }) {
   const spec = BUTTON_SIZES[size];
   const hasLabel = !iconOnly && !!children;
   const hasChip = hasLabel && variant === "primary";
   const busy = Boolean(loading);
-  const slot = resolveSlot(hasLabel, hasChip, icon ?? trailingIcon, spec, disabled, children);
-  const sCls = cn(BASE, VARIANTS[variant], spec.cls, RADII[size][shape], hasChip && spec.pad);
+  const name = icon ?? trailingIcon;
+  const slot = resolveSlot({
+    hasLabel,
+    hasChip,
+    name,
+    iconSize,
+    chipClass: spec.chip,
+    disabled,
+    children,
+  });
+  const square = shape === "square" && "ui-button-square";
+  const sCls = cn(BASE, VARIANTS[variant], spec.cls, square, hasChip && spec.pad);
   const label =
     slot.kind === "empty" ? (
       <span className={cn(CENTER_IDLE, !busy && SHIFT_IDLE)}>{children}</span>
     ) : (
       hasLabel && children
     );
+  const iconSlot = (
+    <BusySlot busy={busy} className={slot.className}>
+      {slot.content}
+    </BusySlot>
+  );
   return (
     <button
       type={type}
@@ -188,15 +215,18 @@ export function Button(props: ButtonProps) {
       onKeyDown={guardKeyActivation(rest.onKeyDown)}
     >
       <span aria-hidden className={HIT} />
+      {iconPosition === "start" && iconSlot}
       {label}
-      <BusySlot busy={busy} className={slot.className}>
-        {slot.content}
-      </BusySlot>
+      {iconPosition === "end" && iconSlot}
       <span className="sr-only" aria-live="polite">
         {busy ? "Working" : ""}
       </span>
     </button>
   );
+}
+
+export function Button(props: ButtonProps) {
+  return <ButtonBase {...props} iconPosition="end" />;
 }
 
 type IconBase = Omit<ButtonProps, "children" | "icon" | "iconOnly" | "variant"> & {
@@ -226,5 +256,51 @@ export function IconButton(props: IconButtonProps) {
     >
       <Icon name={icon} size={BUTTON_SIZES[size].iconOnly} filled={toggle.on} />
     </Button>
+  );
+}
+
+const ADD_SIZES = { S: "md", M: "lg" } as const;
+type ActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> &
+  Pick<ButtonProps, "ref" | "loading">;
+
+export type AddButtonProps = ActionProps & { size?: keyof typeof ADD_SIZES };
+
+export function AddButton({ size = "S", className, children, ...rest }: AddButtonProps) {
+  return (
+    <ButtonBase
+      {...rest}
+      size={ADD_SIZES[size]}
+      icon="add"
+      iconPosition="start"
+      className={cn(
+        "ui-button-add w-full justify-start border-dashed text-start whitespace-normal",
+        className,
+      )}
+    >
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </ButtonBase>
+  );
+}
+
+export type BackButtonProps = Omit<ActionProps, "children"> & {
+  destination: string;
+  iconOnly?: boolean;
+};
+
+export function BackButton({ destination, iconOnly, ...rest }: BackButtonProps) {
+  const label = `Back to ${destination}`;
+  if (iconOnly) return <IconButton {...rest} size="md" icon="arrow_back" label={label} />;
+  return (
+    <ButtonBase
+      {...rest}
+      variant="ghost"
+      size="md"
+      icon="arrow_back"
+      iconSize={16}
+      iconPosition="start"
+      aria-label={label}
+    >
+      {destination}
+    </ButtonBase>
   );
 }
