@@ -8,6 +8,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { getDataDir } from "@/lib/dataDir.js";
+import { copyOwned, saveOwned } from "./ownedValues.js";
 
 export const BACKUP_SUFFIX = ".regent.bak";
 const SECRET_MODE = 0o600;
@@ -62,6 +63,7 @@ async function backup(toolId, filePath) {
   if (last && Date.now() - last < SAME_APPLY_MS) return;
   const bak = resolved + BACKUP_SUFFIX;
   await fs.copyFile(resolved, bak);
+  copyOwned(resolved, bak);
   await fs.chmod(bak, SECRET_MODE);
   lastBackupAt.set(resolved, Date.now());
   await updateManifest((m) => {
@@ -73,22 +75,24 @@ async function backup(toolId, filePath) {
 
 // Write `data`, backing up the previous content. New files are 0600; an existing file
 // keeps at most its owner read/write bits (tightened, never loosened).
-export async function writeConfigFile(toolId, filePath, data) {
+export async function writeConfigFile(toolId, filePath, data, { owned = {} } = {}) {
   const before = await statOrNull(filePath);
   await backup(toolId, filePath);
   await fs.writeFile(filePath, data, { mode: SECRET_MODE });
+  saveOwned(filePath, owned);
   await fs.chmod(filePath, before ? before.mode & SECRET_MODE : SECRET_MODE);
 }
 
 export async function removeConfigFile(toolId, filePath) {
   await backup(toolId, filePath);
   await fs.rm(filePath, { force: true });
+  saveOwned(filePath, {});
 }
 
 // Bound helpers for one tool's route module.
 export function configWriter(toolId) {
   return {
-    writeConfigFile: (filePath, data) => writeConfigFile(toolId, filePath, data),
+    writeConfigFile: (filePath, data, options) => writeConfigFile(toolId, filePath, data, options),
     removeConfigFile: (filePath) => removeConfigFile(toolId, filePath),
   };
 }
@@ -110,8 +114,10 @@ export async function restoreBackups(toolId) {
     const bak = file + BACKUP_SUFFIX;
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.copyFile(bak, file);
+    copyOwned(bak, file);
     await fs.chmod(file, SECRET_MODE);
     await fs.rm(bak, { force: true });
+    saveOwned(bak, {});
     lastBackupAt.delete(file);
   }
   await updateManifest((m) => {
