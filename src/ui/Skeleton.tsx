@@ -12,13 +12,12 @@ export function Skeleton({ className }: { className?: string }) {
   );
 }
 
-/** Stand-in for a list pane of `ListRow`s (leading logo, title, subtitle). */
 export function ListSkeleton({ rows = 8 }: { rows?: number }) {
   return (
     <div className="space-y-1 pt-2" aria-hidden>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-2.5 py-2">
-          <Skeleton className="size-[22px] rounded-md" />
+        <div key={i} className="flex min-h-(--cf-list-row) items-center gap-3 px-2.5">
+          <Skeleton className="size-(--cf-avatar) shrink-0 rounded-pill" />
           <div className="flex-1 space-y-1.5">
             <Skeleton className="h-3 w-32" />
             <Skeleton className="h-2.5 w-20" />

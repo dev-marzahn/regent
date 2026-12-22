@@ -6,9 +6,24 @@ import { LiveNumber } from "./live/LiveNumber";
 
 export interface StatItem {
   label: string;
-  value: number | string;
+  value: StatValue;
   sub?: ReactNode;
   tone?: "danger";
+}
+
+type StatValue = number | string | null | undefined;
+
+const isMissing = (value: StatValue) => value == null || value === "";
+
+function Value({ value }: { value: StatValue }) {
+  if (isMissing(value))
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Not available</span>
+      </>
+    );
+  return typeof value === "number" ? <LiveNumber value={value} /> : value;
 }
 
 /** Large KPI grid (overview pages). Numbers animate when they change. */
@@ -37,28 +52,21 @@ export function StatGrid({
           key={s.label}
           className={cn("min-w-0 bg-surface p-5", compactOnMobile && "max-md:p-2.5")}
         >
+          <div className="text-label-small text-text-muted">{s.label}</div>
           <div
             className={cn(
-              "text-[11px] font-medium uppercase tracking-wider text-text-muted",
-              compactOnMobile && "max-md:text-[10px] max-md:leading-tight max-md:tracking-normal",
-            )}
-          >
-            {s.label}
-          </div>
-          <div
-            className={cn(
-              "mt-1 text-3xl font-semibold tabular-nums",
-              compactOnMobile && "max-md:mt-0.5 max-md:truncate max-md:text-base",
+              "mt-1 text-headline-large tabular-nums",
+              compactOnMobile && "max-md:mt-0.5 max-md:truncate max-md:text-title-medium",
               s.tone === "danger" && Number(s.value) > 0 && "text-danger-text",
             )}
           >
-            {typeof s.value === "number" ? <LiveNumber value={s.value} /> : s.value}
+            <Value value={s.value} />
           </div>
           {s.sub && (
             <div
               className={cn(
-                "text-xs text-text-muted",
-                compactOnMobile && "max-md:truncate max-md:text-[10px]",
+                "text-body-medium text-text-muted",
+                compactOnMobile && "max-md:truncate max-md:text-label-small",
               )}
             >
               {s.sub}
@@ -77,35 +85,32 @@ export function InlineStat({
   tone,
   onClick,
 }: {
-  value: number;
+  value: StatValue;
   label: ReactNode;
   tone?: "danger" | "success";
   onClick?: () => void;
 }) {
+  const alert = tone === "danger" && Number(value) > 0;
   const body = (
     <>
-      {tone && (
+      {tone && !isMissing(value) && (
         <span
+          aria-hidden="true"
           className={cn(
-            "size-1.5 rounded-full",
-            tone === "danger" && value > 0 ? "bg-danger" : "bg-success",
+            "size-(--space-8) rounded-full",
+            alert ? "bg-danger-text" : "bg-success-text",
           )}
         />
       )}
-      <b
-        className={cn(
-          "tabular-nums text-text",
-          tone === "danger" && value > 0 && "text-danger-text",
-        )}
-      >
-        <LiveNumber value={value} />
+      <b className={cn("tabular-nums text-text", alert && "text-danger-text")}>
+        <Value value={value} />
       </b>
       {label}
     </>
   );
-  const cls = "flex items-center gap-1.5 whitespace-nowrap text-xs text-text-muted";
+  const cls = "flex items-center gap-1.5 whitespace-nowrap text-body-medium text-text-muted";
   return onClick ? (
-    <button type="button" onClick={onClick} className={cn(cls, "hover:text-text")}>
+    <button type="button" onClick={onClick} className={cn(cls, "ui-control rounded-small")}>
       {body}
     </button>
   ) : (

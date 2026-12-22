@@ -6,7 +6,7 @@ import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 const BASE =
-  "ui-button ui-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent font-medium";
+  "ui-button text-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent";
 const HIT =
   "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
 const CENTER_IDLE =
@@ -17,7 +17,13 @@ const SHIFT_IDLE =
 export const BUTTON_SIZES = {
   sm: { cls: "ui-button-sm px-3", chip: "size-6", pad: "pe-1", icon: 20, iconOnly: 20 },
   md: { cls: "ui-button-md px-4", chip: "size-7", pad: "pe-1.5", icon: 20, iconOnly: 24 },
-  lg: { cls: "ui-button-lg px-6", chip: "size-10", pad: "pe-2", icon: 24, iconOnly: 24 },
+  lg: {
+    cls: "ui-button-lg px-6 text-title-medium",
+    chip: "size-10",
+    pad: "pe-2",
+    icon: 24,
+    iconOnly: 24,
+  },
 } as const;
 export const ICON_WIDTHS = {
   sm: { uniform: "w-8", narrow: "w-7", wide: "w-10" },

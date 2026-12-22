@@ -6,7 +6,7 @@ export { Switch } from "./Switch";
 export { Checkbox } from "./Checkbox";
 export { Field, Input, Select, SearchInput, Kbd, Textarea, inputClass } from "./Field";
 export { Segmented, type SegmentedOption } from "./Segmented";
-export { StatusDot, StatusLabel } from "./StatusDot";
+export { RunningLine, StatusDot, StatusLabel } from "./StatusDot";
 export { Tag } from "./Tag";
 export {
   BuildKindProvider,
@@ -17,7 +17,15 @@ export {
   type BuildKind,
 } from "./BuildTag";
 export { FilterChip, FilterRow } from "./Filter";
-export { Panel, SectionTitle, Eyebrow, EmptyState } from "./Panel";
+export {
+  Panel,
+  LinkedPanel,
+  ExpandablePanel,
+  SectionTitle,
+  Eyebrow,
+  EmptyState,
+  NoMatches,
+} from "./Panel";
 export { StatGrid, InlineStat, type StatItem } from "./Stat";
 export { ListRow, ListGroup, ListAddRow } from "./ListRow";
 export { STATUS, STATUS_ORDER, needsAttention, type Status } from "./status";
@@ -31,7 +39,14 @@ export { ProviderLogo } from "./ProviderLogo";
 export { Logo } from "./Logo";
 export { Skeleton, ListSkeleton } from "./Skeleton";
 export { CopyButton } from "./CopyButton";
-export { SettingRow, SettingsSection, SettingRowSkeleton, Note } from "./SettingRow";
+export {
+  SettingRow,
+  SettingsSection,
+  SettingRowSkeleton,
+  Note,
+  ResultNote,
+  type Result,
+} from "./SettingRow";
 export { Dialog, ConfirmDialog } from "./Dialog";
 export { WorkbenchList, WorkbenchDetail, WorkbenchOverviewRow } from "./Workbench";
 export { useListKeyboard, type ListKeyboardOptions } from "./useListKeyboard";

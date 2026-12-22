@@ -9,6 +9,7 @@ import {
   ListAddRow,
   ListGroup,
   ListRow,
+  NoMatches,
   ProviderLogo,
   SearchInput,
   Segmented,
@@ -53,16 +54,20 @@ export function ProvidersWorkbench() {
   const [scope, setScope] = useState<Scope>("live");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const select = useCallback(
+  const hrefFor = useCallback(
     (id: string | null) => {
       const next = new URLSearchParams(params.toString());
       next.delete("view");
       if (id) next.set("p", id);
       else next.delete("p");
       const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      return qs ? `${pathname}?${qs}` : pathname;
     },
-    [params, pathname, router],
+    [params, pathname],
+  );
+  const select = useCallback(
+    (id: string | null) => router.replace(hrefFor(id), { scroll: false }),
+    [hrefFor, router],
   );
 
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
@@ -136,8 +141,7 @@ export function ProvidersWorkbench() {
               : "Live updates disconnected — reconnecting"
           }
         >
-          <StatusDot status={streamUp ? "ok" : "pending"} live={streamUp} />{" "}
-          {streamUp ? "Live" : "Reconnecting"}
+          <StatusDot status={streamUp ? "ok" : "pending"} /> {streamUp ? "Live" : "Reconnecting"}
         </span>
       </TopBarContent>
       <TopBarActions>
@@ -200,7 +204,7 @@ export function ProvidersWorkbench() {
                           id={t.id}
                           active={sel === t.id}
                           onClick={() => select(t.id)}
-                          leading={<ProviderLogo src={t.icon} name={t.name} size={22} />}
+                          leading={<ProviderLogo src={t.icon} name={t.name} size="row" />}
                           title={t.name}
                           subtitle={t.hint}
                           trailing={<Icon name="add" size={18} className="text-text-subtle" />}
@@ -216,9 +220,7 @@ export function ProvidersWorkbench() {
                       ))}
                 </ListGroup>
               ))}
-              {order.length === 0 && (
-                <div className="py-10 text-center text-text-muted">Nothing matches “{q}”.</div>
-              )}
+              {order.length === 0 && <NoMatches query={q} />}
               {scope === "live" && !searching && (
                 <div className="mt-2 space-y-2 px-2">
                   <ListAddRow onClick={() => setScope("all")}>Connect another provider</ListAddRow>
@@ -277,6 +279,7 @@ export function ProvidersWorkbench() {
               testing={testing}
               onTest={runTest}
               onSelect={select}
+              hrefFor={hrefFor}
             />
           )}
         </WorkbenchDetail>
@@ -308,9 +311,7 @@ function ProviderRow({
             providerId={p.id}
             src={p.iconSrc}
             name={p.name}
-            color={p.color}
-            fallbackText={p.textIcon}
-            size={22}
+            size="row"
             className={unconfigured ? "opacity-50 grayscale" : ""}
           />
           <StatusDot

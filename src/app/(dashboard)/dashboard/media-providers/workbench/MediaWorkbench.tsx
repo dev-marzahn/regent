@@ -9,6 +9,7 @@ import {
   ListAddRow,
   ListGroup,
   ListRow,
+  NoMatches,
   ProviderLogo,
   SearchInput,
   StatusDot,
@@ -47,6 +48,13 @@ const COMBO_BASE: Record<string, string> = { webSearch: "search-combo", webFetch
 type Item = { type: "provider"; p: MediaEntry } | { type: "combo"; c: MediaCombo };
 const itemId = (i: Item) => (i.type === "provider" ? `p:${i.p.id}` : `c:${i.c.id}`);
 
+type Selection = {
+  kind?: string;
+  provider?: string | null;
+  combo?: string | null;
+  view?: "overview";
+};
+
 export function MediaWorkbench() {
   const router = useRouter();
   const pathname = usePathname();
@@ -70,13 +78,8 @@ export function MediaWorkbench() {
   const [addingEmbedding, setAddingEmbedding] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const navigate = useCallback(
-    (next: {
-      kind?: string;
-      provider?: string | null;
-      combo?: string | null;
-      view?: "overview";
-    }) => {
+  const hrefFor = useCallback(
+    (next: Selection) => {
       const sp = new URLSearchParams(params.toString());
       const set = (k: string, v: string | null | undefined) => {
         if (v === undefined) return;
@@ -88,9 +91,13 @@ export function MediaWorkbench() {
       set("combo", next.combo);
       set("view", next.view ?? null);
       const qs = sp.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      return qs ? `${pathname}?${qs}` : pathname;
     },
-    [params, pathname, router],
+    [params, pathname],
+  );
+  const navigate = useCallback(
+    (next: Selection) => router.replace(hrefFor(next), { scroll: false }),
+    [hrefFor, router],
   );
   const selectItem = useCallback(
     (i: Item | null) =>
@@ -216,8 +223,7 @@ export function MediaWorkbench() {
             live ? "Updates stream in as they happen" : "Live updates disconnected — reconnecting"
           }
         >
-          <StatusDot status={live ? "ok" : "pending"} live={live} />{" "}
-          {live ? "Live" : "Reconnecting"}
+          <StatusDot status={live ? "ok" : "pending"} /> {live ? "Live" : "Reconnecting"}
         </span>
       </TopBarContent>
 
@@ -302,9 +308,7 @@ export function MediaWorkbench() {
                   Add custom embedding
                 </ListAddRow>
               )}
-              {order.length === 0 && needle && (
-                <div className="py-10 text-center text-text-muted">Nothing matches “{q}”.</div>
-              )}
+              {order.length === 0 && needle && <NoMatches query={q} />}
             </>
           )}
         </WorkbenchList>
@@ -353,7 +357,7 @@ export function MediaWorkbench() {
               providers={providers}
               combos={kindCombos}
               onSelect={(id) => navigate({ provider: id, combo: null })}
-              onSelectCombo={(id) => navigate({ provider: null, combo: id })}
+              hrefFor={hrefFor}
               onCreateCombo={kind.combos ? createCombo : undefined}
             />
           )}
@@ -415,9 +419,7 @@ function MediaRow({ p, active, onClick }: { p: MediaEntry; active: boolean; onCl
             providerId={p.id}
             src={p.iconSrc}
             name={p.name}
-            color={p.color}
-            fallbackText={p.textIcon}
-            size={22}
+            size="row"
             className={p.status === "none" ? "opacity-50 grayscale" : ""}
           />
           <StatusDot

@@ -1,0 +1,179 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { CopyButton } from "@/ui/CopyButton";
+import { EmptyState, ExpandablePanel, LinkedPanel, NoMatches } from "@/ui/Panel";
+import { ProviderLogo } from "@/ui/ProviderLogo";
+import { Note, SettingRow, SettingRowSkeleton } from "@/ui/SettingRow";
+import { ListSkeleton } from "@/ui/Skeleton";
+import { InlineStat, StatGrid } from "@/ui/Stat";
+import { RunningLine, StatusLabel } from "@/ui/StatusDot";
+import { launchUiBrowser } from "./helpers/uiBrowser.js";
+
+const h = React.createElement;
+
+let ui;
+
+beforeAll(async () => {
+  ui = await launchUiBrowser();
+});
+
+afterAll(async () => {
+  await ui?.close();
+});
+
+const open = (width, reducedMotion, ...children) =>
+  ui.openPage(renderToStaticMarkup(h("main", null, ...children)), {
+    contextOptions: { viewport: { width, height: 800 }, reducedMotion },
+  });
+
+describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  it.each(["no-preference", "reduce"])(
+    "expands, collapses and fades on springs, or switches at once under reduced motion (%s)",
+    async (reducedMotion) => {
+      const page = await open(
+        1440,
+        reducedMotion,
+        h(ExpandablePanel, { title: "Advanced" }, "Body"),
+        h(Note, { tone: "success" }, "Saved"),
+      );
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      );
+      const running = await page.evaluate(
+        (added) => {
+          const animated = (el) =>
+            el.getAnimations().map((animation) => animation.transitionProperty);
+          const reveal = document.querySelector(".cf-reveal");
+          const note = document.querySelector(".cf-note");
+          const switchTo = (el, isOpen) => {
+            el.dataset.open = String(isOpen);
+            return animated(el).toSorted();
+          };
+          const expand = switchTo(reveal, true);
+          reveal.getAnimations().forEach((animation) => animation.finish());
+          const collapse = switchTo(reveal, false);
+          const leave = switchTo(note, false);
+          document.querySelector("main").insertAdjacentHTML("beforeend", added);
+          const entered = [...document.querySelectorAll(".cf-fade, .cf-note[data-open=true]")];
+          return { expand, collapse, leave, enter: entered.map(animated) };
+        },
+        renderToStaticMarkup(
+          h(
+            "div",
+            null,
+            h(EmptyState, { variant: "failed", title: "Couldn't load" }),
+            h(NoMatches, { query: "gpt-9" }),
+            h(Note, { tone: "danger" }, "Couldn't save"),
+          ),
+        ),
+      );
+      const moves = reducedMotion === "no-preference";
+      expect(running).toEqual({
+        expand: moves ? ["grid-template-rows", "opacity"] : [],
+        collapse: moves ? ["grid-template-rows", "opacity"] : [],
+        leave: moves ? ["display", "opacity"] : [],
+        enter: Array(3).fill(moves ? ["opacity"] : []),
+      });
+      await page.context().close();
+    },
+  );
+
+  it("lays the shared hover layer and focus outline over a linked panel", async () => {
+    const page = await open(1440, "reduce", h(LinkedPanel, { href: "/x" }, "Providers"));
+    const layers = () =>
+      page.evaluate(() => {
+        const link = document.querySelector("a");
+        return {
+          layer: Number(getComputedStyle(link, "::after").opacity),
+          outline: Number(getComputedStyle(link, "::before").opacity),
+        };
+      });
+    expect(await layers()).toEqual({ layer: 0, outline: 0 });
+    await page.hover("a");
+    expect((await layers()).layer).toBeGreaterThan(0);
+    await page.keyboard.press("Tab");
+    expect((await layers()).outline).toBe(1);
+    await page.context().close();
+  });
+
+  it.each([
+    [375, "touch"],
+    [1440, "dense"],
+  ])(
+    "never sets stats or status words below the smallest type slot at %i",
+    async (width, density) => {
+      const items = [{ label: "Failing", value: "2", sub: "of 9" }];
+      const page = await open(
+        width,
+        "reduce",
+        h(StatGrid, { items }),
+        h(StatGrid, { items, compactOnMobile: true }),
+        h(InlineStat, { value: "3", label: "live" }),
+        h(StatusLabel, { status: "ok" }),
+        h(RunningLine, { verb: "Testing" }, "3 accounts"),
+      );
+      const { smallest, floor } = await page.evaluate((density) => {
+        const probe = document.createElement("p");
+        probe.style.fontSize = `var(--type-label-small-${density}-size)`;
+        document.body.append(probe);
+        const size = (el) => Number.parseFloat(getComputedStyle(el).fontSize);
+        const worded = [...document.querySelectorAll("main *")].filter((el) =>
+          [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()),
+        );
+        return { smallest: Math.min(...worded.map(size)), floor: size(probe) };
+      }, density);
+      expect(smallest).toBeGreaterThanOrEqual(floor);
+      await page.context().close();
+    },
+  );
+
+  it("shows only the copy mark on an idle copy button once the icon font is in", async () => {
+    const page = await open(1440, "reduce", h(CopyButton, { value: "sk-demo" }));
+    const shown = await page.evaluate(() => {
+      document.documentElement.classList.add("fonts-loaded");
+      return [...document.querySelectorAll("button .material-symbols-outlined")]
+        .filter((mark) => getComputedStyle(mark).opacity !== "0")
+        .map((mark) => mark.textContent);
+    });
+    expect(shown).toEqual(["content_copy"]);
+    await page.context().close();
+  });
+
+  it.each([375, 1440])(
+    "gives placeholders the footprint of what they stand for at %i",
+    async (width) => {
+      const page = await open(
+        width,
+        "reduce",
+        h(
+          "div",
+          { id: "row" },
+          h(
+            SettingRow,
+            { title: "Port", hint: "Local only" },
+            h("i", { className: "block h-(--switch-height)" }),
+          ),
+        ),
+        h("div", { id: "row-skeleton" }, h(SettingRowSkeleton)),
+        h(ProviderLogo, { name: "OpenAI", size: "row" }),
+        h(ListSkeleton, { rows: 1 }),
+      );
+      const boxes = await page.evaluate(() => {
+        const size = (selector) => {
+          const { width, height } = document.querySelector(selector).getBoundingClientRect();
+          return { width, height };
+        };
+        return {
+          row: size("#row"),
+          rowSkeleton: size("#row-skeleton"),
+          logo: size("[role=img]"),
+          listMark: size(".space-y-1 .skeleton"),
+        };
+      });
+      expect(boxes.rowSkeleton).toEqual(boxes.row);
+      expect(boxes.listMark).toEqual(boxes.logo);
+      await page.context().close();
+    },
+  );
+});

@@ -1,26 +1,65 @@
-import type { HTMLAttributes, ReactNode } from "react";
+"use client";
+
+import Link from "next/link";
+import { useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
-/** Raised surface. The only "card" in the system. */
+const SURFACE = "rounded-brand-lg border border-border bg-surface shadow-soft";
+const LAYER_ON_EDGE = "ui-control [--ui-layer-inset:calc(var(--hairline)*-1)]";
+
 export function Panel({
   className,
   interactive,
   ...rest
 }: HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
+  return <div className={cn(SURFACE, interactive && LAYER_ON_EDGE, className)} {...rest} />;
+}
+
+export function LinkedPanel({ className, children, ...rest }: ComponentProps<typeof Link>) {
   return (
-    <div
-      className={cn(
-        "rounded-2xl border border-border bg-surface shadow-soft",
-        interactive && "transition hover:-translate-y-0.5 hover:shadow-elevated",
-        className,
-      )}
+    <Link
+      className={cn(SURFACE, LAYER_ON_EDGE, "flex items-center gap-(--space-16)", className)}
       {...rest}
-    />
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      <Icon name="chevron_right" size={16} className="shrink-0 text-text-muted rtl:-scale-x-100" />
+    </Link>
   );
 }
 
-/** Section heading inside a page or pane. */
+export function ExpandablePanel({
+  title,
+  defaultOpen = false,
+  children,
+  className,
+}: {
+  title: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={cn(SURFACE, "grid p-(--space-8)", className)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="ui-control flex min-h-(--cf-target) items-center justify-between gap-(--space-16) rounded-small px-(--space-12) text-start"
+      >
+        <span className="text-title-medium text-text">{title}</span>
+        <Icon name="expand_more" size={16} className="cf-turn text-text-muted" />
+      </button>
+      <div className="cf-reveal" data-open={open} inert={!open}>
+        <div>
+          <div className="px-(--space-12) pt-(--space-4) pb-(--space-8)">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function SectionTitle({
   icon,
   title,
@@ -37,53 +76,70 @@ export function SectionTitle({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn("flex items-center gap-(--space-8)", className)}>
       <h2
         className={cn(
-          "flex items-center gap-2 text-base font-semibold",
+          "flex items-center gap-(--space-8) text-title-large",
           tone === "danger" && "text-danger-text",
         )}
       >
-        {icon && <Icon name={icon} size={20} />}
+        {icon && <Icon name={icon} size={24} />}
         {title}
-        {count != null && <span className="text-sm font-normal text-text-subtle">{count}</span>}
+        {count != null && <span className="text-body-medium text-text-subtle">{count}</span>}
       </h2>
       {action && <div className="ml-auto">{action}</div>}
     </div>
   );
 }
 
-/** Small uppercase label used for pane sections and table headers. */
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("text-label-medium text-text-muted", className)}>{children}</div>;
+}
+
+export function NoMatches({ query }: { query: string }) {
   return (
-    <div
-      className={cn("text-[11px] font-medium uppercase tracking-wider text-text-muted", className)}
-    >
-      {children}
-    </div>
+    <p className="cf-fade px-(--space-16) py-(--space-24) text-center text-body-medium text-text-muted">
+      Nothing matches “{query}”.
+    </p>
   );
 }
 
-export function EmptyState({
-  icon,
-  children,
-  action,
-  className,
-}: {
-  icon: string;
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
+const EMPTY_ICON = { empty: "inbox", filtered: "filter_list", failed: "error" } as const;
+
+type EmptyStateProps = { icon?: string; action?: ReactNode; className?: string } & (
+  | { variant: keyof typeof EMPTY_ICON; title: ReactNode; children?: ReactNode }
+  | { variant?: never; title?: never; children: ReactNode }
+);
+
+export function EmptyState({ icon, variant, title, children, action, className }: EmptyStateProps) {
+  if (variant) {
+    return (
+      <div
+        className={cn(
+          "cf-fade grid justify-items-center gap-(--space-8) px-(--space-16) py-(--space-24) text-center",
+          className,
+        )}
+      >
+        <Icon
+          name={icon ?? EMPTY_ICON[variant]}
+          size={24}
+          className={variant === "failed" ? "text-danger-text" : "text-text-muted"}
+        />
+        <h3 className="text-title-medium text-text">{title}</h3>
+        {children && <p className="text-body-medium text-text-muted">{children}</p>}
+        {action && <div className="mt-(--space-8)">{action}</div>}
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-xl border border-dashed border-border-strong px-4 py-6 text-text-muted dark:border-border",
+        "cf-fade flex items-center gap-(--space-12) rounded-brand border border-dashed border-border-strong px-(--space-16) py-(--space-24) text-text-muted dark:border-border",
         className,
       )}
     >
-      <Icon name={icon} size={22} className="text-text-subtle" />
-      <div className="flex-1">{children}</div>
+      {icon && <Icon name={icon} size={22} className="text-text-subtle" />}
+      <div className="flex-1 text-body-medium">{children}</div>
       {action}
     </div>
   );

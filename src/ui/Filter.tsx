@@ -6,7 +6,7 @@ import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 const CHIP =
-  "ui-control inline-flex max-w-full shrink-0 items-center gap-(--space-6) whitespace-nowrap rounded-brand border-[length:var(--hairline)] font-medium text-(length:--type-label-large-touch-size) leading-(--type-label-large-touch-line-height) lg:text-(length:--type-label-large-dense-size) lg:leading-(--type-label-large-dense-line-height) [--target:var(--target-touch)] lg:[--target:var(--target-dense)] [--ui-layer-inset:calc(var(--hairline)*-1)] h-(--target-dense) px-(--space-12) lg:h-[calc(var(--icon-small)+var(--space-8))] lg:px-(--space-8)";
+  "ui-control inline-flex max-w-full shrink-0 items-center gap-(--space-6) whitespace-nowrap rounded-brand border-[length:var(--hairline)] text-label-large [--target:var(--target-touch)] lg:[--target:var(--target-dense)] [--ui-layer-inset:calc(var(--hairline)*-1)] h-(--target-dense) px-(--space-12) lg:h-[calc(var(--icon-small)+var(--space-8))] lg:px-(--space-8)";
 const ON = "ui-disabled-contained border-transparent bg-accent-soft text-accent-text";
 const OFF = "ui-disabled-outlined border-border-strong bg-transparent text-text-muted";
 const ARROW =

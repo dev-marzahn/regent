@@ -34,7 +34,7 @@ import {
 
 type Notify = { getState: () => { error: (m: string) => void; success: (m: string) => void } };
 const notify = () => (useNotificationStore as unknown as Notify).getState();
-type Info = { name?: string; color?: string; textIcon?: string };
+type Info = { name?: string };
 const PROVIDERS = AI_PROVIDERS as Record<string, Info>;
 
 const VALID_NAME = /^[a-zA-Z0-9_.-]+$/;
@@ -320,13 +320,7 @@ export function MediaComboDetail({
                     <span className="w-4 text-center text-[11px] tabular-nums text-text-subtle">
                       {i + 1}
                     </span>
-                    <ProviderLogo
-                      providerId={providerId}
-                      name={p?.name || providerId}
-                      color={p?.color}
-                      fallbackText={p?.textIcon}
-                      size={22}
-                    />
+                    <ProviderLogo providerId={providerId} name={p?.name || providerId} size="row" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px]">{p?.name || providerId}</div>
                       <div className="truncate text-[11px] text-text-muted">

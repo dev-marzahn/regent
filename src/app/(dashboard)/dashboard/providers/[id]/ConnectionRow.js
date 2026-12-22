@@ -179,7 +179,9 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
     return null;
   };
 
-  const rowStatus = connection.isActive === false
+  const rowStatus = oneByOneStatus?.state === "testing"
+    ? "pending"
+    : connection.isActive === false
     ? "paused"
     : ["active", "success"].includes(effectiveStatus)
       ? "ok"
@@ -202,7 +204,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         </button>
       </div>
 
-      <StatusDot status={rowStatus} live={oneByOneStatus?.state === "testing"} />
+      <StatusDot status={rowStatus} />
 
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">

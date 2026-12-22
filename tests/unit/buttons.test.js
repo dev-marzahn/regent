@@ -291,12 +291,10 @@ describe("CopyButton feedback, failure note exit and reduced motion", () => {
       await Promise.resolve();
     });
     expect(copyBtn.getAttribute("data-copied")).toBe("true");
-    expect(container.querySelector('[role="alert"]')?.getAttribute("data-state")).toBe("closed");
-    await act(async () => vi.advanceTimersByTime(167));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[role="alert"][data-open="true"]')).toBeNull();
   });
 
-  it("shows a dismissible danger Note on failure and fades it out on dismiss or successful retry", async () => {
+  it("shows one dismissible danger Note on failure and closes it on dismiss or successful retry", async () => {
     const writeText = vi
       .fn()
       .mockRejectedValueOnce(new Error("denied"))
@@ -307,25 +305,23 @@ describe("CopyButton feedback, failure note exit and reduced motion", () => {
     const copyBtn = container.querySelector('button[aria-label="Copy"]');
 
     await act(async () => copyBtn.click());
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(container.querySelectorAll('button[aria-label="Dismiss"]')).toHaveLength(1);
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.getAttribute("data-state")).toBe("open");
-    expect(alert?.textContent).toContain("Couldn't copy");
+    expect(alert.dataset.open).toBe("true");
+    expect(alert.textContent).toContain("Couldn't copy");
 
     await act(async () => alert.querySelector('button[aria-label="Dismiss"]').click());
-    expect(container.querySelector('[role="alert"]')?.getAttribute("data-state")).toBe("closed");
-    await act(async () => vi.advanceTimersByTime(167));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(alert.dataset.open).toBe("false");
 
     await act(async () => copyBtn.click());
-    expect(container.querySelector('[role="alert"]')?.getAttribute("data-state")).toBe("open");
+    expect(alert.dataset.open).toBe("true");
     await act(async () => copyBtn.click());
     expect(copyBtn.getAttribute("data-copied")).toBe("true");
-    expect(container.querySelector('[role="alert"]')?.getAttribute("data-state")).toBe("closed");
-    await act(async () => vi.advanceTimersByTime(167));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(alert.dataset.open).toBe("false");
   });
 
-  it("dismisses immediately under reduced motion while keeping the copy hold", async () => {
+  it("closes the failure note on dismiss under reduced motion while keeping the copy hold", async () => {
     reducedMotion = true;
     const writeText = vi
       .fn()
@@ -337,7 +333,7 @@ describe("CopyButton feedback, failure note exit and reduced motion", () => {
     const copyBtn = container.querySelector('button[aria-label="Copy"]');
     await act(async () => copyBtn.click());
     await act(async () => container.querySelector('button[aria-label="Dismiss"]').click());
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[role="alert"][data-open="true"]')).toBeNull();
 
     await act(async () => copyBtn.click());
     expect(copyBtn.getAttribute("data-copied")).toBe("true");

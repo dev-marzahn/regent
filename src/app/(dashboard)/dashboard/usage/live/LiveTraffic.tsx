@@ -196,7 +196,7 @@ function Feed({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <TopBarContent>
         <span className="flex items-center gap-2 text-xs text-text-muted">
-          <StatusDot status={hasInFlight ? "pending" : "none"} live={hasInFlight} />
+          <StatusDot status={hasInFlight ? "pending" : "none"} />
           <span className={hasInFlight ? "text-accent-text" : undefined}>
             <b className={cn("inline-block w-3 tabular-nums", !hasInFlight && "text-text")}>
               {inFlight}
@@ -310,7 +310,7 @@ function Feed({
               </>
             ) : (
               <>
-                <StatusDot status="ok" live />
+                <StatusDot status="ok" />
                 <span className="text-text-muted">Live</span>
                 <span className="hidden min-w-0 truncate text-text-subtle [@media(hover:hover)]:inline">
                   · hover the list to hold it still
@@ -494,7 +494,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
   return (
     <Panel className="overflow-hidden border-accent-ring">
       <div className="flex h-8 items-center gap-2 bg-accent-soft px-4 text-[11px] font-medium uppercase tracking-wider text-accent-text">
-        <StatusDot status={active.length ? "pending" : "none"} live={active.length > 0} /> In flight
+        <StatusDot status={active.length ? "pending" : "none"} /> In flight
         <span className="tabular-nums normal-case tracking-normal opacity-70">{active.length}</span>
         {(extra > 0 || expanded) && (
           <button
@@ -512,7 +512,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
           <div key={i} className="flex h-9 items-center gap-3 border-t border-border px-4 text-xs">
             {a ? (
               <>
-                <StatusDot status="pending" live />
+                <StatusDot status="pending" />
                 <span className="truncate font-mono">{a.model}</span>
                 <span className="truncate text-text-muted">
                   {a.providerName || a.provider}
