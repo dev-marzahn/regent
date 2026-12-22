@@ -7,7 +7,6 @@ import {
 import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
-import "../translator/registerAll.js";
 
 describe("GitHub Copilot dotted Claude 5.5 thinking rules", () => {
   function claudeToGithubMessages(model, body) {

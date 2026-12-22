@@ -7,19 +7,16 @@
 //   RUN_REAL=1 npx vitest run --config tests/vitest.config.js tests/translator/real/vision-capability-survey.real.test.js
 //   RUN_REAL=1 REAL_PROVIDERS=mistral,nvidia npx vitest run ... (optional filter)
 import { describe, it, expect, afterAll } from "vite-plus/test";
-import { getProviderCredentials } from "../../../src/sse/services/auth.js";
+import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 import { getCapabilitiesForModel } from "../../../open-sse/providers/capabilities.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const TIMEOUT_MS = 90000;
 const CRED_ISSUE = [401, 402, 403, 429];
-const NON_CHAT_KINDS = new Set(["embedding", "image", "imageToText", "tts", "stt", "video", "music", "webSearch"]);
 
-const PROVIDER_FILTER = (process.env.REAL_PROVIDERS || "")
-  .split(",").map((s) => s.trim()).filter(Boolean);
 
 // Valid 16x16 red PNG (1x1 is rejected as malformed by some strict providers).
 const PNG_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGO4I2JDEmIY1TCqYfhqAAAeBCwQ8YdREQAAAABJRU5ErkJggg==";
@@ -84,32 +81,9 @@ async function drainSSE(response) {
   return out;
 }
 
-function chatModels(providerId) {
-  return getModelsByProviderId(providerId).filter((m) => !NON_CHAT_KINDS.has(m.kind || m.type || "llm"));
-}
-
-function targetProviders() {
-  try {
-    const Database = require("better-sqlite3");
-    const os = require("os");
-    const path = require("path");
-    const dbPath = process.env.DATA_DIR
-      ? path.join(process.env.DATA_DIR, "db", "data.sqlite")
-      : path.join(os.homedir(), ".9router", "db", "data.sqlite");
-    const db = new Database(dbPath, { readonly: true });
-    const rows = db.prepare("SELECT DISTINCT provider FROM providerConnections WHERE isActive = 1").all();
-    db.close();
-    let list = rows.map((r) => r.provider).sort();
-    if (PROVIDER_FILTER.length) list = list.filter((p) => PROVIDER_FILTER.includes(p));
-    return list;
-  } catch {
-    return [];
-  }
-}
+const providers = RUN_REAL ? await targetProviders() : [];
 
 describe.skipIf(!RUN_REAL)("REAL vision capability survey", { tags: ["kind/live", "feature/translator"] }, () => {
-  const providers = RUN_REAL ? targetProviders() : [];
-
   it("has active providers in DB", () => {
     expect(providers.length).toBeGreaterThan(0);
   });

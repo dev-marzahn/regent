@@ -5,21 +5,14 @@
 //
 //   RUN_REAL=1 npx vitest run --config tests/vitest.config.js tests/translator/real/provider-cases.real.test.js
 import { describe, it, expect } from "vite-plus/test";
-import { getProviderCredentials } from "../../../src/sse/services/auth.js";
+import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const TIMEOUT_MS = 90000;
 const CRED_ISSUE = [401, 402, 403, 429];
-
-// Pick the first plain llm model for a provider.
-function firstLlmModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  const llm = models.find((m) => (m.type || "llm") === "llm");
-  return llm?.id || null;
-}
 
 async function drainSSE(response) {
   if (!response?.body) return "";
@@ -36,7 +29,7 @@ async function drainSSE(response) {
 
 // Resolve creds+model for a provider, or null when unavailable (caller skips).
 async function prepare(providerId) {
-  const model = firstLlmModel(providerId);
+  const model = chatModels(providerId)[0]?.id;
   if (!model) {
     console.warn(`[skip] ${providerId}: no llm model`);
     return null;
@@ -68,9 +61,11 @@ async function runChat(providerId, prep, body) {
   return { raw: await drainSSE(result.response) };
 }
 
+const providers = RUN_REAL ? await targetProviders() : [];
+
 describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live", "feature/translator"] }, () => {
   // Case #1: Gemini normal prompt -> finish_reason "stop".
-  it("gemini: finish_reason stop", async () => {
+  it.skipIf(!providers.includes("gemini"))("gemini: finish_reason stop", async () => {
     const prep = await prepare("gemini");
     if (!prep) return expect(true).toBe(true);
     // Generous max_tokens so reasoning models (gemini-3 pro) don't hit "length" first.
@@ -84,7 +79,7 @@ describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live",
   }, TIMEOUT_MS);
 
   // Case #4: Kiro tool turn -> tool_calls finish_reason + tool_calls delta.
-  it("kiro: tool turn -> tool_calls", async () => {
+  it.skipIf(!providers.includes("kiro"))("kiro: tool turn -> tool_calls", async () => {
     const prep = await prepare("kiro");
     if (!prep) return expect(true).toBe(true);
     const out = await runChat("kiro", prep, {
@@ -111,7 +106,7 @@ describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live",
   }, TIMEOUT_MS);
 
   // Case #3: Ollama tiny max_tokens + long prompt -> finish_reason "length".
-  it("ollama: max_tokens -> length", async () => {
+  it.skipIf(!providers.includes("ollama"))("ollama: max_tokens -> length", async () => {
     const prep = await prepare("ollama");
     if (!prep) return expect(true).toBe(true);
     const out = await runChat("ollama", prep, {
@@ -129,7 +124,7 @@ describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live",
   }, TIMEOUT_MS);
 
   // Case #4/#5: Codex multi-turn -> session stickiness (prompt-cache hit on 2nd turn).
-  it("codex: session stickiness (cached_tokens on 2nd turn)", async () => {
+  it.skipIf(!providers.includes("codex"))("codex: session stickiness (cached_tokens on 2nd turn)", async () => {
     const prep = await prepare("codex");
     if (!prep) return expect(true).toBe(true);
     const longContext = "The capital of France is Paris. ".repeat(40);
@@ -153,7 +148,7 @@ describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live",
   }, TIMEOUT_MS);
 
   // Case #1/#2: Antigravity normal prompt -> valid SSE response.
-  it("antigravity: responds OK", async () => {
+  it.skipIf(!providers.includes("antigravity"))("antigravity: responds OK", async () => {
     const prep = await prepare("antigravity");
     if (!prep) return expect(true).toBe(true);
     const out = await runChat("antigravity", prep, {

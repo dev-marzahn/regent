@@ -18,7 +18,6 @@ import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { parseSSEToOpenAIResponse } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
 import { openaiToAntigravityResponse } from "../../open-sse/translator/response/openai-to-antigravity.js";
-import "../translator/registerAll.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 
 const MODEL = "mimo-v2.6-flash-free";

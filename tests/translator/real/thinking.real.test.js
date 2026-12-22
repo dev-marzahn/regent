@@ -7,28 +7,19 @@
 //   RUN_REAL=1 REAL_PROVIDERS=claude,glm,deepseek npx vitest run -c tests/vitest.config.js "tests/translator/real/thinking"
 //
 import { describe, it, expect } from "vite-plus/test";
-import { getProviderCredentials } from "../../../src/sse/services/auth.js";
+import { getProviderCredentials, targetProviders } from "./liveConnections.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
+import { chatModels } from "./chatModels.js";
 import { getCapabilitiesForModel } from "../../../open-sse/providers/capabilities.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const MAX_TOKENS = 512;
 const TIMEOUT_MS = 120000;
 const EFFORT = process.env.THINK_EFFORT || "high";
-const PROVIDER_FILTER = (process.env.REAL_PROVIDERS || "")
-  .split(",").map((s) => s.trim()).filter(Boolean);
 
-// First plain llm model that the capability registry marks as reasoning-capable.
 function firstReasoningModel(providerId) {
-  const models = getModelsByProviderId(providerId);
-  for (const m of models) {
-    if ((m.type || "llm") !== "llm") continue;
-    if (/embedding|image|tts|whisper|rerank|vision-model/i.test(m.id)) continue;
-    if (getCapabilitiesForModel(providerId, m.id).reasoning) return m.id;
-  }
-  return null;
+  return chatModels(providerId).find((m) => getCapabilitiesForModel(providerId, m.id).reasoning)?.id;
 }
 
 async function drainSSE(response) {
@@ -44,12 +35,14 @@ async function drainSSE(response) {
   return out;
 }
 
+const providers = RUN_REAL ? await targetProviders() : [];
+
 describe.skipIf(!RUN_REAL).concurrent("REAL thinking normalization", { tags: ["kind/live", "feature/translator"] }, () => {
   it("has active providers in DB", () => {
-    expect(targetProviders().length).toBeGreaterThan(0);
+    expect(providers.length).toBeGreaterThan(0);
   });
 
-  for (const providerId of (RUN_REAL ? targetProviders() : [])) {
+  for (const providerId of providers) {
     it.concurrent(
       `${providerId}: accepts reasoning_effort=${EFFORT} and reasons`,
       async () => {
@@ -101,22 +94,3 @@ describe.skipIf(!RUN_REAL).concurrent("REAL thinking normalization", { tags: ["k
     );
   }
 });
-
-function targetProviders() {
-  try {
-    const Database = require("better-sqlite3");
-    const os = require("os");
-    const path = require("path");
-    const dbPath = process.env.DATA_DIR
-      ? path.join(process.env.DATA_DIR, "db", "data.sqlite")
-      : path.join(os.homedir(), ".9router", "db", "data.sqlite");
-    const db = new Database(dbPath, { readonly: true });
-    const rows = db.prepare("SELECT DISTINCT provider FROM providerConnections WHERE isActive = 1").all();
-    db.close();
-    let list = rows.map((r) => r.provider).sort();
-    if (PROVIDER_FILTER.length) list = list.filter((p) => PROVIDER_FILTER.includes(p));
-    return list;
-  } catch {
-    return [];
-  }
-}

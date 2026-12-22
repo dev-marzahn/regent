@@ -66,7 +66,12 @@ async function callChat(body) {
       Authorization: `Bearer ${API_KEY}`,
     },
     body: JSON.stringify(body),
+  }).catch((cause) => {
+    throw new Error(`No server answered at AG_URL (${BASE_URL}). Start Regent there, or set AG_URL.`, { cause });
   });
+  if (res.status === 401 && !API_KEY) {
+    throw new Error(`AG_KEY is not set, and ${BASE_URL} asks for an API key.`);
+  }
 
   const text = await res.text();
   let json = null;

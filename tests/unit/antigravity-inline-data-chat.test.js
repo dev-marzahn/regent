@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import "../translator/registerAll.js";
 
 const { executeMock } = vi.hoisted(() => ({ executeMock: vi.fn() }));
 
