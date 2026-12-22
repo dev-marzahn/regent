@@ -45,11 +45,7 @@ In place of `stt`, use `image`, `tts`, `embedding`, `image-to-text` or `web` (we
 ]}
 ```
 
-Pass `data[].id` as the request's `model`. A model id is `<provider alias>/<model>`; a combo id is the combo's name. Chat entries can also carry `capabilities` and token limits. The exceptions:
-
-- Web ids (`tavily/search`, `firecrawl/fetch`) don't work as `model`: send the provider alone (`tavily`).
-- Speech-to-text and embeddings take no combo; send a model id.
-- OpenAI TTS ids need a voice: see the text-to-speech skill.
+Pass `data[].id` as the request's `model`. A model id is `<provider alias>/<model>`; a combo id is the combo's name. Speech-to-text and embeddings take no combo; send a model id. Chat entries can also carry `capabilities` and token limits.
 
 `/v1/models/info` gives one model's details. Its `params` are the request fields the model's registry entry declares; the provider's adapter may read others. Add `&kind=` (`stt`, `tts`, `image`, `embedding`) when an id names more than one kind of model, as `gemini/gemini-2.5-pro` does:
 
