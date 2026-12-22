@@ -12,6 +12,12 @@ Use **CLI Tools → Connect** to write files on the machine running Regent. The 
 
 When the dashboard detects a connection, it shows **Update** and **Disconnect**. If it reports the tool as not installed, it shows a notice instead of the controls. For a remote or Docker installation, copy the settings from the guide below or use **Manual config** if available.
 
+## Files Regent can't read
+
+If Regent can't open a settings file it needs or finds a syntax error in it, **Connect**, **Update** and **Disconnect** leave the tool's files as they were, and the dashboard names the file. Fix it, then try again. Until then, the tool can show as not connected, and an API key in the file stays there. In JSON files, a comment counts as a syntax error, and trailing commas are accepted but not kept. VS Code's `settings.json` keeps both. A missing or empty file is fine. When you update all Hermes profiles at once, a broken file stops only its own profile.
+
+Cowork is the exception: **Connect** can replace a file it can't parse, and your settings are then only in its [backup](#backups). **Disconnect** leaves such a file as it was, but reports success.
+
 ## Backups
 
 Regent keeps one rolling backup per existing file, `<file>.regent.bak`, with the content from before its last write. It skips missing files and repeat backups of the same file within five seconds. When available, **Restore previous** restores and consumes all backups for the tool. It doesn't remove files created by **Connect**.

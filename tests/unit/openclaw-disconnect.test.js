@@ -215,11 +215,12 @@ describe.each(["regent", "9router"])("a setup from an earlier version, named %s"
   });
 });
 
-it("reports an agent file it can't clean, and a retry removes the key", async () => {
+const itAsUser = it.skipIf(process.getuid?.() === 0);
+
+itAsUser("reports an agent file it can't write, and a retry removes the key", async () => {
   writeOwnSetup();
   await connectEveryAgent();
-  const connected = fs.readFileSync(agentFile("writer"), "utf8");
-  fs.writeFileSync(agentFile("writer"), `${connected} broken`);
+  fs.chmodSync(agentFile("writer"), 0o400);
 
   const failed = await openclaw.DELETE();
   expect(failed.status).toBe(500);
@@ -228,14 +229,14 @@ it("reports an agent file it can't clean, and a retry removes the key", async ()
   expect(error).not.toContain(REGENT_KEY);
   expect((await (await openclaw.GET()).json()).hasRegent).toBe(true);
 
-  fs.writeFileSync(agentFile("writer"), connected);
+  fs.chmodSync(agentFile("writer"), 0o600);
   await disconnect();
   expectOwnSetup();
 });
 
-it("can be disconnected after a connect that failed at one agent", async () => {
+itAsUser("can be disconnected after a connect that failed at one agent", async () => {
   writeOwnSetup();
-  fs.writeFileSync(agentDir("main"), "a file where the folder should be");
+  fs.mkdirSync(agentDir("main"), { mode: 0o500 });
   expect((await post()).status).toBe(500);
   expect((await (await openclaw.GET()).json()).hasRegent).toBe(true);
   await disconnect();

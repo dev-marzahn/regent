@@ -1,6 +1,8 @@
 const { isDeepStrictEqual } = require("node:util");
 const { PROVIDER_KEYS, deleteProviderKeys, hasProviderPrefix, pickProvider } = require("./brand");
 const { removeSlot, trackSlots } = require("./ownedSlots");
+const { pickValues } = require("./ownedValues");
+const { editVscodeSettings } = require("./vscodeSettings");
 
 const KILO_ENTRY = "openai-compatible";
 const KILO_VSCODE_ENTRY = "kilocode.customProvider";
@@ -26,6 +28,15 @@ const KILO_VSCODE = {
     key: settings[KILO_VSCODE_ENTRY]?.apiKey,
   }),
 };
+
+const KILO_VSCODE_KEYS = [...new Set(KILO_VSCODE.slots.map(({ path: [key] }) => key))];
+
+function editKiloVscode(text, settings) {
+  return editVscodeSettings(text, {
+    set: pickValues(settings, (key) => KILO_VSCODE_KEYS.includes(key)),
+    remove: KILO_VSCODE_KEYS.filter((key) => !Object.hasOwn(settings, key)),
+  });
+}
 
 function disconnectKiloAuth(auth, tracked) {
   const removed = tracked.removeOwned();
@@ -147,6 +158,8 @@ module.exports = {
   KILO_VSCODE_ENTRY,
   KILO_AUTH,
   KILO_VSCODE,
+  KILO_VSCODE_KEYS,
+  editKiloVscode,
   disconnectKiloAuth,
   CLINE_SECRET_SLOTS,
   trackClineState,

@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { parseTOML, stringifyTOML } from "confbox";
-import {
-  parseExistingToml,
-  applyRegentConfig,
-} from "../../src/app/api/cli-tools/deepseek-tui-settings/deepseekConfig.js";
+import { applyRegentConfig } from "../../src/app/api/cli-tools/deepseek-tui-settings/deepseekConfig.js";
 
 const USER_CONFIG = `provider = "deepseek"
 theme = "dark"
@@ -19,7 +16,7 @@ describe("DeepSeek TUI config merge", () => {
   it("adds only our keys and keeps the user's", () => {
     const out = parseTOML(
       stringifyTOML(
-        applyRegentConfig(parseExistingToml(USER_CONFIG), "http://localhost:20128", "sk-r", "m1"),
+        applyRegentConfig(parseTOML(USER_CONFIG), "http://localhost:20128", "sk-r", "m1"),
       ),
     );
     expect(out.provider).toBe("openai");
@@ -31,10 +28,6 @@ describe("DeepSeek TUI config merge", () => {
       model: "m1",
       api_key: "sk-r",
     });
-  });
-
-  it("refuses to overwrite a file it cannot parse", () => {
-    expect(() => parseExistingToml("this is = = not toml [")).toThrow(/not valid TOML/);
   });
 
   it("rejects control characters in values", () => {

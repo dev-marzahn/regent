@@ -1,4 +1,3 @@
-import { parseTOML } from "confbox";
 import { assertConfigValue } from "../configText.js";
 
 const isOpenai = (provider) => provider === "openai";
@@ -9,22 +8,6 @@ export const REGENT_SLOTS = {
     model: ["providers", "openai", "model"],
   },
   selectionSlots: [{ path: ["provider"], goesWith: "address", couldBeRegents: isOpenai }],
-};
-
-export const parseTomlOrNull = (content) => {
-  try {
-    return parseTOML(content);
-  } catch {
-    return null;
-  }
-};
-
-export const parseExistingToml = (content) => {
-  const config = parseTomlOrNull(content);
-  if (config) return config;
-  const error = new Error("~/.deepseek/config.toml is not valid TOML; fix or remove it first");
-  error.status = 409;
-  throw error;
 };
 
 export const applyRegentConfig = (config, baseUrl, apiKey, model) => {

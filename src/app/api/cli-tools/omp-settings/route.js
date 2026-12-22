@@ -5,9 +5,15 @@ import { configWriter } from "../configFile.js";
 import { ompCurrent } from "../currentSummary.js";
 import { DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
-import { configErrorStatus } from "../configText.js";
+import { UnreadableConfigError } from "../existingConfig.js";
 import ompAgentDb from "../../../../../cli/src/cli/utils/ompAgentDb.js";
-import { holdsRegentFields, removeRegentProvider, setRegentProvider } from "./ompModelsYml.js";
+import {
+  holdsRegentFields,
+  modelsYmlPath,
+  readModelsYml,
+  removeRegentProvider,
+  setRegentProvider,
+} from "./ompModelsYml.js";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
@@ -21,7 +27,6 @@ const execAsync = promisify(exec);
 
 const getOmpDir = () => path.join(os.homedir(), ".omp", "agent");
 const getOmpDbPath = () => path.join(getOmpDir(), "agent.db");
-const getOmpModelsYmlPath = () => path.join(getOmpDir(), "models.yml");
 
 const checkOmpInstalled = async () => {
   const isWindows = os.platform() === "win32";
@@ -35,7 +40,7 @@ const checkOmpInstalled = async () => {
       return true;
     } catch {
       try {
-        await fs.access(getOmpModelsYmlPath());
+        await fs.access(modelsYmlPath());
         return true;
       } catch {
         return false;
@@ -44,11 +49,11 @@ const checkOmpInstalled = async () => {
   }
 };
 
-const readModelsYml = async () => {
+const readModelsYmlForStatus = async () => {
   try {
-    return await fs.readFile(getOmpModelsYmlPath(), "utf-8");
+    return await readModelsYml();
   } catch (error) {
-    if (error.code === "ENOENT") return "";
+    if (error instanceof UnreadableConfigError) return "";
     throw error;
   }
 };
@@ -57,14 +62,14 @@ const cleanModelsYml = async () => {
   const current = await readModelsYml();
   const cleaned = removeRegentProvider(current);
   if (cleaned === current) return;
-  if (cleaned.trim()) await writeConfigFile(getOmpModelsYmlPath(), cleaned);
-  else await removeConfigFile(getOmpModelsYmlPath());
+  if (cleaned.trim()) await writeConfigFile(modelsYmlPath(), cleaned);
+  else await removeConfigFile(modelsYmlPath());
 };
 
 const errorResponse = (...errors) =>
   NextResponse.json(
     { error: { message: errors.map((error) => error.message).join(". ") } },
-    { status: Math.max(...errors.map(configErrorStatus)) },
+    { status: Math.max(...errors.map((error) => error.status ?? 500)) },
   );
 
 export async function GET() {
@@ -78,14 +83,14 @@ export async function GET() {
       });
     }
 
-    const ymlContent = await readModelsYml();
-    const hasRegent = holdsRegentFields(ymlContent);
+    const content = await readModelsYmlForStatus();
+    const hasRegent = holdsRegentFields(content);
 
     return NextResponse.json({
       installed: true,
       hasRegent,
-      current: hasRegent ? ompCurrent(ymlContent) : null,
-      configPath: getOmpModelsYmlPath(),
+      current: hasRegent ? ompCurrent(content) : null,
+      configPath: modelsYmlPath(),
     });
   } catch (err) {
     return errorResponse(err);
@@ -113,13 +118,13 @@ export async function POST(request) {
       apiKey: resolvedKey,
     });
     await fs.mkdir(getOmpDir(), { recursive: true });
-    await writeConfigFile(getOmpModelsYmlPath(), updated);
+    await writeConfigFile(modelsYmlPath(), updated);
     await setRegentCredential(getOmpDbPath(), { apiKey: resolvedKey, baseUrl });
 
     return NextResponse.json({
       success: true,
       message: `Oh My Pi settings applied! Run 'omp' and all ${DISPLAY_NAME} models appear under ${PROVIDER_KEY} in /model.`,
-      configPath: getOmpModelsYmlPath(),
+      configPath: modelsYmlPath(),
     });
   } catch (err) {
     return errorResponse(err);
@@ -127,11 +132,10 @@ export async function POST(request) {
 }
 
 export async function DELETE() {
-  const cleanups = await Promise.allSettled([
-    cleanModelsYml(),
-    removeRegentCredential(getOmpDbPath()),
-  ]);
-  const failures = cleanups.flatMap(({ reason }) => reason ?? []);
+  const [modelsYml] = await Promise.allSettled([cleanModelsYml()]);
+  if (modelsYml.reason instanceof UnreadableConfigError) return errorResponse(modelsYml.reason);
+  const [agentDb] = await Promise.allSettled([removeRegentCredential(getOmpDbPath())]);
+  const failures = [modelsYml, agentDb].flatMap(({ reason }) => reason ?? []);
   if (failures.length) return errorResponse(...failures);
 
   return NextResponse.json({

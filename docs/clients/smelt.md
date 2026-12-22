@@ -19,5 +19,5 @@ Point Smelt at Elizabeth's Proxy (`regent`) as an OpenAI-compatible endpoint. Ba
 
 ## Known limits
 
-- If `~/.smelt/config.json` isn't valid JSON, **Connect** replaces all of it.
+- If `~/.smelt/config.json` isn't valid JSON, see [Files Regent can't read](README.md#files-regent-cant-read).
 - Smelt stores a single active `model` in `~/.smelt/config.json`; click **Update** or edit the file to switch models.

@@ -2,6 +2,8 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { opencodeCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
@@ -71,22 +73,6 @@ const checkOpenCodeInstalled = async () => {
   }
 };
 
-const readConfig = async () => {
-  try {
-    const content = await fs.readFile(getConfigPath(), "utf-8");
-    // opencode config files may use JSONC format (trailing commas, comments).
-    // Strip trailing commas before parsing to avoid SyntaxError on valid JSONC.
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    // If the config file exists but is unparseable (corrupted, exotic JSONC),
-    // treat it as "no config" rather than throwing a 500 that the UI
-    // misinterprets as "opencode not installed".
-    return null;
-  }
-};
-
 const hasRegentConfig = (config) => {
   if (!config?.provider) return false;
   return !!pickProvider(config.provider);
@@ -105,7 +91,7 @@ export async function GET() {
       });
     }
 
-    const config = await readConfig();
+    const { config } = await readConfigForStatus(getConfigPath(), "json");
     const providerConfig = pickProvider(config?.provider);
     const modelMap = providerConfig?.models || {};
 
@@ -138,17 +124,9 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
     }
 
-    const configDir = getConfigDir();
     const configPath = getConfigPath();
-
-    await fs.mkdir(configDir, { recursive: true });
-
-    // Read existing config or start fresh
-    let config = {};
-    try {
-      const existing = await fs.readFile(configPath, "utf-8");
-      config = JSON.parse(existing);
-    } catch { /* No existing config */ }
+    const { config } = await readExistingConfig(configPath, "json");
+    await fs.mkdir(getConfigDir(), { recursive: true });
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const keyToUse = await resolveCliApiKey(apiKey);
@@ -200,7 +178,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error applying opencode settings:", error);
-    return NextResponse.json({ error: "Failed to apply settings" }, { status: 500 });
+    return errorResponse(error, "Failed to apply settings");
   }
 }
 
@@ -210,15 +188,9 @@ export async function PATCH(request) {
     const { clearActiveModel } = await request.json();
     const configPath = getConfigPath();
 
-    let config = {};
-    try {
-      const existing = await fs.readFile(configPath, "utf-8");
-      config = JSON.parse(existing);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file found" });
-      }
-      throw error;
+    const { exists, config } = await readExistingConfig(configPath, "json");
+    if (!exists) {
+      return NextResponse.json({ success: true, message: "No config file found" });
     }
 
     const tracked = trackOpencode(config);
@@ -232,7 +204,7 @@ export async function PATCH(request) {
     });
   } catch (error) {
     console.log("Error patching opencode settings:", error);
-    return NextResponse.json({ error: "Failed to patch settings" }, { status: 500 });
+    return errorResponse(error, "Failed to patch settings");
   }
 }
 
@@ -258,15 +230,9 @@ export async function DELETE(request) {
     const modelToRemove = searchParams.get("model");
     const configPath = getConfigPath();
 
-    let config = {};
-    try {
-      const existing = await fs.readFile(configPath, "utf-8");
-      config = JSON.parse(existing);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
-      }
-      throw error;
+    const { exists, config } = await readExistingConfig(configPath, "json");
+    if (!exists) {
+      return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
     const connected = JSON.stringify(config);
@@ -283,6 +249,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting opencode settings:", error);
-    return NextResponse.json({ error: "Failed to reset opencode settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset opencode settings");
   }
 }

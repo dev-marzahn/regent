@@ -484,11 +484,14 @@ it("removes Oh My Pi's stored key with the launcher's own SQLite on an older Nod
   for (const folder of ["src", "hooks"]) {
     fs.cpSync(path.join(cliRoot, folder), path.join(isolatedCli, folder), { recursive: true });
   }
-  const confbox = path.join(isolatedCli, "node_modules", "confbox");
-  fs.cpSync(path.resolve(import.meta.dirname, "../../node_modules/confbox"), confbox, {
-    recursive: true,
-    dereference: true,
-  });
+  const installedModules = path.resolve(import.meta.dirname, "../../node_modules");
+  for (const dependency of ["confbox", "jsonc-parser"]) {
+    fs.cpSync(
+      path.join(installedModules, dependency),
+      path.join(isolatedCli, "node_modules", dependency),
+      { recursive: true, dereference: true },
+    );
+  }
   const script = `require("./src/cli/commands/connect.js").run(["--reset", "--tools", "omp"])
     .then((code) => process.exit(code))`;
   const output = execFileSync(process.execPath, ["--no-experimental-sqlite", "-e", script], {
@@ -502,16 +505,74 @@ it("removes Oh My Pi's stored key with the launcher's own SQLite on an older Nod
   expect(rows.map(({ provider }) => provider)).toEqual(["mine"]);
 });
 
-it("leaves VS Code settings it can't parse alone, and says so if they hold Regent's", async () => {
-  fs.mkdirSync(path.dirname(vscodeSettings()), { recursive: true });
-  fs.writeFileSync(vscodeSettings(), '{ "editor.fontSize": 14');
-  expect(await launcher.disconnect("kilo")).toEqual([]);
-  fs.rmSync(vscodeSettings());
-  await dashboard.connect("kilo");
-  const broken = fs.readFileSync(vscodeSettings(), "utf8").slice(0, -4);
-  fs.writeFileSync(vscodeSettings(), broken);
-  await expect(launcher.disconnect("kilo")).rejects.toThrow(/Cannot parse .*settings\.json/);
-  expect(fs.readFileSync(vscodeSettings(), "utf8")).toBe(broken);
+describe("Kilo's reset on VS Code's settings", () => {
+  const writeSettings = (text) => {
+    fs.mkdirSync(path.dirname(vscodeSettings()), { recursive: true });
+    fs.writeFileSync(vscodeSettings(), text);
+  };
+  const settingsText = () => fs.readFileSync(vscodeSettings(), "utf8");
+
+  it("removes Regent's values and keeps every comment, comma and field of the user's", async () => {
+    writeSettings(`// Mine
+{
+    "editor.fontSize": 14, /* big */
+    // Kilo
+    "kilocode.customProvider": {
+        "name": "Elizabeth's Proxy",
+        "headers": { "x": "1" }, // my header
+        "baseURL": "${DASHBOARD_URL}/v1",
+        "apiKey": "${DASHBOARD_KEY}",
+    },
+    "kilocode.defaultModel": "cc/claude-opus-5",
+    "files.exclude": { "**/*.log": true, },
+}
+`);
+    expect(await launcher.disconnect("kilo")).toEqual([vscodeSettings()]);
+    expect(settingsText()).toBe(`// Mine
+{
+    "editor.fontSize": 14, /* big */
+    // Kilo
+    "kilocode.customProvider": {
+        "headers": { "x": "1" }, // my header
+    },
+    "files.exclude": { "**/*.log": true, },
+}
+`);
+  });
+
+  it("removes Regent's address and key from every copy of a duplicated provider", async () => {
+    const regents = `"baseURL": "${DASHBOARD_URL}/v1", "apiKey": "${DASHBOARD_KEY}"`;
+    writeSettings(`{
+  "kilocode.customProvider": { ${regents} },
+  "editor.fontSize": 14, // big
+  "kilocode.customProvider": { "headers": { "x": "1" }, ${regents} }
+}`);
+    expect(await launcher.disconnect("kilo")).toEqual([vscodeSettings()]);
+    expect(settingsText()).toBe(`{
+  "editor.fontSize": 14, // big
+  "kilocode.customProvider": { "headers": { "x": "1" } }
+}`);
+  });
+
+  it("leaves a file that isn't UTF-8 alone, and names it if it may hold Regent's", async () => {
+    const latin1 = Buffer.from(
+      `{ // caf\xe9\n"kilocode.customProvider": { "baseURL": "${DASHBOARD_URL}/v1" } }`,
+      "latin1",
+    );
+    writeSettings(latin1);
+    await expect(launcher.disconnect("kilo")).rejects.toThrow(`Cannot parse ${vscodeSettings()}`);
+    expect(fs.readFileSync(vscodeSettings())).toEqual(latin1);
+  });
+
+  it("leaves a file it can't parse alone, and names it if it may hold Regent's", async () => {
+    writeSettings('{ "editor.fontSize": 14');
+    expect(await launcher.disconnect("kilo")).toEqual([]);
+    const hidden = `{ "a" { "kilocode.customProvider": { "apiKey": "${DASHBOARD_KEY}" } } }`;
+    writeSettings(hidden);
+    const refusal = `Cannot parse ${vscodeSettings()}, which may still hold Elizabeth's Proxy settings`;
+    await expect(launcher.disconnect("kilo")).rejects.toThrow(new Error(refusal));
+    expect(settingsText()).toBe(hidden);
+  });
 });
 
 it("takes the address and key named with --reset as Regent's", async () => {
