@@ -2,9 +2,9 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { hermesCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
-import { ConfigValueError } from "../configText.js";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -22,7 +22,12 @@ import {
 } from "./hermesYaml.js";
 import { removeYamlKey } from "./yamlBlocks.js";
 import { readServerIdentity } from "../ownedValues.js";
-import { API_KEY_ENV, isSttPath, readHermesHome } from "./hermesOwned.js";
+import {
+  API_KEY_ENV,
+  isSttPath,
+  readHermesHome,
+  readHermesHomeForStatus,
+} from "./hermesOwned.js";
 import { resolveHermesHome, listHermesHomes, dirExists } from "./hermesProfiles.js";
 
 const { writeConfigFile } = configWriter("hermes");
@@ -97,7 +102,8 @@ export async function GET(request) {
       return NextResponse.json({ error: `Hermes profile "${home.name}" not found` }, { status: 404 });
     }
 
-    const { config, env, hasRegent } = await readHermesHome(home, await readServerIdentity(request));
+    const identity = await readServerIdentity(request);
+    const { config, env, hasRegent } = await readHermesHomeForStatus(home, identity);
     const { model, delegation, auxiliary, stt } = config.settings;
     const hasRegentModel = config.regentPaths.some(([block]) => block === "model");
     const hasRegentStt = config.regentPaths.some(isSttPath);
@@ -239,8 +245,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating hermes settings:", error);
-    if (error instanceof ConfigValueError) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ error: "Failed to update hermes settings" }, { status: 500 });
+    return errorResponse(error, "Failed to update hermes settings");
   }
 }
 
@@ -277,6 +282,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting hermes settings:", error);
-    return NextResponse.json({ error: "Failed to reset hermes settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset hermes settings");
   }
 }

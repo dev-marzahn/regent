@@ -4,7 +4,7 @@ const fsMock = vi.hoisted(() => ({
   store: null,
   readFile: vi.fn(async () => {
     if (fsMock.store === null) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-    return fsMock.store;
+    return Buffer.from(fsMock.store);
   }),
   writeFile: vi.fn(async (_p, content) => {
     fsMock.store = content;

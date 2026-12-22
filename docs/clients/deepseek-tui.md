@@ -19,4 +19,4 @@ When configuring manually, also set `provider = "openai"` at the top level of `~
 
 ## Known limits
 
-- **Connect** and **Disconnect** rewrite `~/.deepseek/config.toml` without your comments. If the file isn't valid TOML, both fail with HTTP `409` and leave it as it was; fix or remove it first.
+- **Connect** and **Disconnect** rewrite `~/.deepseek/config.toml` without your comments, unless [Regent can't read it](README.md#files-regent-cant-read).

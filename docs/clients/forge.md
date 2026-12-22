@@ -19,4 +19,4 @@ model = "cc/claude-sonnet-5-5"
 
 ## Known limits
 
-- **Connect** and **Disconnect** rewrite `~/.forge/config.toml` without your comments. If the file isn't valid TOML, **Connect** replaces all of it.
+- **Connect** and **Disconnect** rewrite `~/.forge/config.toml` without your comments, unless [Regent can't read it](README.md#files-regent-cant-read).

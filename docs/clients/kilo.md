@@ -34,6 +34,5 @@ Point Kilo Code (CLI and VS Code extension) at Elizabeth's Proxy (`regent`) as a
 
 ## Known limits
 
-- **Connect** and **Disconnect** rewrite VS Code's `settings.json` as plain JSON. This drops comments and can drop settings near a syntax error, so copy the file yourself before **Connect**. Regent's [backup](README.md#backups) holds only the version before the last write, so a later **Update** or **Disconnect** can overwrite the original.
-- If VS Code's `settings.json` can't be read or doesn't hold a JSON object, **Connect** and **Disconnect** skip it without an error. Check it for `kilocode.customProvider` after **Disconnect** and remove that entry by hand, because it can hold the API key.
+- A syntax error in `auth.json` or VS Code's `settings.json` stops **Connect** and **Disconnect** for both files: see [Files Regent can't read](README.md#files-regent-cant-read).
 - If VS Code's `settings.json` can't be written, **Connect** skips it and only writes `~/.local/share/kilo/auth.json`. **Disconnect** reports an error: remove `kilocode.customProvider` by hand, because it holds the API key.

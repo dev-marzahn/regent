@@ -2,6 +2,8 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { claudeCurrent } from "../currentSummary.js";
 import { claimWritten, readServerIdentity } from "../ownedValues.js";
 import claudeCompact from "../../../../../cli/src/cli/utils/claudeCompact.js";
@@ -30,32 +32,20 @@ const getClaudeSettingsPath = () => {
 // Claude Code CLI reads mcpServers from ~/.claude.json (NOT settings.json).
 const getClaudeJsonPath = () => path.join(os.homedir(), ".claude.json");
 
-const readClaudeJson = async () => {
-  try {
-    const content = await fs.readFile(getClaudeJsonPath(), "utf-8");
-    return JSON.parse(content.replace(/,(\s*[}\]])/g, "$1"));
-  } catch {
-    return null;
-  }
-};
-
-const readJsonOrNull = async (filePath) => {
-  try {
-    return JSON.parse(await fs.readFile(filePath, "utf-8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
-};
-
 const readClaudeFiles = async () => {
   const settingsFile = getClaudeSettingsPath();
   const mcpFile = getClaudeJsonPath();
-  const [settings, mcpConfig] = await Promise.all([
-    readJsonOrNull(settingsFile),
-    readJsonOrNull(mcpFile),
+  const [settings, mcp] = await Promise.all([
+    readExistingConfig(settingsFile, "json"),
+    readExistingConfig(mcpFile, "json"),
   ]);
-  return { settingsFile, settings, mcpFile, mcpConfig: mcpConfig ?? {} };
+  return {
+    settingsFile,
+    settings: settings.config,
+    settingsExist: settings.exists,
+    mcpFile,
+    mcpConfig: mcp.config,
+  };
 };
 
 const readOwnedClaudeValues = (files, identity) =>
@@ -99,20 +89,6 @@ const checkClaudeInstalled = async () => {
   }
 };
 
-// Read current settings
-const readSettings = async () => {
-  try {
-    const settingsPath = getClaudeSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
-  }
-};
-
 // GET - Check claude CLI and read current settings
 export async function GET(request) {
   try {
@@ -126,17 +102,19 @@ export async function GET(request) {
       });
     }
 
-    const settings = await readSettings();
-    const hasRegent = await isConnected(settings ?? {}, request);
-    const claudeJson = await readClaudeJson();
+    const [{ config: settings }, { config: claudeJson }] = await Promise.all([
+      readConfigForStatus(getClaudeSettingsPath(), "json"),
+      readConfigForStatus(getClaudeJsonPath(), "json"),
+    ]);
+    const hasRegent = await isConnected(settings, request);
 
     return NextResponse.json({
       installed: true,
       hasRegent: hasRegent,
       current: claudeCurrent(settings),
-      compactModel: readCompactModel(settings?.env),
-      exaMcpEnabled: !!claudeJson?.mcpServers?.exa,
-      autoCompactWindow: settings?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW || "",
+      compactModel: readCompactModel(settings.env),
+      exaMcpEnabled: !!claudeJson.mcpServers?.exa,
+      autoCompactWindow: settings.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW || "",
       settingsPath: getClaudeSettingsPath(),
     });
   } catch (error) {
@@ -161,10 +139,9 @@ export async function POST(request) {
     }
 
     const files = await readClaudeFiles();
-    const { settingsFile, mcpFile, mcpConfig } = files;
-    const currentSettings = files.settings ?? {};
+    const { settingsFile, settings: currentSettings, mcpFile, mcpConfig } = files;
     const identity = await readServerIdentity(request);
-    const owned = readOwnedClaudeValues({ ...files, settings: currentSettings }, identity);
+    const owned = readOwnedClaudeValues(files, identity);
     const before = settingsValues(currentSettings);
 
     // Normalize ANTHROPIC_BASE_URL to ensure /v1 suffix
@@ -225,10 +202,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating claude settings:", error);
-    return NextResponse.json(
-      { error: "Failed to update claude settings" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Failed to update claude settings");
   }
 }
 
@@ -236,20 +210,22 @@ export async function POST(request) {
 export async function DELETE(request) {
   try {
     const files = await readClaudeFiles();
-    const { settingsFile, settings, mcpFile, mcpConfig } = files;
+    const { settingsFile, settings, settingsExist, mcpFile, mcpConfig } = files;
     const identity = await readServerIdentity(request);
-    const owned = readOwnedClaudeValues({ ...files, settings: settings ?? {} }, identity);
+    const owned = readOwnedClaudeValues(files, identity);
     if (EXA_SLOT in owned.mcp) await removeExaServer(mcpFile, mcpConfig);
 
-    if (!settings) {
+    if (!settingsExist) {
       return NextResponse.json({
         success: true,
         message: "No settings file to reset",
       });
     }
 
+    const connected = JSON.stringify(settings, null, 2);
     disconnectSettings(settings, owned.settings);
-    await writeConfigFile(settingsFile, JSON.stringify(settings, null, 2));
+    const disconnected = JSON.stringify(settings, null, 2);
+    if (disconnected !== connected) await writeConfigFile(settingsFile, disconnected);
 
     return NextResponse.json({
       success: true,
@@ -257,9 +233,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting claude settings:", error);
-    return NextResponse.json(
-      { error: "Failed to reset claude settings" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Failed to reset claude settings");
   }
 }
