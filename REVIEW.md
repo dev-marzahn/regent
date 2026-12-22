@@ -6,7 +6,7 @@ Do the hands-on checks yourself rather than inferring them from the code or the 
 
 ## Setup
 
-Start with the frozen-lockfile install under [Commands](CLAUDE.md#commands). Use the isolated server below for review. CLI settings can reach files outside `DATA_DIR`, such as `~/.codex`. Before testing those settings, use a disposable home and point any tool-specific config overrides at disposable directories too.
+Start with the frozen-lockfile install under [Commands](CLAUDE.md#commands), then run `bun run kotlin:build` (needs a [JDK](README.md#other-ways-to-run)): the server command below doesn't build the Kotlin library itself. Use the isolated server below for review. CLI settings can reach files outside `DATA_DIR`, such as `~/.codex`. Before testing those settings, use a disposable home and point any tool-specific config overrides at disposable directories too.
 
 Set `INITIAL_PASSWORD` in your shell to a unique throwaway password. Start a loopback instance with a fresh session secret:
 ```bash
@@ -50,6 +50,7 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 - On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
 - Require `vp lint` on changed files, the [fast tests](CLAUDE.md#tests) and PR gates (`Typecheck, lint, test`) to pass on the branch. Run the gates locally:
   ```bash
+  (cd kotlin && ./gradlew allTests)                 # Kotlin library tests
   bun run typecheck
   scripts/ci/lint-changed.sh origin/master          # Oxlint on changed files, incl. no legacy @/shared/components in new UI
   bun run lint:design

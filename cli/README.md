@@ -4,7 +4,7 @@ Launcher for [Elizabeth's Proxy](../README.md): starts the server, runs it in th
 
 ## Install
 
-The CLI isn't published to npm. Build and install it from this repo, from the repo root:
+The CLI isn't published to npm. Install the [build tools](../README.md#other-ways-to-run) (Node, Bun and a JDK), then build and install the CLI from the repo root:
 
 ```bash
 bun install --frozen-lockfile

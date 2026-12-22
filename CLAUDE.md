@@ -10,11 +10,11 @@ Packages:
 - The **dashboard + gateway** (root `package.json`, `regent-app`) — the Next.js server that does the actual routing.
 - The **CLI launcher** (`cli/`, package/command `regent`) — a separate package that installs/starts the server and manages the tray. It has its own `package.json` and build.
 
-The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`.
+The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `kotlin/` (the [Kotlin library](kotlin/README.md) the engine calls), `cli/` (the launcher package), and `tests/`.
 
 ## Commands
 
-Dashboard/gateway (repo root): before building or starting the server, follow the [From source](README.md#other-ways-to-run) instructions for `.env`. Copy `.env.example` only if `.env` is absent.
+Dashboard/gateway (repo root): before building or starting the server, follow the [From source](README.md#other-ways-to-run) instructions for the tools to install (a JDK included) and for `.env`. Copy `.env.example` only if `.env` is absent.
 ```bash
 bun install                                                          # or `vp install` (picks bun)
 export PORT=20127 BASE_URL=http://localhost:20127 NEXT_PUBLIC_BASE_URL=http://localhost:20127
@@ -22,11 +22,12 @@ bun run dev:webpack
 bun run build && bun run start
 ```
 - **Package manager is Bun** (`packageManager` in `package.json`, lockfile `bun.lock`), for installs only: `bun run <script>` still executes Next/tsc/vitest on Node. The `dev:bun` / `build:bun` / `start:bun` scripts are the separate, optional Bun *runtime* variants.
+- **Kotlin library:** the request path imports it, so the app and every test that loads that path fail without it. The `package.json` scripts that need it (`dev`, `build`, `typecheck`, `test`, `test:fast`, `test:heavy`, `coverage`, `smoke`, `readme:shots`, `check` and the webpack and Bun variants) build it first unless it is current. Commands that skip those scripts don't: run `bun run kotlin:build` before a bare `vp test run` or `vp check`, `node scripts/pr-shots.mjs` or `bunx next dev` in a fresh checkout and after `kotlin/` changes.
 - Install scripts run only for `trustedDependencies` in `package.json`. Add a package there only if it can't work without its script, and say why in the PR.
 - After an upstream 9router sync (upstream uses npm), don't merge their `package-lock.json`: take the merged `package.json`, run `bun install`, and commit the regenerated `bun.lock`.
 - In a checkout, `dev`, `dev:webpack` and `start` default to port **20127**. On macOS and Linux, the data directory can fall back to your real `~/.regent`. For review, use the [isolated setup](REVIEW.md#setup) instead. Docker: [DOCKER.md](DOCKER.md).
 - Toolchain is **Vite+** (`vp`, global install; it manages Node — pinned in `.node-version`). Config lives in `vite.config.ts` (`test`, `lint`, `fmt` blocks). Next.js owns dev/build (`bun run dev` / `bun run build`), not `vp dev`/`vp build`.
-- `vp check` = format + lint (Oxlint, type-aware via tsgolint) + type-check. Pre-existing React Compiler lint errors in upstream pages make it and `vp lint` exit non-zero; judge your change by not adding new ones (`vp lint <paths>`).
+- `vp check` = format + lint (Oxlint, type-aware via tsgolint) + type-check. On the whole repo it stops at existing formatting errors, and `vp lint` exits non-zero on existing React Compiler errors in upstream pages; judge your change by not adding new ones (`vp fmt --check <paths>`, `vp lint <paths>`).
 - Formatting (`vp fmt`) is scoped by an allow-list in `vite.config.ts` `fmt.ignorePatterns` to fork-owned files only, so upstream files keep their style and merges stay clean. Add new fork-owned files/dirs there.
 - Run `bun install --frozen-lockfile` before the first typecheck, lint or test in a fresh checkout. If `vp` is not on `PATH`, use `bunx vp …` or the `bun run` scripts. Chromium for browser scripts: `bunx playwright@1.63.0 install chromium`.
 
@@ -49,13 +50,14 @@ bun run test:heavy                               # all heavy Vitest tests (--tag
 vp test run --tagsFilter 'kind/e2e'              # narrow heavy tests by kind or feature (e.g. 'feature/rtk', 'kind/live && feature/providers')
 bun run test                                     # all Vitest tests (fast + heavy)
 vp test run tests/unit/capabilities-behaviour.test.js      # single file
+(cd kotlin && ./gradlew allTests)                # Kotlin library tests (kotlin/README.md)
 bun run coverage                                 # fast tier with coverage
 bun run smoke --changed origin/master            # browser UI smoke for affected routes (full suite: bun run smoke)
 ```
 **The suite is expected to be all-green on a plain checkout.** `tests/__baseline__/known-fails.txt` lists tests allowed to fail and is kept empty; [REVIEW.md](REVIEW.md#4-tests-and-ci) says when an entry may go in.
 
 ### CI tiers and test tagging
-- **PR** (`.github/workflows/pr.yml`, required check `Typecheck, lint, test`): runs the fast tier without browser, Docker or live provider tests. See [Tests and CI](REVIEW.md#4-tests-and-ci) for the gates, coverage rules and local commands.
+- **PR** (`.github/workflows/pr.yml`, required check `Typecheck, lint, test`): runs the Kotlin library's tests and the fast tier without browser, Docker or live provider tests. See [Tests and CI](REVIEW.md#4-tests-and-ci) for the gates, coverage rules and local commands.
 - **PR size** (`.github/workflows/size.yml`): on PRs to `master`, `size` fails above 1,500 additions plus deletions unless the PR has the `oversize` label. The [shared counter](https://github.com/dev-marzahn/conventions/blob/main/.github/pr-size/count.sh), run at the conventions version `size.yml` pins, skips test paths, lockfiles, goldens, snapshots, `generated/` directories and files marked `linguist-generated`. Regent also excludes the generated `open-sse/providers/registry/index.js`.
 - **Canary** (`.github/workflows/canary.yml`): each push to `master` queues a build of `ghcr.io/dev-marzahn/regent:canary` via `docker-image.yml`. After the push to GHCR, the workflow moves the `canary` git tag and replaces the GitHub prerelease. The image version is `<last stable>+<commits since>.<short sha>`.
 - **Nightly** (`.github/workflows/nightly.yml`): scheduled daily at `03:00 UTC` (`0 3 * * *`) and manually dispatchable on `master` (`gh workflow run nightly.yml --ref master`; refuses non-master refs). `scripts/ci/nightly-check.mjs` skips the heavy suites when `master` still matches the remote `nightly` git tag. When `master` moved, it runs `heavy-tests` (`bun run test:heavy`, including `kind/live`; individual tests decide whether to contact a provider) and `ui-smoke` (`.github/workflows/ui-smoke.yml`, running `bun run smoke --out ui-smoke` in Chromium). When both suites pass, `image` builds `ghcr.io/dev-marzahn/regent:nightly` from the matching `regent:canary` digest with an added `REGENT_CHANNEL=nightly` layer (`scripts/ci/nightly-image.Dockerfile`), verifies it (`scripts/ci/nightly-image.mjs`), and tags it (when a matching canary image is present), then `publish` force-moves the `nightly` git tag to the tested commit and replaces the `nightly` GitHub prerelease. When red, `failure-summary` (`scripts/ci/nightly-summary.mjs`) lists the failing Vitest tests and UI smoke findings in the workflow run's GitHub Actions step summary.
@@ -71,6 +73,7 @@ bun run smoke --changed origin/master            # browser UI smoke for affected
 Read these before working in their areas rather than re-deriving:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — the full system: request lifecycle, combo/account fallback, OAuth + token refresh, persistence and data model, environment variables.
 - [`open-sse/AGENTS.md`](open-sse/AGENTS.md) — the routing/translation engine: its request path, conventions, and how to add a provider, executor or translator. **Read it before editing anything under `open-sse/`.**
+- [`kotlin/README.md`](kotlin/README.md) — the Kotlin library: what it does, its rules, its tests and the golden fixtures of the Claude Code request pass. **Read it before editing anything under `kotlin/` or the Claude Code files `open-sse/AGENTS.md` lists.**
 
 ### Request flow for translated streaming chat
 `src/app/api/v1/*` route (Next rewrite maps `/v1/*` → `/api/v1/*` in `next.config.mjs`)

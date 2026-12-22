@@ -12,6 +12,7 @@ Elizabeth's Proxy (`regent`) serves an OpenAI-compatible gateway and a dashboard
 | `open-sse/handlers/chatCore.js` | One account's request: format detection, translation, executor dispatch, token refresh and stream setup. |
 | `open-sse/executors/*` | `index.js` selects a registered executor even for some OpenAI-compatible providers, such as `bedrock-xai`. Unregistered providers use `default.js`. |
 | `open-sse/translator/*` | A translator registered for the exact format pair takes precedence over conversion through OpenAI. |
+| `kotlin/providers/*` | [Kotlin library](../kotlin/README.md), compiled to JavaScript and imported as `@regent/providers`. It renames a client's tools for Claude Code and restores the names in a whole JSON reply. [JavaScript](../open-sse/AGENTS.md#claude-code-requests) restores them in a stream. |
 | `open-sse/services/accountFallback.js`, `open-sse/config/errorConfig.js` | General error classification and cooldown rules. |
 | `open-sse/services/combo.js` | Combo strategies and step fallback. |
 | `src/lib/db/*` | Persistence (below). |
