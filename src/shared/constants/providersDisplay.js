@@ -1,12 +1,11 @@
 // UI display config — all providers derive from registry.display.
 import REGISTRY from "open-sse/providers/registry/index.js";
 
-export const RISK_NOTICE = "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.";
+const RISK_NOTICE = "Using your account here, outside this provider's own apps, can get it restricted or banned. Use an account you can afford to lose.";
 
-// Resolve "RISK_NOTICE" token → real notice text (registry stores token to avoid import cycle)
-const resolveDisplay = (d) =>
-  d.deprecationNotice === "RISK_NOTICE" ? { ...d, deprecationNotice: RISK_NOTICE } : d;
+const resolveRiskNotice = (display) =>
+  display.riskNotice === "RISK_NOTICE" ? { ...display, riskNotice: RISK_NOTICE } : display;
 
 export const PROVIDER_DISPLAY = Object.fromEntries(
-  REGISTRY.filter((r) => r.display).map((r) => [r.id, resolveDisplay(r.display)]),
+  REGISTRY.filter((r) => r.display).map((r) => [r.id, resolveRiskNotice(r.display)]),
 );

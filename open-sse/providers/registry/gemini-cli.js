@@ -14,8 +14,7 @@ export default {
     notice: {
       signupUrl: "https://github.com/google-gemini/gemini-cli",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
   },
   category: "free",
   transport: {

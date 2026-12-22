@@ -13,8 +13,7 @@ export default {
     notice: {
       signupUrl: "https://antigravity.google",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
   },
   category: "oauth",
   serviceKinds: ["llm", "image", "webSearch"],
