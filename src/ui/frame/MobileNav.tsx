@@ -1,102 +1,113 @@
 "use client";
 
-import { Logo } from "../Logo";
+import { useEffect, useEffectEvent, useId, useRef, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/shared/hooks/useTheme";
-import { Icon } from "../Icon";
+import { IconButton } from "../Button";
 import { cn } from "../cn";
+import { Icon } from "../Icon";
+import { Logo } from "../Logo";
+import { useClosingMotion } from "../useClosingMotion";
+import { useOverlay } from "../useOverlay";
 import { NAV, SETTINGS_HREF, isActive } from "./nav";
 import { logout } from "./useFrameData";
 
-/** Full-label navigation drawer for small screens (below md). */
-export function MobileNav({
-  open,
-  onClose,
-  flags,
-}: {
-  open: boolean;
+const ITEM =
+  "ui-control text-label-large flex min-h-(--target-touch) w-full items-center gap-3 rounded-brand px-3 text-text-muted aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text";
+
+type DrawerProps = {
   onClose: () => void;
+  menuRef: RefObject<HTMLButtonElement | null>;
   flags: { enableTranslator?: boolean };
-}) {
+};
+
+export function MobileNav({ open, ...drawer }: DrawerProps & { open: boolean }) {
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(<Drawer {...drawer} />, document.body);
+}
+
+function useCloseOnceRailShows(onClose: () => void) {
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    const railShows = window.matchMedia("(min-width: 48rem)");
+    const onChange = () => close();
+    railShows.addEventListener("change", onChange);
+    return () => railShows.removeEventListener("change", onChange);
+  }, []);
+}
+
+function Drawer({ onClose, menuRef, flags }: DrawerProps) {
   const pathname = usePathname() ?? "";
   const { isDark, toggleTheme } = useTheme() as { isDark: boolean; toggleTheme: () => void };
+  const titleId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useClosingMotion(rootRef, "navigation");
+  useOverlay(panelRef, onClose, menuRef);
+  useEffect(() => panelRef.current?.focus(), []);
+  useCloseOnceRailShows(onClose);
+
   const link = (href: string, label: string, icon: string, active: boolean) => (
     <Link
       key={href}
       href={href}
       onClick={onClose}
-      className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px]",
-        active ? "bg-bg font-medium text-text" : "text-text-muted hover:bg-bg/60 hover:text-text",
-      )}
+      aria-current={active ? "page" : undefined}
+      className={ITEM}
     >
-      <Icon name={icon} size={20} filled={active} className={active ? "text-accent" : undefined} />
-      {label}
+      <Icon name={icon} size={20} filled={active} />
+      <span className="truncate">{label}</span>
     </Link>
   );
 
   return (
-    <div
-      className={cn("fixed inset-0 z-[70] md:hidden", !open && "pointer-events-none")}
-      aria-hidden={!open}
-    >
+    <div ref={rootRef} className="fixed inset-0 z-[100] md:hidden">
       <div
-        className={cn(
-          "absolute inset-0 bg-scrim backdrop-blur-[2px] transition-opacity",
-          open ? "opacity-100" : "opacity-0",
-        )}
+        aria-hidden="true"
+        data-overlay-part
+        className="dialog-scrim absolute inset-0 bg-scrim"
         onClick={onClose}
       />
-      <nav
-        aria-label="Main"
-        className={cn(
-          "absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.75rem,env(safe-area-inset-top))] shadow-elev transition-[transform,visibility] duration-300",
-          // invisible when closed: its shadow would otherwise tint the left screen edge, and its links stay out of the Tab order
-          open ? "visible translate-x-0" : "invisible -translate-x-full",
-        )}
+      <div
+        ref={panelRef}
+        data-overlay-part
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="ui-drawer absolute inset-y-0 start-0 flex w-[min(calc(var(--space-32)*10),100vw)] flex-col rounded-e-brand-lg border-e border-border bg-bg-alt shadow-elev overflow-y-auto overscroll-contain p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] ps-[max(0.75rem,env(safe-area-inset-left))] text-text outline-none"
       >
-        <div className="mb-3 flex items-center gap-2 px-2">
+        <div className="mb-3 flex items-center gap-2 ps-3">
           <Logo size={32} />
-          <span className="font-display text-lg">Elizabeth&rsquo;s Proxy</span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close menu"
-            className="ml-auto grid size-10 place-items-center rounded-lg text-text-muted hover:bg-bg/60"
-          >
-            <Icon name="close" size={20} />
-          </button>
+          <h2 id={titleId} className="text-title-large min-w-0 flex-1 truncate">
+            Elizabeth&rsquo;s Proxy
+          </h2>
+          <IconButton icon="close" label="Close" size="md" onClick={onClose} />
         </div>
-        {NAV.map((g) => (
-          <div key={g.id} className="mb-3 space-y-0.5">
-            <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
-              {g.label}
+        <nav aria-label="Main" className="flex-1">
+          {NAV.map((g) => (
+            <div key={g.id} className="mb-3 space-y-0.5">
+              <div className="text-label-medium px-3 pb-1 text-text-muted">{g.label}</div>
+              {g.items
+                .filter((i) => !i.flag || flags[i.flag])
+                .map((i) => link(i.href, i.label, i.icon, isActive(pathname, i.href)))}
             </div>
-            {g.items
-              .filter((i) => !i.flag || flags[i.flag])
-              .map((i) => link(i.href, i.label, i.icon, isActive(pathname, i.href)))}
-          </div>
-        ))}
+          ))}
+        </nav>
         <div className="mt-auto space-y-0.5 border-t border-border pt-3">
           {link(SETTINGS_HREF, "Settings", "tune", pathname.startsWith(SETTINGS_HREF))}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] text-text-muted hover:bg-bg/60"
-          >
-            <Icon name={isDark ? "light_mode" : "dark_mode"} size={18} />{" "}
+          <button type="button" onClick={toggleTheme} className={ITEM}>
+            <Icon name={isDark ? "light_mode" : "dark_mode"} size={20} />
             {isDark ? "Light mode" : "Dark mode"}
           </button>
-          <button
-            type="button"
-            onClick={logout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] text-danger-text hover:bg-danger-soft"
-          >
-            <Icon name="logout" size={18} /> Log out
+          <button type="button" onClick={logout} className={cn(ITEM, "text-danger-text")}>
+            <Icon name="logout" size={20} />
+            Log out
           </button>
         </div>
-      </nav>
+      </div>
     </div>
   );
 }

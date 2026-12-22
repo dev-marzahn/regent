@@ -9,7 +9,6 @@ import { Icon } from "../Icon";
 import { Popover, MenuItem, MenuSeparator } from "../Popover";
 import { VersionWithTag } from "../BuildTag";
 import { Tag } from "../Tag";
-import { cn } from "../cn";
 import { RailTooltip } from "./Tooltip";
 import { SETTINGS_HREF } from "./nav";
 import { logout, type AuthInfo } from "./useFrameData";
@@ -44,15 +43,12 @@ export function AccountMenu({
           ref={ref}
           type="button"
           aria-label="Settings & account"
+          aria-current={active ? "page" : undefined}
           onClick={() => setOpen((v) => !v)}
-          className={cn(
-            "grid size-9 place-items-center rounded-lg transition-colors",
-            active || open
-              ? "bg-surface text-accent shadow-sm ring-1 ring-border dark:bg-surface-2 dark:ring-0"
-              : "text-text-muted hover:bg-surface-2 hover:text-text",
-          )}
+          className="ui-control ui-rail-item"
         >
-          <Icon name="settings" size={19} filled={active} />
+          {active && <span aria-hidden className="ui-rail-pill" />}
+          <Icon name="settings" size={20} filled={active} />
         </button>
       </RailTooltip>
 

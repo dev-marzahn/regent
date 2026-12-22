@@ -273,6 +273,7 @@ async function send({ format, model, stream, accept, includeUsage }) {
     await vi.waitFor(
       () => {
         expect(adapter.get("SELECT 1 AS x FROM usageHistory")).toBeTruthy();
+        expect(counter()?.requests).toBeGreaterThan(before.requests);
       },
       { timeout: 500, interval: 2 },
     );

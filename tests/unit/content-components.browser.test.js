@@ -275,7 +275,7 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
           row: size("#row"),
           rowSkeleton: size("#row-skeleton"),
           logo: size("[role=img]"),
-          listMark: size(".space-y-1 .skeleton"),
+          listMark: size(".ui-list-row .skeleton"),
         };
       });
       expect(boxes.rowSkeleton).toEqual(boxes.row);

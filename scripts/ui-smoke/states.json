@@ -1,5 +1,12 @@
 [
   {
+    "name": "navigation-drawer",
+    "route": "/dashboard/providers",
+    "viewports": ["mobile"],
+    "steps": [{ "click": "button[aria-label='Open menu']" }],
+    "selector": "[role=dialog]"
+  },
+  {
     "name": "endpoint-new-key",
     "route": "/dashboard/endpoint",
     "steps": [{ "click": "button:has-text('New key')" }],
