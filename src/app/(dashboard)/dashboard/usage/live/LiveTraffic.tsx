@@ -334,7 +334,7 @@ function Feed({
           {/* Below md rows stack; from md up the table scrolls sideways rather than squeezing columns. */}
           <div className="md:overflow-x-auto md:overscroll-x-contain">
             <div className="md:min-w-[640px]">
-              <div className="hidden grid-cols-[8px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
+              <div className="hidden grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
                 <span />
                 <span>Model</span>
                 <span className="text-right">In → out</span>
@@ -564,7 +564,7 @@ function FeedRow({
     >
       <LiveHighlight value={feedVersion(r)} flashOnMount={arrived} />
       <MobileFeedRow r={r} now={now} failed={failed} />
-      <span className="hidden h-12 grid-cols-[8px_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
+      <span className="hidden h-12 grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
         <StatusDot status={failed ? "error" : "ok"} />
         <span className="min-w-0">
           <span className="block truncate font-mono text-xs">{r.model}</span>
@@ -607,7 +607,7 @@ function MobileFeedRow({ r, now, failed }: { r: FeedItem; now: number; failed: b
   const sub = "text-[11px] tabular-nums text-text-muted";
   return (
     <span className="flex items-start gap-3 py-2.5 md:hidden">
-      <StatusDot status={failed ? "error" : "ok"} className="mt-1.5 shrink-0" />
+      <StatusDot status={failed ? "error" : "ok"} className="mt-0.75" />
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs">{r.model}</span>

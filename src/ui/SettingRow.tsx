@@ -9,9 +9,11 @@ import { Skeleton } from "./Skeleton";
 
 const rowClass = (stack?: boolean) =>
   cn(
-    "flex min-h-(--cf-target) flex-col gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
-    !stack && "sm:flex-row sm:items-center sm:justify-between",
+    "flex min-h-(--cf-target) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
+    stack ? "flex-col" : "flex-wrap items-center",
   );
+const rowTextClass = (stack?: boolean) =>
+  stack ? "min-w-0 sm:max-w-md" : "min-w-1/2 flex-[999_1_0]";
 
 export function SettingRow({
   title,
@@ -26,11 +28,11 @@ export function SettingRow({
 }) {
   return (
     <div className={rowClass(stack)}>
-      <div className="min-w-0 sm:max-w-md">
+      <div className={rowTextClass(stack)}>
         <div className="text-title-medium text-text">{title}</div>
         {hint && <div className="mt-(--space-2) text-body-medium text-text-muted">{hint}</div>}
       </div>
-      {children && <div className={cn("min-w-0", !stack && "sm:shrink-0")}>{children}</div>}
+      {children && <div className="min-w-0">{children}</div>}
     </div>
   );
 }
@@ -60,7 +62,7 @@ export function SettingsSection({
 export function SettingRowSkeleton({ stack }: { stack?: boolean }) {
   return (
     <div aria-hidden className={rowClass(stack)}>
-      <div className="grid gap-(--space-2)">
+      <div className={cn("grid gap-(--space-2)", rowTextClass(stack))}>
         <Skeleton className="h-(--type-title-medium-touch-line-height) w-36 lg:h-(--type-title-medium-dense-line-height)" />
         <Skeleton className="h-(--type-body-medium-touch-line-height) w-56 lg:h-(--type-body-medium-dense-line-height)" />
       </div>
@@ -70,14 +72,14 @@ export function SettingRowSkeleton({ stack }: { stack?: boolean }) {
 }
 
 const NOTE_TONE = {
-  neutral: { icon: "info", mark: "text-text-muted", box: "" },
+  neutral: { icon: "chat", mark: "text-text-muted", box: "" },
   success: { icon: "check_circle", mark: "text-success-text", box: "" },
   warning: { icon: "warning", mark: "text-warning-text", box: "" },
   info: { icon: "info", mark: "text-info-text", box: "" },
   danger: {
     icon: "error",
     mark: "text-danger-text",
-    box: "border border-danger-border bg-danger-soft px-(--space-12)",
+    box: "border-danger-border bg-danger-soft",
   },
 } as const;
 
@@ -104,14 +106,14 @@ export function Note({
       role={tone === "danger" ? "alert" : "status"}
       data-open={open}
       className={cn(
-        "cf-note gap-(--space-8) rounded-brand py-(--space-4) text-body-medium text-text",
-        action || onDismiss ? "items-center" : "items-start",
+        "cf-note items-center gap-(--space-12) rounded-brand border border-border bg-surface px-(--space-16) py-(--space-8) text-body-medium text-text-muted",
+        Boolean(action || onDismiss) && "pe-(--space-8)",
         box,
         className,
       )}
     >
-      <Icon name={icon} size={18} filled className={cn("shrink-0", mark)} />
-      <p className="min-w-0 flex-1">{children}</p>
+      <Icon name={icon} size={20} className={cn("status-fade", mark)} />
+      <p className="min-w-0 flex-1 py-(--space-6)">{children}</p>
       {action}
       {onDismiss && (
         <IconButton icon="close" label="Dismiss" size="sm" width="narrow" onClick={onDismiss} />

@@ -4,7 +4,12 @@ import { STATUS, type Status } from "./status";
 
 export function StatusDot({ status, className }: { status: Status; className?: string }) {
   return (
-    <span className={cn("relative inline-flex size-[var(--space-8)] shrink-0", className)}>
+    <span
+      className={cn(
+        "relative inline-grid size-(--space-14) shrink-0 place-items-center",
+        className,
+      )}
+    >
       <span
         aria-hidden="true"
         data-halo={status === "none" ? "off" : "on"}
@@ -14,10 +19,7 @@ export function StatusDot({ status, className }: { status: Status; className?: s
         )}
       />
       <span
-        className={cn(
-          "relative inline-flex size-full rounded-full status-fade",
-          STATUS[status].dot,
-        )}
+        className={cn("relative size-(--space-8) rounded-full status-fade", STATUS[status].dot)}
       />
     </span>
   );

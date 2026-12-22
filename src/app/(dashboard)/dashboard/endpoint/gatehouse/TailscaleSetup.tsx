@@ -148,6 +148,7 @@ export function TailscaleSetup({
         )}
         {(installing || log.length > 0) && (
           <CodeBlock
+            inset
             preRef={logRef}
             text={log.join("\n") || "Starting…"}
             wrap

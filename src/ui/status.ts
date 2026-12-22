@@ -33,7 +33,7 @@ export const STATUS: Record<Status, { label: string; dot: string; text: string; 
   ready: { label: "Ready", dot: "bg-info-text", text: "text-info-text", halo: "bg-info-soft" },
   none: {
     label: "Not connected",
-    dot: "bg-transparent ring-1 ring-inset ring-text-subtle",
+    dot: "bg-transparent ring-(length:--space-2) ring-inset ring-text-subtle",
     text: "text-text-muted",
     halo: "bg-transparent",
   },

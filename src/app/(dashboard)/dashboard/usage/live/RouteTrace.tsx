@@ -196,7 +196,7 @@ function AttemptRow({ attempt: a, last }: { attempt: TraceAttempt; last: boolean
       )}
     >
       <div className="flex items-start gap-2">
-        <StatusDot status={status} className="mt-1.5" />
+        <StatusDot status={status} className="mt-0.75" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
             <span className="text-text-subtle tabular-nums">#{a.index + 1}</span>

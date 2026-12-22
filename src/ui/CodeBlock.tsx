@@ -1,7 +1,15 @@
-import type { ReactNode, Ref } from "react";
+"use client";
+
+import { useState, type ReactNode, type Ref } from "react";
 import { cn } from "./cn";
-import { CopyButton } from "./CopyButton";
+import { CopyAction } from "./CopyButton";
 import { Panel } from "./Panel";
+import { ResultNote, type Result } from "./SettingRow";
+
+const COPY_FAILED: Result = {
+  tone: "danger",
+  text: "Couldn't copy. Select the text and copy it by hand.",
+};
 
 export function CodeBlock({
   title,
@@ -34,27 +42,36 @@ export function CodeBlock({
   preRef?: Ref<HTMLPreElement>;
   label?: string;
 }) {
+  const [failedCopy, setFailedCopy] = useState<string>();
+  if (failedCopy != null && failedCopy !== copy) setFailedCopy(undefined);
   const header = title != null || meta != null || actions != null || copy != null;
   const Frame = inset ? "div" : Panel;
   return (
-    <Frame
-      className={cn(
-        "overflow-hidden",
-        inset && "rounded-brand border border-border-subtle text-text",
-        className,
-      )}
-    >
-      {header && (
-        <div className="flex flex-wrap items-center gap-x-(--space-8) gap-y-(--space-4) border-b border-border-subtle p-(--space-4) ps-(--space-16) text-label-medium text-text-muted">
-          {title != null && <span className="text-text">{title}</span>}
-          {meta}
-          <div className="ml-auto flex items-center gap-(--space-4)">
-            {actions}
-            {copy != null && <CopyButton value={copy} label={copyLabel} size="md" />}
+    <div className="grid grid-cols-1 gap-(--space-8)">
+      <Frame
+        className={cn(
+          "overflow-hidden",
+          inset && "rounded-brand border border-border-subtle bg-bg-alt text-text",
+          className,
+        )}
+      >
+        {header && (
+          <div className="flex flex-wrap items-center gap-x-(--space-8) gap-y-(--space-4) border-b border-border-subtle p-(--space-4) ps-(--space-16) text-label-medium text-text-muted">
+            {title != null && <span className="text-text">{title}</span>}
+            {meta}
+            <div className="ml-auto flex items-center gap-(--space-4)">
+              {actions}
+              {copy != null && (
+                <CopyAction
+                  value={copy}
+                  label={copyLabel}
+                  size="md"
+                  onResult={(ok) => setFailedCopy(ok ? undefined : copy)}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      )}
-      <div className="bg-bg-alt">
+        )}
         {children}
         {text != null && (
           <pre
@@ -72,7 +89,11 @@ export function CodeBlock({
             {text}
           </pre>
         )}
-      </div>
-    </Frame>
+      </Frame>
+      <ResultNote
+        result={failedCopy != null ? COPY_FAILED : null}
+        onDismiss={() => setFailedCopy(undefined)}
+      />
+    </div>
   );
 }

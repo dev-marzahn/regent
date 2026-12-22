@@ -174,4 +174,32 @@ describe("marks, stats and logos", () => {
     await render(h(CodeBlock, { inset: true, title: "curl", text: "curl /v1/models" }));
     expect(host.querySelector("pre").getAttribute("aria-label")).toBe("curl");
   });
+
+  it("says below the code block that copying failed, until it is dismissed or the text changes", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const show = (text) => render(h(CodeBlock, { title: "curl", copy: text, text }));
+    const press = (name) =>
+      act(async () => host.querySelector(`button[aria-label=${name}]`).click());
+    const alert = () => host.querySelector("[role=alert]");
+
+    await show("curl /v1/models");
+    await press("Copy");
+    expect(alert().dataset.open).toBe("true");
+    expect(alert().textContent).toContain("Couldn't copy. Select the text and copy it by hand.");
+    expect(alert().closest(".overflow-hidden")).toBeNull();
+    const order = host.querySelector("pre").compareDocumentPosition(alert());
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await press("Dismiss");
+    expect(alert().dataset.open).toBe("false");
+
+    await press("Copy");
+    expect(alert().dataset.open).toBe("true");
+    await show("curl /v1/chat/completions");
+    expect(alert().dataset.open).toBe("false");
+    await show("curl /v1/models");
+    expect(alert().dataset.open).toBe("false");
+    vi.unstubAllGlobals();
+  });
 });

@@ -10,7 +10,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
 
   return (
     <div className="group flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 transition-colors hover:bg-surface-2/60">
-      <span className="mt-1.5 flex shrink-0"><StatusDot status={status} /></span>
+      <span className="mt-0.75 flex shrink-0"><StatusDot status={status} /></span>
       {/* basis lets the actions wrap onto their own line on a phone instead of
           squeezing the name into a sliver. */}
       <div className="min-w-0 flex-1 basis-48">

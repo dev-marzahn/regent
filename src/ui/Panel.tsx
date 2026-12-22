@@ -127,7 +127,7 @@ export function EmptyState({ icon, variant, title, children, action, className }
         />
         <h3 className="text-title-medium text-text">{title}</h3>
         {children && <p className="text-body-medium text-text-muted">{children}</p>}
-        {action && <div className="mt-(--space-8)">{action}</div>}
+        {action && <div className="mt-(--space-8) flex w-full justify-center">{action}</div>}
       </div>
     );
   }
