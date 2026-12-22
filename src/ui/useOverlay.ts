@@ -15,6 +15,9 @@ const openOverlays: OpenOverlay[] = [];
 export const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+export const TEXT_ENTRY =
+  "input:not([type=hidden],[type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=range],[type=color],[type=file],[disabled],[readonly]),textarea:not([disabled],[readonly]),[contenteditable]:not([contenteditable=false])";
+
 const isTabbable = (el: HTMLElement) =>
   el.tabIndex >= 0 &&
   el.getClientRects().length > 0 &&
