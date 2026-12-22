@@ -42,11 +42,12 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 
 ### Fields
 
-- **`Field`** wraps one `Input`, `Textarea` or `Select` and takes `label`, `hint` and `error`. The label sits inside the box and rises on focus or once there is a value; on a `Select` it is always raised. Around another control, such as `Segmented`, it stays above.
+- **`Field`** wraps one `Input`, `Textarea` or `Select` and takes `label`, `hint` and `error`. The label sits inside the box and rises on focus or once there is a value. On a `Select` it rests only while nothing is chosen and a `placeholder` is set. Around another control, such as `Segmented`, it stays above.
 - **Errors:** pass the message as `error`. It takes the hint's place. On an `Input`, `Textarea` or `Select`, it also marks the control invalid and becomes its description for screen readers. Any other control only shows the message below it.
 - **Placeholders:** inside a `Field`, a placeholder shows only during focus. Put anything the reader needs beforehand in `hint`.
-- **`Input`** and **`Textarea`** take `mono` for keys, URLs and code. On these, `Select` and `SearchInput`, `className` styles the box around the control, while `ref` and the other props go to the control itself.
-- **`Select`** opens the browser's native menu, so pass `<option>` and `<optgroup>` children. `loading` disables it and shows "Loading…"; without options it is disabled and shows "Nothing to choose".
+- **`Input`** and **`Textarea`** take `mono` for keys, URLs and code. On these and `SearchInput`, `className` styles the box around the control, while `ref` and the other props go to the control itself.
+- **`Select`** opens the shared menu. Pass `<option>` and `<optgroup>` children, `value` and `onChange`; it takes no `defaultValue`. For no choice yet, pass `value=""` and a `placeholder`. It can't be opened while `loading`, when it shows "Loading options", or without options, when it shows "Nothing to choose yet".
+- **`Select`'s parts:** `className` styles the box. The reader uses a button, which gets `id`, `title` and the `aria-*` props. `ref` points to a hidden native `<select>` beside it, which holds the value, sends it with a form under `name` and fires `onChange`.
 - **`SearchInput`** stands alone, without a `Field`. It needs `value` (a string) and `onChange`, which also runs when the reader clears it. Write the `placeholder` as its name ("Search providers"): it is the accessible name unless you pass `aria-label`. Escape clears a filled search and blurs an empty one. In a dialog, Escape clears the search before it closes the dialog.
 - **Search shortcut:** `shortcut="/"` shows the key and announces it, but doesn't bind it. Pass the same ref to `SearchInput` and to `useListKeyboard` as `searchRef` to make `/` focus the search.
 
@@ -60,7 +61,7 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 4. For a busy state, set `aria-busy="true"` on the control and pair `ui-busy-content` with `ui-busy-indicator` inside a positioned container (either the control itself or a `relative` slot inside it, such as `Button`'s trailing icon or chip). Only `ui-busy-content` fades out while keeping its width, and `ui-busy-indicator` fades in over it; anything outside that slot stays visible.
 5. Wrap its `onClick` and `onPointerDown` in `guardActivation`, and its `onKeyDown` in `guardKeyActivation`, from `@/ui/activation`. A busy or `aria-disabled` control then ignores pointer, Enter and Space.
 
-`ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring: `Switch` and `Checkbox` draw their own halo instead of the layer, and fields draw an edge instead of the ring. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews. Under `prefers-reduced-motion: reduce`, the state changes are instant.
+`ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring: `Switch` and `Checkbox` draw their own halo instead of the layer, and fields draw an edge instead of the ring. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews and for the highlighted option in a `Select`'s menu. Under `prefers-reduced-motion: reduce`, the state changes are instant.
 
 ## Content and feedback
 
@@ -100,6 +101,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 | To | Use |
 | --- | --- |
 | offer actions or choices from a button | `Popover` with `MenuItem`s |
+| pick one value in a form | [`Select`](#fields) |
 | show a form or details | `Dialog` |
 | ask before an action, above all a destructive one | `ConfirmDialog` |
 | pick a model | [`ModelPicker`](#settings-rows) |
@@ -112,6 +114,8 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 ### Dialogs
 
 - **`Dialog`**: keep `open` in state and clear it in `onClose`, which the ×, Escape and a press on the scrim call. It needs a `title` and takes a `description`, `children` and a `footer`. `size` is `sm`, `md` (the default), `lg` or `xl`. Below `md` every size is a bottom sheet.
+- **Title row:** `headerControls` puts controls before the ×. `showClose={false}` leaves the × out. Escape and the scrim still close the dialog, but give the reader another visible way to close it.
+- **Height:** when its content changes height, a bottom sheet moves to the new height by itself, so don't animate it. It changes at once while the reader types in a field, when the window is resized and under `prefers-reduced-motion: reduce`. From `md` up, a dialog always changes at once.
 - **Footer:** put the `ghost` button that dismisses first and the `primary` or `danger` one that commits last.
 - **Lock:** pass `dismissible={false}` while a request runs. Escape and the scrim then do nothing and the × is disabled. Disable your own footer buttons yourself.
 - **Mounted only while open:** if you render `{editing && <Dialog open … />}`, also pass a fixed `identity`, such as `"combo-name"`, that no other dialog uses. A dialog reopened while it is closing then continues from where it is.
@@ -122,6 +126,7 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 
 - **`Popover`**: pass `open`, `onClose` and `anchorRef`, a ref to the button that toggles it. It names the menu after that button and sets the button's `aria-haspopup` and `aria-expanded`. `side` is `bottom-end` (the default), `bottom-start` or `right`; a bottom menu opens above when it fits better there. Set a width with `className`. Screen readers hear a menu, so put forms in a `Dialog`.
 - **`MenuItem`**: `icon`, the label as `children`, and `onClick` or `href` (with `external` for a new tab). `detail` adds a line below, `danger` colours the item as destructive, and `disabled` blocks it but leaves it in the arrow-key order. Pass `checked` as `true` or `false` for an item that can be ticked.
+- **Keys:** `Popover` adds these to the trigger and the menu. ↓ on the trigger opens the menu on its first item and ↑ on its last, by clicking the trigger, so open the menu in its `onClick`. Keep `Popover` mounted and switch `open`: while it is unmounted, the arrows do nothing. Tab closes the menu and moves on from the trigger, inside the dialog if the menu was opened from one.
 - **Closing:** picking an item doesn't close the menu. Close it in the item's `onClick`, before you open a dialog from there.
 - **Groups:** `MenuLabel` heads a group and `MenuSeparator` divides two.
 
@@ -135,12 +140,12 @@ A toast leaves after `--motion-snackbar-timeout`, an error after twice that. It 
 
 Build it in `src/ui` on the shared layer, as `Popover.tsx` does:
 
-1. Portal a `fixed z-[100]` root into `document.body`, from a component mounted only while the overlay is open. The root is the surface itself or, for a modal, the element that holds the scrim and the surface. Give the surface `tabIndex={-1}`.
-2. Call `useOverlay(surfaceRef, onEscape, triggerRef)` for the stacking order, Escape, the Tab trap and focus return. Without `triggerRef`, focus returns to whatever had it when `useOverlay`'s effect ran. Move focus into the surface in a `useEffect` declared after this call: an earlier one makes the overlay record itself as the place to return to. Inside the overlay, put `data-owns-escape` on a control that handles Escape itself.
+1. Portal a `fixed z-[100]` root into `document.body`, from a component mounted only while the overlay is open. The root is the surface itself or, for a modal, the element that holds the scrim and the surface. Give the surface `tabIndex={-1}`. For the rows of a listbox, use `ListboxOption` from `OptionRow.tsx`, which has the look of a `MenuItem`. Pass it `checked`, and `highlight` as `"focus"` or `"hover"` on the highlighted row: the row shows no hover by itself.
+2. Call `useOverlay(surfaceRef, onClose, triggerRef, tab)` for the stacking order, Escape, Tab and focus return. `tab` is `"stays inside"` (the default: Tab goes round the surface's controls), `"closes and moves on"` (for menus: Tab calls `onClose` and moves on from the trigger) or `"leaves it open"` (Tab may leave the surface, which stays open). Without `triggerRef`, focus returns to whatever had it when `useOverlay`'s effect ran. Move focus into the surface in a `useEffect` declared after this call: an earlier one makes the overlay record itself as the place to return to. A listbox instead keeps focus on its trigger, as `SelectMenu.tsx` does, and the trigger names the highlighted row in `aria-activedescendant`. Inside the overlay, put `data-owns-escape` on a control that handles Escape itself.
 3. Handle presses outside and the page's keys:
-   - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, as `ModalSurface` in `Dialog.tsx` does. Make `onEscape` respect the lock too.
+   - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, as `ModalSurface` in `Dialog.tsx` does. Make the `onClose` you pass to `useOverlay` respect the lock too.
    - **Not modal:** call `usePressOutside(surfaceRef, onClose, triggerRef)`. Give the surface an `onKeyDown` that calls `e.stopPropagation()`, as `Popover` does. Otherwise the [workbench keys](#workbench-list--detail) also act behind it: j, k and the arrow keys move the selection, `/` focuses the search and Enter calls `onEnter` for the selected row.
-4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`.
+4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`. To size the surface, use the variables it sets on it: `--anchor-width`, the control's width, and, with a `bottom-*` placement, `--anchor-room`, the height free on the surface's side of the control.
 5. Call `useClosingMotion(rootRef, identity)`, with a string or the trigger's ref as `identity`. It keeps the closed overlay on the page, inert, until its motion ends. Put `data-overlay-part` on each element that moves.
 6. Animate `opacity`, `scale`, `translate` or `transform` with `--motion-*` tokens, in a stylesheet that `globals.css` imports after `overlay.css`. Put the opening animation under `prefers-reduced-motion: no-preference` and the closing one under `[data-closing]`. Without a closing animation, the parts fade out.
 7. Export it from `src/ui/index.ts` and add its [smoke state](../REVIEW.md#4-tests-and-ci).
@@ -250,11 +255,25 @@ The key holder's page (`/customer`) is the reference:
 
 ## Lint rules
 
-Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `src/ui` and `src/app`, except declaration files, `src/app/globals.css` and `src/app/elizabeth.css`. Keep counts at or below each file's allowance per rule in `scripts/ci/design-lint-baseline.txt`.
+Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `src/ui` and `src/app`, except declaration files, `src/app/globals.css` and `src/app/elizabeth.css`; the last two rules name their own files. Keep counts at or below each file's allowance per rule in `scripts/ci/design-lint-baseline.txt`.
 
 - **No raw controls outside `src/ui`.** Pages use `Button` / `IconButton` / `Input` / `Select` / `Switch` etc., not `<button>`, `<input>`, `<select>`, `<textarea>`.
 - **No raw colors.** Use semantic tokens instead of color literals or Tailwind palette classes.
 - **No raw font sizes.** Use [type slots](#type-slots) or a bare token such as `var(--type-body-large-touch-size)` for CSS and inline styles. Avoid arbitrary Tailwind sizes, literal fallbacks, `calc()` and `clamp()`.
 - **No raw durations or delays.** Use `--motion-*` tokens for transitions and animations. The check covers Tailwind, CSS, inline styles and recognized motion timers and props.
+- **No font smoothing.** Don't use `antialiased`, `subpixel-antialiased` or the `font-smooth` and `font-smoothing` properties, prefixed or not. The check covers all JS, TS and CSS under `src` except declaration files.
+- **No hand-made copies of shared components.** The check covers JS, TS and CSS under `src/app`, except `src/app/api`, declaration files, `globals.css` and `elizabeth.css`. Each element or CSS rule with one of these signs counts once:
+
+  | Sign | Use instead |
+  | --- | --- |
+  | a `dialog` or `alertdialog` role, `<dialog>`, `bg-scrim`, or `fixed inset-0` without `pointer-events-none` | `Dialog` or `ConfirmDialog` |
+  | a role that starts with `menu` | `Popover` with `MenuItem` |
+  | a `listbox` or `option` role | `Select` or `ModelPicker` |
+  | a `tooltip` role | `Tooltip` |
+  | an inverse or `-soft` background that floats | a [toast](#toasts), or `Button`'s `inverse` variant |
+  | a surface, page, pane, sidebar or white background that floats, or a `Panel` that is `absolute` with a z-index, `top-full` or `bottom-full` | `Popover` for a menu, `Dialog` for a dialog or sheet |
+  | `bg-accent-soft` for a selected state, such as `aria-selected:`, or set by a condition on something the reader can pick | `ListRow`, `MenuItem`, `FilterChip` or `Segmented` |
+
+  A background floats when its element is `fixed`, has a large shadow (`shadow-elev`, or `shadow-md` and up), or is `absolute` with a border or rounded corners and a z-index, `top-full` or `bottom-full`. An `absolute inset-0` element floats only with a large shadow. Hover, focus, active and disabled styles don't count. The check reads the class names written on the element and CSS rules, but not inline styles or class names that come from a constant, a function or another file.
 
 Run Oxlint on changed TypeScript files (for example, `vp lint src/ui`). The `no-restricted-imports` override in `vite.config.ts` bars `@/shared/components` and relative equivalents in these UI and app paths, with file-specific exceptions.
