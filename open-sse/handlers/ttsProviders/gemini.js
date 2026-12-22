@@ -59,7 +59,7 @@ function buildPrompt(text, language) {
 }
 
 export default {
-  async synthesize(text, model, credentials, _responseFormat, opts = {}) {
+  async synthesize(text, model, credentials, _audioFormat, opts = {}) {
     if (!credentials?.apiKey) throw new Error("No Gemini API key configured");
     const { modelId, voiceId } = parseGeminiModelVoice(model);
     const url = `${TTS_BASE}/${modelId}:generateContent?key=${credentials.apiKey}`;

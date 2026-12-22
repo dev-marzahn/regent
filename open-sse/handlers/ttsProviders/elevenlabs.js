@@ -62,7 +62,7 @@ const PASSTHROUGH_FIELDS = [
 ];
 
 export default {
-  async synthesize(text, model, credentials, responseFormat, { language, options } = {}) {
+  async synthesize(text, model, credentials, audioFormat, { language, options } = {}) {
     if (!credentials?.apiKey) throw new Error("ElevenLabs API key required");
     let modelId = "eleven_flash_v2_5";
     let voiceId = model;
@@ -74,8 +74,7 @@ export default {
       voiceId = options.voice;
     }
 
-    // response_format "json" is the router's base64 envelope, not a codec → mp3.
-    const out = OUTPUT_FORMATS[responseFormat] || OUTPUT_FORMATS.mp3;
+    const out = OUTPUT_FORMATS[audioFormat] || OUTPUT_FORMATS.mp3;
 
     const body = { text, model_id: modelId };
     if (language) body.language_code = language;

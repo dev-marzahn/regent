@@ -1,21 +1,24 @@
 ---
 name: regent-web-fetch
-description: Fetch URL → markdown / text / HTML via Elizabeth's Proxy /v1/web/fetch using Ollama Cloud / Firecrawl / Jina Reader / Tavily Extract / Exa Contents. Use when the user wants to scrape a webpage, extract URL content, read article, or convert a URL to markdown.
+description: Fetch URL → markdown / text / HTML via Elizabeth's Proxy /v1/web/fetch using Firecrawl, Jina Reader, Tavily, Exa, Ollama Cloud or TinyFish. Use when the user wants to scrape a webpage, extract URL content, read an article, or convert a URL to markdown.
 ---
 
 # Elizabeth's Proxy — Web Fetch
 
-Requires `REGENT_URL` (and `REGENT_KEY` if auth enabled; the old `REGENT_URL`/`REGENT_KEY` names work too). See https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md for setup.
+Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/regent/refs/heads/master/skills/regent/SKILL.md.
 
-## Discover
+## Choose a provider
 
-```bash
-curl $REGENT_URL/v1/models/web | jq '.data[] | select(.kind=="webFetch") | .id'
-# Per-provider params
-curl "$REGENT_URL/v1/models/info?id=firecrawl/fetch"
-```
+`model` is a listed `webFetch` id. Each provider returns some formats, and any other `format` gets a 400 that names the supported ones:
 
-IDs end in `/fetch` (e.g. `firecrawl/fetch`, `jina/fetch`). `fetch-combo` chains providers with auto-fallback.
+| `model` | `format` | Beyond the page text |
+|---|---|---|
+| `exa/fetch` | `markdown` or `text`, the same plain text for both | `title` |
+| `firecrawl/fetch` | `markdown`, `html` | `title` |
+| `jina-reader/fetch` | `markdown`, `text`, `html` | `title` |
+| `ollama/fetch` | `markdown` | `title`, `links` |
+| `tavily/fetch` | `markdown`, `text` | |
+| `tinyfish/fetch` | `markdown`, `html` | `title`, `links`, `metadata` |
 
 ## Endpoint
 
@@ -23,56 +26,19 @@ IDs end in `/fetch` (e.g. `firecrawl/fetch`, `jina/fetch`). `fetch-combo` chains
 
 | Field | Required | Notes |
 |---|---|---|
-| `model` (or `provider`) | yes | from `/v1/models/web` (e.g. `firecrawl` or `jina-reader`) |
-| `url` | yes | URL to extract |
-| `format` | no | `markdown` (default) / `text` / `html` |
-| `max_characters` | no | truncate output |
+| `model` | yes | see above |
+| `url` | yes | a public address; private and internal ones get a 400 |
+| `format` | no | default `markdown` |
+| `max_characters` | no | cuts the text to this length; omit it or send `0` for the whole page |
 
 ## Examples
 
-### Jina Reader
 ```bash
-curl -X POST $REGENT_URL/v1/web/fetch \
+curl -X POST "$REGENT_URL/v1/web/fetch" \
   -H "Authorization: Bearer $REGENT_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"jina-reader","url":"https://9router.com","format":"markdown"}'
+  -d '{"model":"ollama/fetch","url":"https://example.com"}'
 ```
-
-### Exa
-```bash
-curl -X POST $REGENT_URL/v1/web/fetch \
-  -H "Authorization: Bearer $REGENT_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"exa","url":"https://example.com","format":"markdown","max_characters":0}'
-```
-
-### Firecrawl
-```bash
-curl -X POST $REGENT_URL/v1/web/fetch \
-  -H "Authorization: Bearer $REGENT_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"firecrawl","url":"https://example.com","format":"markdown","max_characters":0}'
-```
-
-### Tavily
-```bash
-curl -X POST $REGENT_URL/v1/web/fetch \
-  -H "Authorization: Bearer $REGENT_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"tavily","url":"https://example.com","format":"markdown","max_characters":0}'
-```
-
-### Ollama Cloud
-
-Uses the API key from the existing `ollama` connection.
-
-```bash
-curl -X POST $REGENT_URL/v1/web/fetch \
-  -H "Authorization: Bearer $REGENT_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"ollama","url":"https://example.com","format":"markdown"}'
-```
-
 
 JS:
 
@@ -80,35 +46,28 @@ JS:
 const r = await fetch(`${process.env.REGENT_URL}/v1/web/fetch`, {
   method: "POST",
   headers: { "Authorization": `Bearer ${process.env.REGENT_KEY}`, "Content-Type": "application/json" },
-  body: JSON.stringify({ model: "fetch-combo", url: "https://example.com", format: "markdown", max_characters: 5000 }),
+  body: JSON.stringify({ model: "firecrawl/fetch", url: "https://example.com", format: "html", max_characters: 5000 }),
 });
-const { data } = await r.json();
-console.log(data.title, data.content.length);
+if (!r.ok) throw new Error(await r.text());
+const { title, content } = await r.json();
+console.log(title, content.length, content.text);
 ```
 
 ## Response shape
 
+The Ollama Cloud request above returns:
+
 ```json
 {
-  "provider": "jina-reader",
-  "url": "...",
-  "title": "...",
-  "content": { "format": "markdown", "text": "...", "length": 1234 },
-  "links": ["https://example.com/related"],
+  "provider": "ollama",
+  "url": "https://example.com",
+  "title": "Example Domain",
+  "content": { "format": "markdown", "text": "# Example Domain\n\nThis page is for documentation examples.", "length": 58 },
   "metadata": { "author": null, "published_at": null, "language": null },
-  "usage": { "fetch_cost_usd": 0 },
-  "metrics": { "response_time_ms": 850, "upstream_latency_ms": 700 }
+  "usage": { "fetch_cost_usd": null },
+  "metrics": { "response_time_ms": 5, "upstream_latency_ms": 5 },
+  "links": ["https://example.com/related"]
 }
 ```
 
-`links` is included when the upstream provider returns discovered page links (currently Ollama Cloud).
-
-## Provider quirks
-
-| Provider | Auth | Best for |
-|---|---|---|
-| `firecrawl` | Bearer | JS-rendered pages, `format=markdown/html` |
-| `jina-reader` | Bearer (optional) | Free tier (~1M chars/mo); fastest plain markdown |
-| `tavily` | Bearer | Bulk extract; returns `raw_content` |
-| `exa` | `x-api-key` | Pre-indexed pages; fast text extraction |
-| `ollama` | Bearer | Markdown plus page title and discovered links; uses the Ollama Cloud key |
+`title` and the `metadata` fields are `null` when the provider doesn't return them.

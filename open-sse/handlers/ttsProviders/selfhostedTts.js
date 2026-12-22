@@ -5,13 +5,15 @@
 // (`synthesizeViaConfig` reads `cfg.baseUrl`) and never looks at the connection,
 // which is exactly the limitation this provider exists to lift.
 import { Buffer } from "node:buffer";
+import { audioFormatOf } from "./_base.js";
 
 const DEFAULT_BASE_URL = "http://localhost:8880";
 const DEFAULT_MODEL = "kokoro";
 const DEFAULT_VOICE = "af_heart";
+const DEFAULT_FORMAT = "mp3";
 
 export default {
-  async synthesize(text, model, credentials, responseFormat = "mp3") {
+  async synthesize(text, model, credentials, audioFormat) {
     // Accept either providerSpecificData.baseUrl (how the custom embedding and
     // STT providers carry it) or a bare credentials.baseUrl (how the OpenAI TTS
     // adapter does), so a connection configured either way works.
@@ -26,14 +28,6 @@ export default {
 
     // The provider prefix is already stripped by getModelInfo, so `model` here is
     // "kokoro" or "kokoro/af_heart" — NOT "selfhosted-tts/...".
-    //
-    // A bare value is the MODEL, not the voice. The OpenAI adapter reads a bare
-    // value as a voice, which is right for a service whose model is fixed
-    // ("tts-1") and whose voice varies — but wrong here, where the model is the
-    // variable part. Treating it as a voice sent voice="kokoro" upstream and
-    // Kokoro answered 400, so `selfhosted-tts/kokoro` — the obvious way to
-    // address this provider — was the one form that did not work (verified
-    // against a live Kokoro through 9router, 2026-08-03).
     let ttsModel = DEFAULT_MODEL;
     let voice = DEFAULT_VOICE;
     if (model) {
@@ -56,7 +50,7 @@ export default {
         model: ttsModel,
         voice,
         input: text,
-        response_format: responseFormat,
+        response_format: audioFormat ?? DEFAULT_FORMAT,
       }),
     });
     if (!res.ok) {
@@ -64,6 +58,7 @@ export default {
       throw new Error(err?.error?.message || `Self-hosted TTS failed: ${res.status}`);
     }
     const buf = await res.arrayBuffer();
-    return { base64: Buffer.from(buf).toString("base64"), format: responseFormat };
+    const format = audioFormat ?? audioFormatOf(res, DEFAULT_FORMAT);
+    return { base64: Buffer.from(buf).toString("base64"), format };
   },
 };
