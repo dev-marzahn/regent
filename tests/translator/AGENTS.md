@@ -11,6 +11,7 @@ Before adding a format pair, read the engine guide on [registration](../../open-
 | `<provider or concern>-*.test.js` | One provider or concern. Test each model-specific `targetFormat` (e.g. `opencode-go`) and exercise custom wire protocols through their executors. |
 | `real/` | [Live tests](#live-tests) against real providers or a running Regent. |
 | `live-connections.test.js` | How the live tests read provider connections (`real/liveConnections.js`). |
+| `live-chat-models.test.js` | How the live tests pick chat models from the registry (`real/chatModels.js`): never one marked as another kind, such as speech or image. |
 
 ## Live tests
 
@@ -42,7 +43,7 @@ RUN_REAL=1 REAL_DATA_DIR=/path/to/data-folder REAL_PROVIDERS=gemini,kiro vp test
 | `antigravity-models` | A running Regent at `AG_URL` (default `http://localhost:20128/v1`) with an Antigravity connection, and its API key in `AG_KEY` if it requires one. |
 | `nvidia-thinking.e2e` | `RUN_E2E=1` instead of `RUN_REAL=1`, a running Regent on `NV_E2E_PORT` (default 20127) with an NVIDIA connection, and its API key in `NV_E2E_KEY`. Without the key, the tests pass and send nothing. |
 
-- **Providers without a built-in model:** the tests pick models from the built-in registry, so a provider with no suitable model there, such as a custom OpenAI-compatible node, gets no request. `smoke-providers` passes without a log line, `all-formats` and `thinking` log a `[skip]`, and the surveys create no test for it. `thinking` needs a reasoning model.
+- **Providers without a built-in chat model:** tests that target every connected provider pick chat models from the built-in registry. A provider with none there gets no request. That covers a custom OpenAI-compatible node, a built-in provider that lists no models (`azure`, for example), and one that lists only other kinds such as speech, image or embedding models (`openrouter`, for example). `smoke-providers` passes without a log line, `all-formats` and `thinking` log a `[skip]`, and the surveys create no test for it. `thinking` needs a reasoning model.
 - **Encryption key:** if the folder has no `credentials.key`, set `CREDENTIALS_KEY` to the key that Regent uses.
 - **Proxy:** a connection's own proxy or proxy pool applies. Regent's global outbound proxy setting doesn't: set `HTTPS_PROXY` for the run.
 - **Leftovers:** each file deletes its temporary copy when it ends. An interrupted run can leave a `regent-live-*` folder in the system temp directory, with credentials encrypted under a key that was only in memory. An empty one can stay behind when `REAL_PROVIDERS` names a provider without an active connection, which fails the run, or when every test in the file skips.
