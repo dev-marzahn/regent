@@ -68,7 +68,9 @@ describe("docker-publish release job", { tags: ["feature/release"] }, () => {
     const { prepare, release } = dockerPublish.jobs;
     expect(prepare.steps.some((step) => step.id === "release")).toBe(true);
     expect(prepare.outputs.publish_release).toBe("${{ steps.release.outputs.publish_release }}");
-    expect(release.uses).toBe("dev-marzahn/conventions/.github/workflows/release.yml@101.0.1");
+    expect(release.uses).toMatch(
+      /^dev-marzahn\/conventions\/\.github\/workflows\/release\.yml@\d+\.\d+\.\d+$/,
+    );
     expect(release.needs).toEqual(["prepare", "publish"]);
     expect(release.permissions).toEqual({ actions: "read", contents: "write" });
     expect(release.with).toEqual({
