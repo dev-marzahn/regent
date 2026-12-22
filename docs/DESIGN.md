@@ -27,10 +27,24 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 - **`CopyButton`**: `value` to copy, `label` for its name, `size` as on `Button`.
 - **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`.
 - **`FilterChip`** has three modes: a toggle (`selected`), a clearable filter (`onClear`) or a picker (`picker`, with `expanded` while its list is open).
+- **`AddButton`**: creates the first or next item of a collection. Put the verb and item in `children` ("Add proxy pool"). `size` is `S` (the default) or `M`. In a workbench list, use [`ListAddRow`](#workbench-list--detail).
+- **`BackButton`**: `destination` names where it goes ("All providers"). It is the visible label, and the accessible name is "Back to All providers". `iconOnly` leaves only the arrow and keeps that name. Navigate in `onClick`. `WorkbenchDetail` brings its own back button.
+- **`Segmented`**: one choice from a few short `options` (`value` and `label`), with `value` and `onChange`. It has one size. When the segments don't fit, the track scrolls sideways and keeps the chosen one in view.
+- **`Kbd`**: pass the keys as one string. Each symbol gets its own cap and a word shares one: `⌃⇧K` draws three caps, `esc` one. Screen readers hear ⌘, ⌃, ⌥ and ⇧ by name.
+
+### Fields
+
+- **`Field`** wraps one `Input`, `Textarea` or `Select` and takes `label`, `hint` and `error`. The label sits inside the box and rises on focus or once there is a value; on a `Select` it is always raised. Around another control, such as `Segmented`, it stays above.
+- **Errors:** pass the message as `error`. It takes the hint's place. On an `Input`, `Textarea` or `Select`, it also marks the control invalid and becomes its description for screen readers. Any other control only shows the message below it.
+- **Placeholders:** inside a `Field`, a placeholder shows only during focus. Put anything the reader needs beforehand in `hint`.
+- **`Input`** and **`Textarea`** take `mono` for keys, URLs and code. On these, `Select` and `SearchInput`, `className` styles the box around the control, while `ref` and the other props go to the control itself.
+- **`Select`** opens the browser's native menu, so pass `<option>` and `<optgroup>` children. `loading` disables it and shows "Loading…"; without options it is disabled and shows "Nothing to choose".
+- **`SearchInput`** stands alone, without a `Field`. It needs `value` (a string) and `onChange`, which also runs when the reader clears it. Write the `placeholder` as its name ("Search providers"): it is the accessible name unless you pass `aria-label`. Escape clears a filled search and blurs an empty one. In a dialog, Escape clears the search before it closes the dialog.
+- **Search shortcut:** `shortcut="/"` shows the key and announces it, but doesn't bind it. Pass the same ref to `SearchInput` and to `useListKeyboard` as `searchRef` to make `/` focus the search.
 
 ### Shared states
 
-`src/ui/states.css` gives every control its hover, focus, pressed, disabled and busy looks. `globals.css` imports it once. To give a new control in `src/ui` these states:
+`src/ui/states.css` gives controls their hover, focus, pressed, disabled and busy looks. `globals.css` imports it once. To give a new control in `src/ui` these states:
 
 1. Add `ui-control` to the interactive element. Hover, focus and press then lay a layer of its text colour over it, and keyboard focus draws the ring in `--accent`. On an inverse surface, add `ui-on-inverse` to the control or the surface for the `--inverse-accent` ring.
 2. Add `ui-press-shape` if its corners tighten on press, with the radii in `--ui-rest-radius` and `--ui-press-radius`. Set `--ui-layer-inset` to move the edge of the layer and ring.
@@ -38,7 +52,7 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 4. For a busy state, set `aria-busy="true"` on the control and pair `ui-busy-content` with `ui-busy-indicator` inside a positioned container (either the control itself or a `relative` slot inside it, such as `Button`'s trailing icon or chip). Only `ui-busy-content` fades out while keeping its width, and `ui-busy-indicator` fades in over it; anything outside that slot stays visible.
 5. Wrap its `onClick` and `onPointerDown` in `guardActivation`, and its `onKeyDown` in `guardKeyActivation`, from `@/ui/activation`. A busy or `aria-disabled` control then ignores pointer, Enter and Space.
 
-`ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring; `Switch` and `Checkbox` draw their own halo instead. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews. Under `prefers-reduced-motion: reduce`, the state changes are instant.
+`ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring: `Switch` and `Checkbox` draw their own halo instead of the layer, and fields draw an edge instead of the ring. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews. Under `prefers-reduced-motion: reduce`, the state changes are instant.
 
 ## Status
 
@@ -84,13 +98,13 @@ Then list `pending` (checking), `ok` (working), `ready` (works without setup), `
 - **Loading:** `ListSkeleton` from `src/ui`.
 - **Overview on mobile:** open the [overview](#overview) from `WorkbenchOverviewRow` at `?view=overview`. In Providers, pass `detailOpen={!!sel || overview}` to both panes and `selected={sel}` to the list. Selecting a provider or tapping Back clears `view`. In Quota, keep `view=overview` across provider and account selections. Back from the overview clears `view`.
 
-- `useListKeyboard` takes row ids in display order. It ignores keys while a modal is open, and inside a field only Esc (blur) works. `onEnter` is optional (Providers opens the full page).
+- `useListKeyboard` takes row ids in display order. It ignores keys while a modal is open, and inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
 
 ### Kind switch
 - Media Providers puts `KindSwitch`, a three-column radio grid for media kinds, above search.
 
 ### Overview
-`font-display` headline + one-sentence summary ("**10 providers** and **39 healthy accounts** in rotation · 2 need attention"), then `StatGrid`, then "Needs attention" (danger-tinted panels with *Re-test* / *Inspect*), then everything healthy. Pages whose overview is a different kind of thing keep the headline + summary and swap the body: Quota (reset timeline + capacity cards), Request Pipelines (an "applies to" routing table).
+`font-display` headline + one-sentence summary ("**10 providers** and **39 healthy accounts** in rotation · 2 need attention"), then `StatGrid`, then "Needs attention" (danger-tinted panels with *Re-test* / *Inspect*), then everything healthy. Pages whose overview is a different kind of thing keep the headline + summary and swap the body: Quota (reset timeline + capacity cards), Request Pipelines (a "What runs, for whom" table).
 
 ### Sections
 - For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
