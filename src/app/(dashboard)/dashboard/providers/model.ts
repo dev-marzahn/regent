@@ -235,11 +235,7 @@ export function buildProviders(connections: Connection[], nodes: ProviderNode[])
       "custom",
       { name: n.name || (anthropic ? "Anthropic Compatible" : "OpenAI Compatible") },
       ["apikey"],
-      anthropic
-        ? "/providers/anthropic-m.png"
-        : n.apiType === "responses"
-          ? "/providers/oai-r.png"
-          : "/providers/oai-cc.png",
+      getProviderIconSrc(n.id, n.apiType),
       { apiType: n.apiType, baseUrl: n.baseUrl },
     );
   }
