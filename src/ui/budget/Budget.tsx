@@ -243,6 +243,7 @@ export function BudgetEditor({
         hint="Resets at 00:00 UTC (daily) or on the 1st of the month, 00:00 UTC (monthly)."
       >
         <Segmented
+          label="Period"
           value={period}
           onChange={setPeriod}
           options={[

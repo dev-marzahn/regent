@@ -112,6 +112,7 @@ export function ResetTimeline({
           </p>
         </div>
         <Segmented<`${Span}`>
+          label="Time span"
           value={`${span}` as `${Span}`}
           onChange={(v) => setSpan(Number(v) as Span)}
           options={SPANS}

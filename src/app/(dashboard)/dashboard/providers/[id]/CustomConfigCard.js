@@ -122,7 +122,7 @@ export default function CustomConfigCard({ providerId }) {
                     aria-label="Header value"
                     spellCheck={false}
                     title={overridden ? "Overridden" : row.name.trim() in builtin ? "Registry default" : ""}
-                    className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "border-warning")}
+                    className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "inset-ring-1 inset-ring-warning [--field-focus-edge:var(--warning)]")}
                   />
                   <IconButton
                     icon="delete"

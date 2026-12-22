@@ -136,8 +136,46 @@ describe("AddButton, BackButton and Segmented", () => {
       { value: "all", label: "All" },
       { value: "errors", label: "Errors" },
     ];
-    await render(h(Segmented, { value: "all", onChange, options }));
+    await render(h(Segmented, { label: "Show", value: "all", onChange, options }));
     await act(async () => host.querySelectorAll('[role="radio"]')[1].click());
     expect(onChange).toHaveBeenCalledWith("errors");
+  });
+
+  it("chooses with the arrow keys, Home and End, without moving the workbench list", async () => {
+    const onSelect = vi.fn();
+    const options = ["all", "live", "errors"].map((value) => ({ value, label: value }));
+    function Scopes() {
+      const [scope, setScope] = useState("all");
+      useListKeyboard({ order: ["a", "b"], selected: "a", onSelect });
+      return h(Segmented, { label: "Scope", value: scope, onChange: setScope, options });
+    }
+    await render(h(Scopes));
+    const segments = [...host.querySelectorAll('[role="radio"]')];
+    const chosen = () => host.querySelector('[aria-checked="true"]').textContent;
+    segments[0].focus();
+    for (const [key, expected] of [
+      ["ArrowRight", "live"],
+      ["ArrowDown", "errors"],
+      ["ArrowRight", "all"],
+      ["ArrowLeft", "errors"],
+      ["ArrowUp", "live"],
+      ["End", "errors"],
+      ["Home", "all"],
+    ]) {
+      await press(document.activeElement, key);
+      expect(chosen(), key).toBe(expected);
+      expect(document.activeElement.textContent, key).toBe(expected);
+      expect(segments.filter((segment) => segment.tabIndex === 0)).toEqual([
+        document.activeElement,
+      ]);
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("keeps one Tab stop when no segment is chosen", async () => {
+    const options = ["a", "b"].map((value) => ({ value, label: value }));
+    await render(h(Segmented, { label: "Level", value: "other", onChange: () => {}, options }));
+    const stops = [...host.querySelectorAll('[role="radio"]')].map((segment) => segment.tabIndex);
+    expect(stops).toEqual([0, -1]);
   });
 });

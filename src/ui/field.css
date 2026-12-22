@@ -3,21 +3,23 @@
     --field-fill: var(--surface-3);
     --field-ink: var(--text);
     --field-focus-edge: var(--accent);
+    --field-target: var(--target-touch);
+    --field-line-height: var(--type-body-large-touch-line-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: var(--space-8);
     width: 100%;
     min-width: 0;
-    min-height: var(--field-min-height, var(--target-touch));
+    min-height: var(--field-min-height, var(--field-target));
     padding-block: 0;
     padding-inline: var(--space-12);
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--radius-brand);
     background-color: var(--field-fill);
     color: var(--field-ink);
     font-size: var(--type-body-large-touch-size);
-    line-height: var(--type-body-large-touch-line-height);
+    line-height: var(--field-line-height);
     text-align: start;
   }
 
@@ -39,8 +41,25 @@
     color: var(--text-subtle);
   }
 
+  select.ui-field-slot {
+    padding-block: var(--field-edge, calc((var(--field-target) - var(--field-line-height)) / 2));
+  }
+
+  .ui-field-slot:is([data-waiting], :has(> option[hidden]:checked)) {
+    color: var(--text-subtle);
+    opacity: 1;
+  }
+
+  .ui-field-slot:has(> option[hidden]:checked) {
+    white-space: normal;
+  }
+
+  select.ui-field-slot > :is(option, optgroup) {
+    color: var(--text);
+  }
+
   textarea.ui-field-slot {
-    min-height: calc(var(--type-body-large-touch-line-height) * 3);
+    min-height: calc(var(--field-line-height) * 3);
     resize: vertical;
   }
 
@@ -49,7 +68,7 @@
   }
 
   .ui-search > .ui-field-slot {
-    @apply ps-11 pe-10 text-ellipsis;
+    @apply ps-11 pe-12 text-ellipsis;
   }
 
   .ui-kbd {
@@ -65,13 +84,9 @@
     }
 
     .ui-field-box {
-      min-height: var(--field-min-height, var(--target-dense));
+      --field-target: var(--target-dense);
+      --field-line-height: var(--type-body-large-dense-line-height);
       font-size: var(--type-body-large-dense-size);
-      line-height: var(--type-body-large-dense-line-height);
-    }
-
-    textarea.ui-field-slot {
-      min-height: calc(var(--type-body-large-dense-line-height) * 3);
     }
   }
 }
@@ -98,7 +113,7 @@
 
 :where(
   .ui-field-box:is(:disabled, [aria-disabled="true"]),
-  .ui-field-box:has(> .ui-field-slot:is(:disabled, [aria-disabled="true"]))
+  .ui-field-box:has(> .ui-field-slot:is(:disabled, [aria-disabled="true"]):not([data-waiting]))
 ) {
   --field-fill: var(--surface-2);
   --field-ink: var(--text);
@@ -108,14 +123,17 @@
   opacity: 1;
   pointer-events: none;
 
-  & > .ui-field-slot,
-  .fonts-loaded & > .material-symbols-outlined {
-    opacity: var(--disabled-alpha);
+  &:not(:has(> [data-waiting])) {
+    & > :not(.ui-search-end, .material-symbols-outlined),
+    .fonts-loaded & > .material-symbols-outlined,
+    & .ui-kbd {
+      opacity: var(--disabled-alpha);
+    }
   }
 }
 
 .ui-search-end {
-  @apply invisible absolute inset-y-0 end-0 grid aspect-square place-items-center opacity-0;
+  @apply invisible absolute inset-y-0 end-2 grid place-items-center opacity-0;
   @apply transition-[opacity,visibility] duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none;
 }
 
@@ -125,6 +143,11 @@
 
 .ui-field-control {
   --field-min-height: var(--target-touch);
+  --field-label-room: var(--type-body-small-touch-line-height);
+  --field-value-room: var(--type-body-large-touch-line-height);
+  --field-edge: calc(
+    (var(--field-min-height) - var(--field-label-room) - var(--field-value-room)) / 2
+  );
   position: relative;
   display: grid;
 }
@@ -143,18 +166,24 @@
 }
 
 .ui-field-control:has(.ui-field-box) .ui-field-slot {
-  padding-top: var(--type-body-small-touch-line-height);
+  padding-top: var(--field-label-room);
 }
 
+.ui-field-control:not(:focus-within) .ui-field-slot:has(> option[hidden]:checked) {
+  color: transparent;
+  white-space: nowrap;
+}
+
+.ui-field-control:has(.ui-field-box) select.ui-field-slot,
 .ui-field-control > :is(input, textarea, select).ui-field-box {
-  padding-top: calc(var(--type-body-small-touch-line-height) + var(--space-8));
+  padding-top: calc(var(--field-label-room) + var(--field-edge));
 }
 
 .ui-field-control:has(.ui-field-box) > .ui-field-label {
   position: absolute;
   z-index: 1;
   inset-inline-start: var(--space-16);
-  inset-block-start: calc((var(--field-min-height) - var(--type-body-large-touch-line-height)) / 2);
+  inset-block-start: calc((var(--field-min-height) - var(--field-value-room)) / 2);
   margin: 0;
   max-width: calc(100% - var(--space-32));
   overflow: hidden;
@@ -164,7 +193,7 @@
   color: var(--text-subtle);
   pointer-events: none;
   font-size: var(--type-body-large-touch-size);
-  line-height: var(--type-body-large-touch-line-height);
+  line-height: var(--field-value-room);
   transition:
     inset-block-start var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
     font-size var(--motion-spatial-fast-duration) var(--motion-spatial-fast-easing),
@@ -180,25 +209,18 @@
   color: var(--danger-text);
 }
 
-.ui-field:is(
-    :has(input:disabled),
-    :has(select:disabled),
-    :has(textarea:disabled),
-    :has([aria-disabled="true"])
+.ui-field:has(
+  :is(input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]):not(
+    [data-waiting]
   )
-  .ui-field-label {
-  color: var(--text);
-  opacity: var(--disabled-alpha);
-}
+) {
+  & .ui-field-label {
+    color: var(--text);
+  }
 
-.ui-field:is(
-    :has(input:disabled),
-    :has(select:disabled),
-    :has(textarea:disabled),
-    :has([aria-disabled="true"])
-  )
-  .ui-field-support {
-  opacity: var(--disabled-alpha);
+  & :is(.ui-field-label, .ui-field-support) {
+    opacity: var(--disabled-alpha);
+  }
 }
 
 .ui-field-control:not(:focus-within) .ui-field-slot::placeholder {
@@ -235,30 +257,23 @@
 .ui-field-control:is(
     :focus-within,
     :has(:is(input, textarea):not(:placeholder-shown)),
-    :has(select),
+    :has(select):not(:has(option[hidden]:checked)),
     :has(textarea.ui-field-box)
   )
   > .ui-field-label {
-  inset-block-start: var(--space-6);
+  inset-block-start: var(--field-edge);
   font-size: var(--type-body-small-touch-size);
-  line-height: var(--type-body-small-touch-line-height);
+  line-height: var(--field-label-room);
 }
 
 @media (min-width: 64rem) {
-  .ui-field-control:has(.ui-field-box) .ui-field-slot {
-    padding-top: var(--type-body-small-dense-line-height);
-  }
-
-  .ui-field-control > :is(input, textarea, select).ui-field-box {
-    padding-top: calc(var(--type-body-small-dense-line-height) + var(--space-8));
+  .ui-field-control {
+    --field-label-room: var(--type-body-small-dense-line-height);
+    --field-value-room: var(--type-body-large-dense-line-height);
   }
 
   .ui-field-control:has(.ui-field-box) > .ui-field-label {
-    inset-block-start: calc(
-      (var(--field-min-height) - var(--type-body-large-dense-line-height)) / 2
-    );
     font-size: var(--type-body-large-dense-size);
-    line-height: var(--type-body-large-dense-line-height);
   }
 
   .ui-field-label,
@@ -266,7 +281,7 @@
   .ui-field-control:is(
       :focus-within,
       :has(:is(input, textarea):not(:placeholder-shown)),
-      :has(select),
+      :has(select):not(:has(option[hidden]:checked)),
       :has(textarea.ui-field-box)
     )
     > .ui-field-label {

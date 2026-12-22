@@ -128,6 +128,7 @@ export function Notifications() {
             hint="Budget alerts and other notices are sent by email. Pick how they leave this server."
           >
             <Segmented
+              label="Email delivery"
               value={form.provider}
               onChange={(v) => setForm((f) => ({ ...f, provider: v }))}
               options={[
@@ -186,6 +187,7 @@ export function Notifications() {
                   }
                 >
                   <Segmented
+                    label="Encryption"
                     value={form.smtpTls}
                     onChange={(v) => setForm((f) => ({ ...f, smtpTls: v }))}
                     options={[

@@ -180,6 +180,7 @@ export function ComboDetail({
             </div>
             {/* Five strategies only fit a segmented control on wide screens; a select below. */}
             <Segmented<Strategy>
+              label="How it picks"
               className="hidden shrink-0 xl:block"
               value={strategy}
               onChange={(v) => void api.setSettings(combo.name, { fallbackStrategy: v })}
@@ -214,6 +215,7 @@ export function ComboDetail({
               </div>
             </div>
             <Segmented<"stay" | "back">
+              label="After a fallback"
               className="shrink-0"
               value={stick ? "stay" : "back"}
               onChange={(v) =>
@@ -287,6 +289,7 @@ export function ComboDetail({
                 </div>
               </div>
               <Segmented<SmartPolicy>
+                label="Within a conversation"
                 className="shrink-0"
                 value={policy}
                 onChange={(v) => void api.setSettings(combo.name, { smartPolicy: v })}
@@ -307,6 +310,7 @@ export function ComboDetail({
                   </div>
                 </div>
                 <Segmented<(typeof THRESHOLDS)[number]>
+                  label="Follow the router when it is"
                   className="shrink-0"
                   value={threshold}
                   onChange={(v) =>

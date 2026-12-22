@@ -19,7 +19,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { guardActivation, guardKeyActivation } from "./activation";
-import { IconButton } from "./Button";
+import { IconButton, ProgressArc } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
@@ -62,7 +62,7 @@ function FieldBox({
     <span className={cn(inputClass, className)}>
       {children}
       {isAriaInvalid(invalid) && (
-        <Icon name="error" size={18} className="shrink-0 text-danger-text" />
+        <Icon name="error" size={20} className="shrink-0 text-danger-text" />
       )}
       {trailing}
     </span>
@@ -143,7 +143,7 @@ export const Textarea = forwardRef<
   const aria = useFieldAria(rest);
   return (
     <FieldBox
-      className={cn("items-start py-[var(--space-12)]", className)}
+      className={cn("items-start py-[var(--field-edge,var(--space-12))]", className)}
       invalid={aria["aria-invalid"]}
     >
       <textarea
@@ -159,41 +159,50 @@ export const Textarea = forwardRef<
 
 export const Select = forwardRef<
   HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement> & { loading?: boolean }
->(function Select({ className, children, disabled, loading, onClick, onKeyDown, ...rest }, ref) {
+  SelectHTMLAttributes<HTMLSelectElement> & { loading?: boolean; placeholder?: string }
+>(function Select(
+  { className, children, disabled, loading, placeholder, onClick, onKeyDown, ...rest },
+  ref,
+) {
   const aria = useFieldAria(rest);
-  const hasOptions = hasSelectOptions(children);
-  const unavailable = Boolean(disabled || loading || !hasOptions);
-  const options = loading ? (
-    <option value="">Loading…</option>
-  ) : hasOptions ? (
-    children
+  const waiting = loading || !hasSelectOptions(children);
+  const unavailable = Boolean(disabled || waiting);
+  const options = waiting ? (
+    <option value="">{loading ? "Loading options" : "Nothing to choose yet"}</option>
   ) : (
-    <option value="">Nothing to choose</option>
+    <>
+      {placeholder && (
+        <option value="" hidden>
+          {placeholder}
+        </option>
+      )}
+      {children}
+    </>
   );
   return (
     <FieldBox
       className={className}
       invalid={aria["aria-invalid"]}
       trailing={
-        <Icon
-          name={loading ? "progress_activity" : "expand_more"}
-          size={18}
-          className={cn(
-            "pointer-events-none shrink-0",
-            loading && "animate-spin motion-reduce:animate-none",
-          )}
-        />
+        loading ? (
+          <ProgressArc spinning />
+        ) : (
+          <Icon name="expand_more" size={20} className="pointer-events-none" />
+        )
       }
     >
       <select
         {...rest}
         {...aria}
         ref={ref}
-        className="ui-field-slot appearance-none cursor-pointer disabled:cursor-default"
+        className={cn(
+          "ui-field-slot appearance-none cursor-pointer disabled:cursor-default",
+          waiting && "whitespace-normal",
+        )}
         disabled={unavailable}
         aria-disabled={unavailable || undefined}
         aria-busy={loading || undefined}
+        data-waiting={(waiting && !disabled) || undefined}
         onClick={guardActivation(onClick)}
         onKeyDown={guardKeyActivation(onKeyDown)}
       >
@@ -250,7 +259,12 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
             </span>
           )}
           <span className="ui-search-end" data-shown={filled || undefined}>
-            <IconButton icon="close" label="Clear search" onClick={clearAndFocus} />
+            <IconButton
+              icon="close"
+              label="Clear search"
+              disabled={rest.disabled}
+              onClick={clearAndFocus}
+            />
           </span>
         </>
       }

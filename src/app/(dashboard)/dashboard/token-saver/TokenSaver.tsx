@@ -186,12 +186,8 @@ export function TokenSaver() {
         ) : (
           <>
             <StyleRow
-              title={
-                <>
-                  Terse answers
-                  <Source href="https://github.com/JuliusBrussee/caveman">Caveman</Source>
-                </>
-              }
+              name="Terse answers"
+              source={<Source href="https://github.com/JuliusBrussee/caveman">Caveman</Source>}
               hint="Tells the model to answer in as few words as it can. About 65% fewer output tokens, up to 87%."
               enabled={!!value("cavemanEnabled")}
               onEnabled={(v) => set({ cavemanEnabled: v })}
@@ -200,12 +196,8 @@ export function TokenSaver() {
               onLevel={(id) => set({ cavemanLevel: id })}
             />
             <StyleRow
-              title={
-                <>
-                  Minimal code
-                  <Source href="https://github.com/DietrichGebert/ponytail">Ponytail</Source>
-                </>
-              }
+              name="Minimal code"
+              source={<Source href="https://github.com/DietrichGebert/ponytail">Ponytail</Source>}
               hint="Tells the model to write the least code that works: reuse what exists, skip what isn't needed yet, delete rather than add."
               enabled={!!value("ponytailEnabled")}
               onEnabled={(v) => set({ ponytailEnabled: v })}
@@ -308,7 +300,8 @@ function CustomPrompt({
 }
 
 function StyleRow({
-  title,
+  name,
+  source,
   hint,
   enabled,
   onEnabled,
@@ -316,7 +309,8 @@ function StyleRow({
   level,
   onLevel,
 }: {
-  title: ReactNode;
+  name: string;
+  source: ReactNode;
   hint: string;
   enabled: boolean;
   onEnabled: (v: boolean) => void;
@@ -324,24 +318,30 @@ function StyleRow({
   level: string;
   onLevel: (id: string) => void;
 }) {
-  const label = typeof title === "string" ? title : "Enabled";
-  // Segmented holds up to 4; the Chinese variants get their own row.
-  const groups = [levels.filter((l) => !l.wenyan), levels.filter((l) => l.wenyan)].filter(
-    (g) => g.length,
+  const groups = [
+    { label: `${name} level`, levels: levels.filter((l) => !l.wenyan) },
+    { label: `${name} level, Chinese`, levels: levels.filter((l) => l.wenyan) },
+  ].filter((g) => g.levels.length);
+  const title = (
+    <>
+      {name}
+      {source}
+    </>
   );
   return (
     <div>
       <SettingRow title={title} hint={hint}>
-        <Switch label={label} checked={enabled} onChange={onEnabled} />
+        <Switch label={name} checked={enabled} onChange={onEnabled} />
       </SettingRow>
       {enabled && (
         <div className="-mt-1 space-y-1.5 pb-4">
-          {groups.map((g, i) => (
+          {groups.map((g) => (
             <Segmented
-              key={i}
+              key={g.label}
+              label={g.label}
               value={level}
               onChange={onLevel}
-              options={g.map((l) => ({ value: l.id, label: l.label }))}
+              options={g.levels.map((l) => ({ value: l.id, label: l.label }))}
               className="w-full max-w-sm"
             />
           ))}

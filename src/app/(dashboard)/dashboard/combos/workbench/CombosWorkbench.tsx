@@ -105,6 +105,7 @@ export function CombosWorkbench() {
               </Button>
             </div>
             <Segmented<Scope>
+              label="Show combos"
               value={scope}
               onChange={setScope}
               options={[

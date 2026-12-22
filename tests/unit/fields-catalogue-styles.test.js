@@ -1,7 +1,10 @@
-import React from "react";
+import React, { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { Field, Input, inputClass, Select, Textarea } from "@/ui/Field";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import CustomConfigCard from "@/app/(dashboard)/dashboard/providers/[id]/CustomConfigCard";
+import { Button } from "@/ui/Button";
+import { Field, Input, inputClass, SearchInput, Select, Textarea } from "@/ui/Field";
+import { mountHappyDom } from "./helpers/happyDom.js";
 import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
@@ -33,6 +36,24 @@ async function openFields(children, { viewport = PHONE, reducedMotion = "reduce"
     extraCss: ICON_STUB,
     contextOptions: { viewport, reducedMotion },
   });
+}
+
+async function customConfigMarkup() {
+  const dom = mountHappyDom();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      builtinHeaders: { "X-Client": "regent", "X-Region": "eu" },
+      headers: { "X-Client": "custom" },
+    }),
+  );
+  try {
+    await act(async () => dom.root.render(h(CustomConfigCard, { providerId: "demo" })));
+    await act(async () => dom.container.querySelector("button").click());
+    return dom.container.innerHTML;
+  } finally {
+    vi.unstubAllGlobals();
+    await dom.cleanup();
+  }
 }
 
 const computed = (page, selector, property, pseudo) =>
@@ -129,7 +150,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await page.context().close();
   });
 
-  it("dims a disabled, loading or empty field once", async () => {
+  it("dims a disabled field once", async () => {
     const page = await openFields([
       h(
         Field,
@@ -137,37 +158,184 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
         h(Input, { id: "input", disabled: true, defaultValue: "fixed" }),
       ),
       h(Textarea, { key: "textarea", id: "textarea", disabled: true }),
-      h(Select, { key: "loading", id: "loading", loading: true }),
-      h(Select, { key: "empty", id: "empty" }),
+      h(Select, { key: "select", id: "select", disabled: true }, h("option", null, "One")),
+      h(SearchInput, {
+        key: "search",
+        id: "search",
+        disabled: true,
+        value: "",
+        onChange: () => {},
+        shortcut: "/",
+      }),
       h("input", { key: "bare", id: "bare", className: inputClass, disabled: true }),
     ]);
     const disabledAlpha = await opacity(page, "--disabled-alpha");
     const disabledFill = await color(page, "--surface-2");
 
-    for (const id of ["input", "textarea", "loading", "empty"]) {
+    for (const id of ["input", "textarea", "select", "search"]) {
       expect(await computed(page, box(id), "opacity"), id).toBe("1");
       expect(await computed(page, `#${id}`, "opacity"), id).toBe(disabledAlpha);
       expect(await computed(page, box(id), "background-color"), id).toBe(disabledFill);
       expect(await computed(page, box(id), "pointer-events"), id).toBe("none");
     }
-    for (const id of ["loading", "empty"]) {
-      expect(await computed(page, `#${id} + .material-symbols-outlined`, "opacity"), id).toBe(
-        disabledAlpha,
-      );
+    for (const faded of [
+      "#select + .material-symbols-outlined",
+      `${box("search")} kbd`,
+      label("input"),
+      ".ui-field-support",
+      "#bare",
+    ]) {
+      expect(await computed(page, faded, "opacity"), faded).toBe(disabledAlpha);
     }
-    expect(await computed(page, label("input"), "opacity")).toBe(disabledAlpha);
-    expect(await computed(page, ".ui-field-support", "opacity")).toBe(disabledAlpha);
-    expect(await computed(page, "#bare", "opacity")).toBe(disabledAlpha);
     await page.context().close();
   });
 
-  it("lets a caller's utilities set width, display, border, padding, alignment and type", async () => {
+  it("keeps a loading or empty Select's fill and full-strength mark, with a subtle value", async () => {
+    const page = await openFields([
+      h(
+        Field,
+        { key: "loading", label: "Region" },
+        h(Select, { id: "loading", loading: true }, h("option", { value: "eu" }, "Europe")),
+      ),
+      h(Field, { key: "empty", label: "Region" }, h(Select, { id: "empty" })),
+    ]);
+    const subtle = await color(page, "--text-subtle");
+    for (const [id, text] of [
+      ["loading", "Loading options"],
+      ["empty", "Nothing to choose yet"],
+    ]) {
+      expect(await page.locator(`#${id} option:checked`).textContent()).toBe(text);
+      expect(await computed(page, box(id), "background-color"), id).toBe(
+        await color(page, "--surface-3"),
+      );
+      expect(await computed(page, `#${id}`, "color"), id).toBe(subtle);
+      for (const part of [`#${id}`, `#${id} + *`, label(id)]) {
+        expect(await computed(page, part, "opacity"), part).toBe("1");
+      }
+    }
+    await page.context().close();
+  });
+
+  it("rests an unset Select's label like an empty Input's and shows the whole placeholder on focus", async () => {
+    const page = await openFields(
+      h("div", { style: { width: 155 } }, [
+        h(Field, { key: "input", label: "Alias" }, h(Input, { id: "input" })),
+        h(
+          Field,
+          { key: "region", label: "Region" },
+          h(
+            Select,
+            { id: "region", placeholder: "Choose a region", defaultValue: "" },
+            h("option", { value: "eu" }, "Europe"),
+          ),
+        ),
+      ]),
+    );
+    const top = (id) => px(page, label(id), "inset-block-start");
+    const height = (id) => px(page, box(id), "height");
+    const resting = await top("input");
+    const oneLine = await height("input");
+    expect(await top("region")).toBe(resting);
+    expect(await height("region")).toBe(oneLine);
+    expect(await computed(page, "#region", "color")).toBe("rgba(0, 0, 0, 0)");
+
+    await page.focus("#region");
+    expect(await top("region")).toBeLessThan(resting);
+    expect(await computed(page, "#region", "color")).toBe(await color(page, "--text-subtle"));
+    expect(await height("region")).toBe(oneLine + (await px(page, "#region", "line-height")));
+
+    await page.selectOption("#region", "eu");
+    expect(await height("region")).toBe(oneLine);
+    await page.evaluate(() => document.activeElement.blur());
+    expect(await top("region")).toBeLessThan(resting);
+    expect(await computed(page, "#region", "color")).toBe(await color(page, "--text"));
+    await page.context().close();
+  });
+
+  it("wraps a narrow Select's waiting text clear of its label and keeps a long chosen value on one line", async () => {
+    const chosen = h("option", { value: "key" }, "Production key for the billing team");
+    const page = await openFields(
+      h("div", { style: { width: 155 } }, [
+        h(Field, { key: "empty", label: "Region" }, h(Select, { id: "empty" })),
+        h(Select, { key: "bare-empty", id: "bare-empty" }),
+        h(Select, { key: "disabled-empty", id: "disabled-empty", disabled: true }),
+        h(Field, { key: "chosen", label: "API key" }, h(Select, { id: "chosen" }, chosen)),
+        h(Select, { key: "bare-chosen", id: "bare-chosen" }, chosen),
+        h(Field, { key: "input", label: "Alias" }, h(Input, { id: "input" })),
+        h(Input, { key: "bare-input", id: "bare-input" }),
+      ]),
+    );
+    const height = (id) => px(page, box(id), "height");
+    for (const viewport of [PHONE, DESKTOP]) {
+      await page.setViewportSize(viewport);
+      const line = await px(page, "#empty", "line-height");
+      const labelBottom =
+        (await px(page, label("empty"), "inset-block-start")) +
+        (await px(page, label("empty"), "height"));
+      expect(await px(page, "#empty", "padding-top")).toBeGreaterThanOrEqual(labelBottom);
+      expect(await height("empty")).toBe((await height("input")) + line);
+      expect(await height("bare-empty")).toBe((await height("bare-input")) + line);
+      expect(await height("disabled-empty")).toBe(await height("bare-empty"));
+      expect(await height("chosen")).toBe(await height("input"));
+      expect(await height("bare-chosen")).toBe(await height("bare-input"));
+    }
+    await page.context().close();
+  });
+
+  it("starts a value under its label, level with it, at both densities", async () => {
+    const page = await openFields([
+      h(Field, { key: "input", label: "Alias" }, h(Input, { id: "input", defaultValue: "a" })),
+      h(Field, { key: "notes", label: "Notes" }, h(Textarea, { id: "notes", defaultValue: "a" })),
+    ]);
+    for (const viewport of [PHONE, DESKTOP]) {
+      await page.setViewportSize(viewport);
+      for (const id of ["input", "notes"]) {
+        const { raised, control } = await page.evaluate(
+          ([label, id]) => {
+            const rect = (el) => el.getBoundingClientRect().toJSON();
+            return {
+              raised: rect(document.querySelector(label)),
+              control: rect(document.getElementById(id)),
+            };
+          },
+          [label(id), id],
+        );
+        expect(control.left, id).toBe(raised.left);
+        if (id === "notes") {
+          expect(control.top + (await px(page, "#notes", "padding-top"))).toBe(raised.bottom);
+        }
+      }
+    }
+    await page.context().close();
+  });
+
+  it("stops the loading arcs under reduced motion", async () => {
+    const arcs = async (reducedMotion) => {
+      const page = await openFields(
+        [
+          h(Select, { key: "select", id: "select", loading: true }),
+          h(Button, { key: "button", id: "button", loading: true }, "Save"),
+        ],
+        { reducedMotion },
+      );
+      const names = [
+        await computed(page, "#select + *", "animation-name"),
+        await computed(page, "#button .ui-busy-indicator > *", "animation-name"),
+      ];
+      await page.context().close();
+      return names;
+    };
+    expect(await arcs("no-preference")).toEqual(["spin", "spin"]);
+    expect(await arcs("reduce")).toEqual(["none", "none"]);
+  });
+
+  it("lets a caller's utilities set width, display, padding, alignment and type", async () => {
     const callers = [
       h(Select, { key: "select", id: "select", className: "w-full sm:w-44 xl:hidden" }),
       h("input", {
         key: "bare",
         id: "bare",
-        className: `${inputClass} w-44 border-warning font-mono text-xs`,
+        className: `${inputClass} w-44 font-mono text-xs`,
       }),
       h(Input, { key: "price", id: "price", className: "px-2 text-right" }),
       h(Input, { key: "mono", id: "mono", mono: true }),
@@ -177,8 +345,6 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
 
     expect(await px(page, box("select"), "width")).toBe(176);
     expect(await px(page, "#bare", "width")).toBe(176);
-    expect(await computed(page, "#bare", "border-top-color")).toBe(await color(page, "--warning"));
-    expect(await computed(page, "#bare", "border-top-width")).toBe("1px");
     expect(await computed(page, "#bare", "font-size")).toBe("12px");
     expect(await computed(page, box("price"), "padding-left")).toBe("8px");
     expect(await computed(page, "#price", "text-align")).toBe("right");
@@ -188,6 +354,23 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
 
     await page.setViewportSize(DESKTOP);
     expect(await computed(page, box("select"), "display")).toBe("none");
+    await page.context().close();
+  });
+
+  it("edges an overridden custom header in warning, at rest and under focus, and no other", async () => {
+    const page = await openFields(
+      h("div", { dangerouslySetInnerHTML: { __html: await customConfigMarkup() } }),
+    );
+    const warning = await color(page, "--warning");
+    const edge = (selector) => computed(page, selector, "box-shadow");
+    const overridden = 'input[title="Overridden"]';
+    const untouched = 'input[title="Registry default"]';
+
+    expect(await edge(overridden)).toContain(warning);
+    expect(await edge(untouched)).not.toContain(warning);
+    await page.focus(overridden);
+    expect(await edge(overridden)).toContain(warning);
+    expect(await edge(overridden)).not.toContain(await color(page, "--accent"));
     await page.context().close();
   });
 
@@ -233,7 +416,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await page.context().close();
   });
 
-  it("keeps a Select's label raised on an empty option and the dense height for unlabelled fields only", async () => {
+  it("keeps a Select's label raised on an option with an empty value and the dense height for unlabelled fields only", async () => {
     const page = await openFields(
       [
         h(
@@ -242,7 +425,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
           h(
             Select,
             { id: "region", defaultValue: "" },
-            h("option", { value: "" }, "Choose…"),
+            h("option", { value: "" }, "Auto-detect"),
             h("option", { value: "ap", disabled: true }, "APAC"),
           ),
         ),
@@ -258,7 +441,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     const size = async (name) =>
       Number.parseFloat(await resolved(page, "min-height", `var(${name})`));
 
-    expect(await px(page, label("region"), "inset-block-start")).toBe(await size("--space-6"));
+    expect(await px(page, label("region"), "inset-block-start")).toBe(await size("--space-8"));
     expect(await computed(page, box("region"), "pointer-events")).toBe("auto");
     expect(await height(box("region"))).toBeGreaterThanOrEqual(await size("--target-touch"));
     expect(await height(box("bare"))).toBe(await size("--target-dense"));

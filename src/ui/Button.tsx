@@ -9,8 +9,6 @@ const BASE =
   "ui-button ui-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent font-medium";
 const HIT =
   "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
-const ARC =
-  "size-[var(--icon-inline)] rounded-pill border-[length:var(--icon-stroke)] border-current border-e-transparent";
 const CENTER_IDLE =
   "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
 const SHIFT_IDLE =
@@ -78,6 +76,18 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
 }
 
+export function ProgressArc({ spinning }: { spinning: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "size-[var(--icon-inline)] shrink-0 rounded-pill border-[length:var(--icon-stroke)] border-current border-e-transparent",
+        spinning && "animate-spin motion-reduce:animate-none",
+      )}
+    />
+  );
+}
+
 function BusySlot({
   busy,
   className,
@@ -93,20 +103,29 @@ function BusySlot({
         {children}
       </span>
       <span aria-hidden className="ui-busy-indicator">
-        <span className={cn(ARC, busy && "animate-spin motion-reduce:animate-none")} />
+        <ProgressArc spinning={busy} />
       </span>
     </span>
   );
 }
 
-function resolveSlot(
-  hasLabel: boolean,
-  hasChip: boolean,
-  name: string | undefined,
-  spec: (typeof BUTTON_SIZES)[ButtonSize],
-  disabled: boolean | undefined,
-  children: ReactNode,
-) {
+function resolveSlot({
+  hasLabel,
+  hasChip,
+  name,
+  iconSize,
+  chipClass,
+  disabled,
+  children,
+}: {
+  hasLabel: boolean;
+  hasChip: boolean;
+  name?: string;
+  iconSize: number;
+  chipClass: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   if (!hasLabel) {
     return {
       kind: "iconOnly" as const,
@@ -114,7 +133,7 @@ function resolveSlot(
       content: (
         <>
           {children}
-          {name && <Icon name={name} size={spec.icon} />}
+          {name && <Icon name={name} size={iconSize} />}
         </>
       ),
     };
@@ -122,15 +141,15 @@ function resolveSlot(
   if (hasChip) {
     return {
       kind: "chip" as const,
-      className: cn("rounded-pill", spec.chip, !disabled && "bg-accent-chip"),
-      content: <Icon name={name ?? "arrow_forward"} size={spec.icon - 4} />,
+      className: cn("rounded-pill", chipClass, !disabled && "bg-accent-chip"),
+      content: <Icon name={name ?? "arrow_forward"} size={iconSize - 4} />,
     };
   }
   if (name) {
     return {
       kind: "icon" as const,
       className: undefined,
-      content: <Icon name={name} size={spec.icon} />,
+      content: <Icon name={name} size={iconSize} />,
     };
   }
   return {
@@ -144,6 +163,7 @@ function ButtonBase({
   iconPosition,
   variant = "secondary",
   size = "sm",
+  iconSize = BUTTON_SIZES[size].icon,
   shape = "round",
   icon,
   trailingIcon,
@@ -154,12 +174,21 @@ function ButtonBase({
   children,
   type = "button",
   ...rest
-}: ButtonProps & { iconPosition: "start" | "end" }) {
+}: ButtonProps & { iconPosition: "start" | "end"; iconSize?: number }) {
   const spec = BUTTON_SIZES[size];
   const hasLabel = !iconOnly && !!children;
   const hasChip = hasLabel && variant === "primary";
   const busy = Boolean(loading);
-  const slot = resolveSlot(hasLabel, hasChip, icon ?? trailingIcon, spec, disabled, children);
+  const name = icon ?? trailingIcon;
+  const slot = resolveSlot({
+    hasLabel,
+    hasChip,
+    name,
+    iconSize,
+    chipClass: spec.chip,
+    disabled,
+    children,
+  });
   const square = shape === "square" && "ui-button-square";
   const sCls = cn(BASE, VARIANTS[variant], spec.cls, square, hasChip && spec.pad);
   const label =
@@ -243,9 +272,12 @@ export function AddButton({ size = "S", className, children, ...rest }: AddButto
       size={ADD_SIZES[size]}
       icon="add"
       iconPosition="start"
-      className={cn("ui-button-add w-full justify-start border-dashed", className)}
+      className={cn(
+        "ui-button-add w-full justify-start border-dashed text-start whitespace-normal",
+        className,
+      )}
     >
-      <span className="min-w-0 truncate">{children}</span>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </ButtonBase>
   );
 }
@@ -264,6 +296,7 @@ export function BackButton({ destination, iconOnly, ...rest }: BackButtonProps) 
       variant="ghost"
       size="md"
       icon="arrow_back"
+      iconSize={16}
       iconPosition="start"
       aria-label={label}
     >

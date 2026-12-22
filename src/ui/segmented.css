@@ -16,6 +16,14 @@
   @apply min-h-(--ui-target) min-w-(--ui-target) flex-auto px-3 font-medium whitespace-nowrap text-text-muted aria-checked:text-text;
 }
 
+.ui-segmented:has(> [aria-disabled="true"]) {
+  opacity: var(--disabled-alpha);
+}
+
+.ui-segment-track[aria-disabled="true"] > .ui-segment:disabled {
+  opacity: 1;
+}
+
 .ui-segment-tab {
   @apply absolute inset-y-(--segment-inset) left-0 w-(--tab-width) rounded-(--segment-radius) bg-container-bright;
   @apply transition-[translate,width,border-radius] duration-(--motion-spatial-fast-duration) ease-spatial-fast motion-reduce:transition-none;

@@ -49,6 +49,8 @@
   .ui-button-add {
     --ui-rest-radius: var(--radius-brand);
     --ui-press-radius: var(--ui-rest-radius);
+    height: auto;
+    min-height: var(--ui-btn-h);
   }
 
   .ui-button-add.ui-button-lg {

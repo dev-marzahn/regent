@@ -171,6 +171,7 @@ export function ConsoleLog() {
             className="min-w-0 flex-1 self-center sm:w-56"
           />
           <Segmented<Filter>
+            label="Show lines"
             value={filter}
             onChange={setFilter}
             options={[

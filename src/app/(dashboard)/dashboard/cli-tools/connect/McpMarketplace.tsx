@@ -214,6 +214,7 @@ export function McpMarketplace({
           aria-label="Search MCP servers"
         />
         <Segmented<Filter>
+          label="Show MCP servers"
           value={filter}
           onChange={setFilter}
           options={[

@@ -10,7 +10,7 @@ const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { AddButton } from "${ROOT}/src/ui/Button.tsx";
   import { Dialog } from "${ROOT}/src/ui/Dialog.tsx";
-  import { SearchInput } from "${ROOT}/src/ui/Field.tsx";
+  import { Field, SearchInput } from "${ROOT}/src/ui/Field.tsx";
   import { Segmented } from "${ROOT}/src/ui/Segmented.tsx";
 
   const options = ["Day", "Last seven days", "Month", "Quarter", "Everything so far"].map(
@@ -28,10 +28,21 @@ const HARNESS = `
     );
     return (
       <div className="p-4" style={{ width: 300 }}>
-        <Segmented value={period} onChange={setPeriod} options={options} />
+        <Segmented label="Period" value={period} onChange={setPeriod} options={options} />
         {search}
         <AddButton>Add</AddButton>
         <AddButton size="M">Add</AddButton>
+        <AddButton size="M">Add another provider account to this pool</AddButton>
+        <Field label="Resets">
+          <Segmented
+            label="Resets"
+            disabled
+            value="Daily"
+            onChange={() => {}}
+            options={["Daily", "Monthly"].map((label) => ({ value: label, label }))}
+          />
+        </Field>
+        <SearchInput disabled aria-label="Locked" value="gpt" onChange={() => {}} />
         <Dialog open={picking} onClose={() => setPicking(false)} title="Pick a model">
           {search}
         </Dialog>
@@ -156,7 +167,7 @@ describe("Catalogue controls in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
 
   it("fades Clear in with a value and out without, and takes it off the tab order when empty", async () => {
     const page = await openDemo();
-    const clear = page.locator('[aria-label="Clear search"]');
+    const clear = page.locator('[aria-label="Clear search"]:enabled');
     expect(await clear.isVisible()).toBe(false);
     await page.fill("input", "gpt");
     expect(await settledMotions(page)).toContain("ui-search-end opacity");
@@ -199,6 +210,49 @@ describe("Catalogue controls in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     const { tab, selected, view } = await geometry(page);
     expect(tab).toEqual(selected);
     expect(selected.right).toBeLessThanOrEqual(view.right);
+    await page.context().close();
+  });
+
+  it("announces a Segmented and its segments by name, also inside a Field, and fades it whole when disabled", async () => {
+    const page = await openDemo("reduce");
+    const resets = page.getByRole("radiogroup", { name: "Resets", exact: true });
+    const daily = resets.getByRole("radio", { name: "Daily", exact: true });
+    expect(await daily.isDisabled()).toBe(true);
+    const opacities = await daily.evaluate((segment) => {
+      const track = segment.closest(".ui-segmented");
+      return [track, segment].map((el) => getComputedStyle(el).opacity);
+    });
+    expect(Number(opacities[0])).toBeLessThan(1);
+    expect(opacities[1]).toBe("1");
+    await page.context().close();
+  });
+
+  it("skips Clear and fades it once in a disabled search", async () => {
+    const page = await openDemo("reduce");
+    const clear = page.locator('.ui-search:has([aria-label="Locked"]) button');
+    expect(await clear.isVisible()).toBe(true);
+    expect(await clear.isDisabled()).toBe(true);
+    const inherited = await clear.evaluate((button) => [
+      getComputedStyle(button).opacity,
+      getComputedStyle(button.closest(".ui-search-end")).opacity,
+    ]);
+    expect(inherited).toEqual(["1", "1"]);
+    await page.context().close();
+  });
+
+  it("wraps AddButton's long label inside the button", async () => {
+    const page = await openDemo("reduce");
+    const { oneLine, wrapped, clipped } = await page.evaluate(() => {
+      const [, short, long] = document.querySelectorAll(".ui-button-add");
+      const label = long.querySelector(".wrap-anywhere");
+      return {
+        oneLine: short.querySelector(".wrap-anywhere").offsetHeight,
+        wrapped: label.offsetHeight,
+        clipped: label.offsetHeight > long.clientHeight || label.scrollWidth > label.clientWidth,
+      };
+    });
+    expect(wrapped).toBeGreaterThan(oneLine);
+    expect(clipped).toBe(false);
     await page.context().close();
   });
 

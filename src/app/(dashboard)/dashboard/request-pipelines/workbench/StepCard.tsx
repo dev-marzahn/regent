@@ -147,7 +147,6 @@ export function StepCard({
               min={0}
               value={s.depth ?? ""}
               aria-invalid={s.depth == null}
-              className={cn(s.depth == null && "border-danger focus:border-danger")}
               onChange={(e) =>
                 set({
                   depth:

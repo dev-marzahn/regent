@@ -279,6 +279,7 @@ export function Pxpipe() {
         <div className="flex flex-wrap items-center gap-2">
           <SectionTitle icon="savings" title="Token savings (estimated)" />
           <Segmented
+            label="Token savings period"
             value={windowId}
             onChange={setWindowId}
             options={WINDOWS}
