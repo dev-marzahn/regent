@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Dialog,
-  EmptyState,
   Icon,
   ListGroup,
+  ListMessage,
   ListRow,
   ListSkeleton,
+  NoMatches,
   Note,
   SearchInput,
   Segmented,
@@ -227,11 +228,15 @@ export function McpMarketplace({
       {error && <Note tone="danger">{error}</Note>}
       {loading ? (
         <ListSkeleton rows={6} />
+      ) : servers.length === 0 ? (
+        !error && <ListMessage>The registry has no servers right now.</ListMessage>
       ) : filtered.length === 0 ? (
-        servers.length === 0 && !error ? (
-          <EmptyState icon="storefront">The registry has no servers right now.</EmptyState>
+        search.trim() ? (
+          <NoMatches query={search} />
         ) : (
-          <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">No servers match the filter.</p>
+          <ListMessage>
+            {filter === "oauth" ? "No servers need OAuth." : "No servers work without sign-in."}
+          </ListMessage>
         )
       ) : (
         <div className="-mx-2.5">

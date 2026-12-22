@@ -15,7 +15,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -1598,8 +1598,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           </div>
 
           {connections.length === 0 ? (
-            <EmptyState icon={isOAuth ? "lock" : "key"}>
-              Not connected yet.{hasDualAuthModes ? ` Choose ${oauthConnectionLabel} or ${apiKeyConnectionLabel}.` : ""}
+            <EmptyState variant="empty" icon={isOAuth ? "lock" : "key"} title="Not connected yet">
+              {hasDualAuthModes && `Choose ${oauthConnectionLabel} or ${apiKeyConnectionLabel}.`}
             </EmptyState>
           ) : (
             <>
@@ -1610,7 +1610,9 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                   {oneByOneSummary.failed > 0 && <span className="tabular-nums text-danger-text">{oneByOneSummary.failed} failed</span>}
                   {oneByOneSummary.stopped && <span className="text-warning-text">stopped</span>}
                   {oneByOneRunning && oneByOneCurrentConnectionId && (
-                    <span className="truncate">now: {connections.find((conn) => conn.id === oneByOneCurrentConnectionId)?.name || oneByOneCurrentConnectionId}</span>
+                    <div className="min-w-0 wrap-anywhere">
+                      <RunningLine verb="Testing">{connections.find((conn) => conn.id === oneByOneCurrentConnectionId)?.name || oneByOneCurrentConnectionId}</RunningLine>
+                    </div>
                   )}
                 </div>
               )}

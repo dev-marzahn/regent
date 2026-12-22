@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
+  AddButton,
   Button,
   CodeBlock,
   CopyButton,
+  EmptyState,
   Eyebrow,
   Field,
   IconButton,
@@ -299,14 +301,20 @@ export function MediaComboDetail({
           <h2 className="text-[13px] font-medium">
             Providers <span className="text-text-subtle">{models.length}</span>
           </h2>
-          <Button icon="add" onClick={() => setPicker(true)}>
-            Add provider
-          </Button>
+          {models.length > 0 && (
+            <Button icon="add" onClick={() => setPicker(true)}>
+              Add provider
+            </Button>
+          )}
         </div>
         {models.length === 0 ? (
-          <Panel className="p-6 text-center text-[13px] text-text-muted">
-            No providers yet. Add the ones this combo should use.
-          </Panel>
+          <EmptyState
+            variant="empty"
+            title="No providers yet"
+            action={<AddButton onClick={() => setPicker(true)}>Add provider</AddButton>}
+          >
+            Add the ones this combo should use.
+          </EmptyState>
         ) : (
           <ol className="space-y-2">
             {models.map((entry, i) => {

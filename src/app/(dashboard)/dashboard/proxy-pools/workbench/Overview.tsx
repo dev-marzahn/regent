@@ -7,6 +7,7 @@ import {
   updateProxyPoolSelection,
 } from "@/shared/utils/proxyPoolSelection";
 import {
+  AddButton,
   Button,
   Checkbox,
   EmptyState,
@@ -63,6 +64,11 @@ export function Overview({
     setPicked([]);
     anchorRef.current = null;
   };
+  const showOnly = (next: StatusFilter) => {
+    if (busy) return;
+    setFilter(next);
+    clear();
+  };
   /** Shift+click extends from the last clicked row, selecting or clearing the whole range. */
   const toggle = (id: string, checked: boolean, shiftKey: boolean) => {
     const anchorId = anchorRef.current;
@@ -81,25 +87,29 @@ export function Overview({
       <header>
         <h1 className="font-display text-3xl tracking-tight">Proxy Pools</h1>
         <p className="mt-1 max-w-2xl text-[13px] text-text-muted">
-          <b className="font-medium text-text">
-            {active} active {active === 1 ? "proxy" : "proxies"}
-          </b>{" "}
-          of {list.length}, used by <b className="font-medium text-text">{bound} connections</b>
-          {failing ? ` · ${failing} unreachable` : ""}. Assign a pool to a connection on its
-          provider page.
+          {api.pools ? (
+            <>
+              <b className="font-medium text-text">
+                {active} active {active === 1 ? "proxy" : "proxies"}
+              </b>{" "}
+              of {list.length}, used by <b className="font-medium text-text">{bound} connections</b>
+              {failing ? ` · ${failing} unreachable` : ""}. Assign a pool to a connection on its
+              provider page.
+            </>
+          ) : (
+            "Loading proxy pools…"
+          )}
         </p>
       </header>
 
-      {list.length === 0 ? (
+      {!api.pools ? null : list.length === 0 ? (
         <EmptyState
+          variant="empty"
           icon="lan"
-          action={
-            <Button variant="primary" icon="add" onClick={onAdd}>
-              Add proxy pool
-            </Button>
-          }
+          title="No proxy pools yet"
+          action={<AddButton onClick={onAdd}>Add proxy pool</AddButton>}
         >
-          Create a proxy pool entry, then assign it to connections.
+          Add one, then assign it to connections.
         </EmptyState>
       ) : (
         <>
@@ -182,11 +192,7 @@ export function Overview({
               <Segmented
                 label="Show proxy pools"
                 value={filter}
-                onChange={(v) => {
-                  if (busy) return;
-                  setFilter(v);
-                  clear();
-                }}
+                onChange={showOnly}
                 options={FILTERS}
                 className="w-full sm:w-64"
               />
@@ -197,9 +203,17 @@ export function Overview({
             </div>
             <Panel className="divide-y divide-border">
               {visible.length === 0 ? (
-                <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
-                  No proxy pools match this status.
-                </p>
+                <EmptyState
+                  variant="filtered"
+                  title={`No ${filter} proxy pools`}
+                  action={
+                    <Button variant="tonal" disabled={busy} onClick={() => showOnly("all")}>
+                      Clear filter
+                    </Button>
+                  }
+                >
+                  Showing {filter} pools only.
+                </EmptyState>
               ) : (
                 <>
                   <Checkbox
