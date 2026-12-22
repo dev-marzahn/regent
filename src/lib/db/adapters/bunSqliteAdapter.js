@@ -51,7 +51,7 @@ export async function createBunSqliteAdapter(filePath) {
     transaction(fn) {
       // bun:sqlite has db.transaction() API (similar to better-sqlite3)
       const tx = db.transaction(fn);
-      return tx();
+      return tx.immediate();
     },
     checkpoint() { try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch {} },
     close() {
