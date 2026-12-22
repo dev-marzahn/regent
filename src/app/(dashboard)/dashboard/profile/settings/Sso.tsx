@@ -3,12 +3,11 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Button, CopyButton, Field, Input, Segmented } from "@/ui";
 import { inputClass } from "@/ui";
-import { Note, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import { ResultNote, SettingRow, SettingRowSkeleton, SettingsSection, type Result } from "@/ui";
 import { notify, type Settings, type SettingsApi } from "./useSettings";
 
 type Mode = "password" | "both" | "sso";
 type Kind = "saml" | "oidc";
-type Msg = { tone: "success" | "danger"; text: string } | null;
 
 const noop = () => () => {};
 const modeOf = (m?: string): Mode =>
@@ -81,7 +80,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
   });
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState<null | "save" | "test">(null);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [msg, setMsg] = useState<Result | null>(null);
   const metaFile = useRef<HTMLInputElement>(null);
 
   const savedMode = modeOf(s.authMode);
@@ -367,7 +366,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
           Save
         </Button>
         {dirty && !msg && <span className="text-[12px] text-text-subtle">Unsaved changes</span>}
-        {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+        <ResultNote result={msg} />
       </div>
     </>
   );

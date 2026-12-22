@@ -1,19 +1,17 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
-type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "info" | "solid-danger";
-
-const TONES: Record<Tone, string> = {
-  neutral: "bg-surface-2 text-text-muted",
-  accent: "bg-accent-soft text-accent-text",
-  success: "bg-success/12 text-success-text",
-  warning: "bg-warning/12 text-warning-text",
-  danger: "bg-danger/10 text-danger-text",
-  info: "bg-info/12 text-info-text",
-  "solid-danger": "bg-danger text-white dark:bg-danger-text dark:text-bg",
+const TONES = {
+  neutral: "text-text-muted",
+  accent: "text-accent-text",
+  success: "text-success-text",
+  warning: "text-warning-text",
+  danger: "text-danger-text",
+  info: "text-info-text",
+  paused: "text-paused-text",
+  "solid-danger": "bg-danger text-on-danger",
 };
 
-/** Small label. Use `mono` for codes (429, AUTH, model ids). */
 export function Tag({
   tone = "neutral",
   mono,
@@ -21,7 +19,7 @@ export function Tag({
   className,
   title,
 }: {
-  tone?: Tone;
+  tone?: keyof typeof TONES;
   mono?: boolean;
   children: ReactNode;
   className?: string;
@@ -31,8 +29,8 @@ export function Tag({
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-px text-[10px] font-medium",
-        mono && "font-mono font-semibold",
+        "cf-tag inline-flex shrink-0 items-center gap-(--space-4) whitespace-nowrap rounded-tag bg-surface-2 px-(--space-8) py-(--space-2) text-label-small",
+        mono && "font-mono tabular-nums",
         TONES[tone],
         className,
       )}

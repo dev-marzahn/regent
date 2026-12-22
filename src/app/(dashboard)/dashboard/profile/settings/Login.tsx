@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { Button, Field, Input, Switch } from "@/ui";
 import { ConfirmDialog, Dialog } from "@/ui";
-import { Note, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import {
+  Note,
+  ResultNote,
+  SettingRow,
+  SettingRowSkeleton,
+  SettingsSection,
+  type Result,
+} from "@/ui";
 import { notify, type SettingsApi } from "./useSettings";
 
 export function Login({ api }: { api: SettingsApi }) {
@@ -119,7 +126,7 @@ function TurnOffWithPassword({
 function PasswordForm({ api }: { api: SettingsApi }) {
   const has = !!api.settings?.hasPassword;
   const [f, setF] = useState({ current: "", next: "", again: "" });
-  const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  const [msg, setMsg] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const mismatch = !!f.again && f.next !== f.again;
 
@@ -199,7 +206,7 @@ function PasswordForm({ api }: { api: SettingsApi }) {
           >
             {has ? "Change password" : "Set password"}
           </Button>
-          {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+          <ResultNote result={msg} />
         </div>
       </form>
     </SettingRow>

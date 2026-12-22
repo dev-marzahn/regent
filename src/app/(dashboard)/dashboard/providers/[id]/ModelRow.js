@@ -4,13 +4,13 @@ import { IconButton, StatusDot, Tag } from "@/ui";
 
 export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, isCustom, isFree, onDeleteAlias, onEdit, onTest, isTesting, onDisable, caps, thinkingSuffix }) {
   const displayModel = thinkingSuffix ? `${fullModel}(${thinkingSuffix})` : fullModel;
-  const status = testStatus === "ok" ? "ok" : testStatus === "error" ? "error" : isTesting ? "pending" : "none";
+  const status = isTesting ? "pending" : testStatus === "ok" ? "ok" : testStatus === "error" ? "error" : "none";
   const copyKey = `model-${model.id}`;
   const showName = !!model.name && model.name !== model.id;
 
   return (
     <div className="group flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 transition-colors hover:bg-surface-2/60">
-      <span className="mt-1.5 flex shrink-0"><StatusDot status={status} live={isTesting} /></span>
+      <span className="mt-0.75 flex shrink-0"><StatusDot status={status} /></span>
       {/* basis lets the actions wrap onto their own line on a phone instead of
           squeezing the name into a sliver. */}
       <div className="min-w-0 flex-1 basis-48">
@@ -19,6 +19,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
         {showName && <div className="break-words text-[13px] leading-snug">{model.name}</div>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <code className={`min-w-0 break-all font-mono ${showName ? "text-[11px] text-text-muted" : "text-xs"}`}>{displayModel}</code>
+          {isTesting && <Tag tone="accent">testing</Tag>}
           {isCustom && <Tag tone="accent">custom</Tag>}
           {isFree && <Tag tone="success">free</Tag>}
           {alias && alias !== model.id && <Tag className="font-mono">{alias}</Tag>}

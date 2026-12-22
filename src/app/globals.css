@@ -6,12 +6,16 @@
 @import "../ui/button.css";
 @import "../ui/field.css";
 @import "../ui/segmented.css";
+@import "../ui/content.css";
+@import "../ui/type.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Hide icon ligature text until font is ready */
-.material-symbols-outlined { opacity: 0; }
-.fonts-loaded .material-symbols-outlined { opacity: 1; transition: opacity .12s ease-out; }
+:root:not(.fonts-loaded) .material-symbols-outlined { opacity: 0; }
+@layer base {
+  .material-symbols-outlined { transition: opacity .12s ease-out; }
+}
 
 :root, .dark {
   --color-brand-50: #fbf0f3;

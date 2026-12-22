@@ -1,12 +1,20 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { IconButton } from "./Button";
+import { cn } from "./cn";
 import { Icon } from "./Icon";
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
-import { cn } from "./cn";
 
-/** One setting: label + explanation on the left, control on the right (or below when `stack`). */
+const rowClass = (stack?: boolean) =>
+  cn(
+    "flex min-h-(--cf-target) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
+    stack ? "flex-col" : "flex-wrap items-center",
+  );
+const rowTextClass = (stack?: boolean) =>
+  stack ? "min-w-0 sm:max-w-md" : "min-w-1/2 flex-[999_1_0]";
+
 export function SettingRow({
   title,
   hint,
@@ -19,17 +27,12 @@ export function SettingRow({
   stack?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        "flex gap-x-6 gap-y-3 py-4",
-        stack ? "flex-col" : "flex-col sm:flex-row sm:items-start sm:justify-between",
-      )}
-    >
-      <div className="min-w-0 sm:max-w-md">
-        <div className="text-[13px] font-medium">{title}</div>
-        {hint && <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">{hint}</div>}
+    <div className={rowClass(stack)}>
+      <div className={rowTextClass(stack)}>
+        <div className="text-title-medium text-text">{title}</div>
+        {hint && <div className="mt-(--space-2) text-body-medium text-text-muted">{hint}</div>}
       </div>
-      {children && <div className={cn("min-w-0", !stack && "sm:shrink-0")}>{children}</div>}
+      {children && <div className="min-w-0">{children}</div>}
     </div>
   );
 }
@@ -41,50 +44,101 @@ export function SettingsSection({
   children,
 }: {
   id: string;
-  icon: string;
+  icon?: string;
   title: string;
   children: ReactNode;
 }) {
   return (
     <section id={id} className="scroll-mt-6">
-      <h2 className="mb-2 flex items-center gap-2 font-display text-xl">
-        <Icon name={icon} size={20} className="text-text-muted" />
+      <h2 className="mb-(--space-8) flex items-center gap-(--space-8) px-(--space-16) text-title-large">
+        {icon && <Icon name={icon} size={20} className="text-text-muted" />}
         {title}
       </h2>
-      <Panel className="divide-y divide-border px-5">{children}</Panel>
+      <Panel className="divide-y divide-border-subtle px-(--space-16)">{children}</Panel>
     </section>
   );
 }
 
-export function SettingRowSkeleton() {
+export function SettingRowSkeleton({ stack }: { stack?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-6 py-4">
-      <div className="space-y-1.5">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-3 w-64" />
+    <div aria-hidden className={rowClass(stack)}>
+      <div className={cn("grid grid-cols-1 gap-(--space-2)", rowTextClass(stack))}>
+        <Skeleton className="h-(--type-title-medium-touch-line-height) w-36 max-w-full lg:h-(--type-title-medium-dense-line-height)" />
+        <Skeleton className="h-(--type-body-medium-touch-line-height) w-56 max-w-full lg:h-(--type-body-medium-dense-line-height)" />
       </div>
-      <Skeleton className="h-5 w-9 rounded-full" />
+      <Skeleton className="h-(--switch-height) w-(--switch-width) rounded-pill" />
     </div>
   );
 }
 
+const NOTE_TONE = {
+  neutral: { icon: "chat", mark: "text-text-muted", box: "" },
+  success: { icon: "check_circle", mark: "text-success-text", box: "" },
+  warning: { icon: "warning", mark: "text-warning-text", box: "" },
+  info: { icon: "info", mark: "text-info-text", box: "" },
+  danger: {
+    icon: "error",
+    mark: "text-danger-text",
+    box: "border-danger-border bg-danger-soft",
+  },
+} as const;
+
+type NoteTone = keyof typeof NOTE_TONE;
+
 export function Note({
   tone,
   children,
+  open = true,
+  action,
+  onDismiss,
+  className,
 }: {
-  tone: "success" | "danger" | "warning";
+  tone: NoteTone;
   children: ReactNode;
+  open?: boolean;
+  action?: ReactNode;
+  onDismiss?: () => void;
+  className?: string;
 }) {
-  const cls = {
-    success: "text-success-text",
-    danger: "text-danger-text",
-    warning: "text-warning-text",
-  }[tone];
-  const icon = { success: "check_circle", danger: "error", warning: "warning" }[tone];
+  const { icon, mark, box } = NOTE_TONE[tone];
   return (
-    <p className={cn("flex items-start gap-1.5 text-[12px]", cls)}>
-      <Icon name={icon} size={14} filled className="mt-px shrink-0" />
-      <span>{children}</span>
-    </p>
+    <div
+      role={tone === "danger" ? "alert" : "status"}
+      data-open={open}
+      className={cn(
+        "cf-note items-center gap-(--space-12) rounded-brand border border-border bg-surface px-(--space-16) py-(--space-8) text-body-medium text-text-muted",
+        Boolean(action || onDismiss) && "pe-(--space-8)",
+        box,
+        className,
+      )}
+    >
+      <Icon name={icon} size={20} className={cn("status-fade", mark)} />
+      <p className="min-w-0 flex-1 py-(--space-6)">{children}</p>
+      {action}
+      {onDismiss && (
+        <IconButton icon="close" label="Dismiss" size="sm" width="narrow" onClick={onDismiss} />
+      )}
+    </div>
+  );
+}
+
+export type Result = { tone: NoteTone; text: string };
+
+export function ResultNote({
+  result,
+  onDismiss,
+  className,
+}: {
+  result: Result | null;
+  onDismiss?: () => void;
+  className?: string;
+}) {
+  const [shown, setShown] = useState(result);
+  if (result && (result.tone !== shown?.tone || result.text !== shown.text)) setShown(result);
+  if (!shown) return null;
+  return (
+    <Note tone={shown.tone} open={result !== null} onDismiss={onDismiss} className={className}>
+      {shown.text}
+    </Note>
   );
 }

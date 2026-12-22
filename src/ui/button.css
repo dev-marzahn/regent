@@ -6,11 +6,6 @@
     --ui-target: var(--target-touch);
   }
 
-  .ui-label-large {
-    font-size: var(--type-label-large-touch-size);
-    line-height: var(--type-label-large-touch-line-height);
-  }
-
   .ui-button {
     --ui-layer-inset: calc(var(--hairline) * -1);
     --ui-btn-h: var(--button-xs);
@@ -32,8 +27,6 @@
   .ui-button-lg {
     --ui-btn-h: var(--button-m);
     --ui-press-radius: var(--radius-brand-lg);
-    font-size: var(--type-title-medium-touch-size);
-    line-height: var(--type-title-medium-touch-line-height);
   }
 
   .ui-button-square {
@@ -61,16 +54,6 @@
   @media (min-width: 64rem) {
     :root {
       --ui-target: var(--target-dense);
-    }
-
-    .ui-label-large {
-      font-size: var(--type-label-large-dense-size);
-      line-height: var(--type-label-large-dense-line-height);
-    }
-
-    .ui-button-lg {
-      font-size: var(--type-title-medium-dense-size);
-      line-height: var(--type-title-medium-dense-line-height);
     }
   }
 }

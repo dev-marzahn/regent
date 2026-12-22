@@ -1,6 +1,15 @@
 "use client";
 
-import { Button, Panel, ProviderLogo, SectionTitle, StatGrid, StatusLabel, Tag, cn } from "@/ui";
+import {
+  Button,
+  LinkedPanel,
+  ProviderLogo,
+  SectionTitle,
+  StatGrid,
+  StatusLabel,
+  Tag,
+  cn,
+} from "@/ui";
 import { KIND_LABEL, type ProviderEntry } from "../model";
 import type { Totals } from "./totals";
 
@@ -12,6 +21,7 @@ export function ProviderOverview({
   testing,
   onTest,
   onSelect,
+  hrefFor,
 }: {
   totals: Totals;
   attention: ProviderEntry[];
@@ -19,6 +29,7 @@ export function ProviderOverview({
   testing: string | null;
   onTest: (id: string) => void;
   onSelect: (id: string) => void;
+  hrefFor: (id: string) => string;
 }) {
   return (
     <div className="mx-auto max-w-4xl px-6 py-10 lg:px-8">
@@ -61,16 +72,7 @@ export function ProviderOverview({
                 key={p.id}
                 className="flex min-w-0 gap-4 rounded-2xl border border-danger-border bg-danger-soft p-4"
               >
-                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface shadow-soft">
-                  <ProviderLogo
-                    providerId={p.id}
-                    src={p.iconSrc}
-                    name={p.name}
-                    color={p.color}
-                    fallbackText={p.textIcon}
-                    size={26}
-                  />
-                </div>
+                <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="row" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-semibold">{p.name}</span>
@@ -115,21 +117,16 @@ export function ProviderOverview({
             {live.map((p) => {
               const total = Math.max(p.stats.total, 1);
               return (
-                <Panel
+                <LinkedPanel
                   key={p.id}
-                  interactive
-                  className={cn("cursor-pointer p-4", p.status === "paused" && "opacity-55")}
-                  onClick={() => onSelect(p.id)}
+                  href={hrefFor(p.id)}
+                  replace
+                  scroll={false}
+                  prefetch={false}
+                  className={cn("p-4", p.status === "paused" && "opacity-55")}
                 >
                   <div className="flex items-center gap-3">
-                    <ProviderLogo
-                      providerId={p.id}
-                      src={p.iconSrc}
-                      name={p.name}
-                      color={p.color}
-                      fallbackText={p.textIcon}
-                      size={24}
-                    />
+                    <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="row" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-semibold">{p.name}</div>
                       <StatusLabel status={p.status} />
@@ -156,7 +153,7 @@ export function ProviderOverview({
                       />
                     </div>
                   )}
-                </Panel>
+                </LinkedPanel>
               );
             })}
           </div>

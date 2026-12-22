@@ -192,6 +192,7 @@ function Section({
   const text = empty ? "" : JSON.stringify(value, null, 2);
   return (
     <CodeBlock
+      inset
       title={
         <button
           type="button"

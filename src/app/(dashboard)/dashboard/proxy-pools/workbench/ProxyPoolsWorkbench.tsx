@@ -30,7 +30,7 @@ import {
 } from "./dialogs";
 import { Overview } from "./Overview";
 import { PoolDetail } from "./PoolDetail";
-import { RELAY_LABEL, poolStatus, type ProxyPool } from "./pools";
+import { RELAY_LABEL, STATUS_TEXT, poolStatus, type ProxyPool } from "./pools";
 import { useProxyPools } from "./useProxyPools";
 
 const PATH = "/dashboard/proxy-pools";
@@ -68,7 +68,7 @@ export function ProxyPoolsWorkbench() {
   useListKeyboard({ order, selected: current?.id ?? null, onSelect: select, searchRef });
 
   const row = (p: ProxyPool) => {
-    const status = poolStatus(p);
+    const testing = api.testingId === p.id;
     const kind = p.type && p.type !== "http" ? RELAY_LABEL[p.type] : null;
     return (
       <ListRow
@@ -76,13 +76,17 @@ export function ProxyPoolsWorkbench() {
         id={p.id}
         active={p.id === sel}
         onClick={() => select(p.id)}
-        leading={<StatusDot status={status} live={api.testingId === p.id} />}
+        leading={<StatusDot status={testing ? "pending" : poolStatus(p)} />}
         title={p.name}
         subtitle={
-          <span className="font-mono">
-            {kind ? `${kind} · ` : ""}
-            {p.proxyUrl}
-          </span>
+          testing ? (
+            <span className="text-accent-text">{STATUS_TEXT.pending}</span>
+          ) : (
+            <span className="font-mono">
+              {kind ? `${kind} · ` : ""}
+              {p.proxyUrl}
+            </span>
+          )
         }
         trailing={
           p.boundConnectionCount ? (
@@ -91,7 +95,7 @@ export function ProxyPoolsWorkbench() {
             </span>
           ) : null
         }
-        version={`${status}:${p.boundConnectionCount ?? 0}`}
+        version={`${poolStatus(p)}:${p.boundConnectionCount ?? 0}`}
       />
     );
   };

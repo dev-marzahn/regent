@@ -131,7 +131,7 @@ export function ConsoleLog() {
     <div className="space-y-4">
       <TopBarContent>
         <span className="flex items-center gap-2 text-xs text-text-muted">
-          <StatusDot status={connected ? "ok" : "error"} live={connected} />
+          <StatusDot status={connected ? "ok" : "error"} />
           {connected ? "Live" : "Reconnecting…"}
           <span className="text-text-subtle">·</span>
           <b className="tabular-nums text-text">{lines.length}</b> lines

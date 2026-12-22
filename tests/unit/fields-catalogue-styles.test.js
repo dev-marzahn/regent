@@ -32,7 +32,7 @@ async function openFields(children, { viewport = PHONE, reducedMotion = "reduce"
     h("form", { id: "form" }, children, h("span", { id: "probe" })),
   );
   return ui.openPage(markup, {
-    bodyClass: "fonts-loaded",
+    rootClass: "fonts-loaded",
     extraCss: ICON_STUB,
     contextOptions: { viewport, reducedMotion },
   });

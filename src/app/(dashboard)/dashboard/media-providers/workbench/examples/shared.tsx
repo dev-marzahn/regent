@@ -213,6 +213,7 @@ export function RequestBlock({
         </Button>
       </div>
       <CodeBlock
+        inset
         title="Request"
         meta={<span className="text-[11px] text-text-subtle">curl</span>}
         copy={curl(keyFor(true))}
@@ -256,6 +257,7 @@ export function ResponseBlock({
 }) {
   return (
     <CodeBlock
+      inset
       title="Response"
       meta={
         latencyMs != null ? (

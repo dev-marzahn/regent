@@ -23,13 +23,15 @@ export async function launchUiBrowser() {
   const [browser, css] = await Promise.all([chromium.launch(), compileAppCss()]);
 
   return {
-    async openPage(html, { bodyClass = "", extraCss = "", contextOptions = {} } = {}) {
+    async openPage(
+      html,
+      { rootClass = "", bodyClass = "", extraCss = "", contextOptions = {} } = {},
+    ) {
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
-      const bodyAttr = bodyClass ? ` class="${bodyClass}"` : "";
       const styles = extraCss ? `${css}\n${extraCss}` : css;
       await page.setContent(
-        `<!doctype html><style>${styles}</style><body${bodyAttr}>${html}</body>`,
+        `<!doctype html><html class="${rootClass}"><style>${styles}</style><body class="${bodyClass}">${html}</body>`,
       );
       return page;
     },

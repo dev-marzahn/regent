@@ -676,7 +676,7 @@ function Headroom({
 
         {busy?.match(/^(install|remove)-/) && log && (
           <div className="py-3">
-            <CodeBlock text={log} wrap preClassName="max-h-40 text-[11px]" />
+            <CodeBlock inset text={log} wrap preClassName="max-h-40" />
           </div>
         )}
         {status.installed && extras.version && (

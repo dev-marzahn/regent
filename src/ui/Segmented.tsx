@@ -98,7 +98,7 @@ export function Segmented<T extends string>({
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
 
   return (
-    <div ref={scrollerRef} className={cn("ui-segmented ui-label-large", className)}>
+    <div ref={scrollerRef} className={cn("ui-segmented text-label-large", className)}>
       <div
         ref={trackRef}
         role="radiogroup"

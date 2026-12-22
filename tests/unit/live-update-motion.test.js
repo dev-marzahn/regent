@@ -170,18 +170,18 @@ describe("ListRow live-update highlight", () => {
 
 describe("StatusDot steady in-flight mark and fade", () => {
   it.each([false, true])(
-    "keeps the halo mounted across live changes and computes opacity and transition duration (reducedMotion=%s)",
+    "shows the halo at rest and fades it, still mounted, when the status becomes unconfigured (reducedMotion=%s)",
     async (reduced) => {
       setReducedMotion(reduced);
-      await render(h(StatusDot, { status: "pending", live: false }));
+      await render(h(StatusDot, { status: "pending" }));
       const halo = container.querySelector("[data-halo]");
       expect(halo).not.toBeNull();
-      expect(getComputedStyle(halo).opacity).toBe("0");
+      expect(getComputedStyle(halo).opacity).toBe("1");
       expect(getComputedStyle(halo).transitionDuration).toBe(reduced ? "0s" : "90ms");
 
-      await render(h(StatusDot, { status: "pending", live: true }));
+      await render(h(StatusDot, { status: "none" }));
       expect(container.querySelector("[data-halo]")).toBe(halo);
-      expect(getComputedStyle(halo).opacity).toBe("1");
+      expect(getComputedStyle(halo).opacity).toBe("0");
       expect(["", "none"]).toContain(getComputedStyle(halo).animationName);
     },
   );

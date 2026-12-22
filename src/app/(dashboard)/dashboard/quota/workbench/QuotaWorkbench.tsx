@@ -224,7 +224,7 @@ export function QuotaWorkbench({
                     <ProviderLogo
                       providerId={g.provider}
                       name={providerName(g.provider)}
-                      size={22}
+                      size="row"
                     />
                   }
                   title="Capacity and resets"
@@ -375,7 +375,7 @@ function AccountRow({
       version={a.worst}
       className={cn(hovered && !active && "bg-surface-2", !a.isActive && "opacity-55")}
       leading={
-        <span className="grid size-[22px] shrink-0 place-items-center">
+        <span className="grid w-(--avatar-touch) shrink-0 place-items-center lg:w-(--avatar-dense)">
           <StatusDot status={a.status} />
         </span>
       }
@@ -400,13 +400,12 @@ function AccountRow({
         ) : shown.length ? (
           <span
             className={cn(
-              "mt-1 grid gap-x-3 gap-y-1 transition-opacity duration-300",
+              "mt-1 flex flex-wrap gap-x-3 gap-y-1 transition-opacity duration-300",
               a.loading && "opacity-60",
             )}
-            style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
           >
             {shown.map((w) => (
-              <span key={w.name} className="min-w-0">
+              <span key={w.name} className="min-w-0 flex-auto">
                 <span className="flex justify-between gap-1 text-[10px]">
                   <span className="truncate">{shortName(w.name)}</span>
                   <span
@@ -571,7 +570,7 @@ function CapacityCard({
   return (
     <Panel className={cn("space-y-4 p-4", group.status === "error" && "border-danger-border")}>
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 text-left">
-        <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size={22} />
+        <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size="row" />
         <span className="font-medium">{providerName(group.provider)}</span>
         <span className="text-xs text-text-subtle">{group.accounts.length}</span>
         <span className="ml-auto flex items-center gap-1.5">
@@ -607,7 +606,7 @@ function ProviderDetail({
   return (
     <>
       <div className="flex items-center gap-3">
-        <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size={40} />
+        <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size="tile" />
         <div>
           <h1 className="font-display text-3xl">{providerName(group.provider)}</h1>
           <p className="mt-1 text-sm text-text-muted">
@@ -693,7 +692,7 @@ function AccountDetail({
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size={40} />
+          <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size="tile" />
           <div>
             <h1 className="break-all font-display text-3xl">{a.label}</h1>
             <div className="mt-1 flex items-center gap-2 text-sm text-text-muted">

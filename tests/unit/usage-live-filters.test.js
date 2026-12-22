@@ -148,6 +148,26 @@ describe("Usage page filters", () => {
     expect(container.querySelector('[data-req="r2-model-2"]')).not.toBeNull();
   });
 
+  it.each([
+    [999_999, "999,999"],
+    [1_234_567, "1.2M"],
+  ])("shows %i requests as %s", async (requests, shown) => {
+    fetchMock.mockImplementation(async (url) => ({
+      ok: true,
+      json: async () =>
+        url.startsWith("/api/usage/breakdown")
+          ? { ...routes(url), totals: { requests } }
+          : routes(url),
+    }));
+    await act(async () => root.render(page()));
+    await settle();
+    const label = [...container.querySelectorAll("aside div")].find(
+      (el) => el.textContent === "Requests",
+    );
+    const value = label.nextElementSibling;
+    expect((value.querySelector("[aria-live]") ?? value).textContent).toBe(shown);
+  });
+
   it("renders Anthropic-style token counts, cache savings, and credits in the live feed", async () => {
     fetchMock.mockImplementation(async (url) => {
       const u = new URL(url, "http://localhost");

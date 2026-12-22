@@ -27,16 +27,7 @@ export function ProviderDetail({
   return (
     <div className="mx-auto max-w-3xl px-6 py-8 lg:px-8">
       <div className="flex items-start gap-4">
-        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface shadow-soft ring-1 ring-border">
-          <ProviderLogo
-            providerId={p.id}
-            src={p.iconSrc}
-            name={p.name}
-            color={p.color}
-            fallbackText={p.textIcon}
-            size={34}
-          />
-        </div>
+        <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="tile" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-3xl tracking-tight">{p.name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

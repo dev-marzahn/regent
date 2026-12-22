@@ -58,8 +58,6 @@ export const kindById = (id: string | null) => MEDIA_KINDS.find((k) => k.id === 
 export interface ProviderInfo {
   id: string;
   name: string;
-  color?: string;
-  textIcon?: string;
   noAuth?: boolean;
   deprecated?: boolean;
   serviceKinds?: string[];
@@ -79,8 +77,6 @@ export const providerInfo = (id: string) =>
 export interface MediaEntry {
   id: string;
   name: string;
-  color?: string;
-  textIcon?: string;
   iconSrc: string | null;
   noAuth: boolean;
   /** Custom embedding node (user-defined OpenAI-compatible embeddings endpoint). */
@@ -98,7 +94,7 @@ export function buildMediaProviders(
 ): MediaEntry[] {
   const entry = (
     id: string,
-    info: Pick<ProviderInfo, "name" | "color" | "textIcon" | "noAuth">,
+    info: Pick<ProviderInfo, "name" | "noAuth">,
     extra: Partial<MediaEntry> = {},
   ): MediaEntry => {
     const conns = connections.filter((c) => c.provider === id);
@@ -107,8 +103,6 @@ export function buildMediaProviders(
     return {
       id,
       name: info.name,
-      color: info.color,
-      textIcon: info.textIcon,
       iconSrc: getProviderIconSrc(id),
       noAuth,
       connections: conns,
@@ -123,11 +117,7 @@ export function buildMediaProviders(
       ? nodes
           .filter((n) => n.type === "custom-embedding")
           .map((n) =>
-            entry(
-              n.id,
-              { name: n.name || "Custom Embedding", color: "#6366F1", textIcon: "CE" },
-              { iconSrc: null, custom: n },
-            ),
+            entry(n.id, { name: n.name || "Custom Embedding" }, { iconSrc: null, custom: n }),
           )
       : [];
   // Stable sort keeps registry priority inside each status.

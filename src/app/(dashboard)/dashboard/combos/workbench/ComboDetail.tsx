@@ -468,7 +468,7 @@ function StepRow({
         {p.isCombo ? (
           <Icon name="layers" size={18} className="text-info-text" />
         ) : (
-          <ProviderLogo providerId={p.providerId} name={p.providerName} size={18} />
+          <ProviderLogo providerId={p.providerId} name={p.providerName} size="row" />
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate font-mono text-[13px]">{step}</div>

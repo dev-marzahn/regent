@@ -13,7 +13,7 @@
 .ui-segment {
   --ui-rest-radius: var(--segment-radius);
   --ui-press-radius: var(--radius-tag);
-  @apply min-h-(--ui-target) min-w-(--ui-target) flex-auto px-3 font-medium whitespace-nowrap text-text-muted aria-checked:text-text;
+  @apply min-h-(--ui-target) min-w-(--ui-target) flex-auto px-3 whitespace-nowrap text-text-muted aria-checked:text-text;
 }
 
 .ui-segmented:has(> [aria-disabled="true"]) {

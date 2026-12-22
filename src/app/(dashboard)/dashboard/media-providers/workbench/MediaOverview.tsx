@@ -4,6 +4,7 @@ import {
   Button,
   EmptyState,
   Icon,
+  LinkedPanel,
   Panel,
   ProviderLogo,
   StatGrid,
@@ -19,14 +20,14 @@ export function MediaOverview({
   providers,
   combos,
   onSelect,
-  onSelectCombo,
+  hrefFor,
   onCreateCombo,
 }: {
   kind: MediaKind;
   providers: MediaEntry[];
   combos: MediaCombo[];
   onSelect: (id: string) => void;
-  onSelectCombo: (id: string) => void;
+  hrefFor: (selection: { provider: string | null; combo: string | null }) => string;
   onCreateCombo?: () => void;
 }) {
   const failing = providers.filter((p) => needsAttention(p.status));
@@ -83,14 +84,7 @@ export function MediaOverview({
                 key={p.id}
                 className="flex items-center gap-3 border-danger-border bg-danger-soft p-3"
               >
-                <ProviderLogo
-                  providerId={p.id}
-                  src={p.iconSrc}
-                  name={p.name}
-                  color={p.color}
-                  fallbackText={p.textIcon}
-                  size={24}
-                />
+                <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="row" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium">{p.name}</div>
                   <div className="truncate text-[11px] text-danger-text">
@@ -125,21 +119,22 @@ export function MediaOverview({
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {combos.map((c) => (
-                <Panel
+                <LinkedPanel
                   key={c.id}
-                  interactive
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onSelectCombo(c.id)}
-                  onKeyDown={(e) => e.key === "Enter" && onSelectCombo(c.id)}
-                  className="flex cursor-pointer items-center gap-3 p-3"
+                  href={hrefFor({ provider: null, combo: c.id })}
+                  replace
+                  scroll={false}
+                  prefetch={false}
+                  className="p-3"
                 >
-                  <Icon name="layers" size={20} className="text-accent" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{c.name}</span>
-                  <span className="text-[11px] text-text-muted">
-                    {c.models.length} provider{c.models.length === 1 ? "" : "s"}
-                  </span>
-                </Panel>
+                  <div className="flex items-center gap-3">
+                    <Icon name="layers" size={20} className="text-accent" />
+                    <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{c.name}</span>
+                    <span className="text-[11px] text-text-muted">
+                      {c.models.length} provider{c.models.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                </LinkedPanel>
               ))}
             </div>
           )}
@@ -151,33 +146,27 @@ export function MediaOverview({
           <h2 className="mb-3 text-sm font-semibold">Healthy</h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {live.map((p) => (
-              <Panel
+              <LinkedPanel
                 key={p.id}
-                interactive
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelect(p.id)}
-                onKeyDown={(e) => e.key === "Enter" && onSelect(p.id)}
-                className="flex cursor-pointer items-center gap-3 p-3"
+                href={hrefFor({ provider: p.id, combo: null })}
+                replace
+                scroll={false}
+                prefetch={false}
+                className="p-3"
               >
-                <ProviderLogo
-                  providerId={p.id}
-                  src={p.iconSrc}
-                  name={p.name}
-                  color={p.color}
-                  fallbackText={p.textIcon}
-                  size={24}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium">{p.name}</div>
-                  <StatusLabel status={p.status} className="text-[11px]" />
+                <div className="flex items-center gap-3">
+                  <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="row" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium">{p.name}</div>
+                    <StatusLabel status={p.status} />
+                  </div>
+                  {p.stats.total > 0 && (
+                    <span className="text-[11px] tabular-nums text-text-muted">
+                      {p.stats.connected}/{p.stats.total}
+                    </span>
+                  )}
                 </div>
-                {p.stats.total > 0 && (
-                  <span className="text-[11px] tabular-nums text-text-muted">
-                    {p.stats.connected}/{p.stats.total}
-                  </span>
-                )}
-              </Panel>
+              </LinkedPanel>
             ))}
           </div>
         </section>

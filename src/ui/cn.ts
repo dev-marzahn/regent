@@ -1,8 +1,22 @@
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 
 type ClassValue = string | false | null | undefined | 0;
 
-/** Join class names; later Tailwind classes win over earlier conflicting ones. */
+const TYPE_SLOTS = [
+  "headline-large",
+  "title-large",
+  "title-medium",
+  "body-medium",
+  "label-large",
+  "label-medium",
+  "label-small",
+  "code",
+];
+
+const mergeClasses = extendTailwindMerge({
+  extend: { classGroups: { "font-size": [{ text: TYPE_SLOTS }] } },
+});
+
 export function cn(...classes: ClassValue[]): string {
-  return twMerge(classes.filter(Boolean).join(" "));
+  return mergeClasses(classes.filter(Boolean).join(" "));
 }

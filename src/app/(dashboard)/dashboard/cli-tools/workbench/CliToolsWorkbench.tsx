@@ -9,6 +9,7 @@ import {
   ListGroup,
   ListRow,
   ListSkeleton,
+  NoMatches,
   ProviderLogo,
   SearchInput,
   StatusDot,
@@ -67,18 +68,6 @@ function stateOf(t: Tool, s: Status | undefined): State {
   return s.hasRegent ? "connected" : "installed";
 }
 
-function ToolIcon({ t, size }: { t: Tool; size: number }) {
-  return (
-    <ProviderLogo
-      src={t.image}
-      name={t.name}
-      size={size}
-      fallbackText={t.name.slice(0, 2)}
-      className="shrink-0"
-    />
-  );
-}
-
 export function CliToolsWorkbench() {
   const params = useSearchParams();
   const router = useRouter();
@@ -113,7 +102,9 @@ export function CliToolsWorkbench() {
   const filter = (t: Tool) => !q || t.name.toLowerCase().includes(q.toLowerCase());
   // Installed, not connected, and set up fully by one model.
   const connectable = statuses
-    ? TOOLS.filter((t) => SPECS[t.id] && !SPECS[t.id].noBulk && stateOf(t, statuses[t.id]) === "installed")
+    ? TOOLS.filter(
+        (t) => SPECS[t.id] && !SPECS[t.id].noBulk && stateOf(t, statuses[t.id]) === "installed",
+      )
     : [];
   const groups = statuses
     ? GROUPS.map((g) => ({
@@ -169,7 +160,7 @@ export function CliToolsWorkbench() {
                     id={t.id}
                     active={t.id === selId}
                     onClick={() => select(t.id === selId ? null : t.id)}
-                    leading={<ToolIcon t={t} size={22} />}
+                    leading={<ProviderLogo src={t.image} name={t.name} size="row" />}
                     title={t.name}
                     trailing={<StatusDot status={STATUS_OF[g.state]} />}
                     version={g.state}
@@ -183,18 +174,14 @@ export function CliToolsWorkbench() {
                   <ListRow
                     key={t.id}
                     onClick={() => router.push("/dashboard/mitm")}
-                    leading={<ToolIcon t={t} size={22} />}
+                    leading={<ProviderLogo src={t.image} name={t.name} size="row" />}
                     title={t.name}
-                    trailing={
-                      <Icon name="arrow_outward" size={14} className="text-text-subtle" />
-                    }
+                    trailing={<Icon name="arrow_outward" size={14} className="text-text-subtle" />}
                   />
                 ))}
               </ListGroup>
             )}
-            {order.length === 0 && mitm.length === 0 && q && (
-              <div className="py-10 text-center text-text-muted">Nothing matches “{q}”.</div>
-            )}
+            {order.length === 0 && mitm.length === 0 && q && <NoMatches query={q} />}
           </>
         )}
       </WorkbenchList>
@@ -203,7 +190,7 @@ export function CliToolsWorkbench() {
         {tool && state ? (
           <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-8 md:py-8">
             <header className="flex items-start gap-4">
-              <ToolIcon t={tool} size={56} />
+              <ProviderLogo src={tool.image} name={tool.name} size="tile" />
               <div className="min-w-0">
                 <h1 className="font-display text-3xl">{tool.name}</h1>
                 <div className="mt-1">
@@ -253,8 +240,8 @@ export function CliToolsWorkbench() {
               </p>
             </div>
             <EmptyState icon="terminal">
-              Pick a tool to point it at regent. Each one keeps its settings in its own config
-              file; this writes them for you and keeps a backup.
+              Pick a tool to point it at regent. Each one keeps its settings in its own config file;
+              this writes them for you and keeps a backup.
             </EmptyState>
           </div>
         )}

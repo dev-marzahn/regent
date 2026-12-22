@@ -51,8 +51,6 @@ export interface ProviderNode {
 interface ProviderInfo {
   id?: string;
   name: string;
-  color?: string;
-  textIcon?: string;
   priority?: number;
   noAuth?: boolean;
   hidden?: boolean;
@@ -74,8 +72,6 @@ export interface ProviderEntry {
   id: string;
   name: string;
   kind: ProviderKind;
-  color?: string;
-  textIcon?: string;
   iconSrc: string | null;
   noAuth: boolean;
   apiType?: string;
@@ -224,8 +220,6 @@ export function buildProviders(connections: Connection[], nodes: ProviderNode[])
       noAuth,
       authTypes,
       name: info.name,
-      color: info.color,
-      textIcon: info.textIcon,
       connections: conns,
       stats,
       status: statusFor(noAuth, stats),
@@ -239,11 +233,7 @@ export function buildProviders(connections: Connection[], nodes: ProviderNode[])
     add(
       n.id,
       "custom",
-      {
-        name: n.name || (anthropic ? "Anthropic Compatible" : "OpenAI Compatible"),
-        color: anthropic ? "#D97757" : "#10A37F",
-        textIcon: anthropic ? "AC" : "OC",
-      },
+      { name: n.name || (anthropic ? "Anthropic Compatible" : "OpenAI Compatible") },
       ["apikey"],
       anthropic
         ? "/providers/anthropic-m.png"
