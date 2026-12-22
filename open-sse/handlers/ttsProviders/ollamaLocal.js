@@ -6,7 +6,7 @@ const DEFAULT_VOICE = "default";
 const KNOWN_PHONON_VOICES = new Set(["default", "zoey", "easton", "freya"]);
 
 export default {
-  async synthesize(text, model, credentials, responseFormat = "mp3") {
+  async synthesize(text, model, credentials, audioFormat) {
     const rawHost = resolveOllamaLocalHost(credentials);
     const host = String(rawHost)
       .replace(/\/+$/, "")
@@ -35,8 +35,8 @@ export default {
     }
 
     // Ollama /v1/audio/speech natively supports "wav" or "pcm".
-    // If client requested "mp3" or "json" (or unspecified), request "wav" from Ollama.
-    const upstreamFormat = (responseFormat === "pcm") ? "pcm" : "wav";
+    const upstreamFormat = (audioFormat === "pcm") ? "pcm" : "wav";
+    const unlabelledFormat = audioFormat ?? upstreamFormat;
 
     const payload = {
       model: ttsModel,
@@ -84,7 +84,7 @@ export default {
             body: JSON.stringify({ ...payload, model: altModel }),
           });
           if (retryModelRes.ok) {
-            return responseToBase64(retryModelRes, responseFormat || "wav");
+            return responseToBase64(retryModelRes, unlabelledFormat);
           }
           // If altModel gave a 400 (e.g. voice mismatch), continue to voice fallback below
           res = retryModelRes;
@@ -102,7 +102,7 @@ export default {
             body: JSON.stringify({ ...payload, model: ttsModel, voice: DEFAULT_VOICE }),
           });
           if (retryVoiceRes.ok) {
-            return responseToBase64(retryVoiceRes, responseFormat || "wav");
+            return responseToBase64(retryVoiceRes, unlabelledFormat);
           }
         }
       }
@@ -117,6 +117,6 @@ export default {
       await throwUpstreamError(res);
     }
 
-    return responseToBase64(res, responseFormat || "wav");
+    return responseToBase64(res, unlabelledFormat);
   },
 };

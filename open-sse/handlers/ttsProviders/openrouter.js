@@ -6,14 +6,13 @@ const { baseUrl, defaultModel, headers } = PROVIDER_MEDIA.openrouter.ttsConfig;
 const { voices } = TTS_MODELS_CONFIG.openrouter;
 
 export default {
-  async synthesize(text, model, credentials, responseFormat, { options = {} } = {}) {
+  async synthesize(text, model, credentials, audioFormat = "mp3", { options = {}, asJson } = {}) {
     if (!credentials?.apiKey) throw new Error("No OpenRouter API key configured");
 
     const [vendor, slug] = model?.split("/", 2) || [];
     const namespacedModel = vendor && slug ? `${vendor}/${slug}` : defaultModel;
     const { modelId, voiceId } = parseModelVoice(model, defaultModel, "", [namespacedModel]);
     const voice = voiceId || options.voice || voices[modelId]?.[0]?.id;
-    const format = responseFormat === "json" ? "mp3" : responseFormat;
 
     const res = await fetch(baseUrl, {
       method: "POST",
@@ -22,7 +21,7 @@ export default {
         Authorization: `Bearer ${credentials.apiKey}`,
         ...headers,
       },
-      body: JSON.stringify({ model: modelId, input: text, voice, response_format: format }),
+      body: JSON.stringify({ model: modelId, input: text, voice, response_format: audioFormat }),
     });
 
     if (!res.ok) {
@@ -30,13 +29,13 @@ export default {
       throw new Error(err?.error?.message || `OpenRouter TTS failed: ${res.status}`);
     }
 
-    if (responseFormat === "json") return responseToBase64(res, format);
+    if (asJson) return responseToBase64(res, audioFormat);
 
     return {
       success: true,
       response: new Response(res.body, {
         headers: {
-          "Content-Type": res.headers.get("content-type") || (format === "mp3" ? "audio/mpeg" : `audio/${format}`),
+          "Content-Type": res.headers.get("content-type") || (audioFormat === "mp3" ? "audio/mpeg" : `audio/${audioFormat}`),
           "Access-Control-Allow-Origin": "*",
         },
       }),

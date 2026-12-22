@@ -14,14 +14,13 @@ export {
 } from "./ttsProviders/index.js";
 
 // ── Response Formatter (DRY) ───────────────────────────────────
-function createTtsResponse(base64Audio, format, responseFormat) {
+function createTtsResponse({ base64: base64Audio, format, details }, asJson) {
   const audioBuffer = Buffer.from(base64Audio, "base64");
 
-  // JSON format: return base64 encoded audio
-  if (responseFormat === "json") {
+  if (asJson) {
     return {
       success: true,
-      response: new Response(JSON.stringify({ audio: base64Audio, format }), {
+      response: new Response(JSON.stringify({ ...details, audio: base64Audio, format }), {
         headers: {
           "Content-Type": "application/json",
           "Access-Control-Allow-Origin": "*",
@@ -61,19 +60,22 @@ async function handleTtsCoreInScope({ provider, model, input, credentials, respo
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");
   }
 
+  const asJson = responseFormat === "json";
+  const audioFormat = asJson ? undefined : responseFormat;
+
   try {
     // Special-case adapters (google-tts, edge-tts, local-device, elevenlabs, openai, openrouter, gemini, xiaomi-mimo)
     const adapter = getTtsAdapter(provider);
     if (adapter) {
-      const result = await adapter.synthesize(input.trim(), model, credentials, responseFormat, { language, style, options });
+      const result = await adapter.synthesize(input.trim(), model, credentials, audioFormat, { language, style, options, asJson });
       // Adapter may return a full {success, response} (legacy) or {base64, format}
       if (result.success !== undefined) return result;
-      return createTtsResponse(result.base64, result.format, responseFormat);
+      return createTtsResponse(result, asJson);
     }
 
     // Generic config-driven (hyperbolic, deepgram, nvidia, huggingface, inworld, cartesia, playht, coqui, tortoise, qwen, ...)
     const result = await synthesizeViaConfig(provider, input.trim(), model, credentials, options);
-    if (result) return createTtsResponse(result.base64, result.format, responseFormat);
+    if (result) return createTtsResponse(result, asJson);
 
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support TTS via this route.`);
   } catch (err) {

@@ -6,7 +6,6 @@ import {
   isValidApiKey,
 } from "../services/auth.js";
 import { getSettings, getCombos } from "@/lib/localDb";
-import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
 import { handleSearchCore } from "open-sse/handlers/search/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -15,6 +14,7 @@ import { updateProviderCredentials, checkAndRefreshToken } from "../services/tok
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
 import { getKeyAccessContext, enforceKeyAccessProvider } from "../services/keyAccess.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { resolveWebProvider } from "../services/webProvider.js";
 
 /**
  * Handle web search request for the SSE/Next.js server.
@@ -73,10 +73,13 @@ export async function handleSearch(request) {
   // Combo expansion: providerInput may be a combo name → run fallback/round-robin across providers
   const combos = await getCombos();
   const comboModels = getComboModelsFromData(providerInput, combos);
+  const { provider, refusal } = comboModels ? {} : resolveWebProvider(providerInput, "search");
+  if (refusal) return refusal;
+  const target = comboModels ? providerInput : provider.id;
 
   // Per-key access control: the provider IS the model here, so a
   // restricted key needs the provider id (or the combo) on its list.
-  const keyAccessDenied = await enforceKeyAccessProvider(await getKeyAccessContext(request), providerInput, comboModels);
+  const keyAccessDenied = await enforceKeyAccessProvider(await getKeyAccessContext(request), target, comboModels);
   if (keyAccessDenied) return keyAccessDenied;
   // Spend budget (hard stop): refused before any upstream call; fail-open.
   const overBudget = await enforceBudget(request);
@@ -90,7 +93,10 @@ export async function handleSearch(request) {
       body,
       signal: request?.signal,
       models: comboModels,
-      handleSingleModel: (b, m) => handleSingleProviderSearch(b, m, request, apiKey, settings),
+      handleSingleModel: async (memberBody, member) => {
+        const resolved = resolveWebProvider(member, "search");
+        return resolved.refusal ?? handleSingleProviderSearch(memberBody, member, resolved.provider);
+      },
       log,
       comboName: providerInput,
       comboStrategy,
@@ -98,19 +104,12 @@ export async function handleSearch(request) {
     });
   }
 
-  return handleSingleProviderSearch(body, providerInput, request, apiKey, settings);
+  return handleSingleProviderSearch(body, providerInput, provider);
 }
 
-async function handleSingleProviderSearch(body, providerInput, request, apiKey, settings) {
+async function handleSingleProviderSearch(body, providerInput, resolvedProvider) {
   const query = body.query;
-  const providerId = resolveProviderId(providerInput);
-  const resolvedProvider = AI_PROVIDERS[providerId];
-
-  if (!resolvedProvider) {
-    log.warn("SEARCH", "Unknown provider", { provider: providerInput });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, `Unknown provider: ${providerInput}`);
-  }
-
+  const providerId = resolvedProvider.id;
   const providerConfig = resolvedProvider.searchConfig;
   const supportsSearch = !!providerConfig || !!resolvedProvider.searchViaChat;
 
