@@ -18,6 +18,14 @@ Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-m
 
 From the repo root, substitute the desired tag or commit for `2e489ba` in `bun run design:update 2e489ba`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
 
+### Type slots
+
+`src/ui/type.css` defines classes for these shared type slots: `text-headline-large`, `text-title-large`, `text-title-medium`, `text-body-medium`, `text-label-large`, `text-label-medium`, `text-label-small` and `text-code`. Each sets the family, weight, tracking, size and line height, with the touch size below 1024px and the dense size from there up, so it needs no size or weight class beside it.
+
+The other slots, such as `body-large` and `body-small`, have no class. Use their `--type-*` tokens, as [Lint rules](#lint-rules) describes.
+
+To add a class for a slot, define its utility in `type.css` and list its name in `TYPE_SLOTS` in `src/ui/cn.ts`. Otherwise `cn` takes the class for a text colour and drops it when a colour class follows.
+
 ## Controls
 
 The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant and size names:
@@ -54,13 +62,48 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 
 `ui-no-state-layer` and `ui-no-focus-ring` turn off the layer or the ring: `Switch` and `Checkbox` draw their own halo instead of the layer, and fields draw an edge instead of the ring. `data-hover`, `data-focus` and `data-pressed` show a state without input, for previews. Under `prefers-reduced-motion: reduce`, the state changes are instant.
 
+## Content and feedback
+
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#content-and-feedback) for how each component looks. For `StatusDot`, `StatusLabel` and `RunningLine`, see [Status](#status).
+
+### Panels and headings
+
+- **`Panel`**: the plain surface. `interactive` adds the [shared states](#shared-states)' looks, but no role or keyboard handling.
+- **`LinkedPanel`**: a panel that is one link, with a chevron at the far edge. It takes the props of Next's `Link`. Don't put other links or buttons inside.
+- **`ExpandablePanel`**: `title` is the header button that opens and closes the body. It starts closed unless you pass `defaultOpen`. The closed body stays mounted but can't be focused.
+- **`SectionTitle`**: `title`, with an optional `icon`, `count` and `action`. `tone="danger"` colours the heading for “Needs attention”.
+- **`Eyebrow`**: a small, subdued label above a figure or a group, such as “Requests / min” over a chart in a panel. It isn't a heading, so use `SectionTitle` to title a section.
+
+### Facts and figures
+
+- **`Tag`**: a compact fact. `tone` is `neutral` (the default), `accent`, `success`, `warning`, `danger`, `info`, `paused` or `solid-danger`. `mono` is for codes and numbers.
+- **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. `compactOnMobile` tightens a `StatGrid` for drawers and narrow panels.
+- **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. `name` is the alternative text, and its first letter replaces a missing or failed image.
+- **`CodeBlock`**: a panel of its own. Pass `inset` when it sits inside another panel. `text` is the code and `copy` the string its copy button copies. `wrap` breaks long lines instead of scrolling. Screen readers hear `label`, or `title` when that is a string.
+
+### Notes and empty states
+
+- **`Note`**: a sentence in `tone` `neutral`, `success`, `warning`, `info` or `danger`, with an optional `action`. `onDismiss` adds the Dismiss button. To fade a note out, keep it mounted and set `open={false}`. It announces itself, as an alert for `danger` and a status otherwise, so don't wrap it in another live region.
+- **`ResultNote`**: the `Note` for the outcome of an action. Keep a `Result` (`tone` and `text`) or `null` in state and pass it as `result`. Setting it to `null` fades the note out with its last words. It takes `onDismiss` but no `action`; for an outcome that needs a button, use `Note`.
+- **`EmptyState`**: pass a `variant` when the message stands in for the whole content of a page or pane: `empty`, `filtered` (a filter hides everything) or `failed` (nothing could load). Each needs a `title` and picks its own icon unless you pass `icon`. `children` is the line below and `action` the button. Leave `variant` out for a short message in a section that has its own heading. That form is a dashed box with the message as `children` and no title. It takes `action` too, and shows an icon only if you pass `icon`.
+- **`NoMatches`**: one line in place of a list's rows when a search finds nothing. Pass the search text as `query`, which the line quotes.
+- **`SettingRowSkeleton`** and **`ListSkeleton`**: placeholders for [settings rows](#settings-rows) and [workbench lists](#workbench-list--detail).
+
+Under `prefers-reduced-motion: reduce`, panels open and close instantly, and notes, empty states and tag colours change without a fade.
+
 ## Status
 
 One vocabulary for everything with health (`src/ui/status.ts`):
 
 Sort with `STATUS_ORDER`. Group `error` (not routing) and `degraded` (some accounts failing, still routing) under “Needs attention”.
 
-Then list `pending` (checking), `ok` (working), `ready` (works without setup), `paused` (user turned it off) and `none` (not configured). See [StatusDot and StatusLabel](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#statusdot-statuslabel-runningline) for presentation.
+Then list `pending` (checking, or work in flight), `ok` (working), `ready` (works without setup), `paused` (user turned it off) and `none` (not configured).
+
+- **`StatusDot`** draws the mark alone, so put words beside it. Every dot sits on its soft halo except `none`, a hollow ring.
+- **`StatusLabel`** draws the dot with the status's own word, or with your `label`.
+- **`RunningLine`** draws the `pending` dot with a `verb` in the accent colour and the rest of the sentence as `children`.
+
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
 
 ## App frame (`src/ui/frame/`)
 
@@ -112,7 +155,7 @@ Then list `pending` (checking), `ok` (working), `ready` (works without setup), `
 - Don't add a third heading style.
 
 ### Settings rows
-In Settings and Token Saver, pass `stack` to `SettingRow` to keep the control below the hint at all widths. Show `SettingRowSkeleton` while loading and a [Note](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#tag-note) with the result of an action.
+In Settings and Token Saver, pass `stack` to `SettingRow` to keep the control below the hint at all widths. Show `SettingRowSkeleton` while loading, with `stack` if the row has it, and a [`ResultNote`](#notes-and-empty-states) with the result of an action.
 
 **Model selection:** group models by provider in `ModelPicker`. For multiple combo steps, see `ModelSelectModal` in `ComboDetail.tsx`.
 
@@ -141,7 +184,7 @@ The key holder's page (`/customer`) is the reference:
 - Subscribe to server-sent events instead of polling. See `useUsage` for `/api/usage/stream`.
 - A changed row flashes: pass a primitive `version` (e.g. `` `${status}:${connected}/${total}` ``) to `ListRow`. Elsewhere, put `<LiveHighlight value={version} />` inside a `relative isolate` element; `flashOnMount` also flashes it on first render.
 - Changing numbers count to their new value with `LiveNumber` (used by `StatGrid` / `InlineStat`).
-- In-flight things get a `StatusDot` with `live` and the item's `status` (a halo around the dot).
+- Work in flight gets `status="pending"` with words beside the dot (“Testing”, “Streaming”). [`RunningLine`](#status) draws the dot and the words together.
 - A `Skeleton` fades in after `--motion-skeleton-delay` and fades out when it unmounts (`useSkeletonExit`).
 - Under `prefers-reduced-motion: reduce`, the flash, the status colour fade, the count and the skeleton fades are skipped.
 - **Security:** guard dashboard streams, cap concurrent connections and keep credentials and raw upstream errors out of events. See `/api/providers/stream` for the connection limit.
@@ -152,7 +195,7 @@ Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `s
 
 - **No raw controls outside `src/ui`.** Pages use `Button` / `IconButton` / `Input` / `Select` / `Switch` etc., not `<button>`, `<input>`, `<select>`, `<textarea>`.
 - **No raw colors.** Use semantic tokens instead of color literals or Tailwind palette classes.
-- **No raw font sizes.** Use type slots or a bare token such as `var(--type-body-large-touch-size)` for CSS and inline styles. Avoid arbitrary Tailwind sizes, literal fallbacks, `calc()` and `clamp()`.
+- **No raw font sizes.** Use [type slots](#type-slots) or a bare token such as `var(--type-body-large-touch-size)` for CSS and inline styles. Avoid arbitrary Tailwind sizes, literal fallbacks, `calc()` and `clamp()`.
 - **No raw durations or delays.** Use `--motion-*` tokens for transitions and animations. The check covers Tailwind, CSS, inline styles and recognized motion timers and props.
 
 Run Oxlint on changed TypeScript files (for example, `vp lint src/ui`). The `no-restricted-imports` override in `vite.config.ts` bars `@/shared/components` and relative equivalents in these UI and app paths, with file-specific exceptions.
