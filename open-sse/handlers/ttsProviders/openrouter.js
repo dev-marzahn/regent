@@ -6,12 +6,12 @@ const { baseUrl, defaultModel, headers } = PROVIDER_MEDIA.openrouter.ttsConfig;
 const { voices } = TTS_MODELS_CONFIG.openrouter;
 
 export default {
-  async synthesize(text, model, credentials, audioFormat = "mp3", { options = {}, asJson } = {}) {
+  async synthesize(text, model, credentials, audioFormat = "mp3", { options = {}, asJson, addedModel } = {}) {
     if (!credentials?.apiKey) throw new Error("No OpenRouter API key configured");
 
     const [vendor, slug] = model?.split("/", 2) || [];
     const namespacedModel = vendor && slug ? `${vendor}/${slug}` : defaultModel;
-    const { modelId, voiceId } = parseModelVoice(model, defaultModel, "", [namespacedModel]);
+    const { modelId, voiceId } = addedModel ?? parseModelVoice(model, defaultModel, "", [namespacedModel]);
     const voice = voiceId || options.voice || voices[modelId]?.[0]?.id;
 
     const res = await fetch(baseUrl, {

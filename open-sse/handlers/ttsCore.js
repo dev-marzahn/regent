@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createErrorResult } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getTtsAdapter, synthesizeViaConfig } from "./ttsProviders/index.js";
+import { findAddedModel } from "./ttsProviders/speechModels.js";
 import { runCoreInProxyScope } from "../utils/proxyScope.js";
 
 // Re-export voice fetchers + voices APIs for backward compat with existing routes
@@ -55,7 +56,7 @@ export async function handleTtsCore(args) {
   return runCoreInProxyScope(args, handleTtsCoreInScope);
 }
 
-async function handleTtsCoreInScope({ provider, model, input, credentials, responseFormat = "mp3", language, style, options }) {
+async function handleTtsCoreInScope({ provider, model, input, credentials, responseFormat = "mp3", language, style, options, addedModelIds = [] }) {
   if (!input?.trim()) {
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");
   }
@@ -64,21 +65,23 @@ async function handleTtsCoreInScope({ provider, model, input, credentials, respo
   const audioFormat = asJson ? undefined : responseFormat;
 
   try {
+    const addedModel = findAddedModel(provider, model, addedModelIds);
     // Special-case adapters (google-tts, edge-tts, local-device, elevenlabs, openai, openrouter, gemini, xiaomi-mimo)
     const adapter = getTtsAdapter(provider);
     if (adapter) {
-      const result = await adapter.synthesize(input.trim(), model, credentials, audioFormat, { language, style, options, asJson });
+      const result = await adapter.synthesize(input.trim(), model, credentials, audioFormat, { language, style, options, asJson, addedModel });
       // Adapter may return a full {success, response} (legacy) or {base64, format}
       if (result.success !== undefined) return result;
       return createTtsResponse(result, asJson);
     }
 
     // Generic config-driven (hyperbolic, deepgram, nvidia, huggingface, inworld, cartesia, playht, coqui, tortoise, qwen, ...)
-    const result = await synthesizeViaConfig(provider, input.trim(), model, credentials, options);
+    const result = await synthesizeViaConfig(provider, input.trim(), model, credentials, options, addedModel);
     if (result) return createTtsResponse(result, asJson);
 
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support TTS via this route.`);
   } catch (err) {
-    return createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, err.message || "TTS synthesis failed");
+    const failure = createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, err.message || "TTS synthesis failed");
+    return { ...failure, requestAtFault: err.requestAtFault === true };
   }
 }

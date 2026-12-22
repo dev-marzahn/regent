@@ -9,15 +9,14 @@ const DEFAULT_MODEL = "mimo-v2.5-tts";
 const DEFAULT_VOICE = "mimo_default";
 
 export default {
-  synthesize(text, model, credentials, _audioFormat, { style, language } = {}) {
+  synthesize(text, model, credentials, _audioFormat, { style, language, addedModel } = {}) {
     if (!credentials?.apiKey) throw new Error("xiaomi-mimo API key required");
-    return synthesizeMiMo(text, model, credentials.apiKey, style, language);
+    const selection = addedModel ?? parseModelVoice(model, DEFAULT_MODEL, DEFAULT_VOICE, [DEFAULT_MODEL]);
+    return synthesizeMiMo(text, selection, credentials.apiKey, style, language);
   },
 };
 
-export async function synthesizeMiMo(text, model, apiKey, style, language) {
-  const { modelId, voiceId } = parseModelVoice(model, DEFAULT_MODEL, DEFAULT_VOICE, [DEFAULT_MODEL]);
-
+async function synthesizeMiMo(text, { modelId, voiceId }, apiKey, style, language) {
   // Language and style are soft instructions → prepend as a role:user message.
   // MiMo auto-detects the spoken language of the text; the hint only nudges it
   // (e.g. "Speak in English.") and is independent of the chosen voice.

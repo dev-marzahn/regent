@@ -14,7 +14,7 @@ The request's `model` names the model and the voice together:
 | Provider | `model` |
 |---|---|
 | OpenAI | `openai/<model>`, e.g. `openai/tts-1`, speaks with `alloy`; `openai/<model>/<voice>`, e.g. `openai/tts-1/nova`, picks the voice; `openai/<voice>` uses `gpt-4o-mini-tts` |
-| ElevenLabs | `el/<model_id>/<voice_id>`, or `el/<voice_id>` with `eleven_flash_v2_5` |
+| ElevenLabs | `el/<model_id>/<voice_id>`, or `el/<voice_id>` with `eleven_flash_v2_5`; a custom model of type `tts` also works as `el/<model_id>`, with the voice Eldrin. `POST /api/models/custom` with `{"providerAlias":"el","id":"<model_id>","type":"tts"}` creates one (a dashboard route: an API key doesn't authorize it), and `/v1/models/tts` lists it while an ElevenLabs account is connected. ElevenLabs refuses Eldrin on a free plan: name a voice your plan allows |
 | Edge TTS (no account) | `edge-tts/<voice>`, e.g. `edge-tts/en-US-AriaNeural` |
 | Google TTS (no account) | `google-tts/<language code>`, e.g. `google-tts/en` |
 | A macOS server's own voices (no account; needs `say` and `ffmpeg` there) | `local-device/<voice>`, e.g. `local-device/Albert` |
