@@ -80,6 +80,16 @@ describe.skipIf(process.platform === "win32")("building the Kotlin library", () 
     expect(gradleRuns()).toBe(2);
   });
 
+  it("doesn't run Gradle after an edit to the library's README", () => {
+    installJdk("21.0.12");
+    build();
+
+    writeFileSync(join(checkout, "kotlin/README.md"), "# Kotlin library\n");
+    build();
+
+    expect(gradleRuns()).toBe(1);
+  });
+
   it("builds again when the library isn't the one it last built", () => {
     installJdk("21.0.12");
     build();

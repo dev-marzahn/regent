@@ -25,9 +25,8 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 ## Claude Code requests
 
-The [Kotlin library](../kotlin/README.md) renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in a whole JSON reply, called from `handlers/chatCore/nonStreamingHandler.js`. The rest is JavaScript:
+The [Kotlin library](../kotlin/README.md) renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in the reply. For a whole JSON reply, `handlers/chatCore/nonStreamingHandler.js` calls it. For a stream from the `claude` provider whose request renamed a tool, `utils/stream.js` calls it on each chunk before any translation, for every client format. `splitToolNameMap` in `utils/claudeToolNames.js` keeps those names from a second lookup: `restoreToolNames` in `utils/opencodeFingerprint.js` and `translator/response/claude-to-openai.js` restore only the names other providers' requests changed. The rest is JavaScript:
 
-- **Tool names in a streamed reply:** for a client that speaks Claude's format, `utils/stream.js` restores them with `restoreToolNames` from `utils/opencodeFingerprint.js`. For any other client, `translator/response/claude-to-openai.js` does, and `translateResponse` in `translator/index.js` runs `restoreToolNames` over the result. `translateResponse` calls the library's `restoreClaudeToolNameInChunk` only when both sides speak the same format, and a stream from the `claude` provider to a Claude client skips `translateResponse`.
 - **Signature:** `utils/claudeFingerprint.js`, applied by `finalizeClaudeRequest` in `utils/claudeCloaking.js`.
 - **Billing block and `metadata.user_id` of a translated request:** `applyCloaking` in `utils/claudeCloaking.js`, called by `prepareClaudeRequest` in `translator/formats/claude.js`, adds them where the request has none. In an existing `metadata.user_id` that holds JSON, it replaces a `session_id` that isn't a UUID with one derived from it.
 - **Identity prompt, user id and account profile:** `utils/claudeIdentity.js`.
@@ -35,7 +34,7 @@ The [Kotlin library](../kotlin/README.md) renames a client's tools in the reques
 - **Headers and CLI version:** `utils/claudeRequestHeaders.js`, `utils/claudeBeta.js`, `utils/claudeCliVersion.js`.
 - **Sign-in and token refresh:** `../src/lib/oauth/providers/claude.js`, `services/tokenRefresh/providers.js`.
 
-[Golden fixtures](../kotlin/README.md#golden-fixtures) hold the output of the library and of every JavaScript step above except the tool names in a streamed reply: a change to that output needs its fixtures updated.
+[Golden fixtures](../kotlin/README.md#golden-fixtures) hold the output of the library and of every JavaScript step above: a change to that output needs its fixtures updated.
 
 ## Conventions
 

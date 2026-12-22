@@ -11,7 +11,7 @@ const OLDEST_JDK = 17;
 
 function filesIn(dir) {
   return readdirSync(dir, { withFileTypes: true })
-    .filter(({ name }) => !NOT_BUILD_INPUTS.has(name))
+    .filter(({ name }) => !NOT_BUILD_INPUTS.has(name) && !name.endsWith(".md"))
     .flatMap((entry) => {
       const path = join(dir, entry.name);
       return entry.isDirectory() ? filesIn(path) : [path];

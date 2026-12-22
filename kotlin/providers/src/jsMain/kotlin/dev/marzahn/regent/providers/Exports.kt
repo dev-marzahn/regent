@@ -89,9 +89,9 @@ public fun restoreJsClaudeToolNameInChunk(
   originalNames: JsReadonlyMap<String, String>?,
 ): ClaudeStreamChunk? {
   if (chunk?.contentBlock?.name == null) return chunk
-  return restoreClaudeToolNameInChunk(jsonObjectOf(chunk), originalNames?.toMap().orEmpty())
-    .toJs()
-    .unsafeCast<ClaudeStreamChunk>()
+  val received = jsonObjectOf(chunk)
+  val restored = restoreClaudeToolNameInChunk(received, originalNames?.toMap().orEmpty())
+  return if (restored === received) chunk else restored.toJs().unsafeCast<ClaudeStreamChunk>()
 }
 
 private fun isNonEmptyList(value: Any?): Boolean = value is Array<*> && value.isNotEmpty()

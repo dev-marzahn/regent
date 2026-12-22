@@ -49,7 +49,6 @@ export function claudeToOpenAIResponse(chunk, state) {
         state.textBlockStarted = true;
       } else if (block?.type === CLAUDE_BLOCK.TOOL_USE) {
         const toolCallIndex = state.toolCallIndex++;
-        // Restore original tool name from mapping (Claude OAuth)
         const toolName = state.toolNameMap?.get(block.name) || block.name;
         const toolCall = {
           index: toolCallIndex,

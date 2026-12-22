@@ -1,4 +1,4 @@
-import { renameClaudeTools, restoreClaudeToolNameInChunk } from "@regent/providers";
+import { renameClaudeTools } from "@regent/providers";
 import { FORMATS } from "./formats.js";
 import { ensureToolCallIds, fixMissingToolResponses } from "./concerns/toolCall.js";
 import { prepareClaudeRequest, ensureTrailingUserTurn } from "./formats/claude.js";
@@ -185,10 +185,6 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
 // Translate response chunk: target -> openai -> source
 export function translateResponse(targetFormat, sourceFormat, chunk, state) {
   ensureInitialized();
-  // If same format, return as-is — except the tool name may still be cloaked:
-  // translateRequest() suffixes client tools for OAuth-cloaked Claude providers
-  // even when no format conversion is needed, so streamed tool_use blocks must
-  // be decloaked here or the client sees an unknown ("_ide"-suffixed) tool.
   if (sourceFormat === targetFormat) {
     // Same-format (openai→openai) passthrough: the upstream chunk reaches the
     // client as-is. A fragment that opens a new tool-call index without an id
@@ -197,7 +193,7 @@ export function translateResponse(targetFormat, sourceFormat, chunk, state) {
       if (!state.streamToolCallIds) state.streamToolCallIds = new Map();
       ensureStreamToolCallIds(chunk, state.streamToolCallIds);
     }
-    return [restoreToolNames(restoreClaudeToolNameInChunk(chunk, state?.toolNameMap), state?.toolNameMap)];
+    return [restoreToolNames(chunk, state?.toolNameMap)];
   }
 
   let results = [chunk];

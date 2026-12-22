@@ -2,7 +2,7 @@
 
 Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Regent's server runs the JavaScript build and imports it as `@regent/providers`.
 
-The library renames tools for Claude Code. On a translated request to the `claude` provider with a subscription token, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a whole JSON reply, the library gives the client its own names back. Restoring them in a streamed reply and the other steps of a Claude Code request are [JavaScript in `open-sse/`](../open-sse/AGENTS.md#claude-code-requests).
+The library renames tools for Claude Code. On a translated request to the `claude` provider with a subscription token, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In the reply, whole or streamed, the library gives the client its own names back. The other steps of a Claude Code request are [JavaScript in `open-sse/`](../open-sse/AGENTS.md#claude-code-requests).
 
 ## Layout
 
@@ -29,7 +29,7 @@ Needs the JDK named in [From source](../README.md#other-ways-to-run), found thro
 bun run kotlin:build
 ```
 
-The output goes to `kotlin/providers/build/dist/js/productionLibrary/`. While the output and the files under `kotlin/` are the same as at the last build, the command does nothing and needs no JDK. Changes in `commonTest/`, `jsTest/` and the folders Gradle and the IDE write (`build/`, `.gradle/`, `.kotlin/`, `.idea/`) don't count; a change in `jvmTest/` does. Which commands run it for you: [Commands](../CLAUDE.md#commands).
+The output goes to `kotlin/providers/build/dist/js/productionLibrary/`. While the output and the files under `kotlin/` are the same as at the last build, the command does nothing and needs no JDK. Changes in `commonTest/`, `jsTest/`, Markdown files and the folders Gradle and the IDE write (`build/`, `.gradle/`, `.kotlin/`, `.idea/`) don't count; a change in `jvmTest/` does. Which commands run it for you: [Commands](../CLAUDE.md#commands).
 
 ## Test
 

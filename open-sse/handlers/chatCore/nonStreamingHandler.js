@@ -14,6 +14,7 @@ import { buildRequestDetail, recordRequestDetail, extractRequestConfig, extractU
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
+import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 
@@ -356,10 +357,11 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     console.error("[RequestDetail] Failed to save:", err.message);
   });
 
+  const { otherToolNames } = splitToolNameMap(provider, toolNameMap);
   return {
     success: true,
     clientUsage,
-    response: new Response(JSON.stringify(restoreToolNames(translatedResponse, toolNameMap)), {
+    response: new Response(JSON.stringify(restoreToolNames(translatedResponse, otherToolNames)), {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...upstreamResponseHeaders(providerResponse.headers) }
     })
   };

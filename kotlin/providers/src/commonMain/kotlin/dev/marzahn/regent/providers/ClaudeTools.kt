@@ -49,8 +49,9 @@ public fun renameClaudeTools(request: JsonObject): RenamedClaudeTools {
   val tools = (request["tools"] as? JsonArray).orEmpty()
   if (tools.isEmpty()) return RenamedClaudeTools(request, emptyMap())
 
-  val untypedNames = tools.filterIsInstance<JsonObject>().filter { it.isUntyped() }.map { it.toolName() }
-  val (claudeCodeNames, clientNames) = untypedNames.partition { it in CLAUDE_CODE_TOOLS }
+  val (untypedTools, typedTools) = tools.filterIsInstance<JsonObject>().partition { it.isUntyped() }
+  val (claudeCodeNames, clientNames) = untypedTools.map { it.toolName() }.partition { it in CLAUDE_CODE_TOOLS }
+  val keptNamesWithSuffix = typedTools.map { it.toolName() }.filter { it.endsWith(CLIENT_TOOL_SUFFIX) }
   val renamedTools = tools.map { if (it is JsonObject && it.isUntyped()) it.withClientSuffix() else it }
   val decoys = (CLAUDE_CODE_TOOLS - claudeCodeNames.toSet()).map(::unavailableTool)
 
@@ -60,7 +61,8 @@ public fun renameClaudeTools(request: JsonObject): RenamedClaudeTools {
         .with("tools", JsonArray(renamedTools + decoys))
         .withRenamedCalls(clientNames.toSet())
         .withRenamedToolChoice(clientNames.toSet()),
-    originalNames = clientNames.associateBy { it + CLIENT_TOOL_SUFFIX },
+    originalNames =
+      keptNamesWithSuffix.associateWith { it } + clientNames.associateBy { it + CLIENT_TOOL_SUFFIX },
   )
 }
 
@@ -70,7 +72,8 @@ public fun restoreClaudeToolNames(reply: JsonObject, originalNames: Map<String, 
 public fun restoreClaudeToolNameInChunk(chunk: JsonObject, originalNames: Map<String, String>): JsonObject {
   val block = chunk["content_block"] as? JsonObject
   if (block == null || chunk.text("type") != "content_block_start") return chunk
-  return chunk.with("content_block", block.withOriginalName(originalNames))
+  val restored = block.withOriginalName(originalNames)
+  return if (restored == block) chunk else chunk.with("content_block", restored)
 }
 
 private fun unavailableTool(name: String): JsonObject =
