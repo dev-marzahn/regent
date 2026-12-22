@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithOxc } from "vite-plus";
+import { testHomeEnv } from "./tests/setup/testHomeEnv.js";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -43,12 +44,10 @@ export default defineConfig({
   test: {
     dir: "tests",
     env: {
-      DATA_DIR: join(testHome, ".9router"),
-      HOME: testHome,
-      USERPROFILE: testHome,
-      APPDATA: testHome,
+      ...testHomeEnv(testHome),
       PLAYWRIGHT_BROWSERS_PATH: playwrightBrowsersPath,
     },
+    setupFiles: ["tests/setup/homePerTestFile.js"],
     environment: "node",
     globals: true,
     include: ["**/*.test.js"],
