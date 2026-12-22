@@ -16,8 +16,6 @@ When the dashboard detects a connection, it shows **Update** and **Disconnect**.
 
 If Regent can't open a settings file it needs or finds a syntax error in it, **Connect**, **Update** and **Disconnect** leave the tool's files as they were, and the dashboard names the file. Fix it, then try again. Until then, the tool can show as not connected, and an API key in the file stays there. In JSON files, a comment counts as a syntax error, and trailing commas are accepted but not kept. VS Code's `settings.json` keeps both. A missing or empty file is fine. When you update all Hermes profiles at once, a broken file stops only its own profile.
 
-Cowork is the exception: **Connect** can replace a file it can't parse, and your settings are then only in its [backup](#backups). **Disconnect** leaves such a file as it was, but reports success.
-
 ## Backups
 
 Regent keeps one rolling backup per existing file, `<file>.regent.bak`, with the content from before its last write. It skips missing files and repeat backups of the same file within five seconds. When available, **Restore previous** restores and consumes all backups for the tool. It doesn't remove files created by **Connect**.
@@ -28,7 +26,7 @@ A backup can hold your API key, even after **Disconnect**. Delete it when you do
 
 Each guide lists what **Disconnect** removes. [`regent connect --reset`](../../cli/README.md#removing-the-settings) follows the same rules. Entries named `regent` or `9router` always go, with everything you changed or added in them, in Codex's `config.toml`, Kilo Code's `auth.json` and the files of Grok Build, jcode, Open Claw and OpenCode.
 
-Where a guide links to this section, a value goes only if Regent wrote it and it hasn't changed since. A value you changed stays, and so does one of your own that **Connect** found already set to the same value. The exception is a Regent key next to a Regent address: both always go, also when you swapped the key for another one of the same server.
+Where a guide links to this section, a value goes only if Regent wrote it and it hasn't changed since. A value you changed stays, and so does one of your own that **Connect** found already set to the same value. The exception is a Regent key next to a Regent address: both always go, also when you swapped the key for another one of the same server. [Cowork](cowork.md#configuration) has two more: plugins that run through Regent, and the provider setting of a gateway of your own.
 
 **Disconnect** brings back these models that **Connect** replaced, if the setting still points at Regent. That includes a setting you switched to another Regent model:
 
@@ -36,11 +34,11 @@ Where a guide links to this section, a value goes only if Regent wrote it and it
 - the default model and each agent's own in [Open Claw](openclaw.md#configuration)
 - the default and explorer models in [OpenCode](opencode.md#configuration)
 
-It also brings back two [Claude Code compaction settings](claude.md#configuration), unless you changed them since. Other replaced values don't come back.
+It also brings back two [Claude Code compaction settings](claude.md#configuration) and [Cowork's provider, models, runtime flags, approvals and `deploymentMode`](cowork.md#configuration), unless you changed them since. Other replaced values don't come back.
 
 Regent has no record of a setup written by version 102.11.0 or older or by hand. It recognises such a setup in Codex's `config.toml` by a `model_provider` of `regent` or `9router`, and elsewhere by a Regent key or address. It then removes the values that go with it, including a model you changed. Outside Codex's `config.toml`, it does the same when neither the tool's address nor its key matches the record. A key or address it can't recognise, such as an old tunnel URL without a Regent key, stays: delete it by hand.
 
-In Grok Build, jcode, Open Claw and OpenCode, Regent recognises such a setup by its entry names instead, and a model of another provider stays. The models that it replaced in Open Claw and OpenCode don't come back.
+In Grok Build, jcode, Open Claw and OpenCode, Regent recognises such a setup by its entry names instead, and a model of another provider stays. The models that it replaced in Open Claw and OpenCode don't come back, and neither do the settings it replaced in Cowork.
 
 ## Test a key and model
 
