@@ -144,12 +144,11 @@ const json = (r: Response) => r.json().catch(() => ({}));
 const CACHE_KEY = "regent.quotaView.v1";
 const CONN_FIELDS = ["id", "provider", "authType", "name", "email", "displayName", "isActive"];
 
-function readCache(): { order: string[] | null; entries: Record<string, Entry> } {
+function readCache(): Record<string, Entry> {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-    if (!c || !Array.isArray(c.order)) return { order: null, entries: {} };
     const entries: Record<string, Entry> = {};
-    for (const [id, e] of Object.entries(c.entries ?? {}) as [string, Raw][])
+    for (const [id, e] of Object.entries(c?.entries ?? {}) as [string, Raw][])
       entries[id] = {
         conn: e.conn,
         rows: e.rows ?? [],
@@ -159,21 +158,18 @@ function readCache(): { order: string[] | null; entries: Record<string, Entry> }
         loading: true,
         fetchedAt: 0,
       };
-    return { order: c.order, entries };
+    return entries;
   } catch {
-    return { order: null, entries: {} };
+    return {};
   }
 }
 
 /** Server list (authoritative for which accounts exist) + cached limits, if any. */
-function seedFrom(
-  initial: Raw[] | null,
-  cached: { order: string[] | null; entries: Record<string, Entry> },
-) {
-  if (!initial) return cached;
+function seedFrom(initial: Raw[] | null, cached: Record<string, Entry>) {
+  if (!initial) return { order: null, entries: cached };
   const entries: Record<string, Entry> = {};
   for (const c of initial) {
-    const hit = cached.entries[c.id];
+    const hit = cached[c.id];
     entries[c.id] = hit ? { ...hit, conn: c } : { conn: c, rows: [], loading: true, fetchedAt: 0 };
   }
   return { order: initial.map((c) => c.id), entries };
@@ -189,10 +185,7 @@ function writeCache(order: string[], entries: Record<string, Entry>) {
       for (const k of CONN_FIELDS) if (e.conn[k] != null) conn[k] = e.conn[k];
       out[id] = { conn, rows: e.rows, plan: e.plan, resetsLeft: e.resetsLeft, error: e.error };
     }
-    localStorage.setItem(
-      CACHE_KEY,
-      JSON.stringify({ order: order.filter((id) => out[id]), entries: out }),
-    );
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ entries: out }));
   } catch {
     // Storage full or blocked: the page still works, it just won't start warm.
   }
@@ -211,7 +204,7 @@ export function useQuota(initial: Raw[] | null = null) {
   // The server renders the page with the account list (real rows, placeholder
   // bars). Before the first paint, the last-known limits from this browser are
   // filled in, so a return visit shows numbers immediately.
-  const [seed] = useState(() => seedFrom(initial, { order: null, entries: {} }));
+  const [seed] = useState(() => seedFrom(initial, {}));
   const [entries, setEntries] = useState<Record<string, Entry>>(seed.entries);
   const [order, setOrder] = useState<string[] | null>(seed.order);
   useLayoutEffect(() => {
@@ -223,7 +216,9 @@ export function useQuota(initial: Raw[] | null = null) {
   }, []);
   const [visibility, setVisibility] = useState<Raw>({});
   const [autoPing, setAutoPing] = useState<Record<string, Raw>>({ claude: {}, codex: {} });
-  const [error, setError] = useState<string | null>(null);
+  const [listing, setListing] = useState(true);
+  const [listFailed, setListFailed] = useState(false);
+  const settingsLoaded = useRef(false);
   const entriesRef = useRef(entries);
   useEffect(() => {
     entriesRef.current = entries;
@@ -241,7 +236,7 @@ export function useQuota(initial: Raw[] | null = null) {
       });
       const data = await json(r);
       if (r.status === 401) next = { rows: [], error: "Sign-in expired. Reconnect the account." };
-      else if (!r.ok) next = { rows: [], error: data.error || `Couldn't read quota (${r.status})` };
+      else if (!r.ok) next = { error: data.error || `Couldn't read quota (${r.status})` };
       else {
         const rows = parseQuotaData(conn.provider, data) as Raw[];
         next =
@@ -263,19 +258,33 @@ export function useQuota(initial: Raw[] | null = null) {
     }));
   }, []);
 
+  const loadSettings = useCallback(async () => {
+    const r = await fetch("/api/settings", { cache: "no-store" }).catch(() => null);
+    if (!r?.ok) return;
+    const s: Raw = await json(r);
+    if (settingsLoaded.current) return;
+    settingsLoaded.current = true;
+    setVisibility(s.quotaVisibility || {});
+    setAutoPing({ claude: s.claudeAutoPing || {}, codex: s.codexAutoPing || {} });
+  }, []);
+
   const load = useCallback(
     async (force = false) => {
+      if (!settingsLoaded.current) void loadSettings();
       let conns: Raw[];
+      setListing(true);
       try {
         const r = await fetch("/api/providers/client?page=1&pageSize=500&sort=provider", {
           cache: "no-store",
         });
         if (!r.ok) throw new Error();
         conns = (await r.json()).connections ?? [];
-        setError(null);
+        setListFailed(false);
       } catch {
-        setError("Couldn't load accounts.");
+        setListFailed(true);
         return;
+      } finally {
+        setListing(false);
       }
       setOrder(conns.map((c) => c.id));
       // Seed rows immediately so the list renders (with skeletons) before quota arrives.
@@ -297,19 +306,12 @@ export function useQuota(initial: Raw[] | null = null) {
       for (let i = 0; i < due.length; i += 4)
         await Promise.all(due.slice(i, i + 4).map((c) => fetchOne(c, force)));
     },
-    [fetchOne],
+    [fetchOne, loadSettings],
   );
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
     const t = setInterval(() => void load(), REFRESH_INTERVAL_MS);
-    fetch("/api/settings", { cache: "no-store" })
-      .then(json)
-      .then((s: Raw) => {
-        setVisibility(s.quotaVisibility || {});
-        setAutoPing({ claude: s.claudeAutoPing || {}, codex: s.codexAutoPing || {} });
-      })
-      .catch(() => {});
     return () => {
       clearTimeout(first);
       clearInterval(t);
@@ -423,7 +425,9 @@ export function useQuota(initial: Raw[] | null = null) {
 
   return {
     accounts,
-    error,
+    listing,
+    failed: !accounts && listFailed,
+    refreshDue: () => load(),
     refreshAll: () => load(true),
     refreshOne,
     setActive,

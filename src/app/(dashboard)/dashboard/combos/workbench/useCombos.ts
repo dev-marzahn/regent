@@ -67,18 +67,26 @@ export function useCombos() {
   const [strategies, setStrategies] = useState<Record<string, ComboSettings>>({});
   const [globalStrategy, setGlobalStrategy] = useState<Strategy>("fallback");
   const [readiness, setReadiness] = useState<Record<string, StepReadiness>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const [c, s] = await Promise.all([json("/api/combos"), json("/api/settings")]);
       setCombos((c.combos as Combo[]).filter((x) => !x.kind || x.kind === "llm"));
       setStrategies(s.comboStrategies || {});
       setGlobalStrategy((s.comboStrategy as Strategy) || "fallback");
+      setLoadFailed(false);
     } catch (e) {
-      notify().error((e as Error).message);
-      setCombos((c) => c ?? []);
+      setLoadFailed(true);
+      throw e;
+    } finally {
+      setLoading(false);
     }
   }, []);
+
+  const refresh = () => load().catch((e: Error) => notify().error(e.message));
 
   const loadReadiness = useCallback(async () => {
     try {
@@ -88,17 +96,19 @@ export function useCombos() {
     }
   }, []);
 
+  const loadAll = useCallback(() => {
+    load().catch(() => {});
+    void loadReadiness();
+  }, [load, loadReadiness]);
+
   useEffect(() => {
-    const first = setTimeout(() => {
-      void load();
-      void loadReadiness();
-    }, 0);
+    const first = setTimeout(loadAll, 0);
     const t = setInterval(() => !document.hidden && void loadReadiness(), READINESS_MS);
     return () => {
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [load, loadReadiness]);
+  }, [loadAll, loadReadiness]);
 
   const saveStrategies = async (next: Record<string, ComboSettings>) => {
     const prev = strategies;
@@ -126,7 +136,9 @@ export function useCombos() {
     strategies,
     globalStrategy,
     readiness,
-    reload: load,
+    loading,
+    failed: !combos && loadFailed,
+    retry: loadAll,
     settingsFor: (name: string): ComboSettings => strategies[name] || {},
     strategyOf: (name: string): Strategy => strategies[name]?.fallbackStrategy || globalStrategy,
     setSettings: (name: string, patch: ComboSettings) => {
@@ -140,14 +152,14 @@ export function useCombos() {
         body: JSON.stringify({ name, models }),
       });
       warn(data, name);
-      await load();
+      await refresh();
       void loadReadiness();
       return data as Combo;
     },
     update: async (id: string, patch: Partial<Combo>) => {
       const data = await json(`/api/combos/${id}`, { method: "PUT", body: JSON.stringify(patch) });
       if (patch.name) warn(data, patch.name);
-      await load();
+      await refresh();
       void loadReadiness();
       return data as Combo;
     },
@@ -158,7 +170,7 @@ export function useCombos() {
         delete next[c.name];
         await saveStrategies(next);
       }
-      await load();
+      await refresh();
     },
   };
 }

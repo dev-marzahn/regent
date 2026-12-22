@@ -14,6 +14,8 @@ import {
   Icon,
   IconButton,
   MenuItem,
+  NoMatches,
+  Note,
   Panel,
   Popover,
   ProviderLogo,
@@ -135,8 +137,11 @@ export function QuotaWorkbench({
   const searchRef = useRef<HTMLInputElement>(null);
   const [hover, setHover] = useState<string | null>(null);
 
+  const query = q.trim();
   const filtered = accounts
-    .filter((a) => `${a.label} ${providerName(a.provider)}`.toLowerCase().includes(q.toLowerCase()))
+    .filter((a) =>
+      `${a.label} ${providerName(a.provider)}`.toLowerCase().includes(query.toLowerCase()),
+    )
     .filter((a) =>
       scope === "low"
         ? a.isActive && (a.status === "error" || a.status === "degraded")
@@ -192,7 +197,7 @@ export function QuotaWorkbench({
               value={scope}
               onChange={setScope}
               options={[
-                { value: "all", label: `All · ${accounts.length}` },
+                { value: "all", label: loading ? "All" : `All · ${accounts.length}` },
                 { value: "low", label: "Running low" },
                 { value: "off", label: "Turned off" },
               ]}
@@ -202,8 +207,12 @@ export function QuotaWorkbench({
       >
         {loading && !groups.length ? (
           <ListSkeleton />
+        ) : !groups.length && query ? (
+          <NoMatches query={query} />
         ) : !groups.length ? (
-          <p className="px-2.5 py-6 text-[13px] text-text-muted">No accounts match.</p>
+          <p className="px-2.5 py-6 text-[13px] text-text-muted">
+            No accounts are {scope === "low" ? "running low" : "turned off"}.
+          </p>
         ) : (
           <>
             <WorkbenchOverviewRow
@@ -287,8 +296,12 @@ export function QuotaWorkbench({
               actions={actions}
             />
           ) : sel && !loading ? (
-            <EmptyState icon="search_off">
-              This {sel.kind} isn&rsquo;t tracked any more. Pick another from the list.
+            <EmptyState
+              variant="empty"
+              icon="search_off"
+              title={`This ${sel.kind} isn't tracked any more`}
+            >
+              Pick another from the list.
             </EmptyState>
           ) : (
             <>
@@ -653,9 +666,8 @@ function ProviderDetail({
                   {a.plan && <Tag>{a.plan}</Tag>}
                   <AccountStatus a={a} />
                 </button>
-                {a.error ? (
-                  <p className="text-xs text-danger-text">{a.error}</p>
-                ) : (
+                {a.error && <p className="text-xs text-danger-text">{a.error}</p>}
+                {a.windows.length > 0 && (
                   <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
                     {a.windows.map((w) => (
                       <WindowBar key={w.name} w={w} now={now} size="sm" />
@@ -671,6 +683,8 @@ function ProviderDetail({
     </>
   );
 }
+
+const LIMITS_FAILED = "Couldn't read this account's limits";
 
 function AccountDetail({
   a,
@@ -689,6 +703,7 @@ function AccountDetail({
   actions: Actions;
   onPick: (id: string) => void;
 }) {
+  const unreadable = Boolean(a.error) && !a.windows.length;
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -706,8 +721,28 @@ function AccountDetail({
         </div>
         <AccountActions a={a} actions={actions} />
       </div>
-      {a.error ? (
-        <EmptyState icon="error">{a.error}</EmptyState>
+      {a.error && !unreadable && (
+        <Note tone="danger">
+          {LIMITS_FAILED}. {a.error}
+        </Note>
+      )}
+      {unreadable ? (
+        <EmptyState
+          variant="failed"
+          title={LIMITS_FAILED}
+          action={
+            <Button
+              variant="tonal"
+              icon="refresh"
+              loading={a.loading}
+              onClick={() => actions.refreshOne(a.id)}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {a.error}
+        </EmptyState>
       ) : (
         <Panel className="grid gap-x-8 gap-y-6 p-6 sm:grid-cols-2">
           {a.windows.map((w) => (

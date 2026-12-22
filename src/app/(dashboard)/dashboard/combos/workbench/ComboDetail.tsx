@@ -19,7 +19,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  AddButton,
   Button,
+  EmptyState,
   Icon,
   IconButton,
   MenuItem,
@@ -356,14 +358,20 @@ export function ComboDetail({
           <h2 className="text-[13px] font-medium">
             Steps <span className="text-text-subtle">{models.length}</span>
           </h2>
-          <Button size="sm" icon="add" onClick={() => setPicker("steps")}>
-            Add step
-          </Button>
+          {models.length > 0 && (
+            <Button size="sm" icon="add" onClick={() => setPicker("steps")}>
+              Add step
+            </Button>
+          )}
         </div>
         {models.length === 0 ? (
-          <Panel className="p-6 text-center text-[13px] text-text-muted">
-            No steps yet. Add the models this combo should use.
-          </Panel>
+          <EmptyState
+            variant="empty"
+            title="No steps yet"
+            action={<AddButton onClick={() => setPicker("steps")}>Add step</AddButton>}
+          >
+            Add the models this combo should use.
+          </EmptyState>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>

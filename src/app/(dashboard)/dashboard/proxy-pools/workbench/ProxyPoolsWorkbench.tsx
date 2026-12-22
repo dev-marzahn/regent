@@ -10,6 +10,7 @@ import {
   ListRow,
   ListSkeleton,
   MenuItem,
+  NoMatches,
   Popover,
   SearchInput,
   StatusDot,
@@ -20,6 +21,7 @@ import {
   needsAttention,
   useListKeyboard,
 } from "@/ui";
+import { LoadFailed } from "../../LoadFailed";
 import {
   BatchImportDialog,
   NewPoolDialog,
@@ -99,6 +101,16 @@ export function ProxyPoolsWorkbench() {
       />
     );
   };
+
+  if (api.failed)
+    return (
+      <LoadFailed
+        title="Couldn't load your proxy pools"
+        loading={api.loading}
+        onRetry={() => void api.refresh()}
+        className="p-8"
+      />
+    );
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -187,11 +199,14 @@ export function ProxyPoolsWorkbench() {
                 {rest.map(row)}
               </ListGroup>
             )}
-            {shown.length === 0 && (
-              <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
-                {needle ? "No proxies match." : "No proxy pools yet."}
-              </p>
-            )}
+            {shown.length === 0 &&
+              (needle ? (
+                <NoMatches query={q.trim()} />
+              ) : (
+                <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">
+                  No proxy pools yet.
+                </p>
+              ))}
             <ListAddRow onClick={() => setOpen({ kind: "new" })}>Add proxy pool</ListAddRow>
           </>
         )}
