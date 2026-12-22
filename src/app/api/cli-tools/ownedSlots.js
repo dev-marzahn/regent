@@ -7,5 +7,4 @@ export const { removeSlot } = ownedSlots;
 export const recogniseSetup = async (setup, request) =>
   ownedSlots.recogniseSetup(setup, await readServerIdentity(request));
 
-export const trackSlots = (options) =>
-  ownedSlots.trackSlots({ dataDir: getDataDir(), ...options });
+export const trackSlots = (options) => ownedSlots.trackSlots({ dataDir: getDataDir(), ...options });
