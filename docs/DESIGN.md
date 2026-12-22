@@ -8,7 +8,7 @@ Build dashboard pages in TypeScript with the components and helpers in `src/ui/i
 2. **Work in place.** Prefer a list → detail workbench. On Providers, press Enter to open the full page.
 3. **Live by default.** Show changes in place without moving the reader's selection or scroll position.
 4. **One accent.** Use Regent's dusty rose for the primary action and current location.
-5. **Keyboard reachable.** In workbenches, ↑/↓ and j/k move the selection, `/` focuses search and Esc clears the selection outside fields and dialogs.
+5. **Keyboard reachable.** In workbenches, ↑/↓ and j/k move the selection, `/` focuses search and Esc clears the selection outside fields, menus and dialogs.
 
 ## Tokens
 
@@ -20,9 +20,9 @@ From the repo root, substitute the desired tag or commit for `2e489ba` in `bun r
 
 ### Type slots
 
-`src/ui/type.css` defines classes for these shared type slots: `text-headline-large`, `text-title-large`, `text-title-medium`, `text-body-medium`, `text-label-large`, `text-label-medium`, `text-label-small` and `text-code`. Each sets the family, weight, tracking, size and line height, with the touch size below 1024px and the dense size from there up, so it needs no size or weight class beside it.
+`src/ui/type.css` defines classes for these shared type slots: `text-headline-large`, `text-headline-small`, `text-title-large`, `text-title-medium`, `text-body-large`, `text-body-medium`, `text-body-small`, `text-label-large`, `text-label-medium`, `text-label-small` and `text-code`. Each sets the family, weight, tracking, size and line height, with the touch size below 1024px and the dense size from there up, so it needs no size or weight class beside it.
 
-The other slots, such as `body-large` and `body-small`, have no class. Use their `--type-*` tokens, as [Lint rules](#lint-rules) describes.
+The other slots, such as `headline-medium` and `title-small`, have no class. Use their `--type-*` tokens, as [Lint rules](#lint-rules) describes.
 
 To add a class for a slot, define its utility in `type.css` and list its name in `TYPE_SLOTS` in `src/ui/cn.ts`. Otherwise `cn` takes the class for a text colour and drops it when a colour class follows.
 
@@ -91,6 +91,58 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 Under `prefers-reduced-motion: reduce`, panels open and close instantly, and notes, empty states and tag colours change without a fade.
 
+## Overlays
+
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#overlays) for how each one looks and moves.
+
+| To | Use |
+| --- | --- |
+| offer actions or choices from a button | `Popover` with `MenuItem`s |
+| show a form or details | `Dialog` |
+| ask before an action, above all a destructive one | `ConfirmDialog` |
+| pick a model | [`ModelPicker`](#settings-rows) |
+| report an outcome the reader can miss | a [toast](#toasts) |
+| report an outcome that must stay on the page | [`ResultNote` or `Note`](#notes-and-empty-states) |
+| name an icon-only button | `IconButton`, which shows its `label` as a tooltip |
+
+The overlay opened last is on top. Escape closes only that one, and a press outside a menu opened from a dialog closes only the menu. Closing an overlay returns focus to the control that opened it. Under `prefers-reduced-motion: reduce`, overlays open and close instantly.
+
+### Dialogs
+
+- **`Dialog`**: keep `open` in state and clear it in `onClose`, which the ×, Escape and a press on the scrim call. It needs a `title` and takes a `description`, `children` and a `footer`. `size` is `sm`, `md` (the default), `lg` or `xl`. Below `md` every size is a bottom sheet.
+- **Footer:** put the `ghost` button that dismisses first and the `primary` or `danger` one that commits last.
+- **Lock:** pass `dismissible={false}` while a request runs. Escape and the scrim then do nothing and the × is disabled. Disable your own footer buttons yourself.
+- **Mounted only while open:** if you render `{editing && <Dialog open … />}`, also pass a fixed `identity`, such as `"combo-name"`, that no other dialog uses. A dialog reopened while it is closing then continues from where it is.
+- **First focus:** with a mouse, focus goes to the first text field in the body, or to the first control there if it has no text field. If the body has no controls, focus goes to the dialog itself, not to the × or a footer button. On touch it goes to the dialog itself, so the keyboard stays closed. Mark another control with `data-autofocus` to change this; on touch, a marked text field is ignored. Don't use `autoFocus`.
+- **`ConfirmDialog`**: pass `title`, `message`, `onConfirm` and `onClose`. `confirmText` and `confirmIcon` set the commit button, and `variant` is `danger` (the default) or `primary`. It has no ×, and focus starts on Cancel. Confirming doesn't close it: set `loading` while the request runs, which locks it, then clear `open`. It takes no `identity`, so keep it mounted and switch `open`; otherwise a reopen starts the opening motion from the beginning.
+
+### Menus
+
+- **`Popover`**: pass `open`, `onClose` and `anchorRef`, a ref to the button that toggles it. It names the menu after that button and sets the button's `aria-haspopup` and `aria-expanded`. `side` is `bottom-end` (the default), `bottom-start` or `right`; a bottom menu opens above when it fits better there. Set a width with `className`. Screen readers hear a menu, so put forms in a `Dialog`.
+- **`MenuItem`**: `icon`, the label as `children`, and `onClick` or `href` (with `external` for a new tab). `detail` adds a line below, `danger` colours the item as destructive, and `disabled` blocks it but leaves it in the arrow-key order. Pass `checked` as `true` or `false` for an item that can be ticked.
+- **Closing:** picking an item doesn't close the menu. Close it in the item's `onClick`, before you open a dialog from there.
+- **Groups:** `MenuLabel` heads a group and `MenuSeparator` divides two.
+
+### Toasts
+
+Call `useNotificationStore.getState()` from `@/store/notificationStore`, then `success`, `info`, `warning` or `error` with a message and an optional title. `AppFrame` shows the toasts, so they appear only on pages under `src/app/(dashboard)`.
+
+A toast leaves after `--motion-snackbar-timeout`, an error after twice that. It stays while hovered or focused, and the full time starts again once both the pointer and focus have left. Three show at once and later ones wait. Toasts take no action button and sit above every dialog. Pressing one leaves the overlays below it open.
+
+### Adding an overlay
+
+Build it in `src/ui` on the shared layer, as `Popover.tsx` does:
+
+1. Portal a `fixed z-[100]` root into `document.body`, from a component mounted only while the overlay is open. The root is the surface itself or, for a modal, the element that holds the scrim and the surface. Give the surface `tabIndex={-1}`.
+2. Call `useOverlay(surfaceRef, onEscape, triggerRef)` for the stacking order, Escape, the Tab trap and focus return. Without `triggerRef`, focus returns to whatever had it when `useOverlay`'s effect ran. Move focus into the surface in a `useEffect` declared after this call: an earlier one makes the overlay record itself as the place to return to. Inside the overlay, put `data-owns-escape` on a control that handles Escape itself.
+3. Handle presses outside and the page's keys:
+   - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, as `ModalSurface` in `Dialog.tsx` does. Make `onEscape` respect the lock too.
+   - **Not modal:** call `usePressOutside(surfaceRef, onClose, triggerRef)`. Give the surface an `onKeyDown` that calls `e.stopPropagation()`, as `Popover` does. Otherwise the [workbench keys](#workbench-list--detail) also act behind it: j, k and the arrow keys move the selection, `/` focuses the search and Enter calls `onEnter` for the selected row.
+4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`.
+5. Call `useClosingMotion(rootRef, identity)`, with a string or the trigger's ref as `identity`. It keeps the closed overlay on the page, inert, until its motion ends. Put `data-overlay-part` on each element that moves.
+6. Animate `opacity`, `scale`, `translate` or `transform` with `--motion-*` tokens, in a stylesheet that `globals.css` imports after `overlay.css`. Put the opening animation under `prefers-reduced-motion: no-preference` and the closing one under `[data-closing]`. Without a closing animation, the parts fade out.
+7. Export it from `src/ui/index.ts` and add its [smoke state](../REVIEW.md#4-tests-and-ci).
+
 ## Status
 
 One vocabulary for everything with health (`src/ui/status.ts`):
@@ -141,7 +193,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 - **Loading:** `ListSkeleton` from `src/ui`.
 - **Overview on mobile:** open the [overview](#overview) from `WorkbenchOverviewRow` at `?view=overview`. In Providers, pass `detailOpen={!!sel || overview}` to both panes and `selected={sel}` to the list. Selecting a provider or tapping Back clears `view`. In Quota, keep `view=overview` across provider and account selections. Back from the overview clears `view`.
 
-- `useListKeyboard` takes row ids in display order. It ignores keys while a modal is open, and inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
+- `useListKeyboard` takes row ids in display order. It ignores keys while a dialog is open or focus is in a menu, and inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
 
 ### Kind switch
 - Media Providers puts `KindSwitch`, a three-column radio grid for media kinds, above search.
