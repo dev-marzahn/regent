@@ -23,7 +23,8 @@ const PARSERS = {
   yamlWithRepeatedKeys: (content) => parseYAML(content, { json: true }) ?? {},
 };
 
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const isObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export async function readTextWithByteOrderMark(file) {

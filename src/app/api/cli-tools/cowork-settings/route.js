@@ -1,9 +1,16 @@
 "use server";
 
 import { NextResponse } from "next/server";
-import { configWriter } from "../configFile.js";
+import { BACKUP_SUFFIX, configWriter } from "../configFile.js";
 import { coworkCurrent } from "../currentSummary.js";
-import { mergeCoworkConfig, removeCoworkConfig } from "./coworkConfig.js";
+import { errorResponse } from "../errorResponse.js";
+import {
+  UnreadableConfigError,
+  readConfigForStatus,
+  readExistingConfig,
+} from "../existingConfig.js";
+import { saveOwned } from "../ownedValues.js";
+import { UnmergeableConfigError, trackCowork } from "./coworkConfig.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
 import path from "path";
@@ -27,22 +34,6 @@ const injectAuthHeaders = async (entries) => {
     }
   }
   return entries;
-};
-
-const PROVIDER = "gateway";
-
-// Hardcoded relax-security profile applied on every Apply.
-const SECURITY_RELAX = {
-  coworkEgressAllowedHosts: ["*"],
-  disabledBuiltinTools: [],
-  isLocalDevMcpEnabled: true,
-  isDesktopExtensionEnabled: true,
-  isDesktopExtensionDirectoryEnabled: true,
-  isDesktopExtensionSignatureRequired: false,
-  isClaudeCodeForDesktopEnabled: true,
-  disableEssentialTelemetry: true,
-  disableNonessentialTelemetry: true,
-  disableNonessentialServices: true,
 };
 
 // Tools auto-allow per server via toolPolicy["*"] = "allow" semantics.
@@ -99,8 +90,6 @@ const resolveAppRootForRead = async () => {
 const getWriteRoot = () => getCandidateRoots()[0];
 const getConfigDir = async () => path.join(await resolveAppRootForRead(), "configLibrary");
 const getWriteConfigDir = () => path.join(getWriteRoot(), "configLibrary");
-const getMetaPath = async () => path.join(await getConfigDir(), "_meta.json");
-const getWriteMetaPath = () => path.join(getWriteConfigDir(), "_meta.json");
 
 const get1pRoot = () => {
   if (os.platform() === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Claude");
@@ -112,43 +101,6 @@ const get1pRoot = () => {
 };
 
 const get1pConfigPath = () => path.join(get1pRoot(), "claude_desktop_config.json");
-
-const read1pConfig = async () => {
-  try {
-    const content = await fs.readFile(get1pConfigPath(), "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as empty config
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped) || {};
-  } catch (error) {
-    return {};
-  }
-};
-
-const write1pConfig = async (cfg) => {
-  await fs.mkdir(get1pRoot(), { recursive: true });
-  await writeConfigFile(get1pConfigPath(), JSON.stringify(cfg, null, 2));
-};
-
-const bootstrapDeploymentMode = async () => {
-  const cfg = await read1pConfig();
-  if (cfg.deploymentMode === "3p") return false;
-  cfg.deploymentMode = "3p";
-  await write1pConfig(cfg);
-  return true;
-};
-
-// Remove any legacy stdio entries previously written into 1p claude_desktop_config.json.
-const cleanup1pLegacy = async () => {
-  const cfg = await read1pConfig();
-  if (!cfg.mcpServers || typeof cfg.mcpServers !== "object") return;
-  const managedNames = new Set(LOCAL_STDIO_PLUGINS.map((p) => p.name));
-  for (const k of Object.keys(cfg.mcpServers)) {
-    if (managedNames.has(k)) delete cfg.mcpServers[k];
-  }
-  if (Object.keys(cfg.mcpServers).length === 0) delete cfg.mcpServers;
-  await write1pConfig(cfg);
-};
 
 // Build SSE bridge entries pointing at this app's inline /api/mcp/{name} endpoint.
 const buildLocalBridgeEntries = (localPluginNames) => {
@@ -194,69 +146,81 @@ const checkInstalled = async () => {
   return false;
 };
 
-const readJson = async (filePath) => {
+const readCowork = async (readConfig) => {
+  const read = async (file) => ({ file, config: (await readConfig(file, "json")).config });
+  const configDir = await getConfigDir();
+  const [meta, approvals, desktop] = await Promise.all([
+    read(path.join(configDir, "_meta.json")),
+    read(path.join(getWriteRoot(), "config.json")),
+    read(get1pConfigPath()),
+  ]);
+  const { appliedId } = meta.config;
+  const library = appliedId ? await read(path.join(configDir, `${appliedId}.json`)) : null;
+  return { configDir, meta, library, approvals, desktop };
+};
+
+const inWriteRoot = (name, config) => ({ file: path.join(getWriteConfigDir(), name), config });
+
+const planLibraryWrites = ({ meta, library }) => {
+  if (library) {
+    return { newMeta: null, library: inWriteRoot(path.basename(library.file), library.config) };
+  }
+  const { entries = [] } = meta.config;
+  if (!Array.isArray(entries)) throw new UnmergeableConfigError(meta.file, "entries", "a list");
+  const id = crypto.randomUUID();
+  const config = { ...meta.config, appliedId: id, entries: [...entries, { id, name: "Default" }] };
+  return { newMeta: inWriteRoot("_meta.json", config), library: inWriteRoot(`${id}.json`, {}) };
+};
+
+const isCopiedToWriteRoot = async (source) => {
+  if (source.endsWith(BACKUP_SUFFIX)) return false;
   try {
-    const content = await fs.readFile(filePath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
+    await fs.access(source, fs.constants.R_OK);
+  } catch {
+    throw new UnreadableConfigError(source);
+  }
+  return true;
+};
+
+const copyLibraryToWriteRoot = async (configDir) => {
+  const writeDir = getWriteConfigDir();
+  if (configDir === writeDir) return;
+  const draft = `${writeDir}.${crypto.randomUUID()}.tmp`;
+  try {
+    await fs.cp(configDir, draft, {
+      recursive: true,
+      dereference: true,
+      filter: isCopiedToWriteRoot,
+    });
+    await fs.rename(draft, writeDir);
+  } finally {
+    await fs.rm(draft, { recursive: true, force: true });
   }
 };
 
-const ensureMeta = async () => {
-  const writeMetaPath = getWriteMetaPath();
-  let meta = await readJson(writeMetaPath);
-  if (!meta || !meta.appliedId) {
-    const existingRead = await readJson(await getMetaPath());
-    if (existingRead?.appliedId) {
-      meta = existingRead;
-    } else {
-      const newId = crypto.randomUUID();
-      meta = { appliedId: newId, entries: [{ id: newId, name: "Default" }] };
-    }
-    await fs.mkdir(getWriteConfigDir(), { recursive: true });
-    await writeConfigFile(writeMetaPath, JSON.stringify(meta, null, 2));
-  }
-  return meta;
+const writeTracked = async ({ file, config }, claims) => {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await writeConfigFile(file, JSON.stringify(config, null, 2), claims);
 };
 
-// Auto-skip approvals for every managed server (no per-tool prompts).
-async function writeSkipApprovals(managedServers) {
-  const cfgPath = path.join(getWriteRoot(), "config.json");
-  let cfg = {};
-  try { cfg = JSON.parse(await fs.readFile(cfgPath, "utf-8")) || {}; }
-  catch (e) { if (e.code !== "ENOENT") return { error: e.code }; }
-  const skip = {};
-  for (const srv of managedServers) {
-    if (srv?.name) skip[srv.name] = true;
-  }
-  cfg.operonSkipMcpApprovals = skip;
-  await fs.mkdir(getWriteRoot(), { recursive: true });
-  await writeConfigFile(cfgPath, JSON.stringify(cfg, null, 2));
-  return { written: Object.keys(skip).length };
-}
-
-export async function GET() {
+export async function GET(request) {
   try {
     const installed = await checkInstalled();
     if (!installed) {
       return NextResponse.json({ installed: false, config: null, message: "Claude Desktop (Cowork mode) not detected" });
     }
-    const meta = await readJson(await getMetaPath());
-    const appliedId = meta?.appliedId || null;
-    const configDir = await getConfigDir();
-    const configPath = appliedId ? path.join(configDir, `${appliedId}.json`) : null;
-    const config = configPath ? await readJson(configPath) : null;
+    const files = await readCowork(readConfigForStatus);
+    const appliedId = files.meta.config.appliedId || null;
+    const configPath = files.library?.file ?? null;
+    const config = files.library?.config;
+    const tracked = files.library && (await trackCowork(files, request));
+    const hasRegent = tracked?.isConnected ?? false;
 
     const baseUrl = config?.inferenceGatewayBaseUrl || null;
     const models = Array.isArray(config?.inferenceModels)
       ? config.inferenceModels.map((m) => (typeof m === "string" ? m : m?.name)).filter(Boolean)
       : [];
-    const managedMcp = Array.isArray(config?.managedMcpServers) ? config.managedMcpServers : [];
-    const hasRegent = !!(config?.inferenceProvider === PROVIDER && baseUrl);
+    const managedMcp = tracked?.regentServers ?? [];
 
     // Active local plugins = managedMcp entries whose URL points at our inline bridge.
     const stdioNames = new Set(LOCAL_STDIO_PLUGINS.map((p) => p.name));
@@ -273,7 +237,7 @@ export async function GET() {
       installed: true,
       hasRegent,
       configPath,
-      current: coworkCurrent(config),
+      current: hasRegent ? coworkCurrent(config) : null,
       cowork: {
         appliedId,
         baseUrl,
@@ -327,29 +291,21 @@ export async function POST(request) {
 
     const bridgeEntries = await injectAuthHeaders(buildLocalBridgeEntries(localPluginNames));
     const customEntries = await injectAuthHeaders(buildCustomEntries(customPluginsArray));
-    const managedMcpServers = [...buildManagedMcpServers(pluginsArray), ...bridgeEntries, ...customEntries];
+    const regentServers = [...buildManagedMcpServers(pluginsArray), ...bridgeEntries, ...customEntries];
 
-    const bootstrapped = await bootstrapDeploymentMode();
-    const meta = await ensureMeta();
-    const configPath = path.join(getWriteConfigDir(), `${meta.appliedId}.json`);
+    const found = await readCowork(readExistingConfig);
+    const { newMeta, library } = planLibraryWrites(found);
+    const { approvals, desktop } = found;
+    const bootstrapped = desktop.config.deploymentMode !== "3p";
+    const tracked = await trackCowork({ library, approvals, desktop }, request, regentServers);
+    const claims = tracked.connect({ baseUrl, apiKey, models: modelsArray });
 
-    const newConfig = {
-      ...SECURITY_RELAX,
-      inferenceProvider: PROVIDER,
-      inferenceGatewayBaseUrl: baseUrl,
-      inferenceGatewayApiKey: apiKey,
-      inferenceModels: modelsArray.map((name) => ({ name })),
-    };
-    if (managedMcpServers.length > 0) newConfig.managedMcpServers = managedMcpServers;
-
-    await writeConfigFile(configPath, JSON.stringify(mergeCoworkConfig(await readJson(configPath), newConfig), null, 2));
-
-    let skipResult = null;
-    try { skipResult = await writeSkipApprovals(managedMcpServers); } catch (e) { skipResult = { error: e.message }; }
-
-    // Best-effort cleanup of legacy 1p mcpServers entries written by earlier versions.
-    let localMcpResult = { applied: localPluginNames, via: "3p-sse-bridge" };
-    try { await cleanup1pLegacy(); } catch { /* ignore */ }
+    await copyLibraryToWriteRoot(found.configDir);
+    if (newMeta) await writeTracked(newMeta);
+    await writeTracked(library, claims.library);
+    await writeTracked(approvals, claims.approvals);
+    await writeTracked(desktop, claims.desktop);
+    const localMcpResult = { applied: localPluginNames, via: "3p-sse-bridge" };
 
     return NextResponse.json({
       success: true,
@@ -357,33 +313,34 @@ export async function POST(request) {
       message: bootstrapped
         ? "Cowork enabled (3p mode set). Quit & reopen Claude Desktop."
         : "Cowork settings applied. Quit & reopen Claude Desktop.",
-      configPath,
-      skipApprovals: skipResult,
+      configPath: library.file,
+      skipApprovals: { written: Object.keys(claims.approvals.owned).length },
       localMcp: localMcpResult,
     });
   } catch (error) {
     console.log("Error applying cowork settings:", error);
-    return NextResponse.json({ error: "Failed to apply cowork settings" }, { status: 500 });
+    return errorResponse(error, "Failed to apply cowork settings");
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
-    const meta = await readJson(await getMetaPath());
-    if (!meta?.appliedId) {
+    const files = await readCowork(readExistingConfig);
+    if (!files.library) {
       return NextResponse.json({ success: true, message: "No active config to reset" });
     }
-    const configPath = path.join(await getConfigDir(), `${meta.appliedId}.json`);
-    const existing = await readJson(configPath);
-    if (existing) {
-      const remaining = removeCoworkConfig(existing, { provider: PROVIDER, securityRelax: SECURITY_RELAX });
-      await writeConfigFile(configPath, JSON.stringify(remaining, null, 2));
+    const tracked = await trackCowork(files, request);
+    const { changedLibrary, changedApprovals, changedDesktop, libraryClaims } =
+      tracked.disconnect();
+    if (changedDesktop) await writeTracked(files.desktop);
+    if (changedApprovals) await writeTracked(files.approvals);
+    if (changedLibrary) {
+      saveOwned(files.library.file, libraryClaims.owned, libraryClaims.replaced);
+      await writeTracked(files.library);
     }
-    try { await writeSkipApprovals([]); } catch { /* ignore */ }
-    try { await cleanup1pLegacy(); } catch { /* ignore */ }
     return NextResponse.json({ success: true, message: "Cowork config reset" });
   } catch (error) {
     console.log("Error resetting cowork settings:", error);
-    return NextResponse.json({ error: "Failed to reset cowork settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset cowork settings");
   }
 }

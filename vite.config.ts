@@ -511,7 +511,7 @@ export default defineConfig({
       "!/tests/unit/connect-panel-update.test.js",
       "!/tests/unit/droid-settings-behaviour.test.js",
       "!/tests/unit/omp-settings-behaviour.test.js",
-      "!/tests/unit/cowork-config-reset.test.js",
+      "!/tests/unit/cowork-disconnect.test.js",
       "!/tests/unit/deepseek-tui-config-merge.test.js",
       "!/tests/unit/kilo-vscode-path.test.js",
       "!/tests/unit/vscode-settings.test.js",
