@@ -9,11 +9,11 @@ import {
   IconButton,
   Input,
   MenuItem,
+  MenuLabel,
   MenuSeparator,
   Popover,
   Tag,
 } from "@/ui";
-import { cn } from "@/ui/cn";
 import { ConfirmDialog } from "@/ui";
 import { Preview } from "./Preview";
 import { StepCard } from "./StepCard";
@@ -201,9 +201,7 @@ export function PipelineDetail({
             side="bottom-start"
             className="max-h-80 w-64 overflow-y-auto py-1"
           >
-            <div className="px-3 py-1.5 text-[11px] uppercase tracking-wider text-text-subtle">
-              API keys
-            </div>
+            <MenuLabel>API keys</MenuLabel>
             {api.keys
               .filter((k) => !attach.keys.includes(k.id))
               .map((k) => (
@@ -222,9 +220,7 @@ export function PipelineDetail({
               <p className="px-3 py-1 text-[12px] text-text-subtle">No more keys</p>
             )}
             <MenuSeparator />
-            <div className="px-3 py-1.5 text-[11px] uppercase tracking-wider text-text-subtle">
-              Combos
-            </div>
+            <MenuLabel>Combos</MenuLabel>
             {api.combos
               .filter((c) => !attach.combos.includes(c.name))
               .map((c) => (
@@ -285,21 +281,17 @@ export function PipelineDetail({
           className="w-80 py-1"
         >
           {KIND_ORDER.map((k) => (
-            <button
+            <MenuItem
               key={k}
-              type="button"
+              icon={KIND[k].icon}
+              detail={KIND[k].blurb}
               onClick={() => {
                 setRules([...p.rules, blankStep(k)]);
                 setAdding(false);
               }}
-              className={cn("flex w-full gap-3 px-3 py-2 text-left hover:bg-surface-2")}
             >
-              <Icon name={KIND[k].icon} size={18} className="mt-0.5 text-accent" />
-              <span>
-                <span className="block text-[13px] font-medium">{KIND[k].label}</span>
-                <span className="block text-[12px] text-text-muted">{KIND[k].blurb}</span>
-              </span>
-            </button>
+              {KIND[k].label}
+            </MenuItem>
           ))}
         </Popover>
       </section>

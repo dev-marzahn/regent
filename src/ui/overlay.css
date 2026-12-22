@@ -1,0 +1,21 @@
+body:has([aria-modal="true"]) {
+  overflow: hidden;
+}
+
+[data-overlay-part]:is([data-closing], [data-closing] *) {
+  animation: overlay-fade-out var(--motion-effects-default-duration)
+    var(--motion-effects-default-easing) forwards;
+}
+
+[data-closing] :not([data-overlay-part]),
+[data-closing] ::before,
+[data-closing] ::after {
+  animation-delay: initial;
+  animation-duration: initial;
+}
+
+@keyframes overlay-fade-out {
+  to {
+    opacity: 0;
+  }
+}

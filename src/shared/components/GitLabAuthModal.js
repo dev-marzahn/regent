@@ -98,7 +98,7 @@ export default function GitLabAuthModal({ isOpen, providerInfo, onSuccess, onClo
   }
 
   return (
-    <Dialog open={isOpen} title="Connect GitLab Duo" onClose={handleClose} size="lg">
+    <Dialog open={isOpen} identity="gitlab-auth" title="Connect GitLab Duo" onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
         {/* Mode selection */}
         {!mode && (

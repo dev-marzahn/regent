@@ -651,6 +651,7 @@ export default function ModelSelectModal({
   return (
     <Dialog
       open={isOpen}
+      identity="model-select"
       onClose={() => {
         onClose();
         setSearchQuery("");

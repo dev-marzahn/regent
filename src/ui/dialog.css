@@ -1,0 +1,63 @@
+.dialog-surface {
+  --dialog-away-opacity: 1;
+  --dialog-away-scale: 1;
+  --dialog-away-translate: 0 100%;
+  --dialog-overshoot-cover: 0 var(--space-32) 0 var(--surface);
+  box-shadow: var(--dialog-overshoot-cover), var(--shadow-elev);
+}
+
+@media (min-width: 48rem) {
+  .dialog-surface {
+    --dialog-away-opacity: 0;
+    --dialog-away-scale: 0.8;
+    --dialog-away-translate: 0 0;
+    box-shadow: var(--shadow-elev);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-scrim {
+    animation: dialog-fade-in var(--motion-effects-default-duration)
+      var(--motion-effects-default-easing);
+  }
+
+  .dialog-surface {
+    animation:
+      dialog-fade-in var(--motion-effects-default-duration) var(--motion-effects-default-easing),
+      dialog-move-in var(--motion-spatial-default-duration) var(--motion-spatial-default-easing);
+  }
+
+  [data-closing] .dialog-surface {
+    animation:
+      dialog-fade-out var(--motion-effects-default-duration) var(--motion-effects-default-easing)
+        forwards,
+      dialog-move-out var(--motion-spatial-default-duration) var(--motion-spatial-default-easing)
+        forwards;
+  }
+}
+
+@keyframes dialog-fade-in {
+  from {
+    opacity: var(--dialog-away-opacity, 0);
+  }
+}
+
+@keyframes dialog-move-in {
+  from {
+    scale: var(--dialog-away-scale);
+    translate: var(--dialog-away-translate);
+  }
+}
+
+@keyframes dialog-fade-out {
+  to {
+    opacity: var(--dialog-away-opacity);
+  }
+}
+
+@keyframes dialog-move-out {
+  to {
+    scale: var(--dialog-away-scale);
+    translate: var(--dialog-away-translate);
+  }
+}

@@ -94,6 +94,7 @@ export function TailscaleSetup({
   return (
     <Dialog
       open
+      identity="tailscale-setup"
       onClose={installing ? () => {} : onClose}
       dismissible={!installing}
       title={check.installed ? "Connect Tailscale" : "Install Tailscale"}

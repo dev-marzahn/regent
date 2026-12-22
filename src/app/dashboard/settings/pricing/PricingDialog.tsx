@@ -142,7 +142,7 @@ export default function PricingDialog({
             >
               Reset to defaults
             </Button>
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button

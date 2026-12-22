@@ -43,6 +43,7 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
   return (
     <Dialog
       open
+      identity="connect-all"
       onClose={running ? () => {} : onClose}
       dismissible={!running}
       title={`Connect ${tools.length} tool${tools.length === 1 ? "" : "s"}`}

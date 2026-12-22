@@ -1,0 +1,43 @@
+@media (prefers-reduced-motion: no-preference) {
+  .ui-popover {
+    animation:
+      anchored-fade-in var(--motion-effects-default-duration) var(--motion-effects-default-easing),
+      popover-grow var(--motion-spatial-default-duration) var(--motion-spatial-default-easing);
+  }
+
+  .ui-tooltip {
+    animation: anchored-fade-in var(--motion-effects-fast-duration)
+      var(--motion-effects-fast-easing);
+  }
+}
+
+.ui-popover[data-closing] {
+  animation:
+    overlay-fade-out var(--motion-effects-default-duration) var(--motion-effects-default-easing)
+      forwards,
+    popover-shrink var(--motion-spatial-default-duration) var(--motion-spatial-default-easing)
+      forwards;
+}
+
+.ui-tooltip[data-closing] {
+  animation: overlay-fade-out var(--motion-effects-fast-duration) var(--motion-effects-fast-easing)
+    forwards;
+}
+
+@keyframes anchored-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes popover-grow {
+  from {
+    scale: 0.8;
+  }
+}
+
+@keyframes popover-shrink {
+  to {
+    scale: 0.8;
+  }
+}
