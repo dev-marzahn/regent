@@ -1,0 +1,19 @@
+{
+  "input": {
+    "step": "translated",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"One\",\"cache_control\":{\"type\":\"ephemeral\"}},{\"type\":\"text\",\"text\":\"Two\"}],\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"context_management\":{\"edits\":[]}}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    },
+    "connectionId": "connection-1",
+    "earlierReply": null
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"One\"},{\"type\":\"text\",\"text\":\"Two\",\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"context_management\":{\"edits\":[]}}",
+    "restoredThinking": null
+  }
+}

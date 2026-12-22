@@ -1,0 +1,14 @@
+{
+  "input": {
+    "step": "parameters",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"top_p\":0.95,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    }
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"top_p\":0.95,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}"
+}

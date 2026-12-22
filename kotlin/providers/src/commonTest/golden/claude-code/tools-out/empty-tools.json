@@ -1,0 +1,9 @@
+{
+  "input": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"tools\":[],\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}]}"
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"tools\":[],\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}]}",
+    "toolNames": null
+  }
+}

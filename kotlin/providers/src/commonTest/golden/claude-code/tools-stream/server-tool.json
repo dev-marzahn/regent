@@ -1,0 +1,14 @@
+{
+  "input": {
+    "chunks": [
+      "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"search_ide\",\"input\":{}}}"
+    ],
+    "toolNames": {
+      "read_file_ide": "read_file",
+      "lookup_ide": "lookup"
+    }
+  },
+  "expected": [
+    "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"search_ide\",\"input\":{}}}"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "input": {
+    "step": "translated",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":\"Read a.txt\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Reading.\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"path\":\"a.txt\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"hello\"}]}]}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    },
+    "connectionId": "connection-1",
+    "earlierReply": "{\"content\":[{\"type\":\"thinking\",\"thinking\":\"Read the file first.\",\"signature\":\"signature-only-regent-has-seen\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"path\":\"a.txt\"}}]}"
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Read a.txt\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Read the file first.\",\"signature\":\"signature-only-regent-has-seen\"},{\"type\":\"text\",\"text\":\"Reading.\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"path\":\"a.txt\"},\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"hello\",\"cache_control\":{\"type\":\"ephemeral\"}}]}]}",
+    "restoredThinking": [
+      {
+        "toolUseId": "toolu_1",
+        "blocks": [
+          {
+            "type": "thinking",
+            "thinking": "Read the file first.",
+            "signature": "signature-only-regent-has-seen"
+          }
+        ]
+      }
+    ]
+  }
+}

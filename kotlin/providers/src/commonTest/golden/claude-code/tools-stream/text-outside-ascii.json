@@ -1,0 +1,15 @@
+{
+  "input": {
+    "chunks": [
+      "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"prüfe_🎈_ide\",\"input\":{}}}",
+      "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"}}"
+    ],
+    "toolNames": {
+      "prüfe_🎈_ide": "prüfe_🎈"
+    }
+  },
+  "expected": [
+    "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"prüfe_🎈\",\"input\":{}}}",
+    "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"}}"
+  ]
+}

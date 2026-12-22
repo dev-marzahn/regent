@@ -1,0 +1,11 @@
+{
+  "input": {
+    "step": "identify",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"metadata\":{\"user_id\":\"{\\\"session_id\\\":\\\"my-session\\\"}\"}}",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "connectionId": "connection-1",
+    "accountUuid": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "sessionId": "claude:my-session"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}],\"metadata\":{\"user_id\":\"{\\\"device_id\\\":\\\"a9b48791ed2d15209742dd449ec06a2f4de12fb93344a0af3586961081b3df95\\\",\\\"account_uuid\\\":\\\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\\\",\\\"session_id\\\":\\\"88a88fe8-217e-48fa-aa99-3246bb6c1270\\\"}\"},\"system\":[{\"type\":\"text\",\"text\":\"You are Claude Code, Anthropic's official CLI for Claude.\"}]}"
+}

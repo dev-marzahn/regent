@@ -1,0 +1,25 @@
+{
+  "input": {
+    "headers": [
+      [
+        "user-agent",
+        "example/1.0"
+      ],
+      [
+        "x-note",
+        "claude-cli/2.1 Claude-CLI/2.1.300"
+      ]
+    ],
+    "cliVersion": "99.1.234"
+  },
+  "expected": [
+    [
+      "user-agent",
+      "example/1.0"
+    ],
+    [
+      "x-note",
+      "claude-cli/2.1 Claude-CLI/2.1.300"
+    ]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "input": {
+    "code": "fake-code",
+    "redirectUri": "http://localhost:20128/callback",
+    "codeVerifier": "fake-code-verifier-0123456789-abcdefghijklmnop",
+    "state": "fake-state",
+    "reply": {
+      "status": 400,
+      "body": "{\"error\":\"invalid_grant\",\"error_description\":\"Invalid authorization code\"}"
+    }
+  },
+  "expected": {
+    "request": {
+      "method": "POST",
+      "url": "https://api.anthropic.com/v1/oauth/token",
+      "headers": [
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "Accept",
+          "application/json"
+        ]
+      ],
+      "body": "{\"code\":\"fake-code\",\"state\":\"fake-state\",\"grant_type\":\"authorization_code\",\"client_id\":\"9d1c250a-e61b-44d9-88ed-5944d1962f5e\",\"redirect_uri\":\"http://localhost:20128/callback\",\"code_verifier\":\"fake-code-verifier-0123456789-abcdefghijklmnop\"}"
+    },
+    "error": "Token exchange failed: {\"error\":\"invalid_grant\",\"error_description\":\"Invalid authorization code\"}"
+  }
+}

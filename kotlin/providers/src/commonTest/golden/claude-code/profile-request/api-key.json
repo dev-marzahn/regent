@@ -1,0 +1,8 @@
+{
+  "input": {
+    "accessToken": "sk-ant-api03-fake-key",
+    "connectionId": "connection-1",
+    "cliVersion": "99.1.234"
+  },
+  "expected": null
+}

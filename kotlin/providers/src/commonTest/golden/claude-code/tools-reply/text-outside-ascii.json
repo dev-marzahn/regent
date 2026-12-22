@@ -1,0 +1,9 @@
+{
+  "input": {
+    "body": "{\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"prüfe_🎈_ide\",\"input\":{\"größe\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"}}]}",
+    "toolNames": {
+      "prüfe_🎈_ide": "prüfe_🎈"
+    }
+  },
+  "expected": "{\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"prüfe_🎈\",\"input\":{\"größe\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"}}]}"
+}

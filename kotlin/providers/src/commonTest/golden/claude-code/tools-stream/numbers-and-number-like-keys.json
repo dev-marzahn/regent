@@ -1,0 +1,14 @@
+{
+  "input": {
+    "chunks": [
+      "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"lookup_ide\",\"input\":{\"numbers\":{\"whole\":1.0,\"trailing\":2.50,\"exponent\":1E3,\"negativeZero\":-0,\"tiny\":0.0000001,\"small\":0.000001,\"large\":1e21,\"belowLarge\":123456789012345680000,\"beyondSafe\":9007199254740993,\"huge\":12345678901234567890,\"precise\":0.1234567890123456789},\"keys\":{\"b\":1,\"10\":2,\"2\":3,\"a\":4,\"01\":5,\"-1\":6,\"1.5\":7,\"4294967294\":8,\"4294967295\":9,\"0\":10}}}}"
+    ],
+    "toolNames": {
+      "read_file_ide": "read_file",
+      "lookup_ide": "lookup"
+    }
+  },
+  "expected": [
+    "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"lookup\",\"input\":{\"numbers\":{\"whole\":1,\"trailing\":2.5,\"exponent\":1000,\"negativeZero\":0,\"tiny\":1e-7,\"small\":0.000001,\"large\":1e+21,\"belowLarge\":123456789012345680000,\"beyondSafe\":9007199254740992,\"huge\":12345678901234567000,\"precise\":0.12345678901234568},\"keys\":{\"0\":10,\"2\":3,\"10\":2,\"4294967294\":8,\"b\":1,\"a\":4,\"01\":5,\"-1\":6,\"1.5\":7,\"4294967295\":9}}}}"
+  ]
+}

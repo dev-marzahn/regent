@@ -1,0 +1,21 @@
+{
+  "input": {
+    "step": "finalize",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=2.1.300.abc; cc_entrypoint=cli; cch=1a2b3;\"}],\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "provider": "anthropic-compatible-work",
+    "baseUrl": "https://gateway.example/v1",
+    "accessToken": "sk-ant-oat01-fake-access-token",
+    "apiKey": null,
+    "connectionId": "connection-1",
+    "accountUuid": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "sessionId": "session-1",
+    "cliVersion": "99.1.234",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    }
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}"
+}

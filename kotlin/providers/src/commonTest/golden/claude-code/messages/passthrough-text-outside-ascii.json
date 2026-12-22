@@ -1,0 +1,9 @@
+{
+  "input": {
+    "step": "passthrough",
+    "body": "{\"model\":\"claude-opus-5-5\",\"system\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 \\u00e9\\ud83c\\udf88 lone \\ud83d end \\udf88 line\\u2028sep \\u0007\\u007f \\/ \\\"q\\\" \\\\ tab\\t\"},{\"type\":\"text\",\"text\":\"\\u00a0\\ufeff\"},{\"type\":\"text\",\"text\":\"\\u0085\"},{\"type\":\"text\",\"text\":\"\\u200b\"}]}]}",
+    "provider": "claude",
+    "earlierReply": null
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"system\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\",\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Prüfe das Café ☕ 🎈 é🎈 lone \\ud83d end \\udf88 line sep \\u0007 / \\\"q\\\" \\\\ tab\\t\"},{\"type\":\"text\",\"text\":\"\"},{\"type\":\"text\",\"text\":\"​\",\"cache_control\":{\"type\":\"ephemeral\"}}]}]}"
+}

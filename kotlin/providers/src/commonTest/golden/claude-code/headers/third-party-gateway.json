@@ -1,0 +1,41 @@
+{
+  "input": {
+    "provider": "anthropic-compatible-work",
+    "baseUrl": "https://gateway.example/v1",
+    "accessToken": null,
+    "apiKey": "fake-gateway-key",
+    "clientHeaders": [],
+    "stream": true,
+    "model": "claude-opus-5-5",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"Hello Claude, please list the files here\"}]}",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cliVersion": "99.1.234"
+  },
+  "expected": [
+    [
+      "Content-Type",
+      "application/json"
+    ],
+    [
+      "x-api-key",
+      "fake-gateway-key"
+    ],
+    [
+      "anthropic-version",
+      "2023-06-01"
+    ],
+    [
+      "Anthropic-Beta",
+      "interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,per-turn-control-2026-07-01,advanced-tool-use-2025-11-20,effort-2025-11-24"
+    ],
+    [
+      "Authorization",
+      "Bearer fake-gateway-key"
+    ],
+    [
+      "Accept",
+      "text/event-stream"
+    ]
+  ]
+}

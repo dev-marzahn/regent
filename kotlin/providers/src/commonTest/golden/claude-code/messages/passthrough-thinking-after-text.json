@@ -1,0 +1,9 @@
+{
+  "input": {
+    "step": "passthrough",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":\"Go\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Before\"},{\"type\":\"thinking\",\"thinking\":\"after\",\"signature\":\"CIQBEgQB\"}]},{\"role\":\"user\",\"content\":\"More\"}]}",
+    "provider": "claude",
+    "earlierReply": null
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"thinking\":{\"type\":\"adaptive\"},\"messages\":[{\"role\":\"user\",\"content\":\"Go\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Before\",\"cache_control\":{\"type\":\"ephemeral\"}},{\"type\":\"thinking\",\"thinking\":\"after\",\"signature\":\"CIQBEgQB\"}]},{\"role\":\"user\",\"content\":\"More\"}]}"
+}

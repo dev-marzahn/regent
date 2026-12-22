@@ -1,0 +1,11 @@
+{
+  "input": {
+    "redirectUri": "https://regent.example/rück weg?a=1&b=~'()*!",
+    "state": "a+b/c=_-.🎈",
+    "codeVerifier": "fake-code-verifier-0123456789-abcdefghijklmnop"
+  },
+  "expected": {
+    "codeChallenge": "q1H-cwk4kpW_cvUDJNrECIhm87Tq_2Yt-wn04sccunE",
+    "url": "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&redirect_uri=https%3A%2F%2Fregent.example%2Fr%C3%BCck+weg%3Fa%3D1%26b%3D%7E%27%28%29*%21&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference&code_challenge=q1H-cwk4kpW_cvUDJNrECIhm87Tq_2Yt-wn04sccunE&code_challenge_method=S256&state=a%2Bb%2Fc%3D_-.%F0%9F%8E%88"
+  }
+}
