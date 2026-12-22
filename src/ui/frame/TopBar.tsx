@@ -1,71 +1,91 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useRef, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { translate } from "@/i18n/runtime";
+import { IconButton } from "../Button";
+import { cn } from "../cn";
+import { BeforeChange, captureLeaving, fadeInAfterLeaving } from "../contentMotion";
 import { Icon } from "../Icon";
 import { SearchInput } from "../Field";
 import { ProviderLogo } from "../ProviderLogo";
 import { getPageMeta } from "./pageMeta";
 import { useFrameSlots } from "./slots";
 
-/**
- * Top bar: page title (or breadcrumbs), a center slot pages fill with
- * <TopBarContent> (e.g. a KPI strip), page actions via <TopBarActions>,
- * and the header search pages register through useHeaderSearchStore.
- */
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+const TITLE_LINK =
+  "ui-control flex min-h-(--ui-target) min-w-(--ui-target) items-center rounded-tag px-1 [--ui-layer-inset:calc((var(--ui-target)-var(--target-dense))/2)_0px]";
+
+function captureTitleChange(title: HTMLElement | null) {
+  if (!title) return null;
+  const leave = captureLeaving(title);
+  return () => {
+    leave();
+    fadeInAfterLeaving(title);
+  };
+}
+
+export function TopBar({
+  onMenu,
+  menuRef,
+}: {
+  onMenu: () => void;
+  menuRef: RefObject<HTMLButtonElement | null>;
+}) {
   const pathname = usePathname() ?? "";
+  const titleRef = useRef<HTMLDivElement>(null);
   const meta = useMemo(() => getPageMeta(pathname), [pathname]);
   const { setCenter, setActions } = useFrameSlots();
 
   return (
-    <header className="box-content flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 pt-[env(safe-area-inset-top)] sm:gap-4 md:px-4">
-      <button
-        type="button"
+    <header className="relative z-1 box-content flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 pt-[env(safe-area-inset-top)] sm:gap-4 md:px-4">
+      <IconButton
+        ref={menuRef}
+        icon="menu"
+        label="Open menu"
+        size="md"
         onClick={onMenu}
-        aria-label="Open menu"
-        className="-ml-1 grid size-10 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-surface-2 md:hidden"
-      >
-        <Icon name="menu" size={20} />
-      </button>
+        className="-ms-1 md:hidden"
+      />
 
-      {meta.crumbs.length ? (
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
-          {meta.crumbs.map((c, i) => (
-            <Fragment key={`${c.label}-${i}`}>
-              {i > 0 && <Icon name="chevron_right" size={16} className="text-text-subtle" />}
-              {c.href ? (
-                <Link
-                  href={c.href}
-                  className="hidden truncate text-[13px] text-text-muted hover:text-text sm:inline"
-                >
-                  {translate(c.label)}
-                </Link>
-              ) : (
-                <span className="flex min-w-0 items-center gap-2">
-                  {c.image && <ProviderLogo src={c.image} name={c.label} size={20} />}
-                  <h1 className="truncate font-display text-lg tracking-tight">
+      <BeforeChange
+        of={{ title: [...meta.crumbs.map((c) => c.label), meta.title].join("/") }}
+        capture={() => captureTitleChange(titleRef.current)}
+      />
+      <div ref={titleRef} className="min-w-0">
+        {meta.crumbs.length ? (
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+            {meta.crumbs.map((c, i) => (
+              <Fragment key={`${c.label}-${i}`}>
+                {i > 0 && <Icon name="chevron_right" size={16} className="text-text-subtle" />}
+                {c.href ? (
+                  <Link
+                    href={c.href}
+                    className={cn(
+                      TITLE_LINK,
+                      "text-title-medium hidden shrink-0 text-text-muted sm:flex",
+                    )}
+                  >
                     {translate(c.label)}
-                  </h1>
-                </span>
-              )}
-            </Fragment>
-          ))}
-        </nav>
-      ) : (
-        // Title links back to the page root (e.g. clears a workbench selection)
-        <h1 className="min-w-0 truncate font-display text-lg tracking-tight">
-          <Link
-            href={pathname}
-            className="rounded hover:text-accent-text focus-visible:outline-none focus-visible:shadow-focus"
-          >
-            {translate(meta.title)}
-          </Link>
-        </h1>
-      )}
+                  </Link>
+                ) : (
+                  <span aria-current="page" className="flex min-w-0 items-center gap-2">
+                    {c.image && <ProviderLogo src={c.image} name={c.label} size={20} />}
+                    <h1 className="text-title-large truncate">{translate(c.label)}</h1>
+                  </span>
+                )}
+              </Fragment>
+            ))}
+          </nav>
+        ) : (
+          <h1 className="text-title-large flex">
+            <Link href={pathname} className={cn(TITLE_LINK, "-ms-1")}>
+              <span className="truncate">{translate(meta.title)}</span>
+            </Link>
+          </h1>
+        )}
+      </div>
 
       <div
         ref={setCenter}

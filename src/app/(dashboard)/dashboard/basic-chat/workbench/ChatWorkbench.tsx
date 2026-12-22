@@ -62,7 +62,7 @@ export function ChatWorkbench() {
   if (!hydrated)
     return (
       <div className="flex min-h-0 flex-1">
-        <WorkbenchList selected={null} header={null}>
+        <WorkbenchList selected={null} loading header={null}>
           <ListSkeleton />
         </WorkbenchList>
       </div>
@@ -85,6 +85,7 @@ function ChatWorkbenchInner() {
     );
   }, [chat.sessions, query]);
 
+  const listLoading = chat.loadingData && chat.sessions.length === 0;
   const sel = chat.activeSessionId || null;
   const open = (id: string) => {
     chat.selectSession(id);
@@ -109,6 +110,7 @@ function ChatWorkbenchInner() {
       <WorkbenchList
         selected={sel}
         detailOpen={mobileDetail}
+        loading={listLoading}
         header={
           <div className="flex items-center gap-2">
             <SearchInput
@@ -129,7 +131,7 @@ function ChatWorkbenchInner() {
           ["/", "search"],
         ]}
       >
-        {chat.loadingData && chat.sessions.length === 0 ? (
+        {listLoading ? (
           <ListSkeleton />
         ) : visible.length === 0 ? (
           <p className="px-2.5 py-6 text-center text-[12px] text-text-muted">

@@ -75,6 +75,7 @@ export function CliToolsWorkbench() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [statuses, setStatuses] = useState<Record<string, Status> | null>(null);
+  const listLoading = !statuses;
   const [connectAll, setConnectAll] = useState(false);
 
   const load = useCallback(async () => {
@@ -124,6 +125,7 @@ export function CliToolsWorkbench() {
     <div className="flex min-h-0 flex-1">
       <WorkbenchList
         selected={selId}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -148,7 +150,7 @@ export function CliToolsWorkbench() {
           </div>
         }
       >
-        {!statuses ? (
+        {listLoading ? (
           <ListSkeleton />
         ) : (
           <>

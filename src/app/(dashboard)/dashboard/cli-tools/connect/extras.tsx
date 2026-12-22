@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, CopyButton, Field, IconButton, Input, Panel, SettingRow, Switch, Tag, Dialog } from "@/ui";
+import { Button, CopyButton, Field, IconButton, Input, Panel, SettingRow, Tag, Dialog } from "@/ui";
 import { ModelSelectModal } from "@/shared/components";
 import { useNotificationStore as useNotificationStoreJs } from "@/store/notificationStore";
 import { McpMarketplace } from "./McpMarketplace";
@@ -85,9 +85,7 @@ export function ClaudeExtras() {
   };
   return (
     <Panel className="px-4">
-      <SettingRow title="Filter naming requests" hint="Answers Claude Code's topic-naming requests locally instead of spending tokens. Saved immediately, applies to every Claude Code client.">
-        <Switch label="Filter naming requests" checked={!!on} disabled={on === null} onChange={(v) => void toggle(v)} />
-      </SettingRow>
+      <SettingRow title="Filter naming requests" hint="Answers Claude Code's topic-naming requests locally instead of spending tokens. Saved immediately, applies to every Claude Code client." toggle={{ checked: !!on, disabled: on === null, onChange: (v) => void toggle(v) }} />
     </Panel>
   );
 }
@@ -219,14 +217,11 @@ export function CoworkPlugins({ status, extra, setExtra, disabled }: ExtrasProps
   return (
     <Panel className="divide-y divide-border px-4">
       {exaDef && (
-        <SettingRow title="Web search & fetch (Exa)" hint="Replaces Cowork's built-in WebSearch/WebFetch.">
-          <Switch
-            label="Web search & fetch (Exa)"
-            checked={exaOn}
-            disabled={disabled}
-            onChange={(on) => set({ plugins: on ? [...listed, exaDef] : listed })}
-          />
-        </SettingRow>
+        <SettingRow
+          title="Web search & fetch (Exa)"
+          hint="Replaces Cowork's built-in WebSearch/WebFetch."
+          toggle={{ checked: exaOn, disabled, onChange: (on) => set({ plugins: on ? [...listed, exaDef] : listed }) }}
+        />
       )}
       {locals.map((p) => (
         <SettingRow
@@ -245,9 +240,8 @@ export function CoworkPlugins({ status, extra, setExtra, disabled }: ExtrasProps
               )}
             </>
           }
-        >
-          <Switch label={p.title} checked={localPlugins.includes(p.name)} disabled={disabled} onChange={(on) => toggleLocal(p.name, on)} />
-        </SettingRow>
+          toggle={{ checked: localPlugins.includes(p.name), disabled, onChange: (on) => toggleLocal(p.name, on) }}
+        />
       ))}
       <div className="space-y-2 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -354,9 +348,11 @@ export function HermesExtras({ extra, setExtra, values, customEndpoint, disabled
   };
   return (
     <Panel className="divide-y divide-border px-4">
-      <SettingRow title="Speech-to-text through regent" hint="Hermes transcribes audio with a regent speech model.">
-        <Switch label="Speech-to-text through regent" checked={!!extra.audioEnabled} disabled={disabled} onChange={(on) => setExtra({ ...extra, audioEnabled: on })} />
-      </SettingRow>
+      <SettingRow
+        title="Speech-to-text through regent"
+        hint="Hermes transcribes audio with a regent speech model."
+        toggle={{ checked: !!extra.audioEnabled, disabled, onChange: (on) => setExtra({ ...extra, audioEnabled: on }) }}
+      />
       {!!extra.audioEnabled && (
         <SettingRow title="Speech model">
           <ModelPick value={typeof extra.sttModel === "string" ? extra.sttModel : ""} title="Speech-to-text model" kindFilter="stt" disabled={disabled} onChange={(m) => setExtra({ ...extra, sttModel: m })} />

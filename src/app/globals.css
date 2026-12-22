@@ -11,6 +11,7 @@
 @import "../ui/field.css";
 @import "../ui/segmented.css";
 @import "../ui/content.css";
+@import "../ui/list.css";
 @import "../ui/type.css";
 
 @custom-variant dark (&:where(.dark, .dark *));

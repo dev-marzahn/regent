@@ -6,7 +6,7 @@
 // narrows the same views to it.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
@@ -164,6 +164,7 @@ export function QuotaWorkbench({
     rowId({ kind: "provider", id: g.provider }),
     ...g.accounts.map((a) => rowId({ kind: "account", id: a.id })),
   ]);
+  const listLoading = loading && !groups.length;
   const selRow = sel ? rowId(sel) : null;
   const pickRow = (id: string | null) =>
     setSel(id ? { kind: id.startsWith("p:") ? "provider" : "account", id: id.slice(2) } : null);
@@ -179,6 +180,7 @@ export function QuotaWorkbench({
       <WorkbenchList
         selected={selRow}
         detailOpen={!!sel || overview}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -206,7 +208,12 @@ export function QuotaWorkbench({
           </>
         }
       >
-        {loading && !groups.length ? (
+        <WorkbenchOverviewRow
+          icon="data_usage"
+          subtitle="Capacity left and when limits come back"
+          onClick={() => setOverview(true)}
+        />
+        {listLoading ? (
           <ListSkeleton />
         ) : !groups.length && query ? (
           <NoMatches query={query} />
@@ -216,11 +223,6 @@ export function QuotaWorkbench({
           </ListMessage>
         ) : (
           <>
-            <WorkbenchOverviewRow
-              icon="data_usage"
-              subtitle="Capacity left and when limits come back"
-              onClick={() => setOverview(true)}
-            />
             {groups.map((g) => (
               <ListGroup
                 key={g.provider}
@@ -709,7 +711,7 @@ function AccountDetail({
         <div className="flex items-center gap-3">
           <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size="tile" />
           <div>
-            <h1 className="break-all font-display text-3xl">{a.label}</h1>
+            <h1 className="wrap-anywhere font-display text-2xl sm:text-3xl">{a.label}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 whitespace-nowrap text-sm text-text-muted">
               {providerName(a.provider)}
               {a.plan && <span>· {a.plan}</span>}
@@ -827,11 +829,13 @@ function AccountDetail({
 
 function RefreshAll({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  const labelId = useId();
   return (
     <Button
       size="sm"
       icon="refresh"
       loading={busy}
+      aria-labelledby={labelId}
       onClick={async () => {
         setBusy(true);
         try {
@@ -841,7 +845,9 @@ function RefreshAll({ onRefresh }: { onRefresh: () => Promise<void> }) {
         }
       }}
     >
-      Refresh all
+      <span id={labelId} className="hidden sm:inline">
+        Refresh all
+      </span>
     </Button>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, Select, SettingRow, Switch, inputClass } from "@/ui";
+import { Button, Dialog, Field, Input, Select, SettingRow, inputClass } from "@/ui";
 import { cn } from "@/ui/cn";
 import { toForm, type PoolForm } from "./pools";
 import type { ProxyPoolsApi } from "./useProxyPools";
@@ -50,26 +50,25 @@ export function PoolFields({
       </Field>
       <div className="divide-y divide-border rounded-lg border border-border px-4">
         {!hideActive && (
-          <SettingRow title="Active" hint="Inactive pools are ignored by runtime resolution.">
-            <Switch
-              label="Active"
-              checked={form.isActive}
-              onChange={(v) => set({ isActive: v })}
-              disabled={disabled}
-            />
-          </SettingRow>
+          <SettingRow
+            title="Active"
+            hint="Inactive pools are ignored by runtime resolution."
+            toggle={{
+              checked: form.isActive,
+              onChange: (v) => set({ isActive: v }),
+              disabled,
+            }}
+          />
         )}
         <SettingRow
           title="Strict proxy"
           hint="Fail request if proxy is unreachable instead of falling back to direct."
-        >
-          <Switch
-            label="Strict proxy"
-            checked={form.strictProxy}
-            onChange={(v) => set({ strictProxy: v })}
-            disabled={disabled}
-          />
-        </SettingRow>
+          toggle={{
+            checked: form.strictProxy,
+            onChange: (v) => set({ strictProxy: v }),
+            disabled,
+          }}
+        />
       </div>
     </div>
   );

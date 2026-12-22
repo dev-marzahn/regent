@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Switch } from "@/ui";
+import { Button, Field, Input } from "@/ui";
 import { ConfirmDialog, Dialog } from "@/ui";
 import {
   Note,
@@ -28,15 +28,12 @@ export function Login({ api }: { api: SettingsApi }) {
           <SettingRow
             title="Require login"
             hint="Ask for the password before anyone can open this dashboard. Tunnels can't go public while it's off."
-          >
-            <Switch
-              checked={s.requireLogin !== false}
-              label="Require login"
-              onChange={(v) =>
-                v ? void api.save({ requireLogin: true }).catch(() => {}) : setTurnOff(true)
-              }
-            />
-          </SettingRow>
+            toggle={{
+              checked: s.requireLogin !== false,
+              onChange: (v) =>
+                v ? void api.save({ requireLogin: true }).catch(() => {}) : setTurnOff(true),
+            }}
+          />
           <PasswordForm api={api} />
           {s.hasPassword ? (
             <TurnOffWithPassword open={turnOff} onClose={() => setTurnOff(false)} api={api} />

@@ -35,6 +35,11 @@ export function bundleHarness(source) {
   }
 }
 
+export function embeddedFont(family, file) {
+  const data = fs.readFileSync(path.join(ROOT, "public/fonts", file), "base64");
+  return `@font-face { font-family: "${family}"; src: url("data:font/woff2;base64,${data}"); }`;
+}
+
 export const finishMotions = (page) =>
   page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 

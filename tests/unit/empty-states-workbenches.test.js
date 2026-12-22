@@ -295,7 +295,7 @@ describe("with nothing stored", () => {
 
   it("Combos offers the first combo", async () => {
     await open(combos());
-    expect(container.querySelector("h3").textContent).toBe("No combos yet");
+    expect(container.querySelector("main h3").textContent).toBe("No combos yet");
     await act(async () => container.querySelector("main button").click());
     expect(document.querySelector("[role=dialog]").textContent).toContain("New combo");
   });

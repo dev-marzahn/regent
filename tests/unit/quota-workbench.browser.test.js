@@ -1,24 +1,31 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { QuotaWorkbench } from "@/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench";
 import { FrameSlotsProvider } from "@/ui/frame/slots";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { embeddedFont, launchUiBrowser } from "./helpers/uiBrowser.js";
+
+const query = vi.hoisted(() => ({ current: "" }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(query.current),
 }));
 
 const h = React.createElement;
 const HOUR = 3_600_000;
 
-const account = (provider, limits) => {
+const headingFont = `
+  ${embeddedFont("Embedded Literata", "literata/Literata-Regular.woff2")}
+  h1 { font-family: "Embedded Literata" !important; }
+`;
+
+const account = (provider, limits, label = `Demo ${provider}`) => {
   const windows = limits.map(([name, remaining]) => ({ key: name, name, remaining }));
   return {
     id: provider,
     provider,
-    label: `Demo ${provider}`,
+    label,
     authType: "apikey",
     isActive: true,
     windows,
@@ -60,18 +67,32 @@ afterAll(async () => {
   await ui?.close();
 });
 
+beforeEach(() => {
+  query.current = "";
+});
+
+const openQuota = (shownAccounts, width) =>
+  ui.openPage(
+    renderToStaticMarkup(
+      h(
+        FrameSlotsProvider,
+        null,
+        h(QuotaWorkbench, {
+          accounts: shownAccounts,
+          actions: { autoPingFor: () => ({}) },
+          onRefreshAll: async () => {},
+        }),
+      ),
+    ),
+    {
+      extraCss: headingFont,
+      contextOptions: { viewport: { width, height: 800 }, reducedMotion: "reduce" },
+    },
+  );
+
 describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
   it.each([375, 1440])("shows every limit's name and percentage whole at %i", async (width) => {
-    const page = await ui.openPage(
-      renderToStaticMarkup(
-        h(
-          FrameSlotsProvider,
-          null,
-          h(QuotaWorkbench, { accounts, actions: {}, onRefreshAll: async () => {} }),
-        ),
-      ),
-      { contextOptions: { viewport: { width, height: 800 }, reducedMotion: "reduce" } },
-    );
+    const page = await openQuota(accounts, width);
     const limits = await page.evaluate(
       (expected) =>
         expected.map(([rowId, name, percentage]) => {
@@ -104,6 +125,27 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
         percentageInside: true,
       })),
     );
+    await page.context().close();
+  });
+
+  it.each([
+    ["grace@example.com", false],
+    ["grace.hopper.and.the.whole.compiler.team@engineering.example.com", true],
+  ])("keeps the account heading %s on the screen of a phone", async (label, wraps) => {
+    query.current = "account=groq";
+    const page = await openQuota([account("groq", [["Requests / day", 84]], label)], 375);
+    const heading = await page.evaluate(async (text) => {
+      const [font] = await document.fonts.load('24px "Embedded Literata"');
+      const el = [...document.querySelectorAll("h1")].find((h1) => h1.textContent === text);
+      const box = el.getBoundingClientRect();
+      return {
+        font: font.status,
+        wraps: Math.round(box.height / Number.parseFloat(getComputedStyle(el).lineHeight)) > 1,
+        insideScreen: box.right <= document.documentElement.clientWidth,
+        overflows: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    }, label);
+    expect(heading).toEqual({ font: "loaded", wraps, insideScreen: true, overflows: false });
     await page.context().close();
   });
 });

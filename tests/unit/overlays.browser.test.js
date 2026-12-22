@@ -4,11 +4,20 @@ import { bundleHarness, finishMotions, launchUiBrowser } from "./helpers/uiBrows
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
-  import React, { useRef, useState } from "react";
+  import React, { useLayoutEffect, useRef, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { Dialog } from "${ROOT}/src/ui/Dialog.tsx";
   import { MenuItem, Popover } from "${ROOT}/src/ui/Popover.tsx";
   import { RailTooltip } from "${ROOT}/src/ui/frame/Tooltip.tsx";
+
+  function SelfRemovingWidget() {
+    const host = useRef(null);
+    useLayoutEffect(() => {
+      const widget = host.current.appendChild(document.createElement("canvas"));
+      return () => widget.remove();
+    }, []);
+    return <div ref={host} />;
+  }
 
   function Demo() {
     const [first, setFirst] = useState(false);
@@ -24,7 +33,12 @@ const HARNESS = `
         <button onClick={() => { setFirst(true); setOpens(opens + 1); }}>Open first</button>
         <button onClick={() => setTwin("left")}>Open left twin</button>
         <button onClick={() => setTwin("right")}>Open right twin</button>
-        <Dialog open={twin === "left"} onClose={() => setTwin(null)} title="Twin" />
+        <Dialog open={twin === "left"} onClose={() => setTwin(null)} title="Twin">
+          <SelfRemovingWidget />
+          <div data-testid="log" style={{ height: 40, overflow: "auto" }}>
+            <div style={{ height: 400 }}>Log</div>
+          </div>
+        </Dialog>
         <Dialog open={twin === "right"} onClose={() => setTwin(null)} title="Twin" />
         <nav style={{ width: "fit-content" }}>
           <RailTooltip label="Hint">
@@ -140,6 +154,25 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     expect(await opacityMidway(page)).toEqual([true, true]);
     await finishMotions(page);
     await expect.poll(() => page.getByText("Some words").count()).toBe(0);
+  });
+
+  it("keeps a closing dialog's scroll position when its content removes elements of its own", async () => {
+    const page = await openDialog({ slowClose: true });
+    await page.keyboard.press("Escape");
+    await expect.poll(() => closing(page).count()).toBe(1);
+    await finishMotions(page);
+    await page.getByRole("button", { name: "Open left twin" }).click();
+    const log = page.getByTestId("log");
+    const scrolledTo = await log.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop;
+    });
+    expect(scrolledTo).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => closing(page).count()).toBe(1);
+    expect(await log.evaluate((el) => el.scrollTop)).toBe(scrolledTo);
+    await finishMotions(page);
+    await expect.poll(() => closing(page).count()).toBe(0);
   });
 
   it("removes overlays at once under reduced motion", async () => {
