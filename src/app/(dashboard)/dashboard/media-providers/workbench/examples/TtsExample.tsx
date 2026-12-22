@@ -491,7 +491,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
         </Row>
       )}
       <Row label="Output">
-        <Segmented value={format} onChange={setFormat} options={formatOptions} />
+        <Segmented label="Output" value={format} onChange={setFormat} options={formatOptions} />
       </Row>
       <RequestBlock
         env={env}

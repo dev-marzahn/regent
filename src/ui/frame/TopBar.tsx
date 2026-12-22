@@ -92,7 +92,7 @@ function HeaderSearch() {
       value={query}
       onChange={(e) => setQuery(e.target.value)}
       placeholder={placeholder}
-      className="h-8 w-40 sm:w-56"
+      className="w-40 sm:w-56"
     />
   );
 }

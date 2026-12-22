@@ -169,23 +169,17 @@ export function KeyCard({
         <Select
           aria-label={`Price plan for ${k.name}`}
           value={plans ? planId : ""}
-          disabled={!plans}
+          loading={!plans}
           onChange={(e) =>
             e.target.value === "__new" ? setEditPlan("new") : void onPlanAssign(e.target.value)
           }
         >
-          {plans ? (
-            <>
-              {Object.entries(plans).map(([id, p]) => (
-                <option key={id} value={id}>
-                  {id === DEFAULT_PLAN_ID ? "Default plan" : p.name}
-                </option>
-              ))}
-              <option value="__new">New plan…</option>
-            </>
-          ) : (
-            <option value="">Loading…</option>
-          )}
+          {Object.entries(plans ?? {}).map(([id, p]) => (
+            <option key={id} value={id}>
+              {id === DEFAULT_PLAN_ID ? "Default plan" : p.name}
+            </option>
+          ))}
+          <option value="__new">New plan…</option>
         </Select>
         {plan && <div className="text-[11px] text-text-subtle">{planSummary(plan)}</div>}
       </div>

@@ -171,6 +171,7 @@ export function ProvidersWorkbench() {
                 shortcut="/"
               />
               <Segmented<Scope>
+                label="Show providers"
                 value={scope}
                 onChange={setScope}
                 options={[

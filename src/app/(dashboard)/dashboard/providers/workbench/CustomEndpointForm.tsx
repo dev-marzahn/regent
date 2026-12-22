@@ -176,7 +176,7 @@ export function CustomEndpointForm({
         {isOpenAI && (
           <Field label="API format">
             <Segmented
-              size="md"
+              label="API format"
               value={apiType}
               onChange={setApiType}
               options={[

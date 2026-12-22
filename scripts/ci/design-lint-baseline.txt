@@ -94,7 +94,7 @@ raw-font-size :: src/ui/CodeBlock.tsx :: 2
 raw-font-size :: src/ui/customer/CustomerView.tsx :: 18
 raw-font-size :: src/ui/customer/KeyRotation.tsx :: 1
 raw-font-size :: src/ui/Dialog.tsx :: 1
-raw-font-size :: src/ui/Field.tsx :: 5
+raw-font-size :: src/ui/Field.tsx :: 2
 raw-font-size :: src/ui/frame/AccountMenu.tsx :: 4
 raw-font-size :: src/ui/frame/AppFrame.tsx :: 1
 raw-font-size :: src/ui/frame/MobileNav.tsx :: 4

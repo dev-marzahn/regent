@@ -30,6 +30,7 @@ export function Appearance() {
       <SettingsSection id="appearance" icon="palette" title="Appearance">
         <SettingRow title="Theme">
           <Segmented
+            label="Theme"
             value={theme ?? "system"}
             onChange={setTheme}
             options={[
@@ -88,6 +89,7 @@ export function Routing({ api }: { api: SettingsApi }) {
             }
           >
             <Segmented
+              label="Accounts of one provider"
               value={accounts}
               onChange={(v) =>
                 void api
@@ -130,6 +132,7 @@ export function Routing({ api }: { api: SettingsApi }) {
             }
           >
             <Segmented
+              label="Models in a combo"
               value={combos}
               onChange={(v) =>
                 void api
@@ -331,6 +334,7 @@ export function RequestLogging({ api }: { api: SettingsApi }) {
                 hint="Older requests are deleted as new ones come in."
               >
                 <Segmented
+                  label="Keep the last"
                   value={KEEP.some((k) => k.value === keep) ? keep : "1000"}
                   onChange={(v) =>
                     void api.save({ observabilityMaxRecords: Number(v) }).catch(() => {})
