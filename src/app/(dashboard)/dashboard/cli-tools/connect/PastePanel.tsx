@@ -88,7 +88,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
           ).map(([k, shown, real]) => (
             <div key={k} className="contents">
               <dt className="text-text-muted">{k}</dt>
-              <dd className="break-all font-mono">{shown}</dd>
+              <dd className="wrap-anywhere font-mono">{shown}</dd>
               <dd>{real ? <CopyButton value={real} /> : null}</dd>
             </div>
           ))}
@@ -108,7 +108,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
                     {s.desc && <div className="text-text-muted">{fill(s.desc)}</div>}
                     {s.value && (
                       <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-                        <span className="min-w-0 flex-1 break-all">{fill(s.value)}</span>
+                        <span className="min-w-0 flex-1 wrap-anywhere">{fill(s.value)}</span>
                         {s.copyable && <CopyButton value={fill(s.value, true)} />}
                       </div>
                     )}

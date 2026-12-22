@@ -9,7 +9,6 @@ import { Note, SettingRow, SettingRowSkeleton } from "@/ui/SettingRow";
 import { ListSkeleton } from "@/ui/Skeleton";
 import { InlineStat, StatGrid } from "@/ui/Stat";
 import { RunningLine, StatusLabel } from "@/ui/StatusDot";
-import { Switch } from "@/ui/Switch";
 import { launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
@@ -105,11 +104,11 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     },
   );
 
-  const switchRow = h(
-    SettingRow,
-    { title: "Require login", hint: "Ask for a password" },
-    h(Switch, { checked: true, label: "Require login", onChange: () => {} }),
-  );
+  const switchRow = h(SettingRow, {
+    title: "Require login",
+    hint: "Ask for a password",
+    toggle: { checked: true, onChange: () => {} },
+  });
 
   it.each([
     [375, "a switch", "100%", switchRow, "beside"],
@@ -133,9 +132,13 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
         h("div", { style: { width: panel } }, h(Panel, { className: "px-(--space-16)" }, row)),
       );
       const { text, control, frame } = await page.evaluate(() => {
-        const [textBox, controlBox] = document.querySelector(".flex-wrap").children;
         const box = (el) => el.getBoundingClientRect().toJSON();
-        return { text: box(textBox), control: box(controlBox), frame: box(textBox.parentElement) };
+        const row = document.querySelector("main > div > div").firstElementChild;
+        return {
+          text: box(row.querySelector(".text-body-medium")),
+          control: box(document.querySelector("[role=switch] > span, select")),
+          frame: box(row),
+        };
       });
       expect(control.right).toBeLessThanOrEqual(frame.right);
       if (place === "beside") {

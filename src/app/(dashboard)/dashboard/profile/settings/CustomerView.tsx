@@ -41,13 +41,11 @@ export function CustomerViewSettings({ api }: { api: SettingsApi }) {
           <SettingRow
             title="Let key holders see their usage"
             hint="A page where someone signs in with their own API key and sees only that key's spend, budget and recent requests. No prompts, providers or accounts are shown."
-          >
-            <Switch
-              checked={enabled}
-              label="Customer view"
-              onChange={(v) => void api.save({ customerViewEnabled: v }).catch(() => {})}
-            />
-          </SettingRow>
+            toggle={{
+              checked: enabled,
+              onChange: (v) => void api.save({ customerViewEnabled: v }).catch(() => {}),
+            }}
+          />
           {enabled && (
             <SettingRow
               stack

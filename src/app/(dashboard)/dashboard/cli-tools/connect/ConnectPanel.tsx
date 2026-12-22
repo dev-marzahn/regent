@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Field, Icon, IconButton, Input, Panel, Select, SettingRow, Skeleton, Switch, Tag } from "@/ui";
+import { Button, Field, Icon, IconButton, Input, Panel, Select, SettingRow, Skeleton, Tag } from "@/ui";
 import { ModelSelectModal } from "@/shared/components";
 import { ConfirmDialog } from "@/ui";
 import { useNotificationStore as useNotificationStoreJs } from "@/store/notificationStore";
@@ -346,9 +346,9 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             )}
           </div>
         )}
-        {spec.options?.map((o) => (
-          <SettingRow key={o.id} title={o.label} hint={o.hint}>
-            {o.choices ? (
+        {spec.options?.map((o) =>
+          o.choices ? (
+            <SettingRow key={o.id} title={o.label} hint={o.hint}>
               <Select className="sm:w-40" value={String(options[o.id] ?? "")} disabled={!!busy} aria-label={o.label} onChange={(e) => setOptions({ ...options, [o.id]: e.target.value })}>
                 {o.choices.map((c) => (
                   <option key={c.value} value={c.value}>
@@ -356,11 +356,11 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
                   </option>
                 ))}
               </Select>
-            ) : (
-              <Switch label={o.label} checked={!!options[o.id]} disabled={!!busy} onChange={(v) => setOptions({ ...options, [o.id]: v })} />
-            )}
-          </SettingRow>
-        ))}
+            </SettingRow>
+          ) : (
+            <SettingRow key={o.id} title={o.label} hint={o.hint} toggle={{ checked: !!options[o.id], disabled: !!busy, onChange: (v) => setOptions({ ...options, [o.id]: v }) }} />
+          ),
+        )}
       </Panel>
 
       {Extras && (
@@ -376,7 +376,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
           {preview.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-text-muted">{k}</dt>
-              <dd className="break-all font-mono">{v}</dd>
+              <dd className="wrap-anywhere font-mono">{v}</dd>
             </div>
           ))}
         </dl>

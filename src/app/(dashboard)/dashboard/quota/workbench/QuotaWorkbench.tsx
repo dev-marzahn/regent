@@ -695,7 +695,7 @@ function AccountDetail({
         <div className="flex items-center gap-3">
           <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size="tile" />
           <div>
-            <h1 className="break-all font-display text-3xl">{a.label}</h1>
+            <h1 className="wrap-anywhere font-display text-2xl sm:text-3xl">{a.label}</h1>
             <div className="mt-1 flex items-center gap-2 text-sm text-text-muted">
               {providerName(a.provider)}
               {a.plan && <span>· {a.plan}</span>}
