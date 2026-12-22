@@ -12,7 +12,21 @@ Use **CLI Tools → Connect** to write files on the machine running Regent. The 
 
 When the dashboard detects a connection, it shows **Update** and **Disconnect**. If it reports the tool as not installed, it shows a notice instead of the controls. For a remote or Docker installation, copy the settings from the guide below or use **Manual config** if available.
 
-Regent keeps one rolling backup per existing file. It skips missing files and repeat backups of the same file within five seconds. When available, **Restore previous** restores and consumes all backups for the tool. It doesn't remove files created by **Connect**.
+## Backups
+
+Regent keeps one rolling backup per existing file, `<file>.regent.bak`, with the content from before its last write. It skips missing files and repeat backups of the same file within five seconds. When available, **Restore previous** restores and consumes all backups for the tool. It doesn't remove files created by **Connect**.
+
+A backup can hold your API key, even after **Disconnect**. Delete it when you don't need it.
+
+## What Disconnect removes
+
+Each guide lists what **Disconnect** removes. Entries named `regent` or `9router` in Codex's `config.toml` and Kilo Code's `auth.json` always go, with everything you changed or added in them.
+
+Where a guide links to this section, a value goes only if Regent wrote it and it hasn't changed since. A value you changed stays, and so does one of your own that **Connect** found already set to the same value. **Disconnect** doesn't bring back values that **Connect** replaced.
+
+Regent has no record of a setup written by version 102.11.0 or older, by `regent connect` or by hand. It recognises such a setup in Codex's `config.toml` by a `model_provider` of `regent` or `9router`, and elsewhere by a Regent key or address. It then removes the values that go with it, including a model you changed. A key or address it can't recognise, such as an old tunnel URL without a Regent key, stays: delete it by hand.
+
+## Test a key and model
 
 To check a key and model before configuring a tool, send one request (the Anthropic Messages API at `/v1/messages` and the OpenAI Responses API at `/v1/responses` take the same key):
 

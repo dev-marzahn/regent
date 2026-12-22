@@ -42,16 +42,9 @@ export async function openIsolatedDb(prefix) {
   };
 }
 
-const drainUnawaitedSyncSqliteFlush = () => new Promise((resolve) => setImmediate(resolve));
-
-export async function saveAndFlushRequestDetailAssumingSyncSqlite(db, detail) {
-  await import("open-sse/providers/pricing.js");
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    await db.saveRequestDetail(detail);
-    await vi.advanceTimersByTimeAsync(5000);
-    await drainUnawaitedSyncSqliteFlush();
-  } finally {
-    vi.useRealTimers();
-  }
+export async function saveAndFlushRequestDetail(detail) {
+  const { saveRequestDetail, flushRequestDetails } =
+    await import("@/lib/db/repos/requestDetailsRepo.js");
+  await saveRequestDetail(detail);
+  await flushRequestDetails();
 }

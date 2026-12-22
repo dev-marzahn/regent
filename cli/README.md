@@ -34,7 +34,9 @@ regent --host 127.0.0.1 --port 8080    # this machine only, custom port
 
 With the default port, the dashboard is at `http://localhost:20128/dashboard`.
 
-**Don't use Hide to Tray or auto-start if you need loopback access only.** Choosing **Hide to Tray** in the menu also turns on auto-start at login (on Linux, only in a graphical session). Auto-start runs the server with the default host and port, and macOS starts it as soon as you turn it on. On Linux and Windows, Hide to Tray also restarts the server without `--host`.
+Choosing **Hide to Tray** in the menu also turns on auto-start at login (on Linux, only in a graphical session). Both keep the host and port the server runs on.
+
+**If you need loopback access only, rewrite an auto-start entry from version 102.11.0 or older.** It starts the server on all interfaces and the default port. Run `regent` with the `--host` and `--port` you want, then choose **Hide to Tray**.
 
 ---
 

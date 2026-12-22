@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { clineCurrent } from "../currentSummary.js";
+import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { DISPLAY_NAME, mentionsBrand } from "@/shared/constants/brand.js";
 import { exec } from "child_process";
@@ -48,6 +49,31 @@ const readJson = async (filePath) => {
   } catch (error) {
     return null;
   }
+};
+
+const PROVIDER_MODES = ["actModeApiProvider", "planModeApiProvider"];
+const STATE_SLOTS = [
+  { path: ["openAiBaseUrl"], goesWith: "address" },
+  { path: ["openAiModelId"], goesWith: "address" },
+  { path: ["planModeOpenAiModelId"], goesWith: "address" },
+];
+const SECRET_SLOTS = [{ path: ["openAiApiKey"], goesWith: "key" }];
+
+const readTrackedFiles = async (request) => {
+  const stateFile = getGlobalStatePath();
+  const secretsFile = getSecretsPath();
+  const globalState = (await readJson(stateFile)) || {};
+  const secrets = (await readJson(secretsFile)) || {};
+  const connection = await recogniseSetup(
+    { address: globalState.openAiBaseUrl, key: secrets.openAiApiKey },
+    request,
+  );
+  return {
+    globalState,
+    secrets,
+    trackedState: trackSlots({ file: stateFile, config: globalState, slots: STATE_SLOTS, connection }),
+    trackedSecrets: trackSlots({ file: secretsFile, config: secrets, slots: SECRET_SLOTS, connection }),
+  };
 };
 
 const hasRegentConfig = (globalState) => {
@@ -96,17 +122,20 @@ export async function POST(request) {
     // Cline expects base WITHOUT /v1
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl.slice(0, -3) : baseUrl;
 
-    const globalState = (await readJson(getGlobalStatePath())) || {};
+    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
     globalState.actModeApiProvider = "openai";
     globalState.planModeApiProvider = "openai";
     globalState.openAiBaseUrl = normalizedBaseUrl;
     globalState.openAiModelId = model;
     globalState.planModeOpenAiModelId = model;
-    await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
+    await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2), {
+      owned: trackedState.claimWritten(),
+    });
 
-    const secrets = (await readJson(getSecretsPath())) || {};
     secrets.openAiApiKey = apiKey;
-    await writeConfigFile(getSecretsPath(), JSON.stringify(secrets, null, 2));
+    await writeConfigFile(getSecretsPath(), JSON.stringify(secrets, null, 2), {
+      owned: trackedSecrets.claimWritten(),
+    });
 
     return NextResponse.json({ success: true, message: "Cline settings applied successfully!", globalStatePath: getGlobalStatePath() });
   } catch (error) {
@@ -115,25 +144,22 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
   try {
-    const globalState = await readJson(getGlobalStatePath());
-    if (!globalState) {
-      return NextResponse.json({ success: true, message: "No settings file to reset" });
-    }
+    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
 
-    if (globalState.actModeApiProvider === "openai") {
-      delete globalState.openAiBaseUrl;
-      delete globalState.openAiModelId;
-      delete globalState.planModeOpenAiModelId;
-      globalState.actModeApiProvider = "cline";
-      globalState.planModeApiProvider = "cline";
+    const removed = trackedState.removeOwned();
+    if (removed.includes("openAiBaseUrl")) {
+      for (const mode of PROVIDER_MODES) {
+        if (globalState[mode] === "openai") globalState[mode] = "cline";
+      }
     }
-    await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
-
-    const secrets = (await readJson(getSecretsPath())) || {};
-    delete secrets.openAiApiKey;
-    await writeConfigFile(getSecretsPath(), JSON.stringify(secrets, null, 2));
+    if (removed.length > 0) {
+      await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
+    }
+    if (trackedSecrets.removeOwned().length > 0) {
+      await writeConfigFile(getSecretsPath(), JSON.stringify(secrets, null, 2));
+    }
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} settings removed from Cline` });
   } catch (error) {

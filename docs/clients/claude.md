@@ -26,10 +26,11 @@ Optional settings written when enabled in the dashboard:
 - **1M context:** appends `[1m]` to each mapped `ANTHROPIC_DEFAULT_*_MODEL` value.
 - **Web search (Exa MCP):** writes `mcpServers.exa` into `~/.claude.json` (Claude Code reads MCP servers from `~/.claude.json`, not `settings.json`).
 
-**Disconnect** removes `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `API_TIMEOUT_MS`, and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` from `~/.claude/settings.json`, plus `mcpServers.exa` from `~/.claude.json`.
+**Disconnect** removes the fields above and the auto-compact window from `~/.claude/settings.json`, plus `mcpServers.exa` from `~/.claude.json`, [where they are Regent's](README.md#what-disconnect-removes). Regent never overwrites or removes an `exa` server with settings of your own.
 
 ## Known limits
 
-- If `~/.claude/settings.json` already contains an `ANTHROPIC_AUTH_TOKEN` other than the placeholder `sk_9router`, **Connect** / **Update** keeps the existing token instead of overwriting it; use **Disconnect** first to replace it.
+- If `~/.claude/settings.json` already contains an `ANTHROPIC_AUTH_TOKEN` other than the placeholder `sk_9router`, **Connect** / **Update** keeps the existing token instead of overwriting it. To replace it, use **Disconnect** first. If the token is still there, it isn't one Regent wrote: delete it by hand, then use **Connect**.
+- In a setup Regent has no record of, **Disconnect** leaves `hasCompletedOnboarding` and also removes `ANTHROPIC_MODEL` and an `API_TIMEOUT_MS` of `"600000"`.
 - Claude Code assumes a 200K context window unless the model string ends with `[1m]`. Only enable **1M context** for models that support it.
 - Restart Claude Code after toggling **Web search (Exa MCP)**.

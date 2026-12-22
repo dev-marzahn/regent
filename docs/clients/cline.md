@@ -26,7 +26,7 @@ Point Cline at Elizabeth's Proxy (`regent`) using Cline's OpenAI-compatible prov
 }
 ```
 
-**Disconnect** removes `openAiApiKey` from `secrets.json`. When `actModeApiProvider` is `"openai"`, it also deletes `openAiBaseUrl`, `openAiModelId`, and `planModeOpenAiModelId` and sets `actModeApiProvider` and `planModeApiProvider` back to `"cline"`.
+**Disconnect** removes `openAiApiKey` from `secrets.json` and `openAiBaseUrl`, `openAiModelId` and `planModeOpenAiModelId` from `globalState.json`, [where they are Regent's](README.md#what-disconnect-removes). When it removes `openAiBaseUrl`, it also sets `actModeApiProvider` and `planModeApiProvider` from `"openai"` to `"cline"`. An endpoint you set after connecting stays selected.
 
 ## Known limits
 

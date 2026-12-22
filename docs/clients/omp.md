@@ -18,13 +18,18 @@ providers:
       type: proxy
 ```
 
-When `better-sqlite3` is available, **Connect** also updates the `regent` row in `~/.omp/agent/agent.db` (`auth_credentials` table) on a best-effort basis; `models.yml` is the primary config.
+If `~/.omp/agent/agent.db` has an `auth_credentials` table, **Connect** also tries to replace the `regent` row there; `models.yml` is the primary config.
 
 Run `omp` and pick any discovered model under `regent` with `/model`.
 
-Inspect `models.yml` after **Update** or **Disconnect**. Regent can remove the provider heading but leave its nested fields, including `apiKey`. Remove any leftover credentials by hand.
+**Disconnect** removes the `regent` provider (and any legacy `9router` one) from `models.yml` and its row from `agent.db`. It deletes `models.yml` if nothing else is left in it.
+
+After any **Disconnect**, your API key can remain in the [backup](README.md#backups) of `models.yml`.
+
+If you disconnected with version 102.11.0 or older, the key can also still be in `models.yml` or `agent.db`. Use **Disconnect** once more, or **Connect** and then **Disconnect** if the dashboard shows no connection.
 
 ## Known limits
 
 - Model auto-discovery queries `/v1/models`; if the API key has a model/combo allow-list, only allowed models appear in `/model`.
-- **Disconnect** leaves the optional `auth_credentials` row in `agent.db`.
+- **Connect**, **Update** and **Disconnect** leave a `models.yml` they can't edit safely as it was and say why.
+- If Regent can't clean `agent.db`, the error says that an old key may remain and what to do: close Oh My Pi and try again, or run the server on Node.js 22.13 or newer.

@@ -14,16 +14,11 @@ const originalDataDir = process.env.DATA_DIR;
 let tempDir;
 let db;
 
-async function warmFlushDependencies() {
-  await import("open-sse/providers/pricing.js");
-}
-
 beforeAll(async () => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "9router-concurrent-"));
   process.env.DATA_DIR = tempDir;
   vi.resetModules();
   db = await import("@/lib/db/index.js");
-  await warmFlushDependencies();
   await db.initDb();
 });
 
@@ -70,21 +65,17 @@ describe("DB Concurrency — atomic safety", () => {
   it("200 parallel saveRequestDetail → all flushed", async () => {
     await db.updateSettings({ enableObservability: true, observabilityBatchSize: 10 });
     const N = 200;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const promises = [];
-      for (let i = 0; i < N; i++) {
-        promises.push(db.saveRequestDetail({
-          id: `det-${i}`, provider: "openai", model: "gpt-4",
-          connectionId: "c1", status: "ok",
-          tokens: { prompt_tokens: 1 }, request: { i }, response: { ok: true },
-        }));
-      }
-      await Promise.all(promises);
-      await vi.advanceTimersByTimeAsync(6000);
-    } finally {
-      vi.useRealTimers();
+    const { flushRequestDetails } = await import("@/lib/db/repos/requestDetailsRepo.js");
+    const promises = [];
+    for (let i = 0; i < N; i++) {
+      promises.push(db.saveRequestDetail({
+        id: `det-${i}`, provider: "openai", model: "gpt-4",
+        connectionId: "c1", status: "ok",
+        tokens: { prompt_tokens: 1 }, request: { i }, response: { ok: true },
+      }));
     }
+    await Promise.all(promises);
+    await flushRequestDetails();
 
     const list = await db.getRequestDetails({ provider: "openai", pageSize: 500 });
     expect(list.pagination.totalItems).toBeGreaterThanOrEqual(N);

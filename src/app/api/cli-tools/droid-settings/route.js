@@ -56,6 +56,25 @@ const readSettings = async () => {
 const MODEL_ID_PREFIXES = [`custom:${PROVIDER_KEY}-`, `custom:${LEGACY_DISPLAY_NAME}`];
 const isOurModel = (m) => typeof m?.id === "string" && MODEL_ID_PREFIXES.some((p) => m.id.startsWith(p));
 
+const regentModelEntries = (models, { baseUrl, apiKey }) =>
+  models
+    .map((model, i) => ({
+      model,
+      id: `custom:${PROVIDER_KEY}-${i}`,
+      baseUrl: baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`,
+      apiKey,
+      displayName: model,
+      maxOutputTokens: 131072,
+      noImageSupport: false,
+      provider: "openai",
+    }))
+    .filter(({ model }) => model && typeof model === "string");
+
+const activeModelFirst = (entries, activeModel) => {
+  const active = entries.find((entry) => entry.model === activeModel);
+  return active ? [active, ...entries.filter((entry) => entry !== active)] : entries;
+};
+
 // Check if settings has our customModels
 const hasRegentConfig = (settings) => {
   if (!settings || !settings.customModels) return false;
@@ -117,56 +136,13 @@ export async function POST(request) {
       settings = JSON.parse(existingSettings);
     } catch { /* No existing settings */ }
 
-    // Ensure customModels array exists
-    if (!settings.customModels) {
-      settings.customModels = [];
-    }
-
-    // Remove all existing entries of ours (current and legacy ids)
-    settings.customModels = settings.customModels.filter((m) => !isOurModel(m));
-
-    // Normalize baseUrl to ensure /v1 suffix
-    const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const keyToUse = apiKey;
-
-    // Determine active model: prefer explicit activeModel, else first of modelsArray
-    // If activeModel is explicitly empty string, no model will be set as default
-    let defaultIndex = 0;
-    if (typeof activeModel === "string") {
-      if (activeModel === "") {
-        defaultIndex = -1; // signal: don't set a default
-      } else {
-        const idx = modelsArray.indexOf(activeModel);
-        defaultIndex = idx >= 0 ? idx : 0;
-      }
-    }
-
-    // Add entries for all requested models
-    // The first one (index 0) will be the default if defaultIndex >= 0
-    for (let i = 0; i < modelsArray.length; i++) {
-      const m = modelsArray[i];
-      if (!m || typeof m !== "string") continue;
-      settings.customModels.push({
-        model: m,
-        id: `custom:${PROVIDER_KEY}-${i}`,
-        index: i,
-        baseUrl: normalizedBaseUrl,
-        apiKey: keyToUse,
-        displayName: m,
-        maxOutputTokens: 131072,
-        noImageSupport: false,
-        provider: "openai",
-      });
-    }
-
-    // Set default model if applicable
-    if (defaultIndex >= 0 && settings.customModels[defaultIndex]) {
-      // Reorder so the default comes first
-      const [defaultEntry] = settings.customModels.splice(defaultIndex, 1);
-      settings.customModels.unshift({ ...defaultEntry, index: 0 });
-      // Re-index the rest
-      settings.customModels.forEach((m, i) => { m.index = i; });
-    }
+    const userModels = (settings.customModels ?? []).filter((m) => !isOurModel(m));
+    const regentModels = regentModelEntries(modelsArray, { baseUrl, apiKey });
+    const orderedModels =
+      activeModel === ""
+        ? [...userModels, ...regentModels]
+        : [...activeModelFirst(regentModels, activeModel), ...userModels];
+    settings.customModels = orderedModels.map((m, index) => ({ ...m, index }));
 
     // Write settings
     await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));

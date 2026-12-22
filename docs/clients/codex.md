@@ -26,9 +26,15 @@ When a separate subagent model is chosen in the dashboard, `agents.default_subag
 
 **Profiles → Add profile** writes `~/.codex/<name>.config.toml` with its own `model` and `model_provider = "regent"`, for `codex -p <name>`. The delete button next to a profile removes its file.
 
-**Disconnect** removes the top-level `model` and `model_provider` only if `model_provider` is `regent` or `9router`. Regardless of that setting, it removes both providers' tables and `agents.default_subagent_model` from `~/.codex/config.toml`, and removes `OPENAI_API_KEY` and `auth_mode` from `~/.codex/auth.json`.
+**Disconnect** removes these from `~/.codex/config.toml`:
+
+- the `regent` and `9router` provider tables, and `model_provider` if it names one of them
+- `model` and `agents.default_subagent_model`, [where they are Regent's](README.md#what-disconnect-removes)
+
+It also removes `OPENAI_API_KEY` and `auth_mode = "apikey"` from `~/.codex/auth.json` if the key is a Regent key. Your own OpenAI login stays.
 
 ## Known limits
 
 - Custom providers in Codex ignore `~/.codex/auth.json`, so the API key is stored in plaintext inside `~/.codex/config.toml` under `[model_providers.regent.http_headers]`.
+- In a setup Regent has no record of, **Disconnect** also removes an `[agents.subagent]` table that holds only `model`, even if you added it.
 - `wire_api` is fixed to `"responses"`; upstream models must work through Regent's Responses API route (`/v1/responses`).
