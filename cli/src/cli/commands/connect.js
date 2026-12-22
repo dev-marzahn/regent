@@ -11,7 +11,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { TOOL_IDS, CLAUDE_MODELS, resolveTools } = require("./connectTools");
-const { APP_NAME, LEGACY_APP_NAME, dirFor } = require("../utils/appDir");
+const { currentDataDir } = require("../utils/appDir");
 const { DISPLAY_NAME, PROVIDER_KEY } = require("../utils/brand");
 
 const HELP = `
@@ -97,13 +97,7 @@ function maskKey(key) {
 // Saved login (`--save`): dotenv file in the CLI data dir, bound to one server so a
 // password is never sent to a different host.
 function savedEnvPath() {
-  if (process.env.DATA_DIR) return path.join(process.env.DATA_DIR, "connect.env");
-  // ~/.regent (%APPDATA%\\regent); an existing pre-rebrand ~/.9router is still used when
-  // the new dir doesn't exist yet. Resolved per call (not cached) so it follows HOME.
-  const current = dirFor(APP_NAME);
-  const legacy = dirFor(LEGACY_APP_NAME);
-  const base = !fs.existsSync(current) && fs.existsSync(legacy) ? legacy : current;
-  return path.join(base, "connect.env");
+  return path.join(currentDataDir(), "connect.env");
 }
 
 function loadSavedPassword(server) {

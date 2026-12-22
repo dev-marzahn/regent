@@ -41,4 +41,9 @@ function defaultDataDir() {
   return resolved;
 }
 
-module.exports = { APP_NAME, LEGACY_APP_NAME, dirFor, defaultDataDir };
+function currentDataDir() {
+  const existing = [APP_NAME, LEGACY_APP_NAME].map(dirFor).find((dir) => fs.existsSync(dir));
+  return process.env.DATA_DIR || existing || dirFor(APP_NAME);
+}
+
+module.exports = { APP_NAME, LEGACY_APP_NAME, dirFor, defaultDataDir, currentDataDir };
