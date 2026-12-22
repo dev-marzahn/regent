@@ -142,7 +142,6 @@ export default defineConfig({
       "!/scripts/pr-shots.mjs",
       "!/scripts/readme-shots.mjs",
       "!/scripts/launch-clip.mjs",
-      "!/scripts/pr-shots-publish.mjs",
       "!/scripts/pxpipe-tree-hash.mjs",
       "!/scripts/registry-index.mjs",
       "!/scripts/ui-smoke",
