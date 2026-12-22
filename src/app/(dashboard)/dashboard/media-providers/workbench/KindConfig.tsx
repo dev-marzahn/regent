@@ -11,7 +11,6 @@ type Field = {
 
 // Only the fields people act on; everything else in the registry config is plumbing.
 const FIELDS: Record<string, Field> = {
-  mode: { label: "Mode", format: (v: string) => v },
   defaultModel: { label: "Model", format: (v: string) => v, mono: true },
   baseUrl: { label: "Endpoint", format: (v: string) => v, link: true, mono: true },
   costPerQuery: {

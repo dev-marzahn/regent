@@ -4,6 +4,8 @@
  * Each normalizer maps a provider-specific response into the unified SearchResult shape.
  */
 
+import { readMinimaxPages } from "./minimaxSearch.js";
+
 /** Build a unified SearchResult object. */
 function makeResult(providerId, item, idx, now) {
   const url = item.url || "";
@@ -185,11 +187,9 @@ function normalizeSearchApi(data, _query, _searchType) {
   return { results, totalResults: Number.isFinite(total) ? total : results.length };
 }
 
-function normalizeYouCom(data, _query, searchType) {
+function normalizeYouCom(data) {
   const now = new Date().toISOString();
-  const container = data?.results && typeof data.results === "object" ? data.results : undefined;
-  const section = searchType === "news" ? container?.news || [] : container?.web || [];
-  const items = Array.isArray(section) ? section : [];
+  const items = Array.isArray(data?.results?.web) ? data.results.web : [];
   const results = items.map((item, idx) => {
     const firstSnippet = Array.isArray(item.snippets) ? item.snippets.find((v) => typeof v === "string") : null;
     const livecrawlText = typeof item.markdown === "string" ? item.markdown : typeof item.html === "string" ? item.html : undefined;
@@ -201,7 +201,7 @@ function normalizeYouCom(data, _query, searchType) {
       published_at: item.page_age,
       favicon_url: item.favicon_url,
       image_url: item.thumbnail_url,
-      source_type: searchType,
+      source_type: "web",
       full_text: livecrawlText,
       text_format: livecrawlText ? livecrawlFormat : undefined,
     }, idx, now);
@@ -308,6 +308,14 @@ function normalizeGlmSearch(data, _query, _searchType) {
   return { results, totalResults: results.length };
 }
 
+function normalizeMinimax(data) {
+  const now = new Date().toISOString();
+  const results = readMinimaxPages(data).map((page, idx) =>
+    makeResult("minimax", { title: page.title, url: page.link, snippet: page.snippet, published_at: page.date }, idx, now)
+  );
+  return { results, totalResults: results.length };
+}
+
 const NORMALIZERS = {
   "serper": normalizeSerper,
   "brave-search": normalizeBrave,
@@ -324,6 +332,7 @@ const NORMALIZERS = {
   "tinyfish": normalizeTinyfish,
   "ollama-search": normalizeOllamaSearch,
   "glm": normalizeGlmSearch,
+  "minimax": normalizeMinimax,
 };
 
 /**

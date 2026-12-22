@@ -29,7 +29,8 @@
  * @property {Record<string,unknown>} [providerSpecificData]
  */
 
-import { assertPublicUrl } from "../../../src/shared/utils/ssrfGuard.js";
+import { resolveBaseUrl } from "./baseUrl.js";
+import { buildMinimaxRequest } from "./minimaxSearch.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -61,40 +62,6 @@ export function getProviderSetting(params, key) {
     return fromProviderData.trim();
   }
   return undefined;
-}
-
-/**
- * Resolve the base URL: the connection's own baseUrl (set in the dashboard),
- * else the provider default. Clients may not choose it: provider_options.baseUrl
- * let any API key send the operator's search API key to a host of its choosing,
- * so it is rejected (400) rather than honoured or silently ignored.
- *
- * The connection's baseUrl keeps its SSRF check: only public http(s) URLs.
- *
- * @param {SearchProviderConfig} config
- * @param {SearchRequestParams} params
- * @returns {string}
- */
-export function resolveBaseUrl(config, params) {
-  if (params.providerOptions?.baseUrl !== undefined) {
-    throw new Error("provider_options.baseUrl is not allowed; the base URL is set on the connection");
-  }
-  const configured = params.providerSpecificData?.baseUrl;
-  const override = typeof configured === "string" && configured.trim() ? configured.trim() : undefined;
-  if (override) {
-    // SSRF guard: client-supplied base URLs must be public http(s) only.
-    let parsed;
-    try {
-      parsed = new URL(override);
-    } catch {
-      throw new Error(`Invalid baseUrl: ${override}`);
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error(`Invalid baseUrl protocol: ${parsed.protocol}`);
-    }
-    assertPublicUrl(override);
-  }
-  return (override || config.baseUrl).replace(/\/+$/, "");
 }
 
 /**
@@ -154,8 +121,9 @@ function buildPerplexityRequest(config, params) {
   };
 }
 
-function buildDesearchRequest(config, { query, offset, token }) {
-  const url = new URL(config.baseUrl);
+function buildDesearchRequest(config, params) {
+  const { query, offset, token } = params;
+  const url = new URL(resolveBaseUrl(config, params));
   url.searchParams.set("query", query);
   if (offset != null) {
     if (!Number.isInteger(offset) || offset < 0 || offset > 100) {
@@ -330,7 +298,7 @@ function buildYouComRequest(config, params) {
   if (excludes.length) qp.set("exclude_domains", excludes.join(","));
 
   if (params.contentOptions?.full_page) {
-    qp.set("livecrawl", params.searchType === "news" ? "news" : "web");
+    qp.set("livecrawl", "web");
     qp.append(
       "livecrawl_formats",
       params.contentOptions.format === "markdown" ? "markdown" : "html"
@@ -413,8 +381,7 @@ function buildTinyfishRequest(config, params) {
     qp.set("page", String(Math.floor(params.offset / 10)));
   }
   return {
-    // Keep API-key endpoint fixed; client baseUrl overrides must not receive the key.
-    url: `${config.baseUrl}?${qp}`,
+    url: `${resolveBaseUrl(config, params)}?${qp}`,
     init: { method: "GET", headers: { Accept: "application/json", "X-API-Key": params.token } },
   };
 }
@@ -485,6 +452,7 @@ const BUILDERS = {
   "tinyfish": buildTinyfishRequest,
   "ollama-search": buildOllamaSearchRequest,
   "glm": buildGlmSearchRequest,
+  "minimax": buildMinimaxRequest,
 };
 
 /**

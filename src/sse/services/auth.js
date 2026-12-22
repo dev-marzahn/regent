@@ -58,6 +58,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
   const preferredConnectionId = options?.preferredConnectionId || null;
   const requestedModel = options?.requestedModel || model;
   const requiredAuthType = options?.authType;
+  const canServe = options?.canServe ?? (() => true);
   // Acquire mutex to prevent race conditions
   const currentMutex = selectionMutex;
   let resolveMutex;
@@ -98,9 +99,8 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     }
 
     const activeConnections = await getProviderConnections({ provider: providerId, isActive: true });
-    const connections = requiredAuthType
-      ? activeConnections.filter((connection) => connection.authType === requiredAuthType)
-      : activeConnections;
+    const connections = activeConnections.filter((connection) =>
+      (!requiredAuthType || connection.authType === requiredAuthType) && canServe(connection));
     log.debug("AUTH", `${provider} | total connections: ${connections.length}, excludeIds: ${excludeSet.size > 0 ? [...excludeSet].join(",") : "none"}, model: ${model || "any"}`);
 
     if (connections.length === 0) {

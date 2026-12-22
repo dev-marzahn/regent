@@ -1,3 +1,5 @@
+import { KIMI_PLATFORM_ENDPOINTS } from "../../config/kimi.js";
+import { FORMATS } from "../../translator/formats.js";
 import { CLAUDE_API_HEADERS } from "../shared.js";
 
 // Dual auth (same pattern as xai): OAuth = Kimi Code subscription (device code),
@@ -79,7 +81,7 @@ export default {
   serviceKinds: ["llm", "webSearch"],
   searchViaChat: {
     defaultModel: "kimi-k3",
-    endpoint: "https://api.moonshot.cn/v1/chat/completions",
+    endpoint: KIMI_PLATFORM_ENDPOINTS[FORMATS.OPENAI_RESPONSES],
     pricingUrl: "https://platform.kimi.ai/docs/pricing/chat",
   },
   oauth: {

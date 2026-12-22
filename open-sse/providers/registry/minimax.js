@@ -75,10 +75,15 @@ export default {
   serviceKinds: ["llm","image","imageToText","webSearch","tts"],
   ttsConfig: { baseUrl: "https://api.minimax.io/v1/t2a_v2", authType: "apikey", authHeader: "bearer", format: "minimax-tts" },
   imageConfig: { baseUrl: "https://api.minimaxi.com/v1/images/generations" },
-  searchViaChat: {
-    defaultModel: "MiniMax-M2.7",
-    endpoint: "https://api.minimaxi.com/v1/text/chatcompletion_v2",
-    pricingUrl: "https://www.minimaxi.com/document/price",
+  searchConfig: {
+    baseUrl: "https://api.minimax.io/v1/coding_plan/search",
+    method: "POST",
+    authType: "apikey",
+    authHeader: "bearer",
+    searchTypes: ["web"],
+    defaultMaxResults: 5,
+    maxMaxResults: 10,
+    timeoutMs: 10000,
   },
   features: {
     usage: true,
