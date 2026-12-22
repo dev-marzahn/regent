@@ -80,6 +80,8 @@ Protect the whole data folder. These entries can appear on first run or as you u
 | `machine-id` | persistent machine identifier |
 | `auth/cli-secret` | secret for CLI authentication |
 | `connect.env` | server URL and plaintext dashboard password if you opt in to [`--save`](../cli/README.md#other-options) with `regent connect` |
+| `cli-tool-values.json` | salted fingerprints of the values **CLI Tools** wrote to a tool's config, so [**Disconnect**](clients/README.md#what-disconnect-removes) can recognise them; the values themselves aren't stored |
+| `cli-tool-backups.json` | paths of the tool config files that **Restore previous** can bring back |
 | `logs/mitm/` | MITM request and response dumps, separate from the [request logs](#observability) |
 | `mitm/` | MITM state, including the root CA certificate and private key once generated |
 | `model-catalog.json`, `model-catalog-raw.json` | synced model metadata and prices, and a trimmed copy of the source catalog, respectively |

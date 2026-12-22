@@ -15,7 +15,7 @@ Provider credentials and server secrets stored in SQLite are encrypted with **AE
 ### What is not encrypted at rest
 
 - Client API keys in the `apiKeys` table (used to authenticate callers on `/v1/*` and `/customer`).
-- The JSON database export (`GET /api/settings/database`), which decrypts stored provider and proxy credentials for portability and requires re-entering the dashboard password (or presenting the local CLI token). Server-managed secrets (redeploy webhook URL/token, SMTP password, Resend key) are omitted from exports.
+- The JSON database export (`GET /api/settings/database`), which decrypts stored provider and proxy credentials for portability and requires re-entering the dashboard password (or presenting the local CLI token). Server-managed secrets (redeploy webhook URL/token, SMTP password, Resend key) are omitted from exports, and importing one keeps those already on the target.
 - Pinned pre-encryption restore points left on disk for downgrade recovery.
 - Tool configuration files written to your home directory by the **CLI Tools** page.
 
