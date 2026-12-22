@@ -15,7 +15,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -1501,6 +1501,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       </div>
       )}
 
+      {providerInfo.riskNotice && <Note tone="warning">{providerInfo.riskNotice}</Note>}
+
       {providerInfo.deprecated && (
         <div className="flex items-start gap-2.5 rounded-xl bg-warning/12 px-4 py-3 text-xs leading-relaxed text-warning-text">
           <Icon name="warning" size={18} className="mt-px shrink-0" />
@@ -1885,11 +1887,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         open={showAgRiskModal}
         onClose={() => setShowAgRiskModal(false)}
         onConfirm={handleAgRiskConfirm}
-        title="Risk Notice"
-        message={providerInfo?.deprecationNotice}
-        confirmText="I Understand, Continue"
+        title="Connect an Antigravity account?"
+        message={providerInfo.riskNotice}
+        confirmText="Continue to sign-in"
         cancelText="Cancel"
-        variant="danger"
+        variant="primary"
       />
 
       {/* Confirm Modal */}

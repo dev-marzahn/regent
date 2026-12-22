@@ -18,8 +18,7 @@ export default {
     notice: {
       signupUrl: "https://chatgpt.com/codex",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
     kindNotice: {
       stt: "Uses the same Codex OAuth connection as chat, not an OpenAI API key. Requires ffmpeg; maximum 25 MiB and 120 seconds. Returns json or text only; language, prompt and timestamps are unsupported. This internal ChatGPT endpoint may change without notice.",
       image: "Requires a ChatGPT Plus (or higher) account. Free accounts are not supported for image generation.",
