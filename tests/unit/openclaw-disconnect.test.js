@@ -245,21 +245,24 @@ it("can be disconnected after a connect that failed at one agent", async () => {
 it.each([
   ["left alone", {}, ["mine/1", "mine/2"]],
   ["given a model", { twin: "a/agent" }, ["regent/a/agent", "regent/a/agent"]],
-])("keeps the models of agents sharing an id apart when %s", async (_name, agentModels, connected) => {
-  const settings = {
-    agents: {
-      list: [
-        { id: "twin", model: "mine/1" },
-        { id: "twin", model: "mine/2" },
-      ],
-    },
-  };
-  write(settings);
-  await connect({ agentModels });
-  expect(read().agents.list.map(({ model }) => model)).toEqual(connected);
-  await disconnect();
-  expect(read()).toEqual(settings);
-});
+])(
+  "keeps the models of agents sharing an id apart when %s",
+  async (_name, agentModels, connected) => {
+    const settings = {
+      agents: {
+        list: [
+          { id: "twin", model: "mine/1" },
+          { id: "twin", model: "mine/2" },
+        ],
+      },
+    };
+    write(settings);
+    await connect({ agentModels });
+    expect(read().agents.list.map(({ model }) => model)).toEqual(connected);
+    await disconnect();
+    expect(read()).toEqual(settings);
+  },
+);
 
 it("keeps no key in Regent's record", async () => {
   writeOwnSetup();
