@@ -386,6 +386,7 @@ export default defineConfig({
       "!/tests/setup",
       "!/tests/unit",
       "/tests/unit/*",
+      "!/tests/unit/model-pattern-matching.test.js",
       "!/tests/unit/design-lint.test.js",
       "!/tests/unit/design-tokens.test.js",
       "!/tests/unit/font-smoothing.test.js",
