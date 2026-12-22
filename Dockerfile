@@ -5,8 +5,28 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 ARG APP_VERSION=unknown
 # Bun only installs dependencies; keep in sync with "packageManager" in package.json.
 ARG BUN_IMAGE=oven/bun:1.3.14-alpine
+ARG JDK_IMAGE=eclipse-temurin:21.0.13.1_2-jdk-alpine
 
 FROM ${BUN_IMAGE} AS bun
+
+FROM --platform=$BUILDPLATFORM ${JDK_IMAGE} AS jdk
+
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS kotlin-toolchain
+ARG NPM_REGISTRY
+WORKDIR /app
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk \
+    npm_config_registry=${NPM_REGISTRY}
+COPY scripts/build-kotlin.mjs ./scripts/
+COPY kotlin/gradlew kotlin/*.kts kotlin/gradle.properties ./kotlin/
+COPY kotlin/gradle ./kotlin/gradle
+COPY kotlin/kotlin-js-store ./kotlin/kotlin-js-store
+COPY kotlin/providers/build.gradle.kts ./kotlin/providers/
+RUN node scripts/build-kotlin.mjs
+
+FROM kotlin-toolchain AS kotlin
+COPY kotlin ./kotlin
+RUN node scripts/build-kotlin.mjs
 
 FROM ${NODE_IMAGE} AS base
 ARG ALPINE_MIRROR
@@ -32,6 +52,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
 COPY . ./
+COPY --from=kotlin /app/kotlin/providers/build ./kotlin/providers/build
 ARG APP_VERSION
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build

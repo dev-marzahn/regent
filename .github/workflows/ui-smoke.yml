@@ -29,13 +29,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
+      - uses: ./.github/actions/setup
 
       - name: Install
         run: bun install --frozen-lockfile

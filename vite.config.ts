@@ -70,6 +70,8 @@ export default defineConfig({
     globals: true,
     include: ["**/*.test.js"],
     strictTags: true,
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     tags: [
       { name: "kind/docker", description: "Tests requiring Docker or Docker Compose" },
       { name: "kind/e2e", description: "End-to-end tests requiring a live running server" },

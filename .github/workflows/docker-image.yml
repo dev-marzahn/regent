@@ -94,13 +94,12 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Check out publishing files
+      - name: Check out image verification helper
         uses: actions/checkout@v4
         with:
           ref: ${{ github.workflow_sha }}
           path: workflow
           sparse-checkout: |
-            Dockerfile
             scripts/ci/docker-image-verify.sh
           sparse-checkout-cone-mode: false
           fetch-depth: 1
@@ -128,7 +127,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: source
-          file: workflow/Dockerfile
+          file: source/Dockerfile
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ needs.meta.outputs.ghcr_image }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
