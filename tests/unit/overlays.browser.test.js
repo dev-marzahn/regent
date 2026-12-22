@@ -80,6 +80,9 @@ const openMenu = async (page) => {
   await page.getByRole("button", { name: "Menu", exact: true }).last().click();
   await page.getByRole("menuitem", { name: "Rename" }).waitFor();
 };
+const pressSave = (page) => page.getByRole("button", { name: "Save" }).click();
+const pressScrim = (page) => page.mouse.click(5, 5);
+const saveCount = (page) => page.locator("output").textContent();
 const focused = (page) => page.evaluate(() => document.activeElement.textContent);
 const closing = (page) => page.locator("[data-closing]");
 const opacityMidway = (page) =>
@@ -165,25 +168,29 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     expect(await dialogs(page).count()).toBe(1);
   });
 
-  it("closes only the popover on a press on the dialog, its controls or its scrim", async () => {
+  it.each([
+    ["the dialog's text", (page) => page.getByText("Some words").click()],
+    ["the scrim", pressScrim],
+    ["the dialog's Close", (page) => page.getByRole("button", { name: "Close" }).click()],
+    ["a button in the dialog", pressSave],
+  ])("closes only the popover on a press on %s", async (_target, press) => {
     const page = await openDialog();
-    const presses = [
-      () => page.getByText("Some words").click(),
-      () => page.mouse.click(5, 5),
-      () => page.getByRole("button", { name: "Close" }).click(),
-      () => page.getByRole("button", { name: "Save" }).click(),
-    ];
-    for (const press of presses) {
-      await openMenu(page);
-      await press();
-      await expect.poll(() => page.getByText("Rename").count()).toBe(0);
-      expect(await focused(page)).toBe("Menu");
-      expect(await dialogs(page).count()).toBe(1);
-    }
-    expect(await page.locator("output").textContent()).toBe("0");
-    await page.getByRole("button", { name: "Save" }).click();
-    expect(await page.locator("output").textContent()).toBe("1");
-    await page.mouse.click(5, 5);
+    await openMenu(page);
+    await press(page);
+    await expect.poll(() => page.getByText("Rename").count()).toBe(0);
+    expect(await focused(page)).toBe("Menu");
+    expect(await dialogs(page).count()).toBe(1);
+    expect(await saveCount(page)).toBe("0");
+  });
+
+  it("lets the dialog's button and scrim act again once a press has closed the popover", async () => {
+    const page = await openDialog();
+    await openMenu(page);
+    await pressSave(page);
+    await expect.poll(() => page.getByText("Rename").count()).toBe(0);
+    await pressSave(page);
+    expect(await saveCount(page)).toBe("1");
+    await pressScrim(page);
     await expect.poll(() => dialogs(page).count()).toBe(0);
     expect(await focused(page)).toBe("Open first");
   });
