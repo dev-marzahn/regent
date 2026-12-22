@@ -68,6 +68,7 @@ export function Select({
   loading,
   placeholder,
   children,
+  "aria-required": announcedRequired = required,
   ...ownAria
 }: SelectProps) {
   const menuId = useId();
@@ -144,7 +145,7 @@ export function Select({
         title={title}
         className={cn("ui-field-slot ui-select-trigger", !waiting && chosen && "truncate")}
         disabled={disabled}
-        aria-required={required}
+        aria-required={announcedRequired}
         aria-disabled={unavailable || undefined}
         aria-busy={loading || undefined}
         aria-haspopup="listbox"

@@ -110,6 +110,10 @@ function consumePress(press: MouseEvent) {
     window.addEventListener(end, () => setTimeout(() => ended.abort()), nextOnly);
 }
 
+const isOnLabelOf = (trigger: HTMLElement | null, target: Element) =>
+  trigger instanceof HTMLButtonElement &&
+  [...trigger.labels].some((label) => label.contains(target));
+
 export function usePressOutside(
   surfaceRef: RefObject<HTMLElement | null>,
   onPressOutside: () => void,
@@ -120,7 +124,9 @@ export function usePressOutside(
     const onDown = (e: MouseEvent) => {
       const surface = surfaceRef.current;
       if (!(e.target instanceof Element) || !isTopOverlay(surface)) return;
-      if (surface?.contains(e.target) || triggerRef.current?.contains(e.target)) return;
+      const trigger = triggerRef.current;
+      if (surface?.contains(e.target) || trigger?.contains(e.target)) return;
+      if (isOnLabelOf(trigger, e.target)) return e.preventDefault();
       if (e.target.closest("[data-snackbars]")) return;
       if (openOverlays.length > 1) consumePress(e);
       else if (!e.target.closest(FOCUSABLE)) e.preventDefault();

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { Field, Icon, Tag } from "@/ui";
+import { Field, Icon, Select, Tag } from "@/ui";
 
 const NONE_PROXY_POOL_VALUE = "__none__";
 const STRATEGIES = [
@@ -89,17 +89,12 @@ export default function NoAuthProxyCard({ providerId }) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Proxy pool" hint={isRotation ? "Ignored while rotation is on — all active pools are used." : undefined}>
-          <select
-            value={proxyPoolId}
-            onChange={(e) => handlePoolChange(e.target.value)}
-            disabled={saving || isRotation}
-            className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-[13px] text-text outline-none focus:border-accent disabled:opacity-50 dark:border-border"
-          >
+          <Select value={proxyPoolId} onChange={(e) => handlePoolChange(e.target.value)} disabled={saving || isRotation}>
             <option value={NONE_PROXY_POOL_VALUE}>None (direct)</option>
             {proxyPools.map((pool) => (
               <option key={pool.id} value={pool.id}>{pool.name}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field
           label="Rotation"
@@ -111,18 +106,13 @@ export default function NoAuthProxyCard({ providerId }) {
                 : `Random pool from ${proxyPools.length} active pools per request.`
               : "Uses the selected pool. Pick Round-robin or Random to rotate across all active pools."}
         >
-          <select
-            value={rotateStrategy}
-            onChange={(e) => handleStrategyChange(e.target.value)}
-            disabled={saving}
-            className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-[13px] text-text outline-none focus:border-accent disabled:opacity-50 dark:border-border"
-          >
+          <Select value={rotateStrategy} onChange={(e) => handleStrategyChange(e.target.value)} disabled={saving}>
             {STRATEGIES.map((s) => (
               <option key={s.value} value={s.value} disabled={s.value !== "none" && !canRotate}>
                 {s.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       </div>
     </section>
