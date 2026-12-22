@@ -82,7 +82,11 @@ describe("settings row switches", () => {
       { customerViewEnabled: true },
     ],
     ["Active", h(PoolFields, { form: pool, onChange: record }), { ...pool, isActive: false }],
-    ["Strict proxy", h(PoolFields, { form: pool, onChange: record }), { ...pool, strictProxy: true }],
+    [
+      "Strict proxy",
+      h(PoolFields, { form: pool, onChange: record }),
+      { ...pool, strictProxy: true },
+    ],
     ["Filter naming requests", h(ClaudeExtras), { ccFilterNaming: true }],
     ["Web search & fetch (Exa)", cowork, { plugins: [EXA] }],
     ["Browser control", cowork, { localPlugins: ["browser"] }],

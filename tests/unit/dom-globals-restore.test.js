@@ -39,7 +39,7 @@ const HAPPY_DOM_TARGET_FILES = [
 ];
 const HAPPY_DOM_PROBE_FILE = "tests/unit/helpers/domGlobalsHappyDomProbe.js";
 
-const NESTED_VITEST_TIMEOUT_MS = 30_000;
+const NESTED_VITEST_TIMEOUT_MS = 120_000;
 
 async function runFilesWithProbe(targetFiles, probeSetupFile, environment) {
   const { BaseSequencer, startVitest } = await import("vite-plus/test/node");

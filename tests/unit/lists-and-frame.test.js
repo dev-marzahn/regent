@@ -53,7 +53,11 @@ function Workbench() {
     h(
       WorkbenchList,
       { selected, header: null, hints: [["esc", "overview"]] },
-      h(ListGroup, { title: "Working" }, h(ListRow, { id: "a", title: "Alpha", onClick: () => setSelected("a") })),
+      h(
+        ListGroup,
+        { title: "Working" },
+        h(ListRow, { id: "a", title: "Alpha", onClick: () => setSelected("a") }),
+      ),
       h(ListAddRow, { onClick: () => setSelected("a") }, "Add provider"),
     ),
     h(

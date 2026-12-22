@@ -30,7 +30,8 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   Element.prototype.animate = function (frames) {
-    if (this.matches("main")) pageMotions.push({ translate: frames.translate, showing: this.textContent });
+    if (this.matches("main"))
+      pageMotions.push({ translate: frames.translate, showing: this.textContent });
     return { finished: new Promise(() => {}) };
   };
   host = document.body.appendChild(document.createElement("div"));

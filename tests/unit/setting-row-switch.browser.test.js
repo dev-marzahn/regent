@@ -83,7 +83,9 @@ describe("a settings row with a switch in Chromium", { tags: ["kind/ui", "featur
       if (hasTouch) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y);
     }
-    expect(await toggles(page)).toEqual(points.map((_, index) => ["Require login", index % 2 === 0]));
+    expect(await toggles(page)).toEqual(
+      points.map((_, index) => ["Require login", index % 2 === 0]),
+    );
     await page.context().close();
   });
 

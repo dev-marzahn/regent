@@ -443,7 +443,9 @@ describe("Lists, workbench and frame in Chromium", { tags: ["kind/ui", "feature/
         await page.keyboard.press("Shift+Tab");
         expect(await isFocused(page.getByRole("button", { name: "Log out" }))).toBe(true);
         await page.keyboard.press("Tab");
-        expect(await isFocused(page.getByRole("button", { name: "Close", exact: true }))).toBe(true);
+        expect(await isFocused(page.getByRole("button", { name: "Close", exact: true }))).toBe(
+          true,
+        );
         await close();
         await expect.poll(() => drawer().count()).toBe(0);
         expect(await isFocused(menuButton())).toBe(true);
