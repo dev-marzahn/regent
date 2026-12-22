@@ -247,11 +247,7 @@ export function CliToolsWorkbench() {
         )}
       </WorkbenchDetail>
       {connectAll && (
-        <ConnectAll
-          tools={connectable}
-          onClose={() => setConnectAll(false)}
-          onDone={() => void load()}
-        />
+        <ConnectAll connectable={connectable} onClose={() => setConnectAll(false)} onDone={load} />
       )}
     </div>
   );

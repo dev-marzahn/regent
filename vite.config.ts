@@ -507,6 +507,7 @@ export default defineConfig({
       "!/tests/unit/cli-tools-unreadable-file-editors.test.js",
       "!/tests/unit/openclaw-disconnect.test.js",
       "!/tests/unit/opencode-disconnect.test.js",
+      "!/tests/unit/connect-all-results.test.js",
       "!/tests/unit/connect-panel-update.test.js",
       "!/tests/unit/droid-settings-behaviour.test.js",
       "!/tests/unit/omp-settings-behaviour.test.js",

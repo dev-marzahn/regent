@@ -8,21 +8,24 @@ import { bodyFor, settingsUrl, withV1 } from "./specs";
 import { useConnectContext } from "./useConnectContext";
 
 
-type Result = { id: string; name: string; ok: boolean; error?: string };
+type Tool = { id: string; name: string };
+type Row = Tool & { ok?: boolean; error?: string };
 
 /** Point every listed tool at regent in one go: this machine, first active key, one model. */
-export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; name: string }[]; onClose: () => void; onDone: () => void }) {
+export function ConnectAll({ connectable, onClose, onDone }: { connectable: Tool[]; onClose: () => void; onDone: () => Promise<void> }) {
   const ctx = useConnectContext();
   const [model, setModel] = useState("");
   const [picking, setPicking] = useState(false);
   const [running, setRunning] = useState(false);
-  const [results, setResults] = useState<Result[] | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const tools: Row[] = rows ?? connectable;
   const local = ctx.endpoints[0]?.url ?? "";
 
   const run = async () => {
+    const current: Row[] = [...connectable];
+    setRows(connectable);
     setRunning(true);
-    const out: Result[] = [];
-    for (const t of tools) {
+    for (const [i, t] of connectable.entries()) {
       try {
         const res = await fetch(settingsUrl(t.id), {
           method: "POST",
@@ -30,14 +33,14 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
           body: JSON.stringify(bodyFor(t.id, { baseUrl: withV1(local), apiKey: "", models: [model] })),
         });
         const data = await res.json().catch(() => ({}));
-        out.push(res.ok ? { ...t, ok: true } : { ...t, ok: false, error: data.error?.message || data.error || `HTTP ${res.status}` });
+        current[i] = res.ok ? { ...t, ok: true } : { ...t, ok: false, error: data.error?.message || data.error || `HTTP ${res.status}` };
       } catch (e) {
-        out.push({ ...t, ok: false, error: (e as Error).message });
+        current[i] = { ...t, ok: false, error: (e as Error).message };
       }
-      setResults([...out]);
+      setRows([...current]);
     }
+    await onDone();
     setRunning(false);
-    onDone();
   };
 
   return (
@@ -48,7 +51,7 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
       dismissible={!running}
       title={`Connect ${tools.length} tool${tools.length === 1 ? "" : "s"}`}
       footer={
-        results && !running ? (
+        rows && !running ? (
           <Button variant="primary" icon="check" onClick={onClose}>
             Done
           </Button>
@@ -79,17 +82,18 @@ export function ConnectAll({ tools, onClose, onDone }: { tools: { id: string; na
         </div>
         <ul className="space-y-1">
           {tools.map((t) => {
-            const r = results?.find((x) => x.id === t.id);
+            const pending = t.ok === undefined;
             return (
               <li key={t.id} className="flex flex-wrap items-center gap-x-2 text-[13px]">
                 <Icon
-                  name={!r ? "radio_button_unchecked" : r.ok ? "check_circle" : "error"}
+                  name={pending ? "radio_button_unchecked" : t.ok ? "check_circle" : "error"}
                   size={16}
-                  filled={!!r}
-                  className={!r ? "text-text-subtle" : r.ok ? "text-success-text" : "text-danger-text"}
+                  filled={!pending}
+                  className={pending ? "text-text-subtle" : t.ok ? "text-success-text" : "text-danger-text"}
                 />
                 <span>{t.name}</span>
-                {r?.error && <span className="basis-full pl-6 text-[12px] text-danger-text wrap-anywhere">{r.error}</span>}
+                {!pending && <span className="sr-only">{t.ok ? "Connected" : "Failed"}</span>}
+                {t.error && <span className="basis-full pl-6 text-[12px] text-danger-text wrap-anywhere">{t.error}</span>}
               </li>
             );
           })}
