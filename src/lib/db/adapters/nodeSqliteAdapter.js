@@ -4,6 +4,13 @@ import { PRAGMA_SQL } from "../schema.js";
 
 const CHECKPOINT_INTERVAL_MS = 60 * 1000;
 
+const OUTERMOST_TRANSACTION = { begin: "BEGIN IMMEDIATE", commit: "COMMIT", rollback: "ROLLBACK" };
+const NESTED_TRANSACTION = {
+  begin: "SAVEPOINT nested",
+  commit: "RELEASE nested",
+  rollback: "ROLLBACK TO nested; RELEASE nested",
+};
+
 export async function createNodeSqliteAdapter(filePath) {
   // Suppress "ExperimentalWarning: SQLite is an experimental feature" from node:sqlite.
   // Stable enough for production use as of Node 22.x (RC quality).
@@ -31,6 +38,8 @@ export async function createNodeSqliteAdapter(filePath) {
     }
     return stmt;
   }
+
+  let transactionDepth = 0;
 
   // Periodic WAL checkpoint to keep -wal/-shm small
   const checkpointTimer = setInterval(() => {
@@ -62,16 +71,18 @@ export async function createNodeSqliteAdapter(filePath) {
     },
     exec(sql) { return db.exec(sql); },
     transaction(fn) {
-      // node:sqlite has no transaction wrapper. Use SAVEPOINT for nested support.
-      const sp = `sp_${Math.random().toString(36).slice(2)}`;
-      db.exec(`SAVEPOINT ${sp}`);
+      const { begin, commit, rollback } = transactionDepth === 0 ? OUTERMOST_TRANSACTION : NESTED_TRANSACTION;
+      db.exec(begin);
+      transactionDepth++;
       try {
         const r = fn();
-        db.exec(`RELEASE ${sp}`);
+        db.exec(commit);
         return r;
       } catch (e) {
-        try { db.exec(`ROLLBACK TO ${sp}`); db.exec(`RELEASE ${sp}`); } catch {}
+        try { db.exec(rollback); } catch {}
         throw e;
+      } finally {
+        transactionDepth--;
       }
     },
     checkpoint() { try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch {} },

@@ -3,7 +3,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, it, expect, beforeAll, afterAll, vi } from "vite-plus/test";
+import { DatabaseSync } from "node:sqlite";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vite-plus/test";
 
 // saveRequestUsage drops an identical entry saved in the same millisecond as a
 // duplicate write (0d216689). Parallel *distinct* requests get distinct timestamps.
@@ -195,5 +196,78 @@ describe("DB Concurrency — atomic safety", () => {
 
     const stats = await db.getUsageStats("24h");
     expect(stats.byProvider.mistral.requests).toBe(1);
+  });
+});
+
+describe("DB transactions — another process writes to the same file", () => {
+  let adapter;
+  let other;
+
+  beforeAll(async () => {
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const { DATA_FILE } = await import("@/lib/db/paths.js");
+    adapter = await getAdapter();
+    adapter.exec("CREATE TABLE tally (n INTEGER NOT NULL)");
+    other = new DatabaseSync(DATA_FILE, { timeout: 0 });
+  });
+
+  afterAll(() => other.close());
+
+  beforeEach(() => adapter.exec("DELETE FROM tally; INSERT INTO tally (n) VALUES (0)"));
+
+  const readTally = () => adapter.get("SELECT n FROM tally").n;
+  const writeTally = (n) => adapter.run("UPDATE tally SET n = ?", [n]);
+  const addToTally = (amount) => writeTally(readTally() + amount);
+
+  function expectOtherWriterKeptOut() {
+    adapter.transaction(() => {
+      const before = readTally();
+      expect.soft(() => other.exec("UPDATE tally SET n = 100")).toThrow(/locked/);
+      writeTally(before + 1);
+    });
+  }
+
+  it("a transaction that reads and then writes is not refused when another connection writes in between", () => {
+    expectOtherWriterKeptOut();
+    expect(readTally()).toBe(1);
+  });
+
+  it("a caught inner failure undoes only the inner writes", () => {
+    adapter.transaction(() => {
+      addToTally(1);
+      expect(() =>
+        adapter.transaction(() => {
+          addToTally(10);
+          throw new Error("inner");
+        }),
+      ).toThrow("inner");
+      adapter.transaction(() => addToTally(100));
+    });
+    expect(readTally()).toBe(101);
+  });
+
+  it("an outer failure undoes the inner writes too, and the next transaction succeeds", () => {
+    expect(() =>
+      adapter.transaction(() => {
+        adapter.transaction(() => addToTally(10));
+        throw new Error("outer");
+      }),
+    ).toThrow("outer");
+    expect(readTally()).toBe(0);
+    expectOtherWriterKeptOut();
+    expect(readTally()).toBe(1);
+  });
+
+  it("a transaction that never gets the lock leaves the connection usable", () => {
+    adapter.exec("PRAGMA busy_timeout = 0");
+    other.exec("BEGIN IMMEDIATE");
+    try {
+      expect(() => adapter.transaction(() => addToTally(1))).toThrow(/locked/);
+    } finally {
+      other.exec("ROLLBACK");
+      adapter.exec("PRAGMA busy_timeout = 5000");
+    }
+    expectOtherWriterKeptOut();
+    expect(readTally()).toBe(1);
   });
 });
