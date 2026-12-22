@@ -51,8 +51,6 @@ regent connect "$REGENT_URL" --tools claude,codex --model openai/gpt-4o-mini
 
 Choose tools at the prompt or specify `--tools`. After login, `connect` reuses or creates an API key and writes it to local tool configs. It backs up existing files once as `*.bak-regent` (an existing `*.bak-9router` counts).
 
-**Reset deletes settings, including unrelated values.** For example, `regent connect --reset --tools claude,codex` can delete a Claude base URL you set yourself. Kilo reset removes the shared `openai-compatible` entry. To recover prior settings, compare the backup with the current file and copy back the values you need.
-
 Supported tools: `claude`, `codex`, `opencode`, `droid`, `crush`, `kilo`, `cline`, `pi`, `omp`, or `all`. Without `--tools` outside a terminal, only `claude` is configured.
 
 ### Models
@@ -64,7 +62,7 @@ With a dashboard login, `connect` reads model choices from the server's CLI Tool
 | `claude` | tier flag (`--opus` …) → server's Claude tier → *left unset* (Claude Code's own default) |
 | others | `--model` → that tool's own model on the server → server's OpenCode model → *tool skipped* |
 
-`omp` (Oh My Pi) needs no model: it uses proxy discovery, so every server model appears under `regent` in `/model`. A Claude tier the server doesn't set is removed from your config rather than kept from an earlier run. A skipped tool makes the command exit `1`.
+`omp` (Oh My Pi) needs no model: it uses proxy discovery, so every server model appears under `regent` in `/model`. A Claude tier left unset is removed from your config [if it is Regent's](../docs/clients/README.md#what-disconnect-removes). A skipped tool makes the command exit `1`.
 
 ### Overriding the server's models
 
@@ -76,6 +74,17 @@ regent connect "$REGENT_URL" --tools codex,opencode,kilo --model openai/gpt-4o-m
 ```
 
 If the server returns a list without your model, `connect` warns `not listed by server` but still writes the ID.
+
+### Removing the settings
+
+```bash
+regent connect --reset --tools claude,codex
+regent connect <server-url> --api-key <key> --reset   # an older setup that a plain reset misses
+```
+
+A reset removes the settings that `connect` or **Connect** on the dashboard's **CLI Tools** page wrote to the selected tools, API keys included, by [the same rules as **Disconnect**](../docs/clients/README.md#what-disconnect-removes). Entries named `regent` or `9router` go whole. [Codex profile files](../docs/clients/codex.md#configuration) stay.
+
+It doesn't bring back values that `connect` replaced: copy those from the backup. Backups stay and can hold an API key.
 
 ### Checking the current config
 

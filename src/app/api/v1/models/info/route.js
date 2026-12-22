@@ -1,6 +1,7 @@
 import { PROVIDER_MODELS } from "open-sse/config/providerModels.js";
 import { AI_PROVIDERS, ALIAS_TO_ID } from "@/shared/constants/providers";
 import { getModelKind } from "@/shared/constants/models";
+import { webSearchInfo } from "../webModels.js";
 
 const KIND_ENDPOINT = {
   llm: "/v1/chat/completions",
@@ -31,12 +32,7 @@ function buildInfo({ alias, providerId, model, kind, providerInfo }) {
   if (kind === "tts" && TTS_VOICES_API.has(providerId)) {
     out.voicesUrl = `/v1/audio/voices?provider=${providerId}`;
   }
-  if (kind === "webSearch" && providerInfo?.searchConfig) {
-    const cfg = providerInfo.searchConfig;
-    if (cfg.searchTypes) out.searchTypes = cfg.searchTypes;
-    if (cfg.maxMaxResults) out.maxResults = cfg.maxMaxResults;
-    if (cfg.requiredOptions) out.required = cfg.requiredOptions;
-  }
+  if (kind === "webSearch") Object.assign(out, webSearchInfo(providerInfo));
   return out;
 }
 
@@ -61,10 +57,10 @@ function lookup(fullId, requestedKind) {
   }
 
   // Web search/fetch — virtual model id "search" / "fetch"
-  if (modelId === "search" && providerInfo?.searchConfig) {
+  if (modelId === "search" && webSearchInfo(providerInfo)) {
     return buildInfo({
       alias, providerId, kind: "webSearch", providerInfo,
-      model: { id: "search", name: `${providerInfo.name} Search`, params: ["query", "max_results", "country", "language", "time_range", "domain_filter", "search_type"] },
+      model: { id: "search", name: `${providerInfo.name} Search` },
     });
   }
   if (modelId === "fetch" && providerInfo?.fetchConfig) {

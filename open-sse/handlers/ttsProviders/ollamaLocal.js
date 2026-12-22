@@ -5,34 +5,23 @@ const DEFAULT_MODEL = "phonon:multilingual";
 const DEFAULT_VOICE = "default";
 const KNOWN_PHONON_VOICES = new Set(["default", "zoey", "easton", "freya"]);
 
+function parseOllamaModelVoice(model) {
+  const [first, ...rest] = String(model ?? "").split("/").filter(Boolean);
+  if (rest.length) return { modelId: first, voiceId: rest.join("/") };
+  return first?.startsWith("phonon") ? { modelId: first } : { voiceId: first };
+}
+
 export default {
-  async synthesize(text, model, credentials, audioFormat) {
+  async synthesize(text, model, credentials, audioFormat, { addedModel } = {}) {
     const rawHost = resolveOllamaLocalHost(credentials);
     const host = String(rawHost)
       .replace(/\/+$/, "")
       .replace(/\/v1\/audio\/speech$/, "")
       .replace(/\/v1$/, "");
 
-    let ttsModel = DEFAULT_MODEL;
-    let voice = DEFAULT_VOICE;
-
-    if (model) {
-      const parts = String(model).split("/").filter(Boolean);
-      if (parts.length >= 2) {
-        ttsModel = parts[0];
-        voice = parts.slice(1).join("/");
-      } else if (parts.length === 1) {
-        const val = parts[0];
-        if (val.startsWith("phonon")) {
-          ttsModel = val;
-          voice = DEFAULT_VOICE;
-        } else {
-          // If val does not start with phonon, treat it as a voice name with default model
-          ttsModel = DEFAULT_MODEL;
-          voice = val;
-        }
-      }
-    }
+    const { modelId = DEFAULT_MODEL, voiceId: voice = DEFAULT_VOICE } =
+      addedModel ?? parseOllamaModelVoice(model);
+    let ttsModel = modelId;
 
     // Ollama /v1/audio/speech natively supports "wav" or "pcm".
     const upstreamFormat = (audioFormat === "pcm") ? "pcm" : "wav";

@@ -12,8 +12,13 @@ const DEFAULT_MODEL = "kokoro";
 const DEFAULT_VOICE = "af_heart";
 const DEFAULT_FORMAT = "mp3";
 
+function parseSelfhostedModelVoice(model) {
+  const [modelId, ...rest] = String(model ?? "").split("/").filter(Boolean);
+  return rest.length ? { modelId, voiceId: rest.join("/") } : { modelId };
+}
+
 export default {
-  async synthesize(text, model, credentials, audioFormat) {
+  async synthesize(text, model, credentials, audioFormat, { addedModel } = {}) {
     // Accept either providerSpecificData.baseUrl (how the custom embedding and
     // STT providers carry it) or a bare credentials.baseUrl (how the OpenAI TTS
     // adapter does), so a connection configured either way works.
@@ -28,17 +33,8 @@ export default {
 
     // The provider prefix is already stripped by getModelInfo, so `model` here is
     // "kokoro" or "kokoro/af_heart" — NOT "selfhosted-tts/...".
-    let ttsModel = DEFAULT_MODEL;
-    let voice = DEFAULT_VOICE;
-    if (model) {
-      const parts = String(model).split("/").filter(Boolean);
-      if (parts.length >= 2) {
-        ttsModel = parts[0];
-        voice = parts.slice(1).join("/");
-      } else if (parts.length === 1) {
-        ttsModel = parts[0];
-      }
-    }
+    const { modelId: ttsModel = DEFAULT_MODEL, voiceId: voice = DEFAULT_VOICE } =
+      addedModel ?? parseSelfhostedModelVoice(model);
 
     const res = await fetch(`${base}/v1/audio/speech`, {
       method: "POST",

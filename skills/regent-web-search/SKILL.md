@@ -9,8 +9,21 @@ Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/r
 
 ## Choose a provider
 
-- **Search APIs** are the listed `webSearch` ids, such as `tavily/search`. Model info gives each one's `maxResults` cap. Two also work without a connection of their own, but then aren't listed: `searxng/search` with `SEARXNG_URL` set on the server, and `ollama-search/search` with an Ollama Cloud (`ollama`) connection.
-- **Chat models that search** write an `answer` and return the sources they cite as `results`: `antigravity/search`, `gemini/search`, `kimi/search`, `minimax/search`, `perplexity/search`, `perplexity-agent/search`, `xai/search`. They need a connection to that provider. The list and model info leave these ids out.
+`GET $REGENT_URL/v1/models/web` lists the ids you can use. The search ones carry `kind: "webSearch"`:
+
+- **Search APIs** return `results` and no written answer: `brave/search`, `desearch/search`, `exa/search`, `glm/search`, `gpse/search`, `linkup/search`, `minimax/search`, `ollama-search/search`, `searchapi/search`, `searxng/search`, `serper/search`, `tavily/search`, `tinyfish/search`, `xquik/search`, `youcom/search`. Model info gives each one's `maxResults` cap.
+- **Chat models that search** write an `answer` and return its sources as `results`: `ag/search` (Antigravity), `gemini/search`, `kimi/search`, `openai/search`, `pplx/search` (Perplexity), `pa/search` (Perplexity Agent), `xai/search`.
+
+An id is listed when its provider has an active connection, except:
+
+- `searxng/search` needs no connection. It is listed, and works, only when the server sets `SEARXNG_URL`.
+- `ollama-search/search` is also listed with an Ollama Cloud (`ollama`) connection.
+- `kimi/search` needs a Kimi Platform API key. A Kimi Code sign-in or `sk-kimi-` key can't search.
+- `ag/search` needs an Antigravity account with a project.
+
+`minimax/search` is listed with any `minimax` connection (not `minimax-cn`, `minimax-code` or `minimax-code-global`), whatever its key type, but MiniMax accepts only subscription keys for search.
+
+If a provider has no account that can search, the request gets a 400 naming the missing credential.
 
 ## Endpoint
 
@@ -22,11 +35,11 @@ Setup, auth and model discovery: https://raw.githubusercontent.com/dev-marzahn/r
 | `query` | yes | search query |
 | `max_results` | no | default 5 for search APIs, 10 for chat models |
 
-Chat models ignore the other fields. Search APIs use a field only when its row names them, and ignore it otherwise. Go by this table, not by model info's `params` and `searchTypes`: `gpse/search` has `news` in its `searchTypes` but always searches the web. `xquik/search` always searches X posts and needs no `search_type`.
+Chat models ignore the other fields. Search APIs use a field only when its row names them, and ignore it otherwise. Go by this table, not by model info's `params`, which are the same for every search API. The list and model info give each provider's `search_type` values as `searchTypes`. `xquik/search` always searches X posts and needs no `search_type`. Every search API refuses `provider_options.baseUrl` with a 400.
 
 | Field | Value | Used by |
 |---|---|---|
-| `search_type` | `web` (default) or `news`; `tinyfish` also takes `research_paper` | `brave`, `exa`, `searchapi`, `searxng`, `serper`, `tavily`, `tinyfish`, `youcom` |
+| `search_type` | `web` (default) or `news`; `tinyfish` also takes `research_paper` | `brave`, `exa`, `searchapi`, `searxng`, `serper`, `tavily`, `tinyfish` |
 | `country` | string, passed to the provider | `brave`, `gpse`, `ollama-search`, `searchapi`, `serper`, `tavily`, `tinyfish`, `youcom` |
 | `language` | string, passed to the provider | `brave`, `gpse`, `ollama-search`, `searchapi`, `searxng`, `serper`, `tinyfish`, `xquik`, `youcom` |
 | `time_range` | `day`, `week`, `month` or `year` | `gpse`, `linkup`, `searxng`, `youcom` |
@@ -107,5 +120,5 @@ The Tavily request above returns:
 ```
 
 - `content` from a search API is `{ "format", "text", "length" }` when the provider returns the page's or post's text, else `null`.
-- Chat models differ: `answer` is `{ "source", "text", "model" }`, `usage` adds `llm_tokens`, and `results` have an empty `metadata` and no `display_url`. Their `content` is a string from `antigravity/search` and `null` from the others.
+- Chat models differ: `answer` is `{ "source", "text", "model" }`, `usage` adds `llm_tokens`, and `results` have an empty `metadata` and no `display_url`. Their `content` is a string from `ag/search` and `null` from the others.
 - `total_results_available` is the provider's own total, the number of results it returned, or `null`.

@@ -9,6 +9,13 @@ export const saveOwned = (file, owned) => ownedValues.saveOwned(getDataDir(), fi
 export const copyOwned = (fromFile, toFile) =>
   ownedValues.copyOwned(getDataDir(), fromFile, toFile);
 
+function dashboardOrigin({ headers, url }) {
+  const { protocol, host } = new URL(url);
+  const publicProtocol = headers.get("x-forwarded-proto") ?? protocol.replace(":", "");
+  const publicHost = headers.get("x-forwarded-host") ?? headers.get("host") ?? host;
+  return headers.get("origin") ?? `${publicProtocol}://${publicHost}`;
+}
+
 export async function readServerIdentity(request) {
   const [apiKeys, settings] = await Promise.all([
     getApiKeys().catch(() => []),
@@ -23,7 +30,7 @@ export async function readServerIdentity(request) {
       NEXT_PUBLIC_BASE_URL,
       settings.tunnelUrl,
       settings.tailscaleUrl,
-      request.headers.get("origin"),
+      request && dashboardOrigin(request),
     ].filter(Boolean),
   };
 }

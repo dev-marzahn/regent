@@ -24,8 +24,7 @@ export default {
     costPerQuery: 0.005,
     freeMonthlyQuota: 0,
     searchTypes: [
-      "web",
-      "news"
+      "web"
     ],
     defaultMaxResults: 5,
     maxMaxResults: 100,

@@ -1,10 +1,6 @@
 /**
  * Search Dispatcher — routes /v1/search requests to dedicated search APIs
  * or chat-based LLM search wrappers, with retry-friendly error envelope.
- *
- * Dependency map:
- *   provider.searchConfig    → dedicated search API (callers + normalizers)
- *   provider.searchViaChat   → wrap chat-completions (chatSearch.js)
  */
 
 import { buildSearchRequest } from "./callers.js";
@@ -153,7 +149,7 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
   } catch (err) {
     clearTimeout(timer);
     const isTimeout = err.name === "AbortError";
-    const status = isTimeout ? 504 : 502;
+    const status = isTimeout ? 504 : err.status ?? 502;
     const detail = token ? err.message.replaceAll(token, "[redacted]") : err.message;
     const error = `${provider.id} ${isTimeout ? "timeout" : "error"}: ${detail}`;
     log?.error?.("SEARCH", error);

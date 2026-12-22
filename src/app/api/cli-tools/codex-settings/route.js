@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { codexCurrent } from "../currentSummary.js";
 import { recogniseSetup, removeSlot, trackSlots } from "../ownedSlots.js";
+import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -11,6 +12,7 @@ import os from "os";
 import { parseTOML, stringifyTOML } from "confbox";
 import { DISPLAY_NAME, PROVIDER_KEY, LEGACY_PROVIDER_KEY, PROVIDER_KEYS } from "@/shared/constants/brand.js";
 
+const { CODEX_CONFIG, CODEX_AUTH, disconnectCodexConfig } = toolSetups;
 const { writeConfigFile, removeConfigFile } = configWriter("codex");
 
 export const dynamic = "force-dynamic";
@@ -37,23 +39,12 @@ const setNestedSection = (obj, dottedKey, value) => {
   cur[keys[keys.length - 1]] = value;
 };
 
-const hasOnlyModel = (role) => Object.keys(role ?? {}).join() === "model";
-const CONFIG_SLOTS = [
-  { path: ["model"], goesWith: "address" },
-  { path: ["agents", "default_subagent_model"], goesWith: "address" },
-  { path: ["agents", "subagent"], goesWith: "address", couldBeRegents: hasOnlyModel },
-];
-const AUTH_SLOTS = [
-  { path: ["OPENAI_API_KEY"], goesWith: "key" },
-  { path: ["auth_mode"], goesWith: "key", couldBeRegents: (mode) => mode === "apikey" },
-];
-
 const trackConfig = (config) =>
   trackSlots({
     file: getCodexConfigPath(),
     config,
-    slots: CONFIG_SLOTS,
-    connection: { address: PROVIDER_KEYS.includes(config.model_provider) },
+    slots: CODEX_CONFIG.slots,
+    connection: CODEX_CONFIG.connectionIn(config),
   });
 
 const removeLegacyAuthKey = async (request) => {
@@ -64,8 +55,9 @@ const removeLegacyAuthKey = async (request) => {
   } catch {
     return;
   }
-  const connection = await recogniseSetup({ key: auth?.OPENAI_API_KEY }, request);
-  const removed = trackSlots({ file, config: auth, slots: AUTH_SLOTS, connection }).removeOwned();
+  const { slots, setupIn } = CODEX_AUTH;
+  const connection = await recogniseSetup(setupIn(auth), request);
+  const removed = trackSlots({ file, config: auth, slots, connection }).removeOwned();
   if (removed.length === 0) return;
   if (Object.keys(auth).length === 0) await removeConfigFile(file);
   else await writeConfigFile(file, JSON.stringify(auth, null, 2));
@@ -243,11 +235,7 @@ export async function DELETE(request) {
     }
 
     const connectedContent = stringifyTOML(parsed);
-    trackConfig(parsed).removeOwned();
-    if (PROVIDER_KEYS.includes(parsed.model_provider)) delete parsed.model_provider;
-
-    // Remove both the current and the legacy provider sections
-    for (const key of PROVIDER_KEYS) removeSlot(parsed, ["model_providers", key]);
+    disconnectCodexConfig(parsed, trackConfig(parsed));
 
     // Write updated config
     const configContent = stringifyTOML(parsed);

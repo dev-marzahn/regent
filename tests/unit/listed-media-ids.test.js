@@ -5,6 +5,7 @@ import { PROVIDER_MODELS } from "open-sse/config/providerModels.js";
 
 const fx = vi.hoisted(() => ({ combos: [], connections: [], customModels: [], keys: {} }));
 const mocks = vi.hoisted(() => ({ handleSearchCore: vi.fn(), handleFetchCore: vi.fn() }));
+vi.hoisted(() => vi.stubEnv("SEARXNG_URL", "http://searxng.test/search"));
 
 vi.mock("@/lib/localDb", () => ({
   getSettings: async () => ({ requireApiKey: false, comboStrategy: "fallback" }),
@@ -61,12 +62,14 @@ const search = (model, key) => postSearch(post("/v1/search", { model, query: "x"
 const fetchPage = (model, key) =>
   postFetch(post("/v1/web/fetch", { model, url: "https://example.com" }, key));
 
-async function listed(kind) {
-  const response = await getModelsOfKind(new Request(`http://localhost/v1/models/${kind}`), {
+async function listed(kind, key, route = getModelsOfKind) {
+  const headers = key ? { Authorization: `Bearer ${key}` } : {};
+  const response = await route(new Request(`http://localhost/v1/models/${kind}`, { headers }), {
     params: Promise.resolve({ model: [kind] }),
   });
   return (await response.json()).data;
 }
+const listedWebIds = async (key, route) => (await listed("web", key, route)).map((m) => m.id);
 
 const restrictedTo = (...allow) => ({
   id: "k",
@@ -75,14 +78,24 @@ const restrictedTo = (...allow) => ({
   access: { restricted: true, allow },
 });
 
-const webProviders = Object.values(AI_PROVIDERS).filter((p) => p.searchConfig || p.fetchConfig);
+const connected = (...providers) =>
+  providers.map((provider) => ({
+    id: provider,
+    provider,
+    isActive: true,
+    apiKey: "test-key",
+    projectId: "project",
+  }));
+
+const searches = (p) => p.searchConfig || p.searchViaChat;
+const webProviders = Object.values(AI_PROVIDERS).filter((p) => searches(p) || p.fetchConfig);
 
 const ROUTES = {
   search: {
     kind: "webSearch",
     send: search,
     core: mocks.handleSearchCore,
-    providers: webProviders.filter((p) => p.searchConfig),
+    providers: webProviders.filter(searches),
     providerReached: () => mocks.handleSearchCore.mock.lastCall[0].provider.id,
   },
   fetch: {
@@ -99,11 +112,7 @@ beforeEach(() => {
   fx.combos = [];
   fx.customModels = [];
   fx.keys = {};
-  fx.connections = [...webProviders.map((p) => p.id), "openai"].map((provider) => ({
-    id: provider,
-    provider,
-    isActive: true,
-  }));
+  fx.connections = connected(...webProviders.map((p) => p.id));
   mocks.handleSearchCore.mockImplementation(async () => ({
     success: true,
     response: Response.json({ results: [] }),
@@ -174,6 +183,70 @@ describe.each(Object.entries(ROUTES))("web %s ids", (suffix, route) => {
   });
 });
 
+describe("which web ids /v1/models/web lists", () => {
+  it.each([[[]], [["tavily"]]])(
+    "SearXNG is listed when its URL is configured, beside connections to %j",
+    async (providers) => {
+      fx.connections = connected(...providers);
+
+      expect(await listedWebIds()).toContain("searxng/search");
+    },
+  );
+
+  it.each([[[]], [["tavily"]], [["searxng"]]])(
+    "SearXNG without a configured URL can't be searched, so it isn't listed beside %j",
+    async (providers) => {
+      vi.stubEnv("SEARXNG_URL", "");
+      vi.resetModules();
+      const { GET } = await import("@/app/api/v1/models/[...model]/route.js");
+      vi.stubEnv("SEARXNG_URL", "http://searxng.test/search");
+      fx.connections = connected(...providers);
+
+      expect(await listedWebIds(undefined, GET)).not.toContain("searxng/search");
+    },
+  );
+
+  it("an Ollama connection lists Ollama search, an inactive one doesn't", async () => {
+    fx.connections = connected("ollama");
+    expect(await listedWebIds()).toContain("ollama-search/search");
+
+    fx.connections = connected("ollama").map((c) => ({ ...c, isActive: false }));
+    expect(await listedWebIds()).not.toContain("ollama-search/search");
+  });
+
+  it.each([
+    ["kimi", { accessToken: "kimi-code-sign-in" }],
+    ["kimi", { apiKey: "sk-kimi-code" }],
+    ["antigravity", { accessToken: "sign-in-without-a-project" }],
+  ])("a %s account that can't search isn't listed: %j", async (provider, credentials) => {
+    const account = { id: "a", provider, isActive: true, ...credentials };
+    fx.connections = [account];
+    expect(await listedWebIds()).toEqual(["searxng/search"]);
+
+    fx.connections = [account, ...connected(provider)];
+    expect(await listedWebIds()).toHaveLength(2);
+  });
+
+  it("a key restricted to one provider sees only that provider's ids, and each works", async () => {
+    for (const { id } of ROUTES.search.providers) {
+      fx.keys = { "sk-one": restrictedTo(id) };
+
+      const ids = (await listed("web", "sk-one")).filter((m) => m.kind === "webSearch");
+      expect(ids, id).toHaveLength(1);
+      expect((await search(ids[0].id, "sk-one")).status, id).toBe(200);
+      expect(ROUTES.search.providerReached()).toBe(id);
+    }
+  });
+
+  it("a key restricted to Ollama neither sees nor uses Ollama search", async () => {
+    fx.connections = connected("ollama");
+    fx.keys = { "sk-ollama": restrictedTo("ollama") };
+
+    expect(await listedWebIds("sk-ollama")).toEqual(["ollama/fetch"]);
+    expect((await search("ollama-search/search", "sk-ollama")).status).toBe(403);
+  });
+});
+
 describe("OpenAI speech ids", () => {
   async function upstreamSpeechFor(model) {
     const upstream = vi.fn(async () => new Response(new Uint8Array(200)));
@@ -210,6 +283,32 @@ describe("OpenAI speech ids", () => {
 });
 
 describe("/v1/models/info", () => {
+  const info = async (id) =>
+    (
+      await getModelInfo(
+        new Request(`http://localhost/v1/models/info?id=${encodeURIComponent(id)}`),
+      )
+    ).json();
+
+  it("answers for every listed web id with the search types the list gives", async () => {
+    for (const { id, kind, searchTypes } of await listed("web")) {
+      expect(await info(id), id).toMatchObject({ id, kind });
+      expect((await info(id)).searchTypes, id).toEqual(searchTypes);
+    }
+  });
+
+  it("a chat model that searches names only the fields it uses", async () => {
+    expect(await info("gemini/search")).toEqual({
+      id: "gemini/search",
+      name: "Gemini Search",
+      kind: "webSearch",
+      owned_by: "gemini",
+      endpoint: "/v1/search",
+      params: ["query", "max_results"],
+      searchTypes: ["web"],
+    });
+  });
+
   it("names only endpoints that have a route file", async () => {
     const ids = [
       ...Object.entries(PROVIDER_MODELS).flatMap(([alias, models]) =>

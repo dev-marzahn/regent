@@ -80,7 +80,7 @@ export default {
   //   sttConfig:       { baseUrl: "...", authType: "apikey", authHeader: "bearer", format: "openai", models: [{ id: "whisper-1", name: "Whisper" }] },
   //   embeddingConfig: { baseUrl: "...", authType: "apikey", authHeader: "bearer", models: [{ id: "emb-1", name: "Emb", dimensions: 1536 }] },
   //   imageConfig:     { baseUrl: "https://api.example.com/v1/images/generations" },
-  //   searchViaChat:   { defaultModel: "ex-search", pricingUrl: "https://example.com/pricing" },
+  //   searchViaChat:   { defaultModel: "ex-search", endpoint: "https://api.example.com/v1/responses", pricingUrl: "https://example.com/pricing" },
   //   // hiddenKinds: ["image"],
   // },
 

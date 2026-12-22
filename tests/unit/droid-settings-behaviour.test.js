@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { POST } from "../../src/app/api/cli-tools/droid-settings/route.js";
+import { DELETE, POST } from "../../src/app/api/cli-tools/droid-settings/route.js";
 
 let home;
 let settingsPath;
@@ -26,7 +26,9 @@ afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-async function modelsAfterConnect(selection) {
+const readModels = () => JSON.parse(fs.readFileSync(settingsPath, "utf-8")).customModels;
+
+async function connect(selection) {
   const response = await POST(
     new Request("http://localhost/api", {
       method: "POST",
@@ -38,7 +40,11 @@ async function modelsAfterConnect(selection) {
     }),
   );
   expect(response.status).toBe(200);
-  const { customModels } = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+  return readModels();
+}
+
+async function modelsAfterConnect(selection) {
+  const customModels = await connect(selection);
   expect(customModels.map((m) => m.index)).toEqual(customModels.map((_, i) => i));
   return customModels.map((m) => m.model);
 }
@@ -69,5 +75,38 @@ describe("Factory Droid model order", () => {
       "mine-b",
       "demo/one",
     ]);
+  });
+
+  describe.each([
+    ["one own model", [{ id: "custom:mine-a", model: "mine-a", index: 0 }]],
+    [
+      "own models listed out of order",
+      [
+        { id: "custom:mine-b", model: "mine-b", index: 1 },
+        { id: "custom:mine-a", model: "mine-a", index: 0 },
+        { id: "custom:mine-c", model: "mine-c", index: 2 },
+      ],
+    ],
+    [
+      "own models with no index or a gap",
+      [
+        { id: "custom:mine-a", model: "mine-a" },
+        { id: "custom:mine-b", model: "mine-b", index: 4 },
+      ],
+    ],
+  ])("with %s", (_label, own) => {
+    it.each(["demo/one", ""])(
+      "disconnect puts them back (active model %j)",
+      async (activeModel) => {
+        fs.writeFileSync(settingsPath, JSON.stringify({ customModels: own }));
+        for (const models of [["demo/one"], ["demo/one", "demo/two"]]) {
+          const connected = await connect({ models, activeModel });
+          const indexes = connected.flatMap(({ index }) => index ?? []);
+          expect(new Set(indexes).size).toBe(indexes.length);
+        }
+        expect((await DELETE()).status).toBe(200);
+        expect(readModels()).toEqual(own);
+      },
+    );
   });
 });

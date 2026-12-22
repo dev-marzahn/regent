@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vite-plus/test";
 import fs from "fs";
 import path from "path";
-import { REGENT_ENV_KEYS } from "../../src/app/api/cli-tools/claude-settings/claudeEnv.js";
+import claudeEnv from "../../cli/src/cli/utils/claudeEnv.js";
+
+const { REGENT_ENV_KEYS } = claudeEnv;
 
 const read = (rel) => fs.readFileSync(path.join(import.meta.dirname, "../..", rel), "utf-8");
 

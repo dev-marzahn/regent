@@ -1,0 +1,108 @@
+const { PROVIDER_KEYS, deleteProviderKeys, pickProvider } = require("./brand");
+const { removeSlot, trackSlots } = require("./ownedSlots");
+
+const KILO_ENTRY = "openai-compatible";
+const KILO_VSCODE_ENTRY = "kilocode.customProvider";
+
+const KILO_AUTH = {
+  slots: [
+    { path: [KILO_ENTRY, "apiKey"], goesWith: "key" },
+    { path: [KILO_ENTRY, "baseUrl"], goesWith: "address" },
+    { path: [KILO_ENTRY, "model"], goesWith: "address" },
+  ],
+  setupIn: (auth) => ({ address: auth[KILO_ENTRY]?.baseUrl, key: auth[KILO_ENTRY]?.apiKey }),
+};
+
+const KILO_VSCODE = {
+  slots: [
+    { path: [KILO_VSCODE_ENTRY, "apiKey"], goesWith: "key" },
+    { path: [KILO_VSCODE_ENTRY, "baseURL"], goesWith: "address" },
+    { path: [KILO_VSCODE_ENTRY, "name"], goesWith: "address" },
+    { path: ["kilocode.defaultModel"], goesWith: "address" },
+  ],
+  setupIn: (settings) => ({
+    address: settings[KILO_VSCODE_ENTRY]?.baseURL,
+    key: settings[KILO_VSCODE_ENTRY]?.apiKey,
+  }),
+};
+
+function disconnectKiloAuth(auth, tracked) {
+  const removed = tracked.removeOwned();
+  if (removed.length === 0 && !pickProvider(auth)) return false;
+  const remaining = Object.keys(auth[KILO_ENTRY] ?? {});
+  const isOnlyType = remaining.every((field) => field === "type");
+  if (removed.length > 0 && isOnlyType) delete auth[KILO_ENTRY];
+  deleteProviderKeys(auth);
+  return true;
+}
+
+const CLINE_MODES = ["actModeApiProvider", "planModeApiProvider"];
+const CLINE_ENDPOINT_SLOTS = [
+  { path: ["openAiBaseUrl"], goesWith: "address" },
+  { path: ["openAiModelId"], goesWith: "address" },
+  { path: ["planModeOpenAiModelId"], goesWith: "address" },
+];
+const CLINE_SECRET_SLOTS = [{ path: ["openAiApiKey"], goesWith: "key" }];
+
+function trackClineState({ dataDir, file, state, connection }) {
+  const track = (slots) => trackSlots({ dataDir, file, config: state, slots, connection });
+  const endpoint = track(CLINE_ENDPOINT_SLOTS);
+  const choseOtherProvider = (mode) => state[mode] !== undefined && state[mode] !== "openai";
+  const addedModes = track(
+    CLINE_MODES.filter((mode) => !choseOtherProvider(mode)).map((mode) => ({ path: [mode] })),
+  );
+  return {
+    connect({ baseUrl, model }) {
+      for (const mode of CLINE_MODES) state[mode] = "openai";
+      state.openAiBaseUrl = baseUrl;
+      state.openAiModelId = model;
+      state.planModeOpenAiModelId = model;
+      return { ...endpoint.claimWritten(), ...addedModes.claimWritten() };
+    },
+    disconnect() {
+      const removed = endpoint.removeOwned();
+      if (!removed.includes("openAiBaseUrl")) return removed.length > 0;
+      addedModes.removeOwned();
+      for (const mode of CLINE_MODES) if (state[mode] === "openai") state[mode] = "cline";
+      return true;
+    },
+  };
+}
+
+const hasOnlyModel = (role) => Object.keys(role ?? {}).join() === "model";
+
+const CODEX_CONFIG = {
+  slots: [
+    { path: ["model"], goesWith: "address" },
+    { path: ["agents", "default_subagent_model"], goesWith: "address" },
+    { path: ["agents", "subagent"], goesWith: "address", couldBeRegents: hasOnlyModel },
+  ],
+  connectionIn: (config) => ({ address: PROVIDER_KEYS.includes(config.model_provider) }),
+};
+
+const CODEX_AUTH = {
+  slots: [
+    { path: ["OPENAI_API_KEY"], goesWith: "key" },
+    { path: ["auth_mode"], goesWith: "key", couldBeRegents: (mode) => mode === "apikey" },
+  ],
+  setupIn: (auth) => ({ key: auth?.OPENAI_API_KEY }),
+};
+
+function disconnectCodexConfig(config, tracked) {
+  tracked.removeOwned();
+  if (PROVIDER_KEYS.includes(config.model_provider)) delete config.model_provider;
+  for (const key of PROVIDER_KEYS) removeSlot(config, ["model_providers", key]);
+}
+
+module.exports = {
+  KILO_ENTRY,
+  KILO_VSCODE_ENTRY,
+  KILO_AUTH,
+  KILO_VSCODE,
+  disconnectKiloAuth,
+  CLINE_SECRET_SLOTS,
+  trackClineState,
+  CODEX_CONFIG,
+  CODEX_AUTH,
+  disconnectCodexConfig,
+};
