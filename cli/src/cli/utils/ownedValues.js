@@ -118,14 +118,16 @@ function decideOwned({ dataDir, file, values, connection, recognised }) {
   return { ...pair, ...recorded };
 }
 
-function saveOwned(dataDir, file, owned) {
+const readReplaced = (dataDir, file) => readNewestEntry(dataDir, file)?.replaced ?? {};
+
+function saveOwned(dataDir, file, owned, replaced = {}) {
   const slots = Object.entries(owned);
   if (slots.length === 0) return updateRecord(dataDir, file, null);
   const salt = crypto.randomBytes(16).toString("hex");
   const fingerprints = Object.fromEntries(
     slots.map(([slot, value]) => [slot, fingerprint(salt, value)]),
   );
-  updateRecord(dataDir, file, { salt, fingerprints });
+  updateRecord(dataDir, file, { salt, fingerprints, replaced });
 }
 
 function copyOwned(dataDir, fromFile, toFile) {
@@ -166,7 +168,9 @@ function recogniseConnection({ address, key, ownAddresses, ownKeys }) {
 }
 
 module.exports = {
+  pickValues,
   readOwned,
+  readReplaced,
   readSetupRecord,
   decideOwned,
   saveOwned,

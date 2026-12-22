@@ -84,7 +84,7 @@ regent connect <server-url> --api-key <key> --reset   # an older setup that a pl
 
 A reset removes the settings that `connect` or **Connect** on the dashboard's **CLI Tools** page wrote to the selected tools, API keys included, by [the same rules as **Disconnect**](../docs/clients/README.md#what-disconnect-removes). Entries named `regent` or `9router` go whole. [Codex profile files](../docs/clients/codex.md#configuration) stay.
 
-It doesn't bring back values that `connect` replaced: copy those from the backup. Backups stay and can hold an API key.
+As with **Disconnect**, OpenCode's [default and explorer models](../docs/clients/opencode.md#configuration) and two [Claude Code compaction settings](../docs/clients/claude.md#configuration) come back. Other replaced values don't: copy those from the backup. Backups stay and can hold an API key.
 
 ### Checking the current config
 

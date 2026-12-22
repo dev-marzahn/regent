@@ -34,9 +34,11 @@ Run jcode with the `regent` profile:
 jcode --provider-profile regent
 ```
 
-**Disconnect** deletes `[providers.regent]` (and any legacy `[providers.9router]`) from `~/.jcode/config.toml` and clears `JCODE_REGENT_API_KEY` from `provider-regent.env`.
+**Disconnect** removes `[providers.regent]` (and any legacy `[providers.9router]`), with everything in it, from `~/.jcode/config.toml`, and the API key's line from `provider-regent.env` (and a legacy `provider-9router.env`). It deletes a file with nothing else left in it. Your other providers, variables and comments stay. So does a bare `[providers]` header, which you can delete.
 
 ## Known limits
 
+- If `config.toml` isn't valid TOML, **Connect** replaces the whole file and your settings are only in its [backup](README.md#backups), while **Disconnect** removes the API key but leaves `config.toml` as it is. Fix the file first.
+- If `config.toml` holds all providers in one inline table (`providers = { … }`), **Connect** and **Disconnect** drop the file's comments.
 - You must launch jcode with `--provider-profile regent` (or set it as your default profile) for it to use `[providers.regent]`.
 - Select at least one model to enable **Connect**. It writes the first selection as `default_model` in `[providers.regent]`.

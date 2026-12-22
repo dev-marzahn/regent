@@ -94,11 +94,11 @@ export const droidCurrent = (settings) => {
 export const openclawCurrent = (settings) => {
   const provider = pickProvider(settings?.models?.providers);
   if (!provider) return null;
-  const primary = settings?.agents?.defaults?.model?.primary;
+  const model = settings?.agents?.defaults?.model;
   return {
     baseUrl: str(provider.baseUrl),
     hasKey: has(provider.apiKey),
-    models: { model: unprefix(primary) },
+    models: { model: unprefix(model?.primary ?? model) },
   };
 };
 

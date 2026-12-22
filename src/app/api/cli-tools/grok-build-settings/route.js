@@ -20,7 +20,7 @@ import {
   resetGrokBuildConfig,
 } from "@/lib/grokBuildConfig";
 
-const { writeConfigFile } = configWriter("grok-build");
+const { writeConfigFile, removeConfigFile } = configWriter("grok-build");
 
 const execAsync = promisify(exec);
 
@@ -78,8 +78,6 @@ const normalizeSubagentModels = (value) => {
   return result;
 };
 
-const hasRegentConfig = (settings) => Boolean(settings?.model?.base_url);
-
 export async function GET() {
   try {
     const installed = await checkGrokInstalled();
@@ -91,11 +89,11 @@ export async function GET() {
       });
     }
 
-    const settings = parseGrokBuildConfig(await readConfigToml());
+    const toml = await readConfigToml();
     return NextResponse.json({
       installed: true,
-      hasRegent: hasRegentConfig(settings),
-      current: grokBuildCurrent(settings),
+      hasRegent: resetGrokBuildConfig(toml) !== toml,
+      current: grokBuildCurrent(parseGrokBuildConfig(toml)),
       configPath: getGrokConfigPath(),
     });
   } catch (error) {
@@ -137,18 +135,12 @@ export async function POST(request) {
 
 export async function DELETE() {
   try {
-    const configPath = getGrokConfigPath();
-    let toml;
-    try {
-      toml = await fs.readFile(configPath, "utf-8");
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
-      }
-      throw error;
+    const toml = await readConfigToml();
+    const next = resetGrokBuildConfig(toml);
+    if (next !== toml) {
+      if (next.trim()) await writeConfigFile(getGrokConfigPath(), next);
+      else await removeConfigFile(getGrokConfigPath());
     }
-
-    await writeConfigFile(configPath, resetGrokBuildConfig(toml));
     return NextResponse.json({
       success: true,
       message: `${DISPLAY_NAME} model slots removed from Grok Build`,

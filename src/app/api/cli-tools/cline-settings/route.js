@@ -6,7 +6,7 @@ import { clineCurrent } from "../currentSummary.js";
 import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { getDataDir as getRegentDataDir } from "@/lib/dataDir.js";
-import { DISPLAY_NAME, mentionsBrand } from "@/shared/constants/brand.js";
+import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -71,31 +71,26 @@ const readTrackedFiles = async (request) => {
   };
 };
 
-const hasRegentConfig = (globalState) => {
-  if (!globalState) return false;
-  const isOpenAi =
-    globalState.actModeApiProvider === "openai" || globalState.planModeApiProvider === "openai";
-  const baseUrl = globalState.openAiBaseUrl || "";
-  return isOpenAi && (baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1") || mentionsBrand(baseUrl));
+const readConnection = ({ globalState, secrets, trackedState, trackedSecrets }) => {
+  const configured = clineCurrent(globalState, secrets);
+  const isInState = trackedState.disconnect();
+  const isInSecrets = trackedSecrets.removeOwned().length > 0;
+  const keepsOwnAddress = globalState.openAiBaseUrl !== undefined;
+  return { hasRegent: isInState || isInSecrets, current: keepsOwnAddress ? null : configured };
 };
 
-export async function GET() {
+export async function GET(request) {
   try {
     const installed = await checkInstalled();
     if (!installed) {
       return NextResponse.json({ installed: false, settings: null, message: "Cline CLI is not installed" });
     }
-    const globalState = await readJson(getGlobalStatePath());
+    const files = await readTrackedFiles(request);
+    const { actModeApiProvider, planModeApiProvider, openAiBaseUrl, openAiModelId } = files.globalState;
     return NextResponse.json({
       installed: true,
-      settings: {
-        actModeApiProvider: globalState?.actModeApiProvider,
-        planModeApiProvider: globalState?.planModeApiProvider,
-        openAiBaseUrl: globalState?.openAiBaseUrl,
-        openAiModelId: globalState?.openAiModelId,
-      },
-      hasRegent: hasRegentConfig(globalState),
-      current: hasRegentConfig(globalState) ? clineCurrent(globalState, await readJson(getSecretsPath())) : null,
+      settings: { actModeApiProvider, planModeApiProvider, openAiBaseUrl, openAiModelId },
+      ...readConnection(files),
       globalStatePath: getGlobalStatePath(),
     });
   } catch (error) {
