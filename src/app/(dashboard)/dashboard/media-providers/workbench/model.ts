@@ -59,7 +59,6 @@ export interface ProviderInfo {
   id: string;
   name: string;
   noAuth?: boolean;
-  deprecated?: boolean;
   serviceKinds?: string[];
   notice?: { text?: string; apiKeyUrl?: string };
   kindNotice?: Record<string, string>;

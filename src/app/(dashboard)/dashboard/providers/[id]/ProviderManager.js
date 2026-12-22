@@ -15,7 +15,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -1429,16 +1429,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     );
   }
 
-  // Determine icon path: OpenAI Compatible providers use specialized icons
-  const getHeaderIconPath = () => {
-    if (isOpenAICompatible && providerInfo.apiType) {
-      return providerInfo.apiType === "responses" ? "/providers/oai-r.png" : "/providers/oai-cc.png";
-    }
-    if (isAnthropicCompatible) {
-      return "/providers/anthropic-m.png";
-    }
-    return getProviderIconSrc(providerInfo.id);
-  };
+  const headerIconSrc = getProviderIconSrc(providerInfo.id, providerInfo.apiType);
 
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
@@ -1457,13 +1448,13 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             className="flex size-12 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${providerInfo.color}15` }}
           >
-            {headerImgError || !getHeaderIconPath() ? (
+            {headerImgError || !headerIconSrc ? (
               <span className="text-sm font-bold" style={{ color: providerInfo.color }}>
                 {providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
               </span>
             ) : (
               <Image
-                src={getHeaderIconPath()}
+                src={headerIconSrc}
                 alt={providerInfo.name}
                 width={48}
                 height={48}
@@ -1500,6 +1491,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         </div>
       </div>
       )}
+
+      {providerInfo.riskNotice && <Note tone="warning">{providerInfo.riskNotice}</Note>}
 
       {providerInfo.deprecated && (
         <div className="flex items-start gap-2.5 rounded-xl bg-warning/12 px-4 py-3 text-xs leading-relaxed text-warning-text">
@@ -1885,11 +1878,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         open={showAgRiskModal}
         onClose={() => setShowAgRiskModal(false)}
         onConfirm={handleAgRiskConfirm}
-        title="Risk Notice"
-        message={providerInfo?.deprecationNotice}
-        confirmText="I Understand, Continue"
+        title="Connect an Antigravity account?"
+        message={providerInfo.riskNotice}
+        confirmText="Continue to sign-in"
         cancelText="Cancel"
-        variant="danger"
+        variant="primary"
       />
 
       {/* Confirm Modal */}

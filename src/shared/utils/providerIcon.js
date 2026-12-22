@@ -1,6 +1,13 @@
 // Provider icon paths under /public/providers.
 // Alias related brands; session-cache 404s so one miss never spams again.
 
+import {
+  OPENAI_COMPATIBLE_PREFIX,
+  isAnthropicCompatibleProvider,
+  isCustomEmbeddingProvider,
+  isOpenAICompatibleProvider,
+} from "@/shared/constants/providers";
+
 const ICON_ALIASES = {
   "perplexity-agent": "perplexity",
   "gitlab-duo": "gitlab",
@@ -19,19 +26,24 @@ function normalizeId(providerId) {
   return providerId.trim().toLowerCase();
 }
 
-/** Resolve icon file id (after alias). Empty if previously failed this session. */
-export function resolveProviderIconId(providerId) {
+function customProviderIconId(id, apiType) {
+  if (isAnthropicCompatibleProvider(id)) return "anthropic-m";
+  if (!isOpenAICompatibleProvider(id)) return null;
+  const createdAs = id.startsWith(`${OPENAI_COMPATIBLE_PREFIX}responses-`) ? "responses" : "chat";
+  return (apiType || createdAs) === "responses" ? "oai-r" : "oai-cc";
+}
+
+export function resolveProviderIconId(providerId, apiType) {
   const id = normalizeId(providerId);
-  if (!id) return "";
+  if (!id || isCustomEmbeddingProvider(id)) return "";
   if (failedIds.has(id)) return "";
-  const aliased = ICON_ALIASES[id] || id;
+  const aliased = customProviderIconId(id, apiType) || ICON_ALIASES[id] || id;
   if (failedIds.has(aliased)) return "";
   return aliased;
 }
 
-/** `/providers/{id}.png` or null when previously failed. */
-export function getProviderIconSrc(providerId) {
-  const id = resolveProviderIconId(providerId);
+export function getProviderIconSrc(providerId, apiType) {
+  const id = resolveProviderIconId(providerId, apiType);
   return id ? `/providers/${id}.png` : null;
 }
 

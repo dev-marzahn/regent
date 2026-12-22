@@ -11,8 +11,7 @@ export default {
     notice: {
       signupUrl: "https://github.com/features/copilot",
     },
-    deprecated: true,
-    deprecationNotice: "RISK_NOTICE",
+    riskNotice: "RISK_NOTICE",
   },
   category: "oauth",
   transport: {

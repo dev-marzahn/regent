@@ -13,6 +13,7 @@ import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, AI_PROVIDERS, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, getProviderAlias } from "@/shared/constants/providers";
 import { parseSearchQuery, matchesSearch } from "@/shared/utils/modelSearchFilter";
 import { getDeactivatedProviderIds } from "@/shared/utils/connectionStatus";
+import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { NO_AUTH_PROVIDER_IDS, LIVE_CATALOG_PROVIDERS, liveModelCaps } from "@/shared/utils/selectableModels";
 
 // Provider order: OAuth first, then Free Tier, then API Key (matches dashboard/providers)
@@ -794,7 +795,7 @@ export default function ModelSelectModal({
               {/* Provider header */}
               <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
                 <ProviderIcon
-                  src={`/providers/${providerId}.png`}
+                  src={getProviderIconSrc(providerId, providerNodes.find((node) => node.id === providerId)?.apiType)}
                   alt={group.name}
                   size={14}
                   fallbackText={(group.name || providerId).slice(0, 2).toUpperCase()}

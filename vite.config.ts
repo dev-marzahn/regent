@@ -422,6 +422,7 @@ export default defineConfig({
       "!/tests/unit/registry-index.test.js",
       "!/tests/unit/opencode-console.test.js",
       "!/tests/unit/cursor-catalog-tunnel.test.js",
+      "!/tests/unit/custom-provider-icon.test.js",
       "!/tests/unit/claude-account-identity.test.js",
       "!/tests/unit/claude-thinking-pipeline.test.js",
       "!/tests/unit/claude-tls-cert-fallback.test.js",

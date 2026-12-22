@@ -2,28 +2,40 @@
 
 import { useState } from "react";
 import { Button, Field, Input, ProviderLogo, Segmented } from "@/ui";
+import {
+  ANTHROPIC_COMPATIBLE_PREFIX,
+  OPENAI_COMPATIBLE_PREFIX,
+} from "@/shared/constants/providers";
+import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { useNotificationStore } from "@/store/notificationStore";
 import type { ProviderNode } from "../model";
 
 export type Flavor = "openai" | "anthropic";
 
-export const TEMPLATES: { id: string; flavor: Flavor; name: string; icon: string; hint: string }[] =
-  [
-    {
-      id: "__new-openai",
-      flavor: "openai",
-      name: "OpenAI-compatible",
-      icon: "/providers/oai-cc.png",
-      hint: "Chat Completions or Responses API",
-    },
-    {
-      id: "__new-anthropic",
-      flavor: "anthropic",
-      name: "Anthropic-compatible",
-      icon: "/providers/anthropic-m.png",
-      hint: "Messages API",
-    },
-  ];
+interface Template {
+  id: string;
+  flavor: Flavor;
+  name: string;
+  icon: string | null;
+  hint: string;
+}
+
+export const TEMPLATES: Template[] = [
+  {
+    id: "__new-openai",
+    flavor: "openai",
+    name: "OpenAI-compatible",
+    icon: getProviderIconSrc(OPENAI_COMPATIBLE_PREFIX),
+    hint: "Chat Completions or Responses API",
+  },
+  {
+    id: "__new-anthropic",
+    flavor: "anthropic",
+    name: "Anthropic-compatible",
+    icon: getProviderIconSrc(ANTHROPIC_COMPATIBLE_PREFIX),
+    hint: "Messages API",
+  },
+];
 
 const slug = (s: string) =>
   s
