@@ -68,8 +68,7 @@ export interface ToolSpec {
   multi?: boolean;
   /** Plain-language name of the config file, shown above the preview. */
   file: string;
-  /** No main model, only `slots` (Claude maps one model per tier). */
-  slotsOnly?: boolean;
+  noMainModel?: boolean;
   slots?: (s: ToolStatus) => Slot[];
   slotsTitle?: string;
   /** Slot values on load; default reads `current.models[slot.id]`. */
@@ -115,7 +114,7 @@ const openclawAgents = (s: ToolStatus) => ((s.agents as Agent[] | undefined) ?? 
 export const SPECS: Record<string, ToolSpec> = {
   claude: {
     file: "~/.claude/settings.json (+ ~/.claude.json for web search)",
-    slotsOnly: true,
+    noMainModel: true,
     slotsFreeText: true,
     slotsTitle: "Model per tier",
     slots: () => CLAUDE_TIERS.map((t) => ({ id: t.alias, label: t.name })),
@@ -269,7 +268,7 @@ export const SPECS: Record<string, ToolSpec> = {
   forge: { file: "~/.forge/config.toml" },
   smelt: { file: "~/.smelt/config.json" },
   codewhale: { file: "~/.codewhale/config.toml" },
-  omp: { file: "~/.omp/agent/models.yml" },
+  omp: { file: "~/.omp/agent/models.yml", noMainModel: true },
   pi: {
     multi: true,
     file: "~/.pi/agent/models.json",

@@ -104,7 +104,9 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
   const key = ctx.keys?.find((k) => k.id === keyId);
   const connected = !!status?.hasRegent;
   const slotList = status ? (spec.slots?.(status) ?? []) : [];
-  const ready = !!base && (spec.slotsOnly ? Object.values(slots).some((v) => v.trim()) : models.length > 0);
+  const modelChoices = spec.noMainModel ? slotList.map((x) => slots[x.id]) : [models[0]];
+  const hasNothingToChoose = modelChoices.length === 0;
+  const ready = !!base && (hasNothingToChoose || modelChoices.some((m) => m?.trim()));
   const values: Values = { baseUrl: withV1(base), apiKey: key?.key ?? "", models, slots, options, extra, scope };
 
   const apply = async () => {
@@ -205,7 +207,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
   const preview: [string, string][] = [
     ["Base URL", base ? withV1(base) : "—"],
     ["API key", key ? `${key.name} (${maskKey(key.key)})` : status.current?.hasKey ? "keep the one already there" : "your first active key"],
-    ...(spec.slotsOnly ? [] : ([[spec.multi ? "Models" : "Model", models.length ? models.join(", ") : "—"]] as [string, string][])),
+    ...(spec.noMainModel ? [] : ([[spec.multi ? "Models" : "Model", models.length ? models.join(", ") : "—"]] as [string, string][])),
     ...slotList.filter((x) => slots[x.id]?.trim()).map((x) => [x.label, slots[x.id]] as [string, string]),
   ];
   const shownSlots = allSlots || slotList.length <= SLOTS_OPEN ? slotList : slotList.filter((x, i) => i < SLOTS_OPEN || slots[x.id]?.trim());
@@ -284,7 +286,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             </div>
           )}
         </div>
-        {!spec.slotsOnly && (
+        {!spec.noMainModel && (
         <div className="space-y-2 py-4">
           <div className="flex items-center justify-between">
             <div className="text-[13px] font-medium">{spec.multi ? "Models" : "Model"}</div>

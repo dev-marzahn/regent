@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { POST } from "../../src/app/api/cli-tools/droid-settings/route.js";
+import { DELETE, POST } from "../../src/app/api/cli-tools/droid-settings/route.js";
 
 let home;
 let settingsPath;
@@ -69,5 +69,26 @@ describe("Factory Droid model order", () => {
       "mine-b",
       "demo/one",
     ]);
+  });
+
+  it.each([
+    ["one own model", [{ id: "custom:mine-a", model: "mine-a", index: 0 }], ["mine-a"]],
+    [
+      "own models listed out of order",
+      [
+        { id: "custom:mine-b", model: "mine-b", index: 1 },
+        { id: "custom:mine-a", model: "mine-a", index: 0 },
+        { id: "custom:mine-c", model: "mine-c", index: 2 },
+      ],
+      ["mine-a", "mine-b", "mine-c"],
+    ],
+  ])("puts %s back in place on disconnect", async (_label, own, expectedOrder) => {
+    fs.writeFileSync(settingsPath, JSON.stringify({ customModels: own }));
+    await modelsAfterConnect({ models: ["demo/one", "demo/two"], activeModel: "demo/one" });
+    expect((await DELETE()).status).toBe(200);
+    const { customModels } = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    expect(customModels.map(({ model, index }) => [model, index])).toEqual(
+      expectedOrder.map((model, index) => [model, index]),
+    );
   });
 });

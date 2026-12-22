@@ -75,6 +75,15 @@ const activeModelFirst = (entries, activeModel) => {
   return active ? [active, ...entries.filter((entry) => entry !== active)] : entries;
 };
 
+const ownModelsInOrder = (settings) =>
+  (settings.customModels ?? [])
+    .map((model, position) => ({ model, order: model?.index ?? position }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ model }) => model)
+    .filter((model) => !isOurModel(model));
+
+const numbered = (models) => models.map((model, index) => ({ ...model, index }));
+
 // Check if settings has our customModels
 const hasRegentConfig = (settings) => {
   if (!settings || !settings.customModels) return false;
@@ -136,13 +145,13 @@ export async function POST(request) {
       settings = JSON.parse(existingSettings);
     } catch { /* No existing settings */ }
 
-    const userModels = (settings.customModels ?? []).filter((m) => !isOurModel(m));
+    const userModels = ownModelsInOrder(settings);
     const regentModels = regentModelEntries(modelsArray, { baseUrl, apiKey });
     const orderedModels =
       activeModel === ""
         ? [...userModels, ...regentModels]
         : [...activeModelFirst(regentModels, activeModel), ...userModels];
-    settings.customModels = orderedModels.map((m, index) => ({ ...m, index }));
+    settings.customModels = numbered(orderedModels);
 
     // Write settings
     await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
@@ -178,18 +187,12 @@ export async function DELETE() {
       throw error;
     }
 
-    // Remove our customModels (current and legacy ids)
-    if (settings.customModels) {
-      settings.customModels = settings.customModels.filter((m) => !isOurModel(m));
-      
-      // Remove customModels array if empty
-      if (settings.customModels.length === 0) {
-        delete settings.customModels;
-      }
+    if (hasRegentConfig(settings)) {
+      const userModels = ownModelsInOrder(settings);
+      if (userModels.length > 0) settings.customModels = numbered(userModels);
+      else delete settings.customModels;
+      await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
     }
-
-    // Write updated settings
-    await writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
 
     return NextResponse.json({
       success: true,
