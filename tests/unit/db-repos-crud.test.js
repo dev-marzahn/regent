@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vite-plus/test";
-import { openIsolatedDb, saveAndFlushRequestDetailAssumingSyncSqlite } from "./helpers/libSharedDb.js";
+import { openIsolatedDb, saveAndFlushRequestDetail } from "./helpers/libSharedDb.js";
 
 let handle;
 let db;
@@ -243,7 +243,7 @@ describe("settingsRepo", () => {
 describe("requestDetailsRepo", () => {
   it("redacts credential and peer token headers while keeping non-sensitive headers", async () => {
     await db.updateSettings({ enableObservability: true });
-    await saveAndFlushRequestDetailAssumingSyncSqlite(db, {
+    await saveAndFlushRequestDetail({
       id: "crud-redaction-1",
       provider: "openai",
       model: "gpt-4",

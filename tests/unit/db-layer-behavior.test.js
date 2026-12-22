@@ -1,8 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import {
-  openIsolatedDb,
-  saveAndFlushRequestDetailAssumingSyncSqlite,
-} from "./helpers/libSharedDb.js";
+import { openIsolatedDb, saveAndFlushRequestDetail } from "./helpers/libSharedDb.js";
 
 let handle;
 let sqliteDb;
@@ -279,7 +276,7 @@ describe("SQLite DB layer behavior", () => {
   it("saves request details and queries them with paging", async () => {
     await sqliteDb.updateSettings({ enableObservability: true });
 
-    await saveAndFlushRequestDetailAssumingSyncSqlite(sqliteDb, {
+    await saveAndFlushRequestDetail({
       id: "d1",
       provider: "openai",
       model: "gpt-4",
