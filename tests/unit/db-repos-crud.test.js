@@ -179,12 +179,12 @@ describe("kv-backed repos", () => {
 });
 
 describe("settingsRepo", () => {
-  it("merges updates atomically, strips legacy cloud keys, and keeps webhook secrets out of exports", async () => {
+  it("merges updates atomically, and strips legacy cloud keys", async () => {
     const before = await db.getSettings();
     expect(before.requireLogin).toBe(true);
     adapter.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
-      [JSON.stringify({ cloudEnabled: true, cloudUrl: "https://cloud.example", stickyRoundRobinLimit: 6, customKeep: "yes", updateWebhookToken: "secret-tok" })],
+      [JSON.stringify({ cloudEnabled: true, cloudUrl: "https://cloud.example", stickyRoundRobinLimit: 6, customKeep: "yes" })],
     );
 
     const loaded = await db.getSettings();
@@ -205,7 +205,6 @@ describe("settingsRepo", () => {
 
     const repo = await import("@/lib/db/repos/settingsRepo.js");
     const exported = await repo.exportSettings();
-    for (const k of repo.NON_EXPORTED_SETTING_KEYS) expect(exported).not.toHaveProperty(k);
     expect(exported).not.toHaveProperty("cloudEnabled");
     expect(exported).not.toHaveProperty("cloudUrl");
     expect(exported.customKeep).toBe("yes");
@@ -217,6 +216,27 @@ describe("settingsRepo", () => {
     expect(afterImport).not.toHaveProperty("cloudEnabled");
     expect(afterImport).not.toHaveProperty("cloudUrl");
     expect(afterImport.customKeep).toBe("imported");
+  });
+
+  it("leaves the redeploy hook and email secrets out of the JSON export, and an import keeps this instance's", async () => {
+    const own = {
+      updateWebhookUrl: "https://deploy.example.com/hook?token=FAKE-own",
+      updateWebhookToken: "FAKE-own-token",
+      updateWebhookLastVersion: "100.2.0",
+      updateWebhookLastResult: { ok: true },
+      notifySmtpPassword: "FAKE-own-smtp",
+      notifyResendKey: "re_FAKE_own",
+      notifyLastTest: { ok: true },
+    };
+    await db.updateSettings({ ...own, customKeep: "exported" });
+
+    const exported = await db.exportDb();
+    expect(exported.settings.customKeep).toBe("exported");
+    for (const key of Object.keys(own)) expect(exported.settings).not.toHaveProperty(key);
+
+    const foreign = Object.fromEntries(Object.keys(own).map((key) => [key, "foreign"]));
+    await db.importDb({ ...exported, settings: { ...exported.settings, ...foreign, customKeep: "imported" } });
+    expect(await db.getSettings()).toMatchObject({ ...own, customKeep: "imported" });
   });
 });
 

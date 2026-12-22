@@ -1,11 +1,7 @@
-// Redeploy webhook: the user's own platform deploy hook (Coolify, Portainer,
-// CapRover, Dokploy…). The URL is a secret — it usually embeds a token — so it
-// never leaves the server (see SECRET_UPDATE_KEYS).
 import net from "node:net";
 import { compareVersions, isEligibleUpdate } from "./version.js";
 
 export const WEBHOOK_URL_KEY = "updateWebhookUrl";
-/** Server-managed keys: never mass-assigned, never returned raw, never exported. */
 export const UPDATE_STATE_KEYS = [
   "updateWebhookUrl",
   "updateWebhookToken",

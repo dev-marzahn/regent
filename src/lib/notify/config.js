@@ -1,7 +1,3 @@
-// Email delivery settings (Settings → Notifications). Stored as flat keys in the
-// settings row. The SMTP password and Resend key are secrets: they are only ever
-// written through /api/settings/notifications, never returned, never exported.
-
 export const NOTIFY_PROVIDERS = ["none", "smtp", "resend"];
 export const SMTP_TLS_MODES = ["tls", "starttls", "none"];
 
