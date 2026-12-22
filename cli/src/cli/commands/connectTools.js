@@ -31,6 +31,7 @@ const { recogniseSetup, removeSlot, trackSlots } = require("../utils/ownedSlots"
 const { claimWritten, saveOwned } = require("../utils/ownedValues");
 const toolSetups = require("../utils/toolSetups");
 const { vscodeUserDir } = require("../utils/vscodePaths");
+const { decodeVscodeSettings, parseVscodeSettings } = require("../utils/vscodeSettings");
 
 const home = () => os.homedir();
 const v1 = (baseUrl) => (baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`);
@@ -441,18 +442,23 @@ const crush = {
 const kiloPath = () => path.join(home(), ".local", "share", "kilo", "auth.json");
 const vscodeSettingsPath = () => path.join(vscodeUserDir(), "settings.json");
 
-async function resetKiloVscode(server) {
+function resetKiloVscode(server) {
   const file = vscodeSettingsPath();
   if (!fs.existsSync(file)) return [];
-  const { parseJSONC } = await import("confbox");
-  const errors = [];
-  const settings = parseJSONC(fs.readFileSync(file, "utf8"), { errors, allowTrailingComma: true });
-  return editConfig(file, settings, () => {
-    const removed = trackSetup(file, settings, toolSetups.KILO_VSCODE, server).removeOwned();
-    if (removed.length > 0 && errors.length > 0) {
-      throw new Error(`Cannot parse ${file}, which still holds ${DISPLAY_NAME} settings`);
-    }
-  });
+  const bytes = fs.readFileSync(file);
+  let text;
+  let settings;
+  try {
+    text = decodeVscodeSettings(bytes);
+    settings = parseVscodeSettings(text);
+  } catch (cause) {
+    if (!toolSetups.KILO_VSCODE_KEYS.some((key) => bytes.includes(key))) return [];
+    throw new Error(`Cannot parse ${file}, which may still hold ${DISPLAY_NAME} settings`, { cause });
+  }
+  const removed = trackSetup(file, settings, toolSetups.KILO_VSCODE, server).removeOwned();
+  if (removed.length === 0) return [];
+  rewriteFile(file, toolSetups.editKiloVscode(text, settings));
+  return [file];
 }
 
 const kilo = {

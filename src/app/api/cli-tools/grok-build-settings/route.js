@@ -2,8 +2,9 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { grokBuildCurrent } from "../currentSummary.js";
-import { configErrorStatus } from "../configText.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { exec } from "child_process";
@@ -11,6 +12,7 @@ import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
+import { parseTOML } from "confbox";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import {
   applyGrokBuildConfig,
@@ -44,12 +46,12 @@ const checkGrokInstalled = async () => {
   }
 };
 
-const readConfigToml = async () => {
+const isValidToml = (text) => {
   try {
-    return await fs.readFile(getGrokConfigPath(), "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
+    parseTOML(text);
+    return true;
+  } catch {
+    return false;
   }
 };
 
@@ -89,7 +91,7 @@ export async function GET() {
       });
     }
 
-    const toml = await readConfigToml();
+    const { content: toml } = await readConfigForStatus(getGrokConfigPath(), "toml");
     return NextResponse.json({
       installed: true,
       hasRegent: resetGrokBuildConfig(toml) !== toml,
@@ -98,7 +100,7 @@ export async function GET() {
     });
   } catch (error) {
     console.log("Error checking grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to check grok-build settings" }, { status: configErrorStatus(error) });
+    return NextResponse.json({ error: "Failed to check grok-build settings" }, { status: 500 });
   }
 }
 
@@ -110,15 +112,20 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
     }
 
-    await fs.mkdir(getGrokDir(), { recursive: true });
+    const { content } = await readExistingConfig(getGrokConfigPath(), "toml");
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-    const toml = applyGrokBuildConfig(await readConfigToml(), {
+    const toml = applyGrokBuildConfig(content, {
       baseUrl: normalizedBaseUrl,
       apiKey: await resolveCliApiKey(apiKey),
       model: selectedModel,
       contextWindow: normalizeContextWindow(contextWindow, selectedModel),
       subagentModels: normalizeSubagentModels(subagentModels),
     });
+    if (!isValidToml(toml)) {
+      const error = `${getGrokConfigPath()} sets its models in a way ${DISPLAY_NAME} can't edit, so it was left as it was. Write the default and subagent models as plain one-line strings under [models] and [subagents.models], remove any model.${GROK_MAIN_MODEL_SLOT} or model.${GROK_MAIN_MODEL_SLOT}-<type> set inline or with dotted keys, and try again.`;
+      return NextResponse.json({ error }, { status: 409 });
+    }
+    await fs.mkdir(getGrokDir(), { recursive: true });
     await writeConfigFile(getGrokConfigPath(), toml);
 
     return NextResponse.json({
@@ -129,13 +136,13 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to update grok-build settings" }, { status: configErrorStatus(error) });
+    return errorResponse(error, "Failed to update grok-build settings");
   }
 }
 
 export async function DELETE() {
   try {
-    const toml = await readConfigToml();
+    const { content: toml } = await readExistingConfig(getGrokConfigPath(), "toml");
     const next = resetGrokBuildConfig(toml);
     if (next !== toml) {
       if (next.trim()) await writeConfigFile(getGrokConfigPath(), next);
@@ -147,6 +154,6 @@ export async function DELETE() {
     });
   } catch (error) {
     console.log("Error resetting grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to reset grok-build settings" }, { status: configErrorStatus(error) });
+    return errorResponse(error, "Failed to reset grok-build settings");
   }
 }

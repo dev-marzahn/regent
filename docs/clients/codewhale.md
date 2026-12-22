@@ -19,4 +19,4 @@ model = "deepseek/deepseek-chat"
 
 ## Known limits
 
-- **Connect** and **Disconnect** rewrite `~/.codewhale/config.toml` without your comments. If the file isn't valid TOML, **Connect** replaces all of it.
+- **Connect** and **Disconnect** rewrite `~/.codewhale/config.toml` without your comments, unless [Regent can't read it](README.md#files-regent-cant-read).

@@ -11,7 +11,7 @@ const DEFAULT_MODEL = "default";
 const isObject = (value) => value !== null && typeof value === "object";
 export const primaryModel = (model) => (isObject(model) ? model.primary : model);
 
-const agentsOf = (settings) => settings.agents?.list ?? [];
+export const agentsOf = (settings) => settings.agents?.list ?? [];
 export const agentDirsOf = (settings) => [
   ...new Set(
     agentsOf(settings)

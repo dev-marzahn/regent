@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { smeltCurrent } from "../currentSummary.js";
 import { trackEndpoint, wouldDisconnectRemove } from "../endpointSlots.js";
 import { DISPLAY_NAME, PROVIDER_KEY, PROVIDER_KEYS } from "@/shared/constants/brand.js";
@@ -45,15 +46,6 @@ const hasManagedMark = (config) => PROVIDER_KEYS.includes(config?._managedBy);
 const hasRegentConfig = async (config, request) =>
   hasManagedMark(config) || wouldDisconnectRemove(smeltEndpoint(config), request);
 
-const readConfig = async () => {
-  try {
-    const content = await fs.readFile(getSmeltConfigPath(), "utf-8");
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
-};
-
 export async function GET(request) {
   try {
     const installed = await checkSmeltInstalled();
@@ -65,7 +57,7 @@ export async function GET(request) {
       });
     }
 
-    const config = await readConfig();
+    const { config } = await readConfigForStatus(getSmeltConfigPath(), "json");
     const hasRegent = await hasRegentConfig(config, request);
 
     return NextResponse.json({
@@ -94,13 +86,8 @@ export async function POST(request) {
     }
 
     const configPath = getSmeltConfigPath();
+    const { config: existing } = await readExistingConfig(configPath, "json");
     await fs.mkdir(getSmeltDir(), { recursive: true });
-
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw) || {};
-    } catch {}
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const tracked = await trackEndpoint(smeltEndpoint(existing), request);
@@ -121,18 +108,15 @@ export async function POST(request) {
       configPath,
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }
 
 export async function DELETE(request) {
   try {
     const configPath = getSmeltConfigPath();
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
-    } catch {
+    const { exists, config: existing } = await readExistingConfig(configPath, "json");
+    if (!exists) {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
@@ -147,6 +131,6 @@ export async function DELETE(request) {
 
     return NextResponse.json({ success: true, message: `Smelt ${DISPLAY_NAME} settings removed` });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }

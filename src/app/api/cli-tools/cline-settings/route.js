@@ -2,6 +2,8 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { clineCurrent } from "../currentSummary.js";
 import { recogniseSetup, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
@@ -42,23 +44,13 @@ const checkInstalled = async () => {
   }
 };
 
-const readJson = async (filePath) => {
-  try {
-    const content = await fs.readFile(filePath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
-  }
-};
-
-const readTrackedFiles = async (request) => {
+const readTrackedFiles = async (readConfig, request) => {
   const stateFile = getGlobalStatePath();
   const secretsFile = getSecretsPath();
-  const globalState = (await readJson(stateFile)) || {};
-  const secrets = (await readJson(secretsFile)) || {};
+  const [{ config: globalState }, { config: secrets }] = await Promise.all([
+    readConfig(stateFile, "json"),
+    readConfig(secretsFile, "json"),
+  ]);
   const connection = await recogniseSetup(
     { address: globalState.openAiBaseUrl, key: secrets.openAiApiKey, files: [stateFile, secretsFile] },
     request,
@@ -85,7 +77,7 @@ export async function GET(request) {
     if (!installed) {
       return NextResponse.json({ installed: false, settings: null, message: "Cline CLI is not installed" });
     }
-    const files = await readTrackedFiles(request);
+    const files = await readTrackedFiles(readConfigForStatus, request);
     const { actModeApiProvider, planModeApiProvider, openAiBaseUrl, openAiModelId } = files.globalState;
     return NextResponse.json({
       installed: true,
@@ -107,13 +99,12 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
     }
 
-    await fs.mkdir(getDataDir(), { recursive: true });
-
     // Cline expects base WITHOUT /v1
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl.slice(0, -3) : baseUrl;
 
-    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
+    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(readExistingConfig, request);
     const owned = trackedState.connect({ baseUrl: normalizedBaseUrl, model });
+    await fs.mkdir(getDataDir(), { recursive: true });
     await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2), { owned });
 
     secrets.openAiApiKey = apiKey;
@@ -124,13 +115,13 @@ export async function POST(request) {
     return NextResponse.json({ success: true, message: "Cline settings applied successfully!", globalStatePath: getGlobalStatePath() });
   } catch (error) {
     console.log("Error updating cline settings:", error);
-    return NextResponse.json({ error: "Failed to update cline settings" }, { status: 500 });
+    return errorResponse(error, "Failed to update cline settings");
   }
 }
 
 export async function DELETE(request) {
   try {
-    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(request);
+    const { globalState, secrets, trackedState, trackedSecrets } = await readTrackedFiles(readExistingConfig, request);
 
     if (trackedState.disconnect()) {
       await writeConfigFile(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
@@ -142,6 +133,6 @@ export async function DELETE(request) {
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} settings removed from Cline` });
   } catch (error) {
     console.log("Error resetting cline settings:", error);
-    return NextResponse.json({ error: "Failed to reset cline settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset cline settings");
   }
 }

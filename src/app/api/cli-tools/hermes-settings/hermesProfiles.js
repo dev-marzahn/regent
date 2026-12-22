@@ -10,8 +10,9 @@
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
+import { readConfigText } from "../existingConfig.js";
 import { readServerIdentity } from "../ownedValues.js";
-import { readHermesHome, readText } from "./hermesOwned.js";
+import { readHermesHomeForStatus } from "./hermesOwned.js";
 
 // Profile names become directory names and command aliases — keep them inert.
 export const PROFILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -74,21 +75,18 @@ const parseDisplayName = (yaml) => {
   return m ? m[1].trim() : null;
 };
 
-const readProfileState = async (home, identity) => {
-  try {
-    const { config, hasRegent } = await readHermesHome(home, identity);
-    const displayName = parseDisplayName(await readText(path.join(home.dir, "profile.yaml")));
-    return { model: config.settings.model, hasRegent, displayName };
-  } catch (error) {
-    if (!error.code) throw error;
-    console.warn(`Could not read the Hermes profile "${home.name}" (${error.code})`);
-    return { model: null, hasRegent: false, displayName: null };
-  }
+const readDisplayName = async (dir) => {
+  const yaml = await readConfigText(path.join(dir, "profile.yaml")).catch(() => null);
+  return parseDisplayName(yaml ?? "");
 };
 
 const buildEntry = async (home, identity) => {
   const { name, dir, isDefault } = home;
-  const { model, hasRegent, displayName } = await readProfileState(home, identity);
+  const [{ config, hasRegent }, displayName] = await Promise.all([
+    readHermesHomeForStatus(home, identity),
+    readDisplayName(dir),
+  ]);
+  const { model } = config.settings;
   return {
     name,
     dir,
