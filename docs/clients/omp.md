@@ -20,9 +20,9 @@ providers:
 
 If `~/.omp/agent/agent.db` has an `auth_credentials` table, **Connect** also tries to replace the `regent` row there; `models.yml` is the primary config.
 
-Run `omp` and pick any discovered model under `regent` with `/model`.
+**Connect** and **Update** don't ask for a model. Run `omp` and pick any discovered model under `regent` with `/model`.
 
-**Disconnect** removes the `regent` provider (and any legacy `9router` one) from `models.yml` and its row from `agent.db`. It deletes `models.yml` if nothing else is left in it.
+**Disconnect** removes the `regent` provider (and any legacy `9router` one) from `models.yml` and its row from `agent.db`. Your other providers and credentials stay. It deletes `models.yml` if nothing else is left in it.
 
 After any **Disconnect**, your API key can remain in the [backup](README.md#backups) of `models.yml`.
 

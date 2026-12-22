@@ -31,7 +31,7 @@ When a separate subagent model is chosen in the dashboard, `agents.default_subag
 - the `regent` and `9router` provider tables, and `model_provider` if it names one of them
 - `model` and `agents.default_subagent_model`, [where they are Regent's](README.md#what-disconnect-removes)
 
-It also removes `OPENAI_API_KEY` and `auth_mode = "apikey"` from `~/.codex/auth.json` if the key is a Regent key. Your own OpenAI login stays.
+It also removes `OPENAI_API_KEY` and `auth_mode = "apikey"` from `~/.codex/auth.json` if the key is a Regent key. Your own OpenAI login stays. So do the files that **Add profile** wrote, which still name the removed `regent` provider: delete each with the button next to its profile.
 
 ## Known limits
 

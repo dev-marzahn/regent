@@ -15,8 +15,8 @@ model = "deepseek/deepseek-chat"
 
 When configuring manually, also set `provider = "openai"` at the top level of `~/.deepseek/config.toml`.
 
-**Disconnect** removes `provider = "openai"` and the `base_url`, `api_key`, and `model` keys under `[providers.openai]`.
+**Disconnect** removes `base_url`, `api_key` and `model` from `[providers.openai]` and the top-level `provider = "openai"`, [where they are Regent's](README.md#what-disconnect-removes). Your other keys stay. If `base_url` is your own, `provider` stays too, so your endpoint remains selected.
 
 ## Known limits
 
-- If `~/.deepseek/config.toml` already exists and contains invalid TOML, **Connect** fails with HTTP `409` rather than overwriting the file; fix or remove the broken TOML first.
+- **Connect** and **Disconnect** rewrite `~/.deepseek/config.toml` without your comments. If the file isn't valid TOML, both fail with HTTP `409` and leave it as it was; fix or remove it first.
