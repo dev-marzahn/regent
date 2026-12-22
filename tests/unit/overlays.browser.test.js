@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { bundleHarness, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
@@ -59,17 +57,7 @@ let harness;
 
 beforeAll(async () => {
   const launching = launchUiBrowser();
-  const cache = path.join(ROOT, "node_modules/.cache");
-  fs.mkdirSync(cache, { recursive: true });
-  const dir = fs.mkdtempSync(path.join(cache, "overlays-harness-"));
-  try {
-    const entry = path.join(dir, "entry.tsx");
-    fs.writeFileSync(entry, HARNESS);
-    const args = ["build", entry, "--target=browser", "--format=iife", "--minify"];
-    harness = execFileSync("bun", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 24 });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  harness = bundleHarness(HARNESS);
   ui = await launching;
 });
 

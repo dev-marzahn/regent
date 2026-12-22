@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/postcss";
@@ -17,6 +18,20 @@ export function compileAppCss() {
       .then((result) => result.css);
   }
   return compiledAppCssPromise;
+}
+
+export function bundleHarness(source) {
+  const cache = path.join(ROOT, "node_modules/.cache");
+  fs.mkdirSync(cache, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(cache, "ui-harness-"));
+  try {
+    const entry = path.join(dir, "entry.tsx");
+    fs.writeFileSync(entry, source);
+    const args = ["build", entry, "--target=browser", "--format=iife", "--minify"];
+    return execFileSync("bun", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 24 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export async function launchUiBrowser() {

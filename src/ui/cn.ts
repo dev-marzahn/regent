@@ -4,8 +4,10 @@ type ClassValue = string | false | null | undefined | 0;
 
 const TYPE_SLOTS = [
   "headline-large",
+  "headline-small",
   "title-large",
   "title-medium",
+  "body-large",
   "body-medium",
   "label-large",
   "label-medium",

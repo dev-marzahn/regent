@@ -2,13 +2,20 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "./Button";
+import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
-import { Icon } from "./Icon";
 import { useClosingMotion } from "./useClosingMotion";
 import { FOCUSABLE, useOverlay } from "./useOverlay";
 
-const SIZES = { sm: "md:max-w-sm", md: "md:max-w-md", lg: "md:max-w-lg", xl: "md:max-w-xl" };
+const SHEET_WIDTH = "w-full max-w-[calc(var(--space-32)*20)]";
+const SIZES = {
+  sm: "md:max-w-[calc(var(--space-32)*12)]",
+  md: "md:max-w-[calc(var(--space-32)*14)]",
+  lg: "md:max-w-[calc(var(--space-32)*16)]",
+  xl: "md:max-w-[calc(var(--space-32)*18)]",
+};
+const GREATEST_HEIGHT =
+  "max-h-[calc(100dvh-var(--space-32)-env(safe-area-inset-top))] md:max-h-[calc(100dvh-var(--space-32))]";
 
 /** Controls that open the on-screen keyboard when focused. */
 const TEXT_ENTRY =
@@ -46,7 +53,9 @@ export function initialFocus(panel: HTMLElement, fields: boolean): HTMLElement {
   );
 }
 
-type DialogSurfaceProps = {
+type DialogProps = {
+  open: boolean;
+  identity?: string;
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
@@ -58,35 +67,47 @@ type DialogSurfaceProps = {
   children?: ReactNode;
 };
 
-/**
- * Modal dialog: centered card on md+, bottom sheet below md. Traps Tab focus,
- * closes on Esc / scrim click (unless `dismissible` is false), locks page scroll
- * and returns focus to whatever was focused when it opened.
- */
-export function Dialog({
-  open,
-  identity,
-  ...surface
-}: DialogSurfaceProps & { open: boolean; identity?: string }) {
+type ModalProps = DialogProps & { headerAction?: ReactNode };
+
+export function Dialog(props: DialogProps) {
+  const { onClose, dismissible = true } = props;
+  return (
+    <Modal
+      {...props}
+      headerAction={
+        <IconButton
+          icon="close"
+          label="Close"
+          onClick={onClose}
+          disabled={!dismissible}
+          className="-my-2 -me-2"
+        />
+      }
+    />
+  );
+}
+
+function Modal({ open, identity, ...surface }: ModalProps) {
   const mountedId = useId();
   if (!open || typeof document === "undefined") return null;
   return createPortal(
-    <DialogSurface {...surface} identity={identity ?? mountedId} />,
+    <ModalSurface {...surface} identity={identity ?? mountedId} />,
     document.body,
   );
 }
 
-function DialogSurface({
+function ModalSurface({
   identity,
   onClose,
   title,
+  headerAction,
   description,
   footer,
   size = "md",
   dismissible = true,
   className,
   children,
-}: DialogSurfaceProps & { identity: string }) {
+}: Omit<ModalProps, "open" | "identity"> & { identity: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -108,7 +129,7 @@ function DialogSurface({
       <div
         aria-hidden="true"
         data-overlay-part
-        className="fade-in absolute inset-0 bg-scrim backdrop-blur-sm"
+        className="dialog-scrim absolute inset-0 bg-scrim"
         onClick={dismiss}
       />
       <div
@@ -120,40 +141,40 @@ function DialogSurface({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          "fade-in relative flex max-h-[88dvh] w-full flex-col overflow-hidden border border-border bg-surface text-[13px] text-text shadow-elev outline-none",
-          "rounded-t-2xl border-b-0 pb-[env(safe-area-inset-bottom)] md:rounded-2xl md:border-b md:pb-0",
+          "dialog-surface text-body-large relative flex flex-col overflow-hidden bg-surface text-text outline-none",
+          "rounded-t-brand-lg pb-[env(safe-area-inset-bottom)] md:rounded-brand-lg md:pb-0",
+          GREATEST_HEIGHT,
+          SHEET_WIDTH,
           SIZES[size],
           className,
         )}
       >
-        <div className="flex shrink-0 items-start gap-3 px-5 pb-1 pt-5">
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="font-display text-xl leading-tight tracking-tight">
-              {title}
-            </h2>
-            {description && (
-              <p id={descId} className="mt-1 text-text-muted">
-                {description}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={!dismissible}
-            aria-label="Close"
-            className="-mr-1.5 -mt-1 grid size-8 shrink-0 place-items-center max-md:size-10 rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40"
-          >
-            <Icon name="close" size={20} />
-          </button>
+        <span
+          aria-hidden="true"
+          className="mt-4 h-1 w-8 shrink-0 self-center rounded-pill bg-text-subtle md:hidden"
+        />
+        <div className="flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6">
+          <h2 id={titleId} className="text-headline-small min-w-0 flex-1 wrap-anywhere">
+            {title}
+          </h2>
+          {headerAction}
         </div>
-        {children != null && (
-          <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {children}
-          </div>
-        )}
+        <div
+          data-dialog-body
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-3 last:pb-6"
+        >
+          {description && (
+            <p
+              id={descId}
+              className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
+            >
+              {description}
+            </p>
+          )}
+          {children}
+        </div>
         {footer && (
-          <div className="flex shrink-0 flex-col-reverse gap-2 px-5 pb-5 pt-2 md:flex-row md:items-center md:justify-end [&>button]:justify-center">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-6 pb-6 pt-2">
             {footer}
           </div>
         )}
@@ -190,7 +211,7 @@ export function ConfirmDialog({
   loading?: boolean;
 }) {
   return (
-    <Dialog
+    <Modal
       open={open}
       onClose={onClose}
       title={title}
@@ -199,7 +220,7 @@ export function ConfirmDialog({
       dismissible={!loading}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={loading} data-autofocus>
+          <Button variant="ghost" onClick={onClose} disabled={loading} data-autofocus>
             {cancelText}
           </Button>
           <Button variant={variant} onClick={onConfirm} loading={loading} icon={confirmIcon}>
