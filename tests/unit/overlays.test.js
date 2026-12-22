@@ -73,9 +73,12 @@ describe("a popover opened from a dialog", () => {
   beforeEach(() => click("Menu"));
 
   it("takes Tab in both directions and leaves the dialog open on Escape", async () => {
-    await press("Tab");
     expect(focused()).toBe("Rename");
     await press("Tab", { shiftKey: true });
+    expect(focused()).toBe("Copy");
+    await press("Tab");
+    expect(focused()).toBe("Rename");
+    await press("ArrowUp");
     expect(focused()).toBe("Copy");
     await press("Escape");
     expect(button("Rename")).toBeUndefined();

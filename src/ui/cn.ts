@@ -9,6 +9,7 @@ const TYPE_SLOTS = [
   "title-medium",
   "body-large",
   "body-medium",
+  "body-small",
   "label-large",
   "label-medium",
   "label-small",

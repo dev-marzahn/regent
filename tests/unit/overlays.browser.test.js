@@ -78,7 +78,7 @@ async function openDialog({ reducedMotion = "no-preference", slowClose = false }
 
 const openMenu = async (page) => {
   await page.getByRole("button", { name: "Menu", exact: true }).last().click();
-  await page.getByRole("button", { name: "Rename" }).waitFor();
+  await page.getByRole("menuitem", { name: "Rename" }).waitFor();
 };
 const focused = (page) => page.evaluate(() => document.activeElement.textContent);
 const closing = (page) => page.locator("[data-closing]");
@@ -151,7 +151,10 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
   it("shows a dialog's popover on top, reachable by Tab, and Escape closes only it", async () => {
     const page = await openDialog();
     await openMenu(page);
-    await page.getByRole("button", { name: "Copy" }).click({ trial: true });
+    await page.getByRole("menuitem", { name: "Copy" }).click({ trial: true });
+    expect(await focused(page)).toBe("Rename");
+    await page.keyboard.press("Tab");
+    expect(await focused(page)).toBe("Copy");
     await page.keyboard.press("Tab");
     expect(await focused(page)).toBe("Rename");
     await page.keyboard.press("Shift+Tab");
@@ -194,22 +197,22 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await page.mouse.up();
     await expect.poll(() => page.getByText("Rename").count()).toBe(0);
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Rename" }).waitFor();
+    await page.getByRole("menuitem", { name: "Rename" }).waitFor();
   });
 
   it("shows the rail tooltip when focus returns after Escape, not after a mouse pick", async () => {
     const page = await openDialog();
     await page.keyboard.press("Escape");
     const railButton = page.getByRole("button", { name: "Rail menu" });
-    const tooltip = page.getByRole("tooltip");
+    const tooltip = page.getByText("Hint");
     await railButton.click();
-    await page.getByRole("button", { name: "Pick" }).click();
+    await page.getByRole("menuitem", { name: "Pick" }).click();
     await expect.poll(() => page.getByText("Pick").count()).toBe(0);
     expect(await focused(page)).toBe("Rail menu");
     expect(await tooltip.count()).toBe(0);
 
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Pick" }).waitFor();
+    await page.getByRole("menuitem", { name: "Pick" }).waitFor();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     await tooltip.waitFor();

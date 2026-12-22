@@ -9,6 +9,7 @@ export const ABSENT_DOM_GLOBALS = [
   "Node",
   "MouseEvent",
   "KeyboardEvent",
+  "ResizeObserver",
   "matchMedia",
   "getComputedStyle",
   "EventSource",

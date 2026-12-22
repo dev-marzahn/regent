@@ -1,8 +1,15 @@
 "use client";
 
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { guardActivation, guardKeyActivation } from "./activation";
 import { cn } from "./cn";
+import { Tooltip } from "./frame/Tooltip";
 import { Icon } from "./Icon";
 
 const BASE =
@@ -235,7 +242,7 @@ export function Button(props: ButtonProps) {
   return <ButtonBase {...props} iconPosition="end" />;
 }
 
-type IconBase = Omit<ButtonProps, "children" | "icon" | "iconOnly" | "variant"> & {
+type IconBase = Omit<ButtonProps, "children" | "icon" | "iconOnly" | "variant" | "title"> & {
   icon: string;
   label: string;
   width?: "uniform" | "narrow" | "wide";
@@ -246,22 +253,31 @@ export type IconButtonProps =
 
 export function IconButton(props: IconButtonProps) {
   const { icon, label, variant = "ghost", size = "sm", shape = "round", ...p } = props;
-  const { width = "uniform", pressed, className, ...rest } = p;
+  const { width = "uniform", pressed, className, ref, ...rest } = p;
   const toggle = resolveToggle(variant, pressed, shape, rest["aria-pressed"]);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useImperativeHandle<HTMLButtonElement | null, HTMLButtonElement | null>(
+    ref,
+    () => buttonRef.current,
+    [],
+  );
   return (
-    <Button
-      {...rest}
-      variant={variant}
-      size={size}
-      shape={toggle.shape}
-      iconOnly
-      aria-label={label}
-      title={label}
-      aria-pressed={toggle.ariaPressed}
-      className={cn("px-0", ICON_WIDTHS[size][width], toggle.cls, className)}
-    >
-      <Icon name={icon} size={BUTTON_SIZES[size].iconOnly} filled={toggle.on} />
-    </Button>
+    <>
+      <Button
+        {...rest}
+        ref={buttonRef}
+        variant={variant}
+        size={size}
+        shape={toggle.shape}
+        iconOnly
+        aria-label={label}
+        aria-pressed={toggle.ariaPressed}
+        className={cn("px-0", ICON_WIDTHS[size][width], toggle.cls, className)}
+      >
+        <Icon name={icon} size={BUTTON_SIZES[size].iconOnly} filled={toggle.on} />
+      </Button>
+      <Tooltip anchorRef={buttonRef} label={label} />
+    </>
   );
 }
 

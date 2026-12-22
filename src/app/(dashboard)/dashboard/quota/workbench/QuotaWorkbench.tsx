@@ -13,6 +13,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  MenuItem,
   Panel,
   Popover,
   ProviderLogo,
@@ -839,28 +840,32 @@ function BulkMenu({ accounts, actions }: { accounts: QuotaAccount[]; actions: Ac
         side="bottom-end"
         className="w-80 py-1"
       >
-        <BulkItem
+        <MenuItem
           icon="pause_circle"
-          title="Pause exhausted accounts"
-          hint={
+          detail={
             depleted.length
               ? `Stop routing to accounts with ${EXHAUSTED}% or less left until you resume them.`
               : "No active account is out of quota right now."
           }
-          count={depleted.length}
+          trailing={<Tag>{depleted.length}</Tag>}
+          disabled={depleted.length === 0}
           onClick={() => (setOpen(false), setConfirm("off"))}
-        />
-        <BulkItem
+        >
+          Pause exhausted accounts
+        </MenuItem>
+        <MenuItem
           icon="play_circle"
-          title="Resume refilled accounts"
-          hint={
+          detail={
             refilled.length
               ? "Route to turned-off accounts again now that they have quota left."
               : "No turned-off account has quota left right now."
           }
-          count={refilled.length}
+          trailing={<Tag>{refilled.length}</Tag>}
+          disabled={refilled.length === 0}
           onClick={() => (setOpen(false), setConfirm("on"))}
-        />
+        >
+          Resume refilled accounts
+        </MenuItem>
       </Popover>
       <ConfirmDialog
         open={confirm != null}
@@ -912,36 +917,3 @@ function CapacitySkeleton() {
 }
 
 const plural = (n: number) => (n === 1 ? "1 account" : `${n} accounts`);
-
-/** Disabled (with the reason as its hint) when no account applies. */
-function BulkItem({
-  icon,
-  title,
-  hint,
-  count,
-  onClick,
-}: {
-  icon: string;
-  title: string;
-  hint: string;
-  count: number;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={count === 0}
-      className="flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-surface-2 disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent"
-    >
-      <Icon name={icon} size={18} className="mt-px text-text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px]">{title}</span>
-        <span className="block text-[11px] leading-snug text-text-muted">{hint}</span>
-      </span>
-      <span className="mt-0.5 rounded-full bg-surface-2 px-1.5 text-[11px] tabular-nums text-text-muted">
-        {count}
-      </span>
-    </button>
-  );
-}

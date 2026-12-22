@@ -64,6 +64,17 @@
     line-height: var(--type-body-medium-dense-line-height);
   }
 }
+@utility text-body-small {
+  font-family: var(--type-body-small-family);
+  font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
+  font-size: var(--type-body-small-touch-size);
+  line-height: var(--type-body-small-touch-line-height);
+  @media (width >= 64rem) {
+    font-size: var(--type-body-small-dense-size);
+    line-height: var(--type-body-small-dense-line-height);
+  }
+}
 @utility text-label-large {
   font-family: var(--type-label-large-family);
   font-weight: var(--type-label-large-weight);

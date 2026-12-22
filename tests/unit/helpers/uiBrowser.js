@@ -27,7 +27,8 @@ export function bundleHarness(source) {
   try {
     const entry = path.join(dir, "entry.tsx");
     fs.writeFileSync(entry, source);
-    const args = ["build", entry, "--target=browser", "--format=iife", "--minify"];
+    const processShim = "--banner=var process={env:{}};";
+    const args = ["build", entry, "--target=browser", "--format=iife", "--minify", processShim];
     return execFileSync("bun", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 24 });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

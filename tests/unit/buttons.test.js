@@ -121,13 +121,13 @@ describe("IconButton labels, toggles and primary chip exclusion", () => {
     }
   });
 
-  it("sets aria-label, title, aria-pressed and filled icon state across toggle variants", async () => {
+  it("sets aria-label, aria-pressed and filled icon state across toggle variants", async () => {
     for (const variant of ["ghost", "primary", "tonal", "secondary"]) {
       for (const pressed of [false, true]) {
         await render(h(IconButton, { icon: "star", label: "Pin", variant, pressed }));
         const btn = container.querySelector("button");
         expect(btn.getAttribute("aria-label")).toBe("Pin");
-        expect(btn.getAttribute("title")).toBe("Pin");
+        expect(btn.hasAttribute("title")).toBe(false);
         expect(btn.getAttribute("aria-pressed")).toBe(String(pressed));
         const glyph = btn.querySelector(".material-symbols-outlined");
         expect(glyph.classList.contains("fill-1")).toBe(pressed);
