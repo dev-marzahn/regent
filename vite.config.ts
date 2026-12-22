@@ -416,6 +416,7 @@ export default defineConfig({
       "!/tests/unit/claude-code-golden.test.js",
       "!/tests/unit/kotlin-providers.test.js",
       "!/tests/unit/model-pattern-matching.test.js",
+      "!/tests/unit/next-config-dev-memory.test.js",
       "!/tests/unit/no-page-analytics.test.js",
       "!/tests/unit/design-lint.test.js",
       "!/tests/unit/design-tokens.test.js",
