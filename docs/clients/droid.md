@@ -24,7 +24,7 @@ Point Factory Droid at Elizabeth's Proxy (`regent`) via custom OpenAI-compatible
 }
 ```
 
-When multiple models are selected, **Connect** writes one entry per model with IDs `custom:regent-0`, `custom:regent-1`, and so on in selection order. Check the first entry afterward: Regent uses the active model's position in your selection to reorder the combined list. If you have other custom models, one of those can come first instead.
+When multiple models are selected, **Connect** writes one entry per model with IDs `custom:regent-0`, `custom:regent-1`, and so on in selection order. The first model you select is the default and comes first in the list. Your own custom models follow Regent's.
 
 **Disconnect** removes only `custom:regent-*` (and legacy `custom:9Router*`) entries from `customModels`, keeping any other custom models intact.
 

@@ -82,7 +82,7 @@ const hasRegentConfig = (config) => {
 const writeConfig = async (config) => {
   const configPath = getConfigPath();
   const content = stringifyTOML(config);
-  await writeConfigFile(configPath, content, "utf-8");
+  await writeConfigFile(configPath, content);
 };
 
 const readProviderEnv = async () => {
@@ -123,7 +123,7 @@ const writeProviderEnv = async (env) => {
     content += `${key}=${dotenvString(value, key)}\n`;
   }
 
-  await writeConfigFile(envPath, content, "utf-8");
+  await writeConfigFile(envPath, content);
 };
 
 export async function GET() {

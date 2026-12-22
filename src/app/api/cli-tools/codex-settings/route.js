@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { codexCurrent } from "../currentSummary.js";
+import { recogniseSetup, removeSlot, trackSlots } from "../ownedSlots.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -36,15 +37,38 @@ const setNestedSection = (obj, dottedKey, value) => {
   cur[keys[keys.length - 1]] = value;
 };
 
-// Delete a nested key from a flat dotted path
-const deleteNestedSection = (obj, dottedKey) => {
-  const keys = dottedKey.split(".");
-  let cur = obj;
-  for (let i = 0; i < keys.length - 1; i++) {
-    cur = cur?.[keys[i]];
-    if (cur == null) return;
+const hasOnlyModel = (role) => Object.keys(role ?? {}).join() === "model";
+const CONFIG_SLOTS = [
+  { path: ["model"], goesWith: "address" },
+  { path: ["agents", "default_subagent_model"], goesWith: "address" },
+  { path: ["agents", "subagent"], goesWith: "address", couldBeRegents: hasOnlyModel },
+];
+const AUTH_SLOTS = [
+  { path: ["OPENAI_API_KEY"], goesWith: "key" },
+  { path: ["auth_mode"], goesWith: "key", couldBeRegents: (mode) => mode === "apikey" },
+];
+
+const trackConfig = (config) =>
+  trackSlots({
+    file: getCodexConfigPath(),
+    config,
+    slots: CONFIG_SLOTS,
+    connection: { address: PROVIDER_KEYS.includes(config.model_provider) },
+  });
+
+const removeLegacyAuthKey = async (request) => {
+  const file = getCodexAuthPath();
+  let auth;
+  try {
+    auth = JSON.parse(await fs.readFile(file, "utf-8"));
+  } catch {
+    return;
   }
-  delete cur[keys[keys.length - 1]];
+  const connection = await recogniseSetup({ key: auth?.OPENAI_API_KEY }, request);
+  const removed = trackSlots({ file, config: auth, slots: AUTH_SLOTS, connection }).removeOwned();
+  if (removed.length === 0) return;
+  if (Object.keys(auth).length === 0) await removeConfigFile(file);
+  else await writeConfigFile(file, JSON.stringify(auth, null, 2));
 };
 
 // Check if codex CLI is installed (via which/where or config file exists)
@@ -103,7 +127,7 @@ const migrateLegacyProfiles = async (codexDir) => {
         try {
           const content = await fs.readFile(file, "utf-8");
           if (legacyLine.test(content)) {
-            await writeConfigFile(file, content.replace(legacyLine, `$1"${PROVIDER_KEY}"`), "utf-8");
+            await writeConfigFile(file, content.replace(legacyLine, `$1"${PROVIDER_KEY}"`));
           }
         } catch { /* unreadable profile — leave it */ }
       }),
@@ -159,6 +183,8 @@ export async function POST(request) {
       const existingConfig = await fs.readFile(configPath, "utf-8");
       parsed = parsedToWritable(parseTOML(existingConfig));
     } catch { /* No existing config */ }
+    const tracked = trackConfig(parsed);
+    tracked.removeOwned();
 
     // Update only our provider fields (api_key goes to auth.json, not config.toml)
     parsed.model = model;
@@ -168,7 +194,7 @@ export async function POST(request) {
     // Ensure /v1 suffix is added only once
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     // Custom providers ignore auth.json - the key must travel as a static header
-    deleteNestedSection(parsed, `model_providers.${LEGACY_PROVIDER_KEY}`);
+    removeSlot(parsed, ["model_providers", LEGACY_PROVIDER_KEY]);
     setNestedSection(parsed, `model_providers.${PROVIDER_KEY}`, {
       name: DISPLAY_NAME,
       base_url: normalizedBaseUrl,
@@ -177,12 +203,11 @@ export async function POST(request) {
     });
 
     // Subagent model is a scalar under [agents]; agents.<role> now means a custom role
-    deleteNestedSection(parsed, "agents.subagent");
     setNestedSection(parsed, "agents.default_subagent_model", subagentModel || model);
 
     // Write merged config
     const configContent = stringifyTOML(parsed);
-    await writeConfigFile(configPath, configContent);
+    await writeConfigFile(configPath, configContent, { owned: tracked.claimWritten() });
     await migrateLegacyProfiles(codexDir);
 
     return NextResponse.json({
@@ -197,9 +222,10 @@ export async function POST(request) {
 }
 
 // DELETE - Remove our provider settings only (keep other settings)
-export async function DELETE() {
+export async function DELETE(request) {
   try {
     const configPath = getCodexConfigPath();
+    await removeLegacyAuthKey(request);
 
     // Read and parse existing config
     let parsed = {};
@@ -216,38 +242,16 @@ export async function DELETE() {
       throw error;
     }
 
-    // Remove root fields only if they point to us (current or legacy key)
-    if (PROVIDER_KEYS.includes(parsed.model_provider)) {
-      delete parsed.model;
-      delete parsed.model_provider;
-    }
+    const connectedContent = stringifyTOML(parsed);
+    trackConfig(parsed).removeOwned();
+    if (PROVIDER_KEYS.includes(parsed.model_provider)) delete parsed.model_provider;
 
     // Remove both the current and the legacy provider sections
-    for (const key of PROVIDER_KEYS) deleteNestedSection(parsed, `model_providers.${key}`);
-
-    // Remove subagent configuration (both the current key and the legacy role form)
-    deleteNestedSection(parsed, "agents.default_subagent_model");
-    deleteNestedSection(parsed, "agents.subagent");
+    for (const key of PROVIDER_KEYS) removeSlot(parsed, ["model_providers", key]);
 
     // Write updated config
     const configContent = stringifyTOML(parsed);
-    await writeConfigFile(configPath, configContent);
-
-    // Remove OPENAI_API_KEY from auth.json
-    const authPath = getCodexAuthPath();
-    try {
-      const existingAuth = await fs.readFile(authPath, "utf-8");
-      const authData = JSON.parse(existingAuth);
-      delete authData.OPENAI_API_KEY;
-      delete authData.auth_mode;
-
-      // Write back or delete if empty
-      if (Object.keys(authData).length === 0) {
-        await removeConfigFile(authPath);
-      } else {
-        await writeConfigFile(authPath, JSON.stringify(authData, null, 2));
-      }
-    } catch { /* No auth file */ }
+    if (configContent !== connectedContent) await writeConfigFile(configPath, configContent);
 
     return NextResponse.json({
       success: true,

@@ -77,7 +77,7 @@ describe("Claude Code compaction model settings", () => {
 
   it("removes only the compaction header on reset", async () => {
     await post({ compactModel: "openai/a" });
-    expect((await DELETE()).status).toBe(200);
+    expect((await DELETE(new Request("http://localhost/"))).status).toBe(200);
     const settings = await readSettings();
     expect(settings.env).toEqual({ ANTHROPIC_CUSTOM_HEADERS: USER_HEADER, CLAUDE_CODE_GATEWAY_HINT_HEADERS: "0" });
     expect(settings.precomputeCompactionEnabled).toBe(true);

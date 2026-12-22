@@ -3,7 +3,6 @@
 // conversation's requests, and the system prompt is only cached if a block carries
 // a cache_control marker: a string system used to get none.
 import { describe, it, expect } from "vite-plus/test";
-import "./registerAll.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 

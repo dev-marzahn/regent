@@ -261,7 +261,8 @@ export function Notifications() {
                 Send test email
               </Button>
               <span className="text-[12px] text-text-muted">
-                Passwords and keys are never shown again and are left out of backups.
+                Passwords and keys are never shown again. A full backup includes them; the JSON
+                export doesn&apos;t.
               </span>
             </div>
             {state.lastTest && (

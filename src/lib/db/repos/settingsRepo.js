@@ -1,6 +1,8 @@
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { openRow, sealRow } from "../helpers/credentialsSeal.js";
+import { NOTIFY_SECRET_KEYS } from "@/lib/notify/config.js";
+import { UPDATE_STATE_KEYS } from "@/lib/updates/webhook.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -154,13 +156,10 @@ export async function updateSettings(updates) {
   return mergeWithDefaults(next);
 }
 
-// Server-managed update-hook state (the URL embeds a deploy token). Kept out of
-// backups and kept across restores; mirrors UPDATE_STATE_KEYS in lib/updates/webhook.js.
-// Email delivery secrets (lib/notify/config.js NOTIFY_SECRET_KEYS) are left out too.
-export const NON_EXPORTED_SETTING_KEYS = ["updateWebhookUrl", "updateWebhookToken", "updateWebhookLastVersion", "updateWebhookLastResult", "notifySmtpPassword", "notifyResendKey", "notifyLastTest"];
+export const SETTING_KEYS_LEFT_OUT_OF_JSON_EXPORT = [...UPDATE_STATE_KEYS, ...NOTIFY_SECRET_KEYS, "notifyLastTest"];
 
 export async function exportSettings() {
   const raw = await readRaw();
-  for (const k of NON_EXPORTED_SETTING_KEYS) delete raw[k];
+  for (const k of SETTING_KEYS_LEFT_OUT_OF_JSON_EXPORT) delete raw[k];
   return raw;
 }

@@ -86,17 +86,20 @@ afterEach(() => {
 });
 
 describe("backup archive create and restore", () => {
-  it("restores providers, keys, combos, budgets, settings and usage into an empty instance with 0600 permissions", async () => {
+  it("restores providers, keys, combos, budgets, settings, the redeploy hook, email secrets and usage into an empty instance with 0600 permissions", async () => {
     const sourceDir = makeTempDir("regent-bak-src-");
     const targetDir = makeTempDir("regent-bak-dst-");
     const outDir = makeTempDir("regent-bak-out-");
     const archivePath = path.join(outDir, "backup.tar.gz");
 
     const src = await bootIn(sourceDir);
-    await src.db.updateSettings({
-      requireLogin: true,
+    const hookAndEmailSecrets = {
+      updateWebhookUrl: "https://deploy.example.com/hook?token=FAKE-hook-01",
+      updateWebhookToken: "FAKE-hook-bearer-01",
       notifySmtpPassword: "FAKE-smtp-secret-value-01",
-    });
+      notifyResendKey: "re_FAKE_resend_01",
+    };
+    await src.db.updateSettings({ requireLogin: true, ...hookAndEmailSecrets });
     const conn1 = await src.db.createProviderConnection({
       provider: "openai",
       authType: "apikey",
@@ -175,7 +178,7 @@ describe("backup archive create and restore", () => {
     expect(restoredExport.combos.map((c) => c.id)).toEqual([combo1.id]);
     expect(restoredExport.combos).toEqual(sourceExport.combos);
     const restoredSettings = await reopened.db.getSettings();
-    expect(restoredSettings.notifySmtpPassword).toBe("FAKE-smtp-secret-value-01");
+    expect(restoredSettings).toMatchObject(hookAndEmailSecrets);
     expect(restoredBudgets).toEqual(sourceBudgets);
     expect(restoredUsage).toEqual(sourceUsage);
     expect(restoredDaily).toEqual(sourceDaily);

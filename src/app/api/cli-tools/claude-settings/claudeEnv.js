@@ -1,6 +1,4 @@
-// Every env key the Claude Code card can write into ~/.claude/settings.json; Reset removes
-// exactly these (tests/unit/claude-settings-reset-keys.test.js keeps the list complete).
-export const RESET_ENV_KEYS = [
+export const REGENT_ENV_KEYS = [
   "ANTHROPIC_BASE_URL",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_MODEL",

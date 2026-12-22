@@ -3,7 +3,7 @@
 ## Upgrading
 
 1. **Read the [GitHub release notes](https://github.com/dev-marzahn/regent/releases)** for the target version and each intervening release. Check **Upgrade notes** for manual steps.
-2. **Back up.** Use **Settings → Backup → Download full backup** or the [local CLI](../cli/README.md#backup-and-restore). Keep the archive private: it can contain both encrypted secrets and their keys.
+2. **Back up.** Use **Settings → Backup → Download full backup** or the [local CLI](../cli/README.md#backup-and-restore). Keep the archive private: it holds your encrypted secrets, including the redeploy hook URL and token, SMTP password and Resend key, and can hold the keys that decrypt them. What a JSON export leaves out is under [Security](SECURITY.md#what-is-not-encrypted-at-rest).
 3. **Update.** [Replace the Docker container](../DOCKER.md#image-tags-and-updates) or [reinstall the CLI](#cli-and-tray).
 4. **Check.** Open the dashboard, look at **Providers** and **Usage** in the sidebar, and send one test request.
 
@@ -63,7 +63,7 @@ If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy
 
 ### Rules for the hook
 
-- **Full backups include the saved hook URL and token.** The [JSON export](SECURITY.md#what-is-not-encrypted-at-rest) omits them. After saving, check the host in the dashboard; keep the full URL and token in a secret manager.
+- After saving, the dashboard shows only the hook's host. Keep the full URL and token in a secret manager.
 - It must be `https`. Plain `http` is accepted only for local network addresses (private IPs, `localhost`, `*.localhost`, `*.local`, `*.lan`, `*.internal`, `*.home.arpa`, single-label hostnames).
 - Redirects are not followed.
 

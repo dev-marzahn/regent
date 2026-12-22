@@ -23,6 +23,8 @@ const {
   hasProviderPrefix,
   prefixModel,
 } = require("../utils/brand");
+const { currentDataDir } = require("../utils/appDir");
+const { saveOwned } = require("../utils/ownedValues");
 
 const home = () => os.homedir();
 const v1 = (baseUrl) => (baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`);
@@ -60,8 +62,13 @@ function writeFile(file, content) {
     fs.copyFileSync(file, backup);
     fs.chmodSync(backup, SECRET_MODE);
   }
+  writeRegentValues(file, content);
+}
+
+function writeRegentValues(file, content) {
   fs.writeFileSync(file, content, { mode: SECRET_MODE });
   fs.chmodSync(file, SECRET_MODE); // mode above only applies when creating
+  saveOwned(currentDataDir(), file, {});
 }
 
 const writeJson = (file, data) => writeFile(file, JSON.stringify(data, null, 2));
@@ -135,7 +142,7 @@ function migrateCodexProfiles(dir) {
     try {
       const text = fs.readFileSync(file, "utf8");
       if (!legacyLine.test(text)) continue;
-      fs.writeFileSync(file, text.replace(legacyLine, `$1"${PROVIDER_KEY}"`));
+      writeRegentValues(file, text.replace(legacyLine, `$1"${PROVIDER_KEY}"`));
       changed.push(file);
     } catch { /* unreadable profile — leave it */ }
   }

@@ -148,7 +148,8 @@ export function Updates() {
                     Save
                   </Button>
                   <span className="text-[12px] text-text-muted">
-                    Stored as secrets: never shown again and left out of backups.
+                    The URL and token are never shown again. A full backup includes them; the JSON
+                    export doesn&apos;t.
                   </span>
                 </div>
               </div>

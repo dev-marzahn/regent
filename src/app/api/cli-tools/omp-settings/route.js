@@ -3,9 +3,11 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
 import { ompCurrent } from "../currentSummary.js";
-import { DISPLAY_NAME, PROVIDER_KEY, PROVIDER_KEYS } from "@/shared/constants/brand.js";
+import { DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
-import { yamlString, configErrorStatus } from "../configText.js";
+import { configErrorStatus } from "../configText.js";
+import { removeRegentCredential, setRegentCredential } from "./ompAgentDb.js";
+import { holdsRegentFields, removeRegentProvider, setRegentProvider } from "./ompModelsYml.js";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
@@ -16,10 +18,6 @@ const { writeConfigFile, removeConfigFile } = configWriter("omp");
 
 const execAsync = promisify(exec);
 
-const PROVIDER_ID = PROVIDER_KEY;
-// Matches our provider block under either the current or the legacy key
-const providerBlockRegex = () =>
-  new RegExp(`\\s*(?:${PROVIDER_KEYS.join("|")}):[\\s\\S]*?(?=\\n\\s*\\w+:|$)`, "g");
 const getOmpDir = () => path.join(os.homedir(), ".omp", "agent");
 const getOmpDbPath = () => path.join(getOmpDir(), "agent.db");
 const getOmpModelsYmlPath = () => path.join(getOmpDir(), "models.yml");
@@ -48,29 +46,25 @@ const checkOmpInstalled = async () => {
 const readModelsYml = async () => {
   try {
     return await fs.readFile(getOmpModelsYmlPath(), "utf-8");
-  } catch {
-    return "";
+  } catch (error) {
+    if (error.code === "ENOENT") return "";
+    throw error;
   }
 };
 
-const hasRegentInYml = (content) => {
-  if (!content) return false;
-  return PROVIDER_KEYS.some((k) => content.includes(`${k}:`)) || content.includes("localhost:20128");
+const cleanModelsYml = async () => {
+  const current = await readModelsYml();
+  const cleaned = removeRegentProvider(current);
+  if (cleaned === current) return;
+  if (cleaned.trim()) await writeConfigFile(getOmpModelsYmlPath(), cleaned);
+  else await removeConfigFile(getOmpModelsYmlPath());
 };
 
-// Build our standard provider block for models.yml
-const buildOmpProviderYaml = (baseUrl, apiKey) => {
-  const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-  const key = apiKey || "";
-  return `  ${PROVIDER_ID}:
-    baseUrl: ${yamlString(normalizedBaseUrl, "Base URL")}
-    apiKey: ${yamlString(key, "API key")}
-    api: openai-completions
-    authHeader: true
-    disableStrictTools: true
-    discovery:
-      type: proxy`;
-};
+const errorResponse = (...errors) =>
+  NextResponse.json(
+    { error: { message: errors.map((error) => error.message).join(". ") } },
+    { status: Math.max(...errors.map(configErrorStatus)) },
+  );
 
 export async function GET() {
   try {
@@ -84,7 +78,7 @@ export async function GET() {
     }
 
     const ymlContent = await readModelsYml();
-    const hasRegent = hasRegentInYml(ymlContent);
+    const hasRegent = holdsRegentFields(ymlContent);
 
     return NextResponse.json({
       installed: true,
@@ -93,7 +87,7 @@ export async function GET() {
       configPath: getOmpModelsYmlPath(),
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: configErrorStatus(err) });
+    return errorResponse(err);
   }
 }
 
@@ -113,78 +107,34 @@ export async function POST(request) {
 
     const resolvedKey = await resolveCliApiKey(apiKey);
 
+    const updated = setRegentProvider(await readModelsYml(), {
+      baseUrl: baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`,
+      apiKey: resolvedKey,
+    });
     await fs.mkdir(getOmpDir(), { recursive: true });
-
-    let ymlContent = await readModelsYml();
-    const providerBlock = buildOmpProviderYaml(baseUrl, resolvedKey);
-
-    // Remove an existing provider block (current or legacy key) if present
-    ymlContent = ymlContent.replace(providerBlockRegex(), "");
-
-    if (!ymlContent.trim()) {
-      ymlContent = `providers:\n${providerBlock}\n`;
-    } else if (ymlContent.includes("providers:")) {
-      ymlContent = ymlContent.replace(/^providers:/m, () => `providers:\n${providerBlock}`);
-    } else {
-      ymlContent = `${ymlContent.trim()}\n\nproviders:\n${providerBlock}\n`;
-    }
-
-    await writeConfigFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
-
-    // Best-effort update to agent.db if better-sqlite3 or node:sqlite is present
-    try {
-      let Database;
-      try {
-        const mod = await import("better-sqlite3");
-        Database = mod.default || mod;
-      } catch {
-        // fallback ignored
-      }
-      if (Database) {
-        const dbPath = getOmpDbPath();
-        const db = new Database(dbPath);
-        for (const key of PROVIDER_KEYS) db.prepare("DELETE FROM auth_credentials WHERE provider = ?").run(key);
-        db.prepare(
-          "INSERT INTO auth_credentials (provider, credential_type, data, disabled_cause, identity_key, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, ?, ?)"
-        ).run(
-          PROVIDER_ID,
-          "api_key",
-          JSON.stringify({ apiKey: resolvedKey, baseUrl }),
-          Math.floor(Date.now() / 1000),
-          Math.floor(Date.now() / 1000)
-        );
-        db.close();
-      }
-    } catch {
-      // Non-critical: models.yml is primary
-    }
+    await writeConfigFile(getOmpModelsYmlPath(), updated);
+    await setRegentCredential(getOmpDbPath(), { apiKey: resolvedKey, baseUrl });
 
     return NextResponse.json({
       success: true,
-      message: `Oh My Pi settings applied! Run 'omp' and all ${DISPLAY_NAME} models appear under ${PROVIDER_ID} in /model.`,
+      message: `Oh My Pi settings applied! Run 'omp' and all ${DISPLAY_NAME} models appear under ${PROVIDER_KEY} in /model.`,
       configPath: getOmpModelsYmlPath(),
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: configErrorStatus(err) });
+    return errorResponse(err);
   }
 }
 
 export async function DELETE() {
-  try {
-    let ymlContent = await readModelsYml();
-    ymlContent = ymlContent.replace(providerBlockRegex(), "");
+  const cleanups = await Promise.allSettled([
+    cleanModelsYml(),
+    removeRegentCredential(getOmpDbPath()),
+  ]);
+  const failures = cleanups.flatMap(({ reason }) => reason ?? []);
+  if (failures.length) return errorResponse(...failures);
 
-    if (ymlContent.trim() === "providers:") {
-      await removeConfigFile(getOmpModelsYmlPath());
-    } else {
-      await writeConfigFile(getOmpModelsYmlPath(), ymlContent, "utf-8");
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: `${DISPLAY_NAME} removed from Oh My Pi`,
-    });
-  } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: configErrorStatus(err) });
-  }
+  return NextResponse.json({
+    success: true,
+    message: `${DISPLAY_NAME} removed from Oh My Pi`,
+  });
 }

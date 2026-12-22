@@ -30,8 +30,10 @@ Point Kilo Code (CLI and VS Code extension) at Elizabeth's Proxy (`regent`) as a
 }
 ```
 
-**Disconnect** removes `"openai-compatible"` (and any legacy `regent`/`9router` keys) from `~/.local/share/kilo/auth.json`, and deletes `kilocode.customProvider` and `kilocode.defaultModel` from VS Code's `settings.json`.
+**Disconnect** removes the values above from `"openai-compatible"` in `~/.local/share/kilo/auth.json` and from `kilocode.customProvider` and `kilocode.defaultModel` in VS Code's `settings.json`, [where they are Regent's](README.md#what-disconnect-removes). It drops an entry with nothing of yours left in it, and any legacy `regent` or `9router` entry in `auth.json`.
 
 ## Known limits
 
-- If VS Code's `settings.json` is not valid JSONC or is not writable, **Connect** skips updating VS Code and only writes `~/.local/share/kilo/auth.json`.
+- **Connect** and **Disconnect** rewrite VS Code's `settings.json` as plain JSON. This drops comments and can drop settings near a syntax error, so copy the file yourself before **Connect**. Regent's [backup](README.md#backups) holds only the version before the last write, so a later **Update** or **Disconnect** can overwrite the original.
+- If VS Code's `settings.json` can't be read or doesn't hold a JSON object, **Connect** and **Disconnect** skip it without an error. Check it for `kilocode.customProvider` after **Disconnect** and remove that entry by hand, because it can hold the API key.
+- If VS Code's `settings.json` can't be written, **Connect** skips it and only writes `~/.local/share/kilo/auth.json`. **Disconnect** reports an error: remove `kilocode.customProvider` by hand, because it holds the API key.
