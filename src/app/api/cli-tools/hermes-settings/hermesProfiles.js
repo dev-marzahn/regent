@@ -10,7 +10,8 @@
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
-import { parseModelBlock, parseDelegationBlock, parseAuxRoles, hasRegentConfig } from "./hermesYaml.js";
+import { readServerIdentity } from "../ownedValues.js";
+import { readHermesHome, readText } from "./hermesOwned.js";
 
 // Profile names become directory names and command aliases — keep them inert.
 export const PROFILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -67,28 +68,27 @@ export const isProfileHome = async (dir) => {
   return false;
 };
 
-const readText = async (file) => {
-  try {
-    return await fs.readFile(file, "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  }
-};
-
 // `display_name` in profile.yaml — presentation only, the canonical id stays the directory name.
 const parseDisplayName = (yaml) => {
   const m = yaml.match(/^display_name:[ \t]*["']?([^"'\r\n]+)["']?/m);
   return m ? m[1].trim() : null;
 };
 
-const buildEntry = async (name, dir, isDefault) => {
-  const configPath = path.join(dir, "config.yaml");
-  const yaml = await readText(configPath);
-  const model = parseModelBlock(yaml);
-  const delegation = parseDelegationBlock(yaml);
-  const auxiliary = parseAuxRoles(yaml);
-  const displayName = parseDisplayName(await readText(path.join(dir, "profile.yaml")));
+const readProfileState = async (home, identity) => {
+  try {
+    const { config, hasRegent } = await readHermesHome(home, identity);
+    const displayName = parseDisplayName(await readText(path.join(home.dir, "profile.yaml")));
+    return { model: config.settings.model, hasRegent, displayName };
+  } catch (error) {
+    if (!error.code) throw error;
+    console.warn(`Could not read the Hermes profile "${home.name}" (${error.code})`);
+    return { model: null, hasRegent: false, displayName: null };
+  }
+};
+
+const buildEntry = async (home, identity) => {
+  const { name, dir, isDefault } = home;
+  const { model, hasRegent, displayName } = await readProfileState(home, identity);
   return {
     name,
     dir,
@@ -99,27 +99,21 @@ const buildEntry = async (name, dir, isDefault) => {
     alias: isDefault ? null : name,
     model: model?.default || null,
     baseUrl: model?.base_url || null,
-    // Local-endpoint detection only (same rule as the settings GET) — a tunnel endpoint
-    // reports false here and shows up as "other" in the UI, exactly like the default profile.
-    hasRegent: hasRegentConfig(model) || hasRegentConfig(delegation) || Object.values(auxiliary).some(hasRegentConfig),
+    hasRegent,
   };
 };
 
-/**
- * List every Hermes profile on this machine: the default home plus each recognised
- * directory under profiles/. Never throws for a missing install — returns just [default].
- */
-export const listProfiles = async (root) => {
-  const base = getHermesRoot(root);
-  const entries = [await buildEntry("default", base, true)];
-
-  let dirents = [];
+const readProfileDirents = async (root) => {
   try {
-    dirents = await fs.readdir(getProfilesRoot(base), { withFileTypes: true });
+    return await fs.readdir(getProfilesRoot(root), { withFileTypes: true });
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    return entries;
+    return [];
   }
+};
+
+export const listHermesHomes = async (root) => {
+  const dirents = await readProfileDirents(root);
 
   const names = dirents
     .filter((d) => d.isDirectory())
@@ -127,10 +121,21 @@ export const listProfiles = async (root) => {
     .filter((n) => isValidProfileName(n))
     .sort((a, b) => a.localeCompare(b));
 
+  const homes = [resolveHermesHome(null, root)];
   for (const name of names) {
-    const dir = path.join(base, "profiles", name);
-    if (!(await isProfileHome(dir))) continue; // bare dir — Hermes ignores it too
-    entries.push(await buildEntry(name, dir, false));
+    const home = resolveHermesHome(name, root);
+    if (!(await isProfileHome(home.dir))) continue; // bare dir — Hermes ignores it too
+    homes.push(home);
   }
-  return entries;
+  return homes;
+};
+
+/**
+ * List every Hermes profile on this machine: the default home plus each recognised
+ * directory under profiles/. Never throws for a missing install — returns just [default].
+ */
+export const listProfiles = async ({ root, request } = {}) => {
+  const identity = await readServerIdentity(request);
+  const homes = await listHermesHomes(root);
+  return Promise.all(homes.map((home) => buildEntry(home, identity)));
 };
