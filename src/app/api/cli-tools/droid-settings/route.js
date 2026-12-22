@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { droidCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { DISPLAY_NAME, PROVIDER_KEY } from "@/shared/constants/brand.js";
@@ -36,20 +37,6 @@ const checkDroidInstalled = async () => {
     } catch {
       return false;
     }
-  }
-};
-
-// Read current settings.json
-const readSettings = async () => {
-  try {
-    const settingsPath = getDroidSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
   }
 };
 
@@ -91,7 +78,7 @@ export async function GET() {
       });
     }
 
-    const settings = await readSettings();
+    const { config: settings } = await readConfigForStatus(getDroidSettingsPath(), "json");
 
     return NextResponse.json({
       installed: true,
@@ -120,18 +107,9 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
     }
 
-    const droidDir = getDroidDir();
     const settingsPath = getDroidSettingsPath();
-
-    // Ensure directory exists
-    await fs.mkdir(droidDir, { recursive: true });
-
-    // Read existing settings or create new
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch { /* No existing settings */ }
+    const { config: settings } = await readExistingConfig(settingsPath, "json");
+    await fs.mkdir(getDroidDir(), { recursive: true });
 
     const currentModels = settings.customModels ?? [];
     const regentModels = regentModelEntries(modelsArray, { baseUrl, apiKey });
@@ -150,6 +128,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating droid settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to update droid settings" }, { status: 500 });
   }
 }
@@ -159,19 +138,9 @@ export async function DELETE() {
   try {
     const settingsPath = getDroidSettingsPath();
 
-    // Read existing settings
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset",
-        });
-      }
-      throw error;
+    const { exists, config: settings } = await readExistingConfig(settingsPath, "json");
+    if (!exists) {
+      return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
 
     if (hasRegentConfig(settings)) {
@@ -187,6 +156,7 @@ export async function DELETE() {
     });
   } catch (error) {
     console.log("Error resetting droid settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to reset droid settings" }, { status: 500 });
   }
 }

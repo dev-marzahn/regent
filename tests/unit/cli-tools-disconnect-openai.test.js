@@ -235,12 +235,6 @@ describe("Smelt's config file", () => {
     fs.writeFileSync(configFile(), text);
   };
 
-  it("connects when the file holds only null", async () => {
-    writeText("null");
-    await connect(smelt);
-    expect(JSON.parse(fs.readFileSync(configFile(), "utf8"))).toMatchObject({ apiKey: REGENT_KEY });
-  });
-
   it.each([
     ["https://gateway.example.com/v1", true],
     ["http://gateway.example.com/v1", false],

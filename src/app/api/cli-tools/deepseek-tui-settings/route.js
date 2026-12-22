@@ -7,7 +7,8 @@ import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { stringifyTOML } from "confbox";
 import { trackEndpoint, wouldDisconnectRemove } from "../endpointSlots.js";
-import { REGENT_SLOTS, parseExistingToml, parseTomlOrNull, applyRegentConfig } from "./deepseekConfig.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
+import { REGENT_SLOTS, applyRegentConfig } from "./deepseekConfig.js";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
@@ -45,27 +46,18 @@ const checkDeepSeekInstalled = async () => {
     }
 };
 
-const readConfigToml = async () => {
-    try {
-        return await fs.readFile(getDeepSeekConfigPath(), "utf-8");
-    } catch (error) {
-        if (error.code === "ENOENT") return "";
-        throw error;
-    }
-};
-
 export async function GET(request) {
     try {
         const installed = await checkDeepSeekInstalled();
         if (!installed) {
             return NextResponse.json({ installed: false, settings: null, message: "DeepSeek TUI is not installed" });
         }
-        const toml = await readConfigToml();
-        const hasRegent = await wouldDisconnectRemove(deepSeekEndpoint(parseTomlOrNull(toml)), request);
+        const { config, content } = await readConfigForStatus(getDeepSeekConfigPath(), "toml");
+        const hasRegent = await wouldDisconnectRemove(deepSeekEndpoint(config), request);
         return NextResponse.json({
             installed: true,
             hasRegent,
-            current: hasRegent ? deepseekTuiCurrent(toml) : null,
+            current: hasRegent ? deepseekTuiCurrent(content) : null,
             configPath: getDeepSeekConfigPath(),
         });
     } catch (error) {
@@ -81,10 +73,8 @@ export async function POST(request) {
             return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
         }
 
-        const dir = getDeepSeekDir();
-        await fs.mkdir(dir, { recursive: true });
-
-        const existing = parseExistingToml(await readConfigToml());
+        const { config: existing } = await readExistingConfig(getDeepSeekConfigPath(), "toml");
+        await fs.mkdir(getDeepSeekDir(), { recursive: true });
         const tracked = await trackEndpoint(deepSeekEndpoint(existing), request);
         applyRegentConfig(existing, baseUrl, await resolveCliApiKey(apiKey), model);
         await writeConfigFile(getDeepSeekConfigPath(), stringifyTOML(existing), {
@@ -106,13 +96,10 @@ export async function POST(request) {
 export async function DELETE(request) {
     try {
         const configPath = getDeepSeekConfigPath();
-        try {
-            await fs.access(configPath);
-        } catch {
+        const { exists, config: existing } = await readExistingConfig(configPath, "toml");
+        if (!exists) {
             return NextResponse.json({ success: true, message: "No config file to reset" });
         }
-
-        const existing = parseExistingToml(await readConfigToml());
         const tracked = await trackEndpoint(deepSeekEndpoint(existing), request);
         if (tracked.removeOwned().length > 0) {
             await writeConfigFile(configPath, stringifyTOML(existing));

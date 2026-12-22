@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import {
+  parseConfigText,
+  readConfigForStatus,
+  readConfigText,
+  readExistingConfig,
+} from "../existingConfig.js";
 import { codexCurrent } from "../currentSummary.js";
 import { recogniseSetup, removeSlot, trackSlots } from "../ownedSlots.js";
 import toolSetups from "../../../../../cli/src/cli/utils/toolSetups.js";
@@ -9,7 +15,7 @@ import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
-import { parseTOML, stringifyTOML } from "confbox";
+import { stringifyTOML } from "confbox";
 import { DISPLAY_NAME, PROVIDER_KEY, LEGACY_PROVIDER_KEY, PROVIDER_KEYS } from "@/shared/constants/brand.js";
 
 const { CODEX_CONFIG, CODEX_AUTH, disconnectCodexConfig } = toolSetups;
@@ -22,9 +28,6 @@ const execAsync = promisify(exec);
 const getCodexDir = () => path.join(os.homedir(), ".codex");
 const getCodexConfigPath = () => path.join(getCodexDir(), "config.toml");
 const getCodexAuthPath = () => path.join(getCodexDir(), "auth.json");
-
-// Flatten confbox-parsed TOML into a writable object, preserving nested tables
-const parsedToWritable = (obj) => obj ?? {};
 
 // Set a nested key from a flat dotted path, creating intermediate objects as needed
 const setNestedSection = (obj, dottedKey, value) => {
@@ -47,14 +50,8 @@ const trackConfig = (config) =>
     connection: CODEX_CONFIG.connectionIn(config),
   });
 
-const removeLegacyAuthKey = async (request) => {
+const removeLegacyAuthKey = async (auth, request) => {
   const file = getCodexAuthPath();
-  let auth;
-  try {
-    auth = JSON.parse(await fs.readFile(file, "utf-8"));
-  } catch {
-    return;
-  }
   const { slots, setupIn } = CODEX_AUTH;
   const connection = await recogniseSetup(setupIn(auth), request);
   const removed = trackSlots({ file, config: auth, slots, connection }).removeOwned();
@@ -83,18 +80,6 @@ const checkCodexInstalled = async () => {
   }
 };
 
-// Read current config.toml
-const readConfig = async () => {
-  try {
-    const configPath = getCodexConfigPath();
-    const content = await fs.readFile(configPath, "utf-8");
-    return content;
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
-};
-
 // Check if config has our provider settings (current `regent` key or legacy `9router`)
 const hasRegentConfig = (config) => {
   if (!config) return false;
@@ -103,28 +88,33 @@ const hasRegentConfig = (config) => {
   );
 };
 
-// Point `codex -p <name>` profile files (~/.codex/<name>.config.toml) that still use the
-// legacy provider key at the current one — the legacy section is dropped on apply.
-const migrateLegacyProfiles = async (codexDir) => {
-  let files = [];
-  try {
-    files = await fs.readdir(codexDir);
-  } catch { return; }
-  const legacyLine = new RegExp(`^(\\s*model_provider\\s*=\\s*)(["'])${LEGACY_PROVIDER_KEY}\\2`, "m");
-  await Promise.all(
-    files
-      .filter((f) => f.endsWith(".config.toml") && f !== "config.toml")
-      .map(async (f) => {
-        const file = path.join(codexDir, f);
-        try {
-          const content = await fs.readFile(file, "utf-8");
-          if (legacyLine.test(content)) {
-            await writeConfigFile(file, content.replace(legacyLine, `$1"${PROVIDER_KEY}"`));
-          }
-        } catch { /* unreadable profile — leave it */ }
-      }),
+const LEGACY_PROVIDER_LINE = new RegExp(
+  `^(\\s*model_provider\\s*=\\s*)(["'])${LEGACY_PROVIDER_KEY}\\2`,
+  "m",
+);
+
+const readLegacyProfiles = async (codexDir) => {
+  const names = await fs.readdir(codexDir).catch(() => []);
+  const profiles = names
+    .filter((name) => name.endsWith(".config.toml") && name !== "config.toml")
+    .map((name) => path.join(codexDir, name));
+  const found = await Promise.all(
+    profiles.map(async (file) => {
+      const content = (await readConfigText(file)) ?? "";
+      if (!LEGACY_PROVIDER_LINE.test(content)) return [];
+      parseConfigText(file, content, "toml");
+      return [{ file, content }];
+    }),
   );
+  return found.flat();
 };
+
+const migrateLegacyProfiles = (profiles) =>
+  Promise.allSettled(
+    profiles.map(({ file, content }) =>
+      writeConfigFile(file, content.replace(LEGACY_PROVIDER_LINE, `$1"${PROVIDER_KEY}"`)),
+    ),
+  );
 
 // GET - Check codex CLI and read current settings
 export async function GET() {
@@ -139,13 +129,13 @@ export async function GET() {
       });
     }
 
-    const config = await readConfig();
+    const { content } = await readConfigForStatus(getCodexConfigPath(), "toml");
 
     return NextResponse.json({
       installed: true,
-      hasRegent: hasRegentConfig(config),
+      hasRegent: hasRegentConfig(content),
       configPath: getCodexConfigPath(),
-      current: codexCurrent(config),
+      current: codexCurrent(content),
     });
   } catch (error) {
     console.log("Error checking codex settings:", error);
@@ -166,15 +156,9 @@ export async function POST(request) {
     const codexDir = getCodexDir();
     const configPath = getCodexConfigPath();
 
-    // Ensure directory exists
+    const { config: parsed } = await readExistingConfig(configPath, "toml");
+    const legacyProfiles = await readLegacyProfiles(codexDir);
     await fs.mkdir(codexDir, { recursive: true });
-
-    // Read and parse existing config
-    let parsed = {};
-    try {
-      const existingConfig = await fs.readFile(configPath, "utf-8");
-      parsed = parsedToWritable(parseTOML(existingConfig));
-    } catch { /* No existing config */ }
     const tracked = trackConfig(parsed);
     tracked.removeOwned();
 
@@ -200,7 +184,7 @@ export async function POST(request) {
     // Write merged config
     const configContent = stringifyTOML(parsed);
     await writeConfigFile(configPath, configContent, { owned: tracked.claimWritten() });
-    await migrateLegacyProfiles(codexDir);
+    await migrateLegacyProfiles(legacyProfiles);
 
     return NextResponse.json({
       success: true,
@@ -209,6 +193,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating codex settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to update codex settings" }, { status: 500 });
   }
 }
@@ -217,21 +202,13 @@ export async function POST(request) {
 export async function DELETE(request) {
   try {
     const configPath = getCodexConfigPath();
-    await removeLegacyAuthKey(request);
-
-    // Read and parse existing config
-    let parsed = {};
-    try {
-      const existingConfig = await fs.readFile(configPath, "utf-8");
-      parsed = parsedToWritable(parseTOML(existingConfig));
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No config file to reset",
-        });
-      }
-      throw error;
+    const [{ config: auth }, { exists, config: parsed }] = await Promise.all([
+      readExistingConfig(getCodexAuthPath(), "json"),
+      readExistingConfig(configPath, "toml"),
+    ]);
+    await removeLegacyAuthKey(auth, request);
+    if (!exists) {
+      return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
     const connectedContent = stringifyTOML(parsed);
@@ -247,6 +224,7 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting codex settings:", error);
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Failed to reset codex settings" }, { status: 500 });
   }
 }

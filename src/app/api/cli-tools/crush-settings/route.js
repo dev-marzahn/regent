@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { crushCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
@@ -48,15 +49,6 @@ const hasRegentConfig = (settings) => {
   return false;
 };
 
-const readConfig = async () => {
-  try {
-    const content = await fs.readFile(getCrushConfigPath(), "utf-8");
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
-};
-
 export async function GET() {
   try {
     const installed = await checkCrushInstalled();
@@ -68,7 +60,7 @@ export async function GET() {
       });
     }
 
-    const config = await readConfig();
+    const { config } = await readConfigForStatus(getCrushConfigPath(), "json");
 
     return NextResponse.json({
       installed: true,
@@ -96,15 +88,8 @@ export async function POST(request) {
     }
 
     const configPath = getCrushConfigPath();
+    const { config: existing } = await readExistingConfig(configPath, "json");
     await fs.mkdir(getCrushDir(), { recursive: true });
-
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
-    } catch {
-      /* No existing config */
-    }
 
     if (!existing.providers) existing.providers = {};
 
@@ -133,18 +118,15 @@ export async function POST(request) {
       configPath,
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }
 
 export async function DELETE() {
   try {
     const configPath = getCrushConfigPath();
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
-    } catch {
+    const { exists, config: existing } = await readExistingConfig(configPath, "json");
+    if (!exists) {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
@@ -156,6 +138,6 @@ export async function DELETE() {
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} removed from Crush` });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }

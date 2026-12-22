@@ -268,6 +268,11 @@ describe("Oh My Pi settings", () => {
       userProviders: otherConfig,
     },
     {
+      name: "orphans with a comment and a blank line among them before another provider",
+      section: ORPHANS.replace("    api:", "    # mine\n\n    api:") + other,
+      userProviders: otherConfig,
+    },
+    {
       name: "orphans after another provider",
       section: other + ORPHANS,
       userProviders: otherConfig,
@@ -323,7 +328,6 @@ describe("Oh My Pi settings", () => {
   });
 
   const refusedFiles = {
-    "broken YAML": `providers:\n  other: "${OLD_KEY}\n`,
     "a list of providers": "providers:\n  - other\n",
     "an inline Regent entry": `providers: { regent: { apiKey: ${OLD_KEY} } }\n`,
     "orphans that could be the user's own": `providers:\n  other:\n    name: Other\n${ORPHANS}`,
@@ -336,12 +340,41 @@ describe("Oh My Pi settings", () => {
       for (const response of [await connect(), await DELETE()]) {
         expect(response.status).toBe(400);
         const body = await response.text();
-        expect(body).toContain("left as it was");
+        expect(body).toContain(`${modelsYml} was left as it was`);
         expect(body).not.toContain(OLD_KEY);
         expect(read()).toBe(file);
       }
     });
   }
+
+  const unreadableFiles = {
+    "an open quote in the user's provider": `providers:\n  other: "${OLD_KEY}\n`,
+    "an open quote inside the Regent entry": `theme: dark\nproviders:\n  regent:\n    baseUrl: "${BASE_URL}\n    apiKey: "${OLD_KEY}"\n    note: mine\n${other}`,
+    "an open quote in the leftovers of an earlier disconnect": `providers:\n${ORPHANS.replace(`${OLD_KEY}"`, OLD_KEY)}${other}`,
+    "an open list after fields that look like Regent's": `providers:\n  other:\n    name: Other\n${ORPHANS}note: [broken\n`,
+    "a repeated key of the user's": `theme: dark\ntheme: light\nproviders:\n  regent:\n${ORPHANS}`,
+  };
+
+  it.each(Object.entries(unreadableFiles))(
+    "leaves every file alone when models.yml has %s",
+    async (_, file) => {
+      createAgentDb();
+      fs.writeFileSync(modelsYml, file);
+      const agentDir = path.dirname(modelsYml);
+      const everyFile = () =>
+        fs
+          .readdirSync(agentDir)
+          .map((name) => [name, fs.readFileSync(path.join(agentDir, name), "latin1")]);
+      const before = everyFile();
+      for (const act of [connect, DELETE]) {
+        const response = await act();
+        expect(response.status).toBe(409);
+        expect(await response.text()).not.toContain(OLD_KEY);
+        expect(everyFile()).toEqual(before);
+      }
+      expect(await (await GET()).json()).toMatchObject({ installed: true, hasRegent: false });
+    },
+  );
 
   it("connects into an empty inline mapping and refuses a filled one", async () => {
     fs.writeFileSync(modelsYml, "providers: {}\n");

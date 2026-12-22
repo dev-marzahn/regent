@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { forgeCurrent } from "../currentSummary.js";
 import {
   disconnectOpenaiTable,
@@ -15,7 +16,7 @@ import path from "path";
 import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
-import { parseTOML, stringifyTOML } from "confbox";
+import { stringifyTOML } from "confbox";
 
 const { writeConfigFile } = configWriter("forge");
 
@@ -40,14 +41,6 @@ const checkForgeInstalled = async () => {
   }
 };
 
-const readConfig = async () => {
-  try {
-    return await fs.readFile(getForgeConfigPath(), "utf-8");
-  } catch {
-    return null;
-  }
-};
-
 export async function GET(request) {
   try {
     const installed = await checkForgeInstalled();
@@ -59,12 +52,8 @@ export async function GET(request) {
       });
     }
 
-    const content = await readConfig();
-    let config = null;
-    try {
-      if (content) config = parseTOML(content);
-    } catch {}
     const file = getForgeConfigPath();
+    const { config, content } = await readConfigForStatus(file, "toml");
     const hasRegent = await isOpenaiTableConnected({ file, config, content }, request);
 
     return NextResponse.json({
@@ -93,13 +82,8 @@ export async function POST(request) {
     }
 
     const configPath = getForgeConfigPath();
+    const { config: existing } = await readExistingConfig(configPath, "toml");
     await fs.mkdir(getForgeDir(), { recursive: true });
-
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = parseTOML(raw);
-    } catch {}
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
@@ -122,25 +106,22 @@ export async function POST(request) {
       configPath,
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }
 
 export async function DELETE(request) {
   try {
     const configPath = getForgeConfigPath();
-    let setup;
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      setup = { file: configPath, config: parseTOML(raw), content: raw };
-    } catch {
+    const { exists, config, content } = await readExistingConfig(configPath, "toml");
+    if (!exists) {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
-    await disconnectOpenaiTable("forge", setup, request);
+    await disconnectOpenaiTable("forge", { file: configPath, config, content }, request);
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} removed from ForgeCode` });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }

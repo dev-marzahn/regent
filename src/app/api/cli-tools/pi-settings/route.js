@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { piCurrent, piModelCaps } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
@@ -70,16 +71,6 @@ const resolveModelsJsonPath = async () => {
   }
 };
 
-const readConfig = async () => {
-  try {
-    const targetPath = await resolveModelsJsonPath();
-    const content = await fs.readFile(targetPath, "utf-8");
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
-};
-
 export async function GET() {
   try {
     const installed = await checkPiInstalled();
@@ -91,8 +82,8 @@ export async function GET() {
       });
     }
 
-    const config = await readConfig();
     const configPath = await resolveModelsJsonPath();
+    const { config } = await readConfigForStatus(configPath, "json");
 
     return NextResponse.json({
       installed: true,
@@ -121,15 +112,8 @@ export async function POST(request) {
     }
 
     const configPath = await resolveModelsJsonPath();
+    const { config: existing } = await readExistingConfig(configPath, "json");
     await fs.mkdir(path.dirname(configPath), { recursive: true });
-
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
-    } catch {
-      /* No existing config */
-    }
 
     if (!existing.providers) existing.providers = {};
     // Carry over an existing (possibly legacy `9router`) entry's apiKey/api settings
@@ -199,18 +183,15 @@ export async function POST(request) {
       configPath,
     });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }
 
 export async function DELETE() {
   try {
     const configPath = await resolveModelsJsonPath();
-    let existing = {};
-    try {
-      const raw = await fs.readFile(configPath, "utf-8");
-      existing = JSON.parse(raw);
-    } catch {
+    const { exists, config: existing } = await readExistingConfig(configPath, "json");
+    if (!exists) {
       return NextResponse.json({ success: true, message: "No config file to reset" });
     }
 
@@ -222,6 +203,6 @@ export async function DELETE() {
 
     return NextResponse.json({ success: true, message: `${DISPLAY_NAME} removed from Pi` });
   } catch (err) {
-    return NextResponse.json({ error: { message: err.message } }, { status: 500 });
+    return NextResponse.json({ error: { message: err.message } }, { status: err.status ?? 500 });
   }
 }
