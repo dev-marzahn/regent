@@ -6,9 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
 
-const { ComboDetail } = await import(
-  "@/app/(dashboard)/dashboard/combos/workbench/ComboDetail"
-);
+const { ComboDetail } = await import("@/app/(dashboard)/dashboard/combos/workbench/ComboDetail");
 
 const FAILED = "Couldn’t load your accounts, so only the free routers are listed.";
 const FREE_ROUTER = "oc/jev-1.13-free";
