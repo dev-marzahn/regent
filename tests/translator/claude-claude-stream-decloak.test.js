@@ -1,15 +1,8 @@
-// Regression test: claude → claude streaming passthrough must still decloak
-// tool names. translateRequest() cloaks client tool names with CLAUDE_TOOL_SUFFIX
-// for OAuth-cloaked Claude providers (cloakToolsOnOAuth) even when source and
-// target formats match; the same-format fast path in translateResponse() used
-// to return chunks untouched, leaking the suffixed name (e.g. "run_code_ide")
-// to the client, which then rejected the call as an unknown tool.
 import { describe, it, expect } from "vite-plus/test";
 import { translateResponse } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
-import { CLAUDE_TOOL_SUFFIX } from "../../open-sse/config/appConstants.js";
 
-const CLOAKED = "run_code" + CLAUDE_TOOL_SUFFIX;
+const CLOAKED = "run_code_ide";
 
 const toolUseStart = (name) => ({
   type: "content_block_start",
@@ -25,11 +18,12 @@ describe("Claude → Claude streaming passthrough (OAuth tool cloak)", () => {
     expect(out.content_block.name).toBe("run_code");
   });
 
-  it("leaves uncloaked chunks untouched (identity passthrough)", () => {
-    const chunk = toolUseStart("Bash"); // decoy name, not in the map
-    const [out] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, chunk, state);
-    expect(out).toBe(chunk);
+  it("leaves the name of a tool it never renamed", () => {
+    const [out] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, toolUseStart("Bash"), state);
+    expect(out).toEqual(toolUseStart("Bash"));
+  });
 
+  it("hands on a chunk without a tool name as the same object", () => {
     const textChunk = { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi" } };
     const [outText] = translateResponse(FORMATS.CLAUDE, FORMATS.CLAUDE, textChunk, state);
     expect(outText).toBe(textChunk);

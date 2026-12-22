@@ -1,13 +1,97 @@
-@file:OptIn(ExperimentalJsExport::class)
+@file:OptIn(ExperimentalJsCollectionsApi::class, ExperimentalJsExport::class)
 
 package dev.marzahn.regent.providers
 
+import kotlin.js.collections.JsReadonlyMap
+import kotlin.js.collections.toMap
+
 @JsExport
-public external interface NamedBlock {
-  public val name: String
+public external interface ClaudeRequest {
+  public val tools: Array<ClaudeTool>?
+
+  @JsName("tool_choice")
+  public val toolChoice: ClaudeToolChoice?
+  public val messages: Array<ClaudeMessage>?
 }
 
 @JsExport
-@JsName("renameBlock")
-public fun renameJsBlock(block: NamedBlock, name: String): NamedBlock =
-  renameBlock(jsonObjectOf(block), name).toJs().unsafeCast<NamedBlock>()
+public external interface ClaudeTool {
+  public val type: String?
+  public val name: String?
+}
+
+@JsExport
+public external interface ClaudeToolChoice {
+  public val type: String?
+  public val name: String?
+}
+
+@JsExport
+public external interface ClaudeMessage {
+  public val role: String?
+  public val content: Any?
+}
+
+@JsExport
+public external interface ClaudeReply {
+  public val content: Array<ClaudeContentBlock>?
+}
+
+@JsExport
+public external interface ClaudeStreamChunk {
+  public val type: String?
+
+  @JsName("content_block")
+  public val contentBlock: ClaudeContentBlock?
+}
+
+@JsExport
+public external interface ClaudeContentBlock {
+  public val type: String?
+  public val name: String?
+}
+
+@JsExport
+public class RenamedClaudeRequest(
+  public val request: ClaudeRequest,
+  public val originalNames: JsReadonlyMap<String, String>,
+)
+
+@JsExport
+@JsName("renameClaudeTools")
+public fun renameJsClaudeTools(request: ClaudeRequest): RenamedClaudeRequest {
+  if (!isNonEmptyList(request.tools)) {
+    return RenamedClaudeRequest(request, emptyMap<String, String>().asJsReadonlyMapView())
+  }
+  val renamed = renameClaudeTools(jsonObjectOf(request))
+  return RenamedClaudeRequest(
+    request = renamed.request.toJs().unsafeCast<ClaudeRequest>(),
+    originalNames = renamed.originalNames.asJsReadonlyMapView(),
+  )
+}
+
+@JsExport
+@JsName("restoreClaudeToolNames")
+public fun restoreJsClaudeToolNames(
+  reply: ClaudeReply?,
+  originalNames: JsReadonlyMap<String, String>?,
+): ClaudeReply? {
+  if (reply == null || !isNonEmptyList(reply.content)) return reply
+  return restoreClaudeToolNames(jsonObjectOf(reply), originalNames?.toMap().orEmpty())
+    .toJs()
+    .unsafeCast<ClaudeReply>()
+}
+
+@JsExport
+@JsName("restoreClaudeToolNameInChunk")
+public fun restoreJsClaudeToolNameInChunk(
+  chunk: ClaudeStreamChunk?,
+  originalNames: JsReadonlyMap<String, String>?,
+): ClaudeStreamChunk? {
+  if (chunk?.contentBlock?.name == null) return chunk
+  return restoreClaudeToolNameInChunk(jsonObjectOf(chunk), originalNames?.toMap().orEmpty())
+    .toJs()
+    .unsafeCast<ClaudeStreamChunk>()
+}
+
+private fun isNonEmptyList(value: Any?): Boolean = value is Array<*> && value.isNotEmpty()

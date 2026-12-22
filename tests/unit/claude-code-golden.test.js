@@ -50,14 +50,14 @@ import {
   ensureClaudeIdentityPrompt,
   rebuildClaudeUserId,
 } from "../../open-sse/utils/claudeIdentity.js";
-import {
-  cloakClaudeTools,
-  decloakStreamChunk,
-  decloakToolNames,
-} from "../../open-sse/utils/claudeToolCloaking.js";
 import { resolveSessionId } from "../../open-sse/utils/sessionManager.js";
 import { exchangeTokens, getProvider } from "@/lib/oauth/providers/index.js";
 import { generateCodeChallenge } from "@/lib/oauth/utils/pkce.js";
+import {
+  renameClaudeTools,
+  restoreClaudeToolNameInChunk,
+  restoreClaudeToolNames,
+} from "@regent/providers";
 
 const GOLDEN_DIR = join(
   import.meta.dirname,
@@ -178,16 +178,18 @@ const MESSAGE_STEPS = {
 
 const PARTS = {
   "tools-out"({ body }) {
-    const { body: cloaked, toolNameMap } = cloakClaudeTools(JSON.parse(body));
+    const { request, originalNames } = renameClaudeTools(JSON.parse(body));
     return {
-      body: JSON.stringify(cloaked),
-      toolNames: toolNameMap && Object.fromEntries(toolNameMap),
+      body: JSON.stringify(request),
+      toolNames: originalNames.size > 0 ? Object.fromEntries(originalNames) : null,
     };
   },
   "tools-reply": ({ body, toolNames }) =>
-    JSON.stringify(decloakToolNames(JSON.parse(body), toMap(toolNames))),
+    JSON.stringify(restoreClaudeToolNames(JSON.parse(body), toMap(toolNames))),
   "tools-stream": ({ chunks, toolNames }) =>
-    chunks.map((chunk) => JSON.stringify(decloakStreamChunk(JSON.parse(chunk), toMap(toolNames)))),
+    chunks.map((chunk) =>
+      JSON.stringify(restoreClaudeToolNameInChunk(JSON.parse(chunk), toMap(toolNames))),
+    ),
   signature: (input) => SIGNATURE_STEPS[input.step](input),
   identity: (input) => IDENTITY_STEPS[input.step](input),
   messages: (input) => MESSAGE_STEPS[input.step](input),

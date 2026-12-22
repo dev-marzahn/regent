@@ -10,6 +10,10 @@ plugins.withType<NodeJsPlugin> {
   the<NodeJsEnvSpec>().download = false
 }
 
+tasks.withType<AbstractTestTask>().configureEach {
+  inputs.dir("src/commonTest/golden").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 kotlin {
   explicitApi()
 

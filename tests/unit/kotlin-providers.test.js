@@ -1,35 +1,264 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vite-plus/test";
-import { renameBlock } from "@regent/providers";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  renameClaudeTools,
+  restoreClaudeToolNameInChunk,
+  restoreClaudeToolNames,
+} from "@regent/providers";
+import { FORMATS } from "../../open-sse/translator/formats.js";
+import { translateRequest } from "../../open-sse/translator/index.js";
 
-describe("a request block sent through the Kotlin library", () => {
+const ACCESS_TOKEN = "sk-ant-oat01-PLANTED-4f1c";
+
+const nested = (depth) => JSON.parse(`${'{"in":['.repeat(depth)}1${"]}".repeat(depth)}`);
+
+function sentToClaudeCode(request, sourceFormat = FORMATS.CLAUDE) {
+  const model = "claude-opus-5-5";
+  const credentials = { accessToken: ACCESS_TOKEN, connectionId: "c1" };
+  const body = { model, max_tokens: 100, messages: [{ role: "user", content: "hi" }], ...request };
+  return translateRequest(sourceFormat, FORMATS.CLAUDE, model, body, true, credentials, "claude");
+}
+
+describe("a value sent through the Kotlin library", () => {
+  const tools = [{ name: "lookup" }];
+  const throughLibrary = (value) =>
+    JSON.stringify(renameClaudeTools({ tools, value }).request.value);
+
   it("comes back with the exact JSON text JavaScript would write", () => {
     fc.assert(
-      fc.property(fc.dictionary(fc.string({ unit: "binary" }), fc.jsonValue()), (fields) => {
-        const block = { type: "tool_use", name: "before", ...fields };
-        expect(JSON.stringify(renameBlock(block, "after"))).toBe(
-          JSON.stringify({ ...block, name: "after" }),
-        );
+      fc.property(fc.dictionary(fc.string({ unit: "binary" }), fc.jsonValue()), (value) => {
+        expect(throughLibrary(value)).toBe(JSON.stringify(value));
       }),
     );
   });
 
   it.each([
     ["integer-like keys", '{"b":1,"2":2,"1":3,"name":"x"}'],
-    ["numbers", '{"name":"x","n":[-0,1e21,1.50,1e-7,12345678901234567890,1e400]}'],
-    ["text outside ASCII and lone surrogates", '{"name":"x","text":"grüße 🦊 \\ud83d \\u2028"}'],
+    ["numbers", '{"n":[-0,1e21,1.50,1e-7,12345678901234567890,1e400]}'],
+    ["text outside ASCII and lone surrogates", '{"text":"grüße 🦊 \\ud83d \\u2028"}'],
     ["a __proto__ field", '{"name":"x","__proto__":{"admin":true}}'],
-    ["strings that look like other values", '{"name":"x","s":["true","1","null",""]}'],
+    ["strings that look like other values", '{"s":["true","1","null",""]}'],
   ])("keeps %s", (_, json) => {
-    expect(JSON.stringify(renameBlock(JSON.parse(json), "x"))).toBe(
-      JSON.stringify(JSON.parse(json)),
-    );
+    expect(throughLibrary(JSON.parse(json))).toBe(JSON.stringify(JSON.parse(json)));
   });
 
-  it("leaves out undefined fields and doesn't change the block it was given", () => {
-    const block = { name: "before", cache_control: undefined, input: { path: "/tmp" } };
+  it("leaves out undefined fields", () => {
+    const { request } = renameClaudeTools({ tools, system: undefined, model: "m" });
 
-    expect(Object.keys(renameBlock(block, "after"))).toEqual(["name", "input"]);
-    expect(block.name).toBe("before");
+    expect(Object.keys(request)).toEqual(["tools", "model"]);
+  });
+
+  it("may be nested as deep as JavaScript can write it", () => {
+    const deepest = nested(2_000);
+
+    expect(throughLibrary(deepest)).toBe(JSON.stringify(deepest));
+  });
+});
+
+describe("a client's tools on their way to Claude Code", () => {
+  const lookup = { name: "lookup", input_schema: { type: "object" } };
+
+  it("leaves the client's own request as it was", () => {
+    const request = {
+      tools: [lookup],
+      messages: [{ role: "assistant", content: [{ type: "tool_use", name: "lookup" }] }],
+    };
+    const before = structuredClone(request);
+
+    renameClaudeTools(request);
+
+    expect(request).toEqual(before);
+  });
+
+  it("keeps the names an OpenAI client sent when only Claude Code's own tools are used", () => {
+    const tools = [{ type: "function", function: { name: "Bash", parameters: {} } }];
+
+    const sent = sentToClaudeCode({ tools }, FORMATS.OPENAI);
+
+    expect([...sent._toolNameMap]).toEqual([["Bash", "Bash"]]);
+  });
+
+  it.each([undefined, null, "", false, 0])("renames a tool whose type is %j", (type) => {
+    const { request, originalNames } = renameClaudeTools({ tools: [{ ...lookup, type }] });
+
+    expect(request.tools[0].name).toBe("lookup_ide");
+    expect([...originalNames]).toEqual([["lookup_ide", "lookup"]]);
+  });
+
+  it.each([["web_search_20250305"], [true], [1], [{}], [[]]])(
+    "keeps the name of a tool whose type is %j",
+    (type) => {
+      const { request, originalNames } = renameClaudeTools({ tools: [{ ...lookup, type }] });
+
+      expect(request.tools[0].name).toBe("lookup");
+      expect(originalNames.size).toBe(0);
+    },
+  );
+
+  it.each([[undefined], [null], [[]], [{ lookup }], ["lookup"]])(
+    "hands on the same request when its tools are %j",
+    (tools) => {
+      const request = { tools, messages: [{ role: "user", content: "hi" }] };
+
+      expect(renameClaudeTools(request).request).toBe(request);
+    },
+  );
+});
+
+describe("a malformed request for Claude Code", () => {
+  const namesBackAtTheClient = (sent) => {
+    const content_block = { type: "tool_use", id: "t1", name: sent.tools[0].name, input: {} };
+    const chunk = { type: "content_block_start", content_block };
+    return {
+      whole: restoreClaudeToolNames({ content: [content_block] }, sent._toolNameMap).content[0]
+        .name,
+      streamed: restoreClaudeToolNameInChunk(chunk, sent._toolNameMap).content_block.name,
+    };
+  };
+
+  it.each([{ lookup: {} }, "lookup", 5, true])(
+    "goes out with its tools as they came: %j",
+    (tools) => {
+      const sent = sentToClaudeCode({ tools });
+
+      expect(sent.tools).toEqual(tools);
+      expect(sent.messages).toHaveLength(1);
+    },
+  );
+
+  it.each(["hi", { role: "user" }, 5, true])(
+    "goes out with its messages as they came: %j",
+    (messages) => {
+      const sent = sentToClaudeCode({ tools: [{ name: "lookup" }], messages });
+
+      expect(sent.messages).toEqual(messages);
+    },
+  );
+
+  it.each([
+    ["without a name", {}, "undefined_ide", "undefined"],
+    ["named with a number", { name: 5 }, "5_ide", "5"],
+    ["named with null", { name: null }, "null_ide", "null"],
+    ["named with a boolean", { name: true }, "true_ide", "true"],
+    ["named with a list", { name: ["a"] }, '["a"]_ide', '["a"]'],
+    ["with an empty name", { name: "" }, "_ide", ""],
+  ])("goes out with a tool %s", (_, tool, sentName, returnedName) => {
+    const sent = sentToClaudeCode({ tools: [tool] });
+
+    expect(sent.tools[0].name).toBe(sentName);
+    expect(sent.messages).toHaveLength(1);
+    expect(namesBackAtTheClient(sent)).toEqual({ whole: returnedName, streamed: returnedName });
+  });
+
+  it("keeps a tool reference without a name as it came", () => {
+    const reference = { type: "tool_reference" };
+    const result = { type: "tool_result", tool_use_id: "t1", content: [reference] };
+    const messages = [{ role: "user", content: [result] }];
+
+    expect(renameClaudeTools({ tools: [{}], messages }).request.messages).toEqual(messages);
+  });
+});
+
+describe("a reply on its way back to the client", () => {
+  it.each([null, undefined, "text", 5, {}, { content: "text" }, { content: null }])(
+    "passes %j through",
+    (reply) => {
+      expect(restoreClaudeToolNames(reply, null)).toBe(reply);
+      expect(restoreClaudeToolNameInChunk(reply, null)).toBe(reply);
+    },
+  );
+
+  it("keeps a name that is not text", () => {
+    const content_block = { type: "tool_use", name: 5 };
+    const chunk = { type: "content_block_start", content_block };
+
+    expect(restoreClaudeToolNames({ content: [content_block] }, null).content).toEqual([
+      content_block,
+    ]);
+    expect(restoreClaudeToolNameInChunk(chunk, null)).toEqual(chunk);
+  });
+
+  it("restores a name with the names Regent keeps for the request", () => {
+    const { originalNames } = renameClaudeTools({ tools: [{ name: "find" }, { name: "x_ide" }] });
+    const names = new Map(originalNames);
+    const block = { type: "tool_use", id: "t1", name: "x_ide_ide", input: {} };
+
+    expect(restoreClaudeToolNames({ content: [block] }, names).content[0].name).toBe("x_ide");
+    expect(
+      restoreClaudeToolNameInChunk({ type: "content_block_start", content_block: block }, names)
+        .content_block.name,
+    ).toBe("x_ide");
+  });
+});
+
+describe("a token in the library's input", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows up in no error or log", () => {
+    const written = ["log", "info", "warn", "error", "debug"].map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    const errors = [];
+    const token = fc.constant(ACCESS_TOKEN);
+    const { value: anything, block } = fc.letrec((tie) => ({
+      value: fc.oneof(
+        { maxDepth: 6 },
+        token,
+        fc.constant(null),
+        tie("block"),
+        fc.array(tie("value"), { maxLength: 3 }),
+      ),
+      block: fc.record(
+        {
+          type: fc.oneof(
+            token,
+            fc.constantFrom("tool_use", "tool_result", "tool_reference", "tool"),
+          ),
+          name: fc.oneof(token, fc.constant(`${ACCESS_TOKEN}_ide`), tie("value")),
+          tool_name: fc.oneof(token, tie("value")),
+          content: tie("value"),
+        },
+        { requiredKeys: [] },
+      ),
+    }));
+    const blocks = fc.oneof(fc.array(block, { minLength: 1, maxLength: 3 }), anything);
+    const reference = fc.record({ type: fc.constant("tool_reference"), tool_name: token });
+    const toolResult = fc.record({
+      type: fc.constant("tool_result"),
+      content: fc.array(fc.oneof(reference, block), { minLength: 1, maxLength: 3 }),
+    });
+    const message = fc.record({ content: fc.oneof(fc.tuple(toolResult), blocks) });
+    const inputs = fc.record({
+      type: fc.oneof(fc.constant("content_block_start"), token),
+      content_block: fc.oneof(
+        fc.record({ type: fc.constant("tool_use"), name: token }),
+        block,
+        anything,
+      ),
+      tools: fc.oneof(fc.array(fc.record({ name: token }), { minLength: 1, maxLength: 3 }), blocks),
+      tool_choice: fc.oneof(block, anything),
+      messages: fc.oneof(fc.array(message, { minLength: 1, maxLength: 3 }), anything),
+      content: blocks,
+    });
+    const names = fc.constantFrom(null, new Map([[`${ACCESS_TOKEN}_ide`, ACCESS_TOKEN]]));
+
+    fc.assert(
+      fc.property(inputs, names, (input, originalNames) => {
+        for (const call of [
+          renameClaudeTools,
+          restoreClaudeToolNames,
+          restoreClaudeToolNameInChunk,
+        ]) {
+          try {
+            call(input, originalNames);
+          } catch (error) {
+            errors.push(`${error.message}\n${error.stack}`);
+          }
+        }
+      }),
+    );
+
+    expect(errors).toEqual([]);
+    for (const spy of written) expect(spy).not.toHaveBeenCalled();
   });
 });
