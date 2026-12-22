@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { hermesCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
@@ -244,8 +245,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating hermes settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to update hermes settings" }, { status: 500 });
+    return errorResponse(error, "Failed to update hermes settings");
   }
 }
 
@@ -282,7 +282,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting hermes settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to reset hermes settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset hermes settings");
   }
 }

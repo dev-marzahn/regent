@@ -268,6 +268,7 @@ export default defineConfig({
       "!/src/app/api/cli-tools/configFile.js",
       "!/src/app/api/cli-tools/configText.js",
       "!/src/app/api/cli-tools/endpointSlots.js",
+      "!/src/app/api/cli-tools/errorResponse.js",
       "!/src/app/api/cli-tools/existingConfig.js",
       "!/src/app/api/cli-tools/openaiTable.js",
       "!/src/app/api/cli-tools/ownedSlots.js",

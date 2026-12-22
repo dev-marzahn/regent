@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { droidCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
@@ -128,8 +129,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating droid settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to update droid settings" }, { status: 500 });
+    return errorResponse(error, "Failed to update droid settings");
   }
 }
 
@@ -156,7 +156,6 @@ export async function DELETE() {
     });
   } catch (error) {
     console.log("Error resetting droid settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to reset droid settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset droid settings");
   }
 }

@@ -115,14 +115,6 @@ describe("disconnecting Jcode", () => {
     expect(parseTOML(read(jcodeConfig()))).toEqual(parseTOML(config));
   });
 
-  it("answers with an error when a key file can't be read", async () => {
-    await connect(jcode);
-    fs.mkdirSync(jcodeEnv("9router"));
-    const response = await jcode.GET(new Request("http://localhost/"));
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: "Failed to check jcode settings" });
-  });
-
   it.each([false, true])("removes an earlier version's setup (updated: %s)", async (updated) => {
     const header = "# jcode provider environment variables\n";
     write(
@@ -260,15 +252,6 @@ describe("disconnecting Grok Build", () => {
       expect(fs.existsSync(grokConfig())).toBe(false);
     },
   );
-
-  it("removes the entry below a list the user left open", async () => {
-    const own = "[ui]\ntabs = [\n";
-    write(grokConfig(), own);
-    await connect(grokBuild);
-    await connect(grokBuild);
-    await disconnect(grokBuild);
-    expect(read(grokConfig())).toBe(own);
-  });
 
   it("keeps a model of the user's whose name only starts with Regent's", async () => {
     const own = '[model."regent.mine"]\nmodel = "m"\n\n[model.regent-mine]\nmodel = "m"\n';

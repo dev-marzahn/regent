@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { opencodeCurrent } from "../currentSummary.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
@@ -177,8 +178,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error applying opencode settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to apply settings" }, { status: 500 });
+    return errorResponse(error, "Failed to apply settings");
   }
 }
 
@@ -204,8 +204,7 @@ export async function PATCH(request) {
     });
   } catch (error) {
     console.log("Error patching opencode settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to patch settings" }, { status: 500 });
+    return errorResponse(error, "Failed to patch settings");
   }
 }
 
@@ -250,7 +249,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting opencode settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to reset opencode settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset opencode settings");
   }
 }

@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { deepseekTuiCurrent } from "../currentSummary.js";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
@@ -88,8 +89,7 @@ export async function POST(request) {
         });
     } catch (error) {
         console.log("Error updating deepseek-tui settings:", error);
-        if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-        return NextResponse.json({ error: "Failed to update deepseek-tui settings" }, { status: 500 });
+        return errorResponse(error, "Failed to update deepseek-tui settings");
     }
 }
 
@@ -107,7 +107,6 @@ export async function DELETE(request) {
         return NextResponse.json({ success: true, message: `${PROVIDER_NAME} settings removed from DeepSeek TUI config` });
     } catch (error) {
         console.log("Error resetting deepseek-tui settings:", error);
-        if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-        return NextResponse.json({ error: "Failed to reset deepseek-tui settings" }, { status: 500 });
+        return errorResponse(error, "Failed to reset deepseek-tui settings");
     }
 }

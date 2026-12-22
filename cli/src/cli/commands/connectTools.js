@@ -31,7 +31,7 @@ const { recogniseSetup, removeSlot, trackSlots } = require("../utils/ownedSlots"
 const { claimWritten, saveOwned } = require("../utils/ownedValues");
 const toolSetups = require("../utils/toolSetups");
 const { vscodeUserDir } = require("../utils/vscodePaths");
-const { decodeVscodeSettings, editVscodeSettings, parseVscodeSettings } = require("../utils/vscodeSettings");
+const { decodeVscodeSettings, parseVscodeSettings } = require("../utils/vscodeSettings");
 
 const home = () => os.homedir();
 const v1 = (baseUrl) => (baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`);
@@ -446,21 +446,18 @@ function resetKiloVscode(server) {
   const file = vscodeSettingsPath();
   if (!fs.existsSync(file)) return [];
   const bytes = fs.readFileSync(file);
-  const regentsKeys = toolSetups.KILO_VSCODE.slots.map(({ path: [key] }) => key);
   let text;
   let settings;
   try {
     text = decodeVscodeSettings(bytes);
     settings = parseVscodeSettings(text);
   } catch (cause) {
-    if (!regentsKeys.some((key) => bytes.includes(key))) return [];
+    if (!toolSetups.KILO_VSCODE_KEYS.some((key) => bytes.includes(key))) return [];
     throw new Error(`Cannot parse ${file}, which may still hold ${DISPLAY_NAME} settings`, { cause });
   }
   const removed = trackSetup(file, settings, toolSetups.KILO_VSCODE, server).removeOwned();
   if (removed.length === 0) return [];
-  const set = Object.fromEntries(Object.entries(settings).filter(([key]) => regentsKeys.includes(key)));
-  const remove = regentsKeys.filter((key) => !(key in settings));
-  rewriteFile(file, editVscodeSettings(text, { set, remove }));
+  rewriteFile(file, toolSetups.editKiloVscode(text, settings));
   return [file];
 }
 

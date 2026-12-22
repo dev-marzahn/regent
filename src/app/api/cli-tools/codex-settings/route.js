@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import {
   parseConfigText,
   readConfigForStatus,
@@ -193,8 +194,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating codex settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to update codex settings" }, { status: 500 });
+    return errorResponse(error, "Failed to update codex settings");
   }
 }
 
@@ -224,7 +224,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting codex settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: "Failed to reset codex settings" }, { status: 500 });
+    return errorResponse(error, "Failed to reset codex settings");
   }
 }

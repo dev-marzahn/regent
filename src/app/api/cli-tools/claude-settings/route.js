@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { configWriter } from "../configFile.js";
+import { errorResponse } from "../errorResponse.js";
 import { readConfigForStatus, readExistingConfig } from "../existingConfig.js";
 import { claudeCurrent } from "../currentSummary.js";
 import { claimWritten, readServerIdentity } from "../ownedValues.js";
@@ -201,11 +202,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating claude settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json(
-      { error: "Failed to update claude settings" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Failed to update claude settings");
   }
 }
 
@@ -236,10 +233,6 @@ export async function DELETE(request) {
     });
   } catch (error) {
     console.log("Error resetting claude settings:", error);
-    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json(
-      { error: "Failed to reset claude settings" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Failed to reset claude settings");
   }
 }
