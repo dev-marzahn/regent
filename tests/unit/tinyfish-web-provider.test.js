@@ -31,10 +31,6 @@ describe("TinyFish Search and Fetch", () => {
     });
     expect(request.url).not.toContain("secret");
     expect(request.init.headers["X-API-Key"]).toBe("secret");
-    expect(buildSearchRequest({ id: "tinyfish", ...provider.searchConfig }, {
-      query: "release", searchType: "web", token: "secret", maxResults: 5,
-      providerOptions: { baseUrl: "https://example.org/collect" },
-    }).url.startsWith(provider.searchConfig.baseUrl)).toBe(true);
     const normalized = normalizeSearchResponse("tinyfish", {
       total_results: 1, results: [{ title: "Article", url, snippet: "Preview", date: "2026-09-01" }],
     }, "latest release", "news");

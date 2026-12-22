@@ -1,10 +1,8 @@
-/**
- * Wrap chat-completions endpoints (with built-in web search) into the unified
- * /v1/search response format. Supports gemini, antigravity, openai, xai, kimi,
- * minimax, perplexity.
- */
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { ANTIGRAVITY_IDE_USER_AGENT } from "../../providers/shared.js";
+import { isKimiPlatformApiKey } from "../../services/kimi.js";
+import { responsesSearch } from "./responsesSearch.js";
+import { upstreamFailure } from "./upstreamFailure.js";
 
 // Default search model + endpoint derive from registry searchViaChat (single source)
 const searchModel = (id) => PROVIDER_MEDIA[id]?.searchViaChat?.defaultModel;
@@ -105,7 +103,7 @@ const CHAT_SEARCH_CONFIG = {
     endpoint: () => searchEndpoint("antigravity"),
     // Upstream 403s on a missing or fabricated project — surface the real cause
     requireCredentials: (credentials) =>
-      credentials?.projectId ? null : "Antigravity account has no projectId — reconnect the account",
+      credentials?.projectId ? null : "Antigravity search needs an account with a projectId; reconnect the account",
     buildBody: (query, model, credentials) => ({
       project: credentials.projectId,
       model,
@@ -166,184 +164,18 @@ const CHAT_SEARCH_CONFIG = {
     }
   },
 
-  openai: {
-    endpoint: () => searchEndpoint("openai"),
-    buildBody: (query, model) => {
-      const body = {
-        model,
-        messages: [{ role: "user", content: query }]
-      };
-      // Non-search-preview models need explicit web_search tool
-      if (!/search/i.test(model)) {
-        body.tools = [{ type: "web_search" }];
-      }
-      return body;
-    },
-    buildHeaders: (token) => ({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    }),
-    extractAnswer: (data) => {
-      const msg = data?.choices?.[0]?.message || {};
-      const text = msg.content || "";
-      const annotations = Array.isArray(msg.annotations) ? msg.annotations : [];
-      const fromAnn = annotations
-        .map((a) => a?.url_citation)
-        .filter(Boolean)
-        .map((u) => ({ url: u.url, title: u.title || "" }));
-      const fromTop = Array.isArray(data?.citations)
-        ? data.citations.map(normalizeCitation).filter(Boolean)
-        : [];
-      const citations = fromAnn.length ? fromAnn : fromTop;
-      const tokens = data?.usage?.total_tokens || 0;
-      return { text, citations, tokens };
-    }
-  },
+  openai: responsesSearch(searchEndpoint("openai"), { tool_choice: "required" }),
 
-  xai: {
-    endpoint: () => searchEndpoint("xai"),
-    buildBody: (query, model) => ({
-      model,
-      input: [{ role: "user", content: query }],
-      tools: [{ type: "web_search" }]
-    }),
-    buildHeaders: (token) => ({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    }),
-    extractAnswer: (data) => {
-      // /v1/responses returns output[] array of message/tool blocks
-      const output = Array.isArray(data?.output) ? data.output : [];
-      let text = "";
-      const citations = [];
-      for (const item of output) {
-        const parts = Array.isArray(item?.content) ? item.content : [];
-        for (const p of parts) {
-          if (typeof p?.text === "string") text += p.text;
-          const anns = Array.isArray(p?.annotations) ? p.annotations : [];
-          for (const a of anns) {
-            const c = normalizeCitation(a?.url ? a : a?.url_citation);
-            if (c) citations.push(c);
-          }
-        }
-      }
-      // Fallback: top-level citations array (some response variants)
-      if (!citations.length && Array.isArray(data?.citations)) {
-        for (const c of data.citations) {
-          const n = normalizeCitation(c);
-          if (n) citations.push(n);
-        }
-      }
-      const tokens = data?.usage?.total_tokens || 0;
-      return { text, citations, tokens };
-    }
-  },
+  xai: responsesSearch(searchEndpoint("xai")),
 
   kimi: {
-    endpoint: () => searchEndpoint("kimi"),
-    buildBody: (query, model) => ({
-      model,
-      messages: [{ role: "user", content: query }],
-      tools: [
-        { type: "builtin_function", function: { name: "$web_search" } }
-      ]
+    ...responsesSearch(searchEndpoint("kimi"), {
+      include: ["web_search_call.action.sources"]
     }),
-    buildHeaders: (token) => ({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    }),
-    extractAnswer: (data) => {
-      const msg = data?.choices?.[0]?.message || {};
-      const text = msg.content || "";
-      const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-      const citations = [];
-      for (const call of calls) {
-        const argStr = call?.function?.arguments;
-        if (!argStr) continue;
-        let parsed;
-        try {
-          parsed = typeof argStr === "string" ? JSON.parse(argStr) : argStr;
-        } catch {
-          continue;
-        }
-        const items =
-          parsed?.search_results ||
-          parsed?.results ||
-          parsed?.references ||
-          [];
-        if (Array.isArray(items)) {
-          for (const it of items) {
-            const url = it?.url || it?.link;
-            if (!url) continue;
-            citations.push({
-              url,
-              title: it.title || "",
-              snippet: it.snippet || it.summary || ""
-            });
-          }
-        }
-      }
-      const tokens = data?.usage?.total_tokens || 0;
-      return { text, citations, tokens };
-    }
-  },
-
-  minimax: {
-    endpoint: () => searchEndpoint("minimax"),
-    buildBody: (query, model) => ({
-      model,
-      messages: [{ role: "user", content: query }],
-      tools: [{ type: "web_search" }]
-    }),
-    buildHeaders: (token) => ({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    }),
-    extractAnswer: (data) => {
-      const msg = data?.choices?.[0]?.message || {};
-      const text = msg.content || "";
-      const citations = [];
-      const direct = Array.isArray(data?.web_search_results)
-        ? data.web_search_results
-        : [];
-      for (const it of direct) {
-        const url = it?.url || it?.link;
-        if (url) {
-          citations.push({
-            url,
-            title: it.title || "",
-            snippet: it.snippet || it.summary || ""
-          });
-        }
-      }
-      if (!citations.length) {
-        const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-        for (const call of calls) {
-          const argStr = call?.function?.arguments;
-          if (!argStr) continue;
-          let parsed;
-          try {
-            parsed = typeof argStr === "string" ? JSON.parse(argStr) : argStr;
-          } catch {
-            continue;
-          }
-          const items = parsed?.results || parsed?.search_results || [];
-          if (Array.isArray(items)) {
-            for (const it of items) {
-              const url = it?.url || it?.link;
-              if (!url) continue;
-              citations.push({
-                url,
-                title: it.title || "",
-                snippet: it.snippet || ""
-              });
-            }
-          }
-        }
-      }
-      const tokens = data?.usage?.total_tokens || 0;
-      return { text, citations, tokens };
-    }
+    requireCredentials: (credentials) =>
+      isKimiPlatformApiKey(credentials?.apiKey)
+        ? null
+        : "Kimi search needs a Kimi Platform API key; Kimi Code accounts and keys can't search"
   },
 
   perplexity: {
@@ -368,53 +200,11 @@ const CHAT_SEARCH_CONFIG = {
     }
   },
 
-  "perplexity-agent": {
-    endpoint: () => searchEndpoint("perplexity-agent"),
-    buildBody: (query, model) => ({
-      model,
-      input: query,
-      tools: [{ type: "web_search" }]
-    }),
-    buildHeaders: (token) => ({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    }),
-    extractAnswer: (data) => {
-      const output = Array.isArray(data?.output) ? data.output : [];
-      let text = "";
-      const citations = [];
-      for (const item of output) {
-        const parts = Array.isArray(item?.content) ? item.content : [];
-        for (const p of parts) {
-          if (typeof p?.text === "string") text += p.text;
-          const anns = Array.isArray(p?.annotations) ? p.annotations : [];
-          for (const a of anns) {
-            const c = normalizeCitation(a?.url ? a : a?.url_citation);
-            if (c) citations.push(c);
-          }
-        }
-        const results = Array.isArray(item?.results) ? item.results : [];
-        for (const r of results) {
-          const url = r?.url || r?.link;
-          if (!url) continue;
-          citations.push({
-            url,
-            title: r?.title || "",
-            snippet: r?.snippet || ""
-          });
-        }
-      }
-      if (!citations.length && Array.isArray(data?.citations)) {
-        for (const c of data.citations) {
-          const n = normalizeCitation(c);
-          if (n) citations.push(n);
-        }
-      }
-      const tokens = data?.usage?.total_tokens || 0;
-      return { text, citations, tokens };
-    }
-  }
+  "perplexity-agent": responsesSearch(searchEndpoint("perplexity-agent"))
 };
+
+export const chatSearchCredentialError = (provider, credentials) =>
+  CHAT_SEARCH_CONFIG[provider]?.requireCredentials?.(credentials) ?? null;
 
 /**
  * Execute a chat-search request against the chosen provider.
@@ -459,7 +249,7 @@ export async function handleChatSearch({
     };
   }
 
-  const credentialError = cfg.requireCredentials?.(credentials);
+  const credentialError = chatSearchCredentialError(provider, credentials);
   if (credentialError) {
     return { success: false, status: 401, error: credentialError };
   }
@@ -512,18 +302,10 @@ export async function handleChatSearch({
     };
   }
 
-  if (!resp.ok) {
-    const errMsg =
-      data?.error?.message ||
-      data?.error ||
-      data?.message ||
-      `Upstream HTTP ${resp.status}`;
-    log?.warn?.(`[chatSearch] upstream error provider=${provider} status=${resp.status}`);
-    return {
-      success: false,
-      status: resp.status,
-      error: typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg)
-    };
+  const failure = upstreamFailure(resp, data);
+  if (failure) {
+    log?.warn?.(`[chatSearch] upstream error provider=${provider} status=${failure.status}`);
+    return { success: false, ...failure };
   }
 
   const { text, citations, tokens } = cfg.extractAnswer(data);

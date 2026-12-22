@@ -48,15 +48,7 @@ function kindConfigOf(info: NonNullable<ReturnType<typeof providerInfo>>, kind: 
     case "systemone":
       return info.systemoneConfig;
     default:
-      return (
-        info.searchConfig ||
-        (info.searchViaChat && {
-          mode: "chat-completions",
-          defaultModel: info.searchViaChat.defaultModel,
-          pricingUrl: info.searchViaChat.pricingUrl,
-          freeTier: info.searchViaChat.freeTier,
-        })
-      );
+      return info.searchConfig || info.searchViaChat;
   }
 }
 

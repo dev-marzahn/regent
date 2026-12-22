@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { resolveBaseUrl } from "../../open-sse/handlers/search/callers.js";
+import { resolveBaseUrl } from "../../open-sse/handlers/search/baseUrl.js";
 
 const CONFIG = { id: "searxng", baseUrl: "https://searxng.example.com" };
 

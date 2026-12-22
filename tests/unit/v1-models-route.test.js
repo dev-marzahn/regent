@@ -150,8 +150,21 @@ describe("/v1/models and /v1/models/{kind} routes", () => {
     const webData = (await webRes.json()).data;
     expect(webData).toEqual([
       { id: "search-combo", object: "model", kind: "webSearch", owned_by: "combo" },
-      { id: "exa/search", object: "model", kind: "webSearch", owned_by: "exa" },
+      {
+        id: "exa/search",
+        object: "model",
+        kind: "webSearch",
+        owned_by: "exa",
+        searchTypes: ["web", "news"],
+      },
       { id: "exa/fetch", object: "model", kind: "webFetch", owned_by: "exa" },
+      {
+        id: "openai/search",
+        object: "model",
+        kind: "webSearch",
+        owned_by: "openai",
+        searchTypes: ["web"],
+      },
     ]);
   });
 
