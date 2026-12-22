@@ -57,6 +57,13 @@ export const NAV: NavGroup[] = [
 
 export const SETTINGS_HREF = "/dashboard/profile";
 
+const DESTINATIONS = [...NAV.flatMap(({ items }) => items.map(({ href }) => href)), SETTINGS_HREF];
+
+export const destinationOf = (pathname: string) =>
+  DESTINATIONS.find((href) => isActive(pathname, href)) ?? pathname;
+
+export const placeOf = (destination: string) => DESTINATIONS.indexOf(destination);
+
 /** Pages that manage their own panes/scrolling (no padding, no max-width). */
 const FULL_BLEED_PREFIXES = ["/dashboard/basic-chat"];
 const FULL_BLEED_EXACT = [

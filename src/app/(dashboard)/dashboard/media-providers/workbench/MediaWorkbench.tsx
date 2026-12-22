@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
@@ -229,8 +229,9 @@ function Workbench({
     );
   const order = groups.flatMap((g) => g.items.map(itemId));
   const current = providers.find((p) => p.id === selProvider) ?? null;
-  const selId = combo ? `c:${combo.id}` : current ? `p:${current.id}` : null;
-  const hasSelection = !!(selProvider || selCombo);
+  const selId = selCombo ? `c:${selCombo}` : selProvider ? `p:${selProvider}` : null;
+  const hasSelection = selId !== null;
+  const listLoading = loading || combosMissing;
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
   const overview = !hasSelection && params.get("view") === "overview";
 
@@ -290,8 +291,9 @@ function Workbench({
 
       <div className="flex min-h-0 flex-1">
         <WorkbenchList
-          selected={selId ?? (selProvider || selCombo || null)}
+          selected={selId}
           detailOpen={hasSelection || overview}
+          loading={listLoading}
           hints={[
             ["↑↓", "move"],
             ["/", "search"],
@@ -324,18 +326,18 @@ function Workbench({
             </>
           }
         >
-          {loading ? (
+          <WorkbenchOverviewRow
+            icon={kind.icon}
+            subtitle={`${kind.short} providers and combos at a glance`}
+            onClick={() => navigate({ view: "overview" })}
+          />
+          {listLoading ? (
             <ListSkeleton />
           ) : (
             <>
-              <WorkbenchOverviewRow
-                icon={kind.icon}
-                subtitle={`${kind.short} providers and combos at a glance`}
-                onClick={() => navigate({ view: "overview" })}
-              />
-              {groups.map((g) =>
-                g.items.length === 0 && g.title !== "Combos" ? null : (
-                  <ListGroup key={g.title} title={g.title} count={g.items.length} tone={g.tone}>
+              {groups.map((g) => (
+                <Fragment key={g.title}>
+                  <ListGroup title={g.title} count={g.items.length} tone={g.tone}>
                     {g.items.map((i) =>
                       i.type === "provider" ? (
                         <MediaRow
@@ -356,14 +358,14 @@ function Workbench({
                         />
                       ),
                     )}
-                    {g.title === "Combos" && !needle && (
-                      <ListAddRow onClick={createCombo}>
-                        Add {kind.short.toLowerCase()} combo
-                      </ListAddRow>
-                    )}
                   </ListGroup>
-                ),
-              )}
+                  {g.title === "Combos" && !needle && (
+                    <ListAddRow onClick={createCombo}>
+                      Add {kind.short.toLowerCase()} combo
+                    </ListAddRow>
+                  )}
+                </Fragment>
+              ))}
               {kind.id === "embedding" && !needle && (
                 <ListAddRow onClick={() => setAddingEmbedding(true)}>
                   Add custom embedding
@@ -406,7 +408,7 @@ function Workbench({
                 if (deleted) selectItem(null);
               }}
             />
-          ) : loading || combosMissing ? null : hasSelection ? (
+          ) : listLoading ? null : hasSelection ? (
             <EmptyState
               variant="empty"
               title={

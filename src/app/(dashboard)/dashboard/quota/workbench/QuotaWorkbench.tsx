@@ -164,6 +164,7 @@ export function QuotaWorkbench({
     rowId({ kind: "provider", id: g.provider }),
     ...g.accounts.map((a) => rowId({ kind: "account", id: a.id })),
   ]);
+  const listLoading = loading && !groups.length;
   const selRow = sel ? rowId(sel) : null;
   const pickRow = (id: string | null) =>
     setSel(id ? { kind: id.startsWith("p:") ? "provider" : "account", id: id.slice(2) } : null);
@@ -179,6 +180,7 @@ export function QuotaWorkbench({
       <WorkbenchList
         selected={selRow}
         detailOpen={!!sel || overview}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -206,7 +208,12 @@ export function QuotaWorkbench({
           </>
         }
       >
-        {loading && !groups.length ? (
+        <WorkbenchOverviewRow
+          icon="data_usage"
+          subtitle="Capacity left and when limits come back"
+          onClick={() => setOverview(true)}
+        />
+        {listLoading ? (
           <ListSkeleton />
         ) : !groups.length && query ? (
           <NoMatches query={query} />
@@ -216,11 +223,6 @@ export function QuotaWorkbench({
           </ListMessage>
         ) : (
           <>
-            <WorkbenchOverviewRow
-              icon="data_usage"
-              subtitle="Capacity left and when limits come back"
-              onClick={() => setOverview(true)}
-            />
             {groups.map((g) => (
               <ListGroup
                 key={g.provider}

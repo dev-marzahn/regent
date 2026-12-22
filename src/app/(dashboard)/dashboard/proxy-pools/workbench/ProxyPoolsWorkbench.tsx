@@ -42,6 +42,7 @@ type Open = { kind: "new" } | { kind: "import" } | { kind: "relay"; relay: Relay
 
 export function ProxyPoolsWorkbench() {
   const api = useProxyPools();
+  const listLoading = !api.pools;
   const params = useSearchParams();
   const router = useRouter();
   const sel = params.get("pool");
@@ -160,6 +161,7 @@ export function ProxyPoolsWorkbench() {
       <WorkbenchList
         selected={current?.id ?? null}
         detailOpen={!!current || overview}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -181,15 +183,15 @@ export function ProxyPoolsWorkbench() {
           </div>
         }
       >
-        {!api.pools ? (
+        <WorkbenchOverviewRow
+          icon="lan"
+          subtitle="Stats, health check, bulk actions"
+          onClick={openOverview}
+        />
+        {listLoading ? (
           <ListSkeleton rows={5} />
         ) : (
           <>
-            <WorkbenchOverviewRow
-              icon="lan"
-              subtitle="Stats, health check, bulk actions"
-              onClick={openOverview}
-            />
             {failing.length > 0 && (
               <ListGroup title="Needs attention" count={failing.length} tone="danger">
                 {failing.map(row)}
@@ -206,7 +208,9 @@ export function ProxyPoolsWorkbench() {
               ) : (
                 <ListMessage>No proxy pools yet.</ListMessage>
               ))}
-            <ListAddRow onClick={() => setOpen({ kind: "new" })}>Add proxy pool</ListAddRow>
+            {!needle && (
+              <ListAddRow onClick={() => setOpen({ kind: "new" })}>Add proxy pool</ListAddRow>
+            )}
           </>
         )}
       </WorkbenchList>

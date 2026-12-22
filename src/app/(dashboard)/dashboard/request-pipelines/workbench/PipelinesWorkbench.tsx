@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { startTransition, useOptimistic, useRef, useState } from "react";
 import {
   Button,
   Icon,
@@ -9,6 +9,7 @@ import {
   ListGroup,
   ListRow,
   ListSkeleton,
+  NoMatches,
   SearchInput,
   TopBarActions,
   WorkbenchDetail,
@@ -33,7 +34,8 @@ export function PipelinesWorkbench() {
   const api = usePipelines();
   const params = useSearchParams();
   const router = useRouter();
-  const sel = params.get("pipeline");
+  const [sel, setSel] = useOptimistic(params.get("pipeline"));
+  const listLoading = !api.pipelines;
   const list = api.pipelines ?? [];
   const current = list.find((p) => p.name === sel);
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
@@ -44,7 +46,12 @@ export function PipelinesWorkbench() {
   const shown = needle ? list.filter((p) => p.name.toLowerCase().includes(needle)) : list;
 
   const select = (name: string | null) =>
-    router.replace(name ? `${PATH}?pipeline=${encodeURIComponent(name)}` : PATH, { scroll: false });
+    startTransition(() => {
+      setSel(name);
+      router.replace(name ? `${PATH}?pipeline=${encodeURIComponent(name)}` : PATH, {
+        scroll: false,
+      });
+    });
   const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
 
   const create = (template: Pipeline) => {
@@ -87,6 +94,7 @@ export function PipelinesWorkbench() {
       <WorkbenchList
         selected={current?.name ?? null}
         detailOpen={!!current || overview}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -108,15 +116,15 @@ export function PipelinesWorkbench() {
           </div>
         }
       >
-        {!api.pipelines ? (
+        <WorkbenchOverviewRow
+          icon="alt_route"
+          subtitle="What pipelines do, where they run, templates"
+          onClick={openOverview}
+        />
+        {listLoading ? (
           <ListSkeleton rows={3} />
         ) : (
           <>
-            <WorkbenchOverviewRow
-              icon="alt_route"
-              subtitle="What pipelines do, where they run, templates"
-              onClick={openOverview}
-            />
             <ListGroup title="Pipelines" count={shown.length}>
               {shown.map((p) => {
                 const u = api.usage[p.name];
@@ -143,9 +151,12 @@ export function PipelinesWorkbench() {
                 );
               })}
             </ListGroup>
-            <ListAddRow disabled={atLimit} onClick={createBlank}>
-              Add pipeline
-            </ListAddRow>
+            {needle && shown.length === 0 && <NoMatches query={q.trim()} />}
+            {!needle && (
+              <ListAddRow disabled={atLimit} onClick={createBlank}>
+                Add pipeline
+              </ListAddRow>
+            )}
           </>
         )}
       </WorkbenchList>

@@ -61,7 +61,9 @@ export function captureLeaving(el: HTMLElement) {
   };
 }
 
-const canMove = () => !prefersReducedMotion() && "animate" in Element.prototype;
+export const isShown = (el: HTMLElement) => el.getClientRects().length > 0;
+
+export const canMove = () => !prefersReducedMotion() && "animate" in Element.prototype;
 
 type Watched = Record<string, string | boolean | null>;
 type BeforeChangeProps<T extends Watched> = {

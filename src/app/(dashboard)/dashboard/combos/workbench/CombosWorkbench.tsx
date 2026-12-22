@@ -61,6 +61,7 @@ export function CombosWorkbench() {
     router.replace(id ? `${PATH}?combo=${encodeURIComponent(id)}` : PATH, { scroll: false });
   const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
 
+  const listLoading = !api.combos;
   const all = api.combos ?? [];
   const attention = all.filter((c) => c.models.length === 0 || c.models.some((m) => down(api, m)));
   const needle = q.trim().toLowerCase();
@@ -97,6 +98,7 @@ export function CombosWorkbench() {
       <WorkbenchList
         selected={selId}
         detailOpen={!!selId || overview}
+        loading={listLoading}
         hints={[
           ["↑↓", "move"],
           ["/", "search"],
@@ -138,7 +140,7 @@ export function CombosWorkbench() {
           subtitle="How many combos, which need attention"
           onClick={openOverview}
         />
-        {!api.combos ? (
+        {listLoading ? (
           <ListSkeleton rows={4} />
         ) : (
           <>

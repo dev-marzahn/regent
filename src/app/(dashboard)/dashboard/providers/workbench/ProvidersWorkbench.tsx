@@ -180,6 +180,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
         <WorkbenchList
           selected={sel}
           detailOpen={!!sel || overview}
+          loading={loading}
           hints={[
             ["↑↓", "move"],
             ["↵", "open"],
@@ -207,15 +208,15 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
             </>
           }
         >
+          <WorkbenchOverviewRow
+            icon="dns"
+            subtitle="Health, providers needing attention, what's live"
+            onClick={openOverview}
+          />
           {loading ? (
             <ListSkeleton />
           ) : (
             <>
-              <WorkbenchOverviewRow
-                icon="dns"
-                subtitle="Health, providers needing attention, what's live"
-                onClick={openOverview}
-              />
               {groups.map((g) => (
                 <ListGroup key={g.title} title={g.title} count={g.items.length} tone={g.tone}>
                   {g.title === "Add custom endpoint"

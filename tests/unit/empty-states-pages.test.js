@@ -372,7 +372,7 @@ describe("Media Providers", () => {
     });
     location.search = "kind=webSearch";
     await render(h(MediaWorkbench));
-    await settle(() => expect(host.querySelector("[data-id^='p:']")).not.toBeNull());
+    await settle(() => expect(host.querySelector(".ui-list-group .skeleton")).not.toBeNull());
     expect(emptyState("No combos yet")).toBeUndefined();
 
     answer();

@@ -3,15 +3,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { BackButton } from "./Button";
 import { cn } from "./cn";
-import { BeforeChange, captureLeaving, fadeInAfterLeaving, slide } from "./contentMotion";
+import { BeforeChange, captureLeaving, fadeInAfterLeaving, isShown, slide } from "./contentMotion";
 import { Icon } from "./Icon";
 import { Kbd } from "./Field";
 import { ListRow } from "./ListRow";
 import { prefersReducedMotion } from "./live/motion";
 
 const BEFORE_OVERVIEW = -2;
-
-const isShown = (pane: HTMLElement) => pane.getClientRects().length > 0;
 
 function changingPane(list: HTMLElement | null, selected: string | null) {
   const detail = list?.parentElement?.querySelector<HTMLElement>(":scope > [data-detail-pane]");
@@ -31,7 +29,7 @@ function captureDetailChange(
   current: string | null,
 ) {
   const from = changingPane(list, previous);
-  if (!from) return null;
+  if (!list || !from) return null;
   const leave = captureLeaving(from.pane);
   return () => {
     const to = changingPane(list, current);
@@ -50,24 +48,26 @@ function captureDetailChange(
 export function WorkbenchList({
   selected,
   detailOpen = !!selected,
+  loading,
   header,
   hints,
   children,
 }: {
   selected: string | null;
   detailOpen?: boolean;
+  loading: boolean;
   header: ReactNode;
   hints?: [key: string, label: string][];
   children: ReactNode;
 }) {
   const listRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || loading) return;
     listRef.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({
       block: "nearest",
       behavior: prefersReducedMotion() ? "instant" : "smooth",
     });
-  }, [selected]);
+  }, [selected, loading]);
 
   return (
     <section
@@ -78,8 +78,12 @@ export function WorkbenchList({
       )}
     >
       <BeforeChange
-        of={{ detailOpen, selected }}
-        capture={(from, to) => captureDetailChange(listRef.current, from.selected, to.selected)}
+        of={{ detailOpen, selected, loading }}
+        capture={(from, to) => {
+          const arrivesWithList = from.loading && !to.loading;
+          if (arrivesWithList) return null;
+          return captureDetailChange(listRef.current, from.selected, to.selected);
+        }}
       />
       <div className="space-y-2 p-(--gutter-list-header)">{header}</div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6">
