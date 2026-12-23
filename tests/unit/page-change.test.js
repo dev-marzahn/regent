@@ -3,6 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ReferenceThatSurvivesGarbageCollection } from "./helpers/heldReference.js";
 
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   pageMotions = [];
   reducedMotion = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("WeakRef", ReferenceThatSurvivesGarbageCollection);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({})),

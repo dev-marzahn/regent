@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { initRuntimeI18n, reloadTranslations } from "../../src/i18n/runtime.js";
+import { ReferenceThatSurvivesGarbageCollection } from "./helpers/heldReference.js";
 
 const ARABIC = {
   Active: "نشط",
@@ -27,16 +28,6 @@ const ENGLISH_PAGE =
 const paragraph = (id) => document.getElementById(id);
 const text = (id) => paragraph(id).textContent;
 const isMarked = (id) => paragraph(id).hasAttribute("data-left-to-right-text");
-
-class ReferenceThatSurvivesGarbageCollection {
-  #target;
-  constructor(target) {
-    this.#target = target;
-  }
-  deref() {
-    return this.#target;
-  }
-}
 
 beforeEach(async () => {
   vi.stubGlobal("WeakRef", ReferenceThatSurvivesGarbageCollection);

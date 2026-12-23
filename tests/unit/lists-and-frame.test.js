@@ -34,6 +34,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   delete Element.prototype.animate;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -80,6 +81,22 @@ describe("content that leaves while its replacement enters", () => {
     await vi.waitFor(() => expect(leaving()).toHaveLength(0));
     await click(named("Back to All providers"));
     expect(document.querySelector("#name").value).toBe("overview");
+  });
+
+  it.each([
+    ["ltr", "700px"],
+    ["rtl", "100px"],
+  ])("stays where the original was in %s", async (direction, distanceFromStart) => {
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(700, 40, 200, 50),
+    );
+    host.style.direction = direction;
+    await showPage("/dashboard/providers");
+    await showPage("/dashboard/combos");
+    const [copy] = leaving();
+    expect(copy.style.insetInlineStart).toBe(distanceFromStart);
+    expect(copy.style.width).toBe("200px");
   });
 
   it("keeps the frame's title and current destination right at once", async () => {

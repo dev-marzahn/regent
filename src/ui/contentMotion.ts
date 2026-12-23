@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { isRightToLeft } from "./direction";
 import { captureScroll, stripIdentity } from "./leavingSurface";
 import { prefersReducedMotion, readMotionMs } from "./live/motion";
 
@@ -33,7 +34,8 @@ export function fadeInAfterLeaving(el: HTMLElement) {
 }
 
 export function captureLeaving(el: HTMLElement) {
-  const { left, top, width, height } = el.getBoundingClientRect();
+  const { left, right, top, width, height } = el.getBoundingClientRect();
+  const start = isRightToLeft(el) ? document.documentElement.clientWidth - right : left;
   const { opacity, zIndex } = getComputedStyle(el);
   const parent = el.parentElement;
   const copy = el.cloneNode(true) as HTMLElement;
@@ -45,7 +47,7 @@ export function captureLeaving(el: HTMLElement) {
     frame.className = "ui-leaving pointer-events-none fixed overflow-hidden";
     frame.inert = true;
     Object.assign(frame.style, {
-      left: `${left}px`,
+      insetInlineStart: `${start}px`,
       top: `${top}px`,
       width: `${width}px`,
       height: `${height}px`,
