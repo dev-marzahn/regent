@@ -9,8 +9,9 @@
 //
 // Each route and state is checked at desktop 1440x900 and mobile 375x812 (touch
 // phone emulation), light theme; a few routes also in dark. Checks:
-//   overflow  document scrolls horizontally (scrollWidth > clientWidth); the
-//             elements sticking out past the viewport are listed in the report.
+//   overflow  document scrolls horizontally (scrollWidth > clientWidth), or
+//             vertically past the app frame (a <main> that clips or scrolls its
+//             own content); the elements causing it are listed in the report.
 //             In a state with a `selector`, also anything in it that sticks out
 //             of it or past the viewport, and the state's own scroll containers
 //   console   console.error / uncaught exceptions
@@ -515,7 +516,7 @@ function slug(route) {
 
 function todo(check) {
   return {
-    overflow: "fix horizontal overflow",
+    overflow: "fix overflow",
     console: "fix console error",
     http: "fix failing request",
     tap: "enlarge tap target to 40px",

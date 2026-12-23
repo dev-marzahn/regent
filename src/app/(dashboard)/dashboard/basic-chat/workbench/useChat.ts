@@ -23,9 +23,9 @@ import {
   type ChatMessage,
   type ChatModel,
   type ChatSession,
-  type Connection,
   type ProviderGroup,
 } from "./chat";
+import { loadConnections } from "../../loadConnections";
 import { PLAYGROUND_KEY_ID } from "./playgroundKeys";
 import { usePlaygroundKeys } from "./usePlaygroundKeys";
 
@@ -36,14 +36,6 @@ function readStorage(key: string): string {
   } catch {
     return "";
   }
-}
-
-async function fetchConnections(): Promise<Connection[]> {
-  const response = await fetch("/api/providers", { cache: "no-store" });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
-  const { connections }: { connections?: Connection[] } = await response.json();
-  if (!Array.isArray(connections)) throw new Error("The answer has no provider list");
-  return connections;
 }
 
 type ProviderLoad = "loading" | "ready" | "failed" | "empty" | "modelless";
@@ -109,8 +101,8 @@ export function useChat() {
 
     async function loadData() {
       try {
-        const connections = (await fetchConnections()).filter(
-          (c) => c.isActive !== false && isChatProvider(c.provider || c.id),
+        const connections = (await loadConnections()).filter(
+          (c) => c.isActive !== false && isChatProvider(c.provider),
         );
 
         if (connections.length === 0) {
@@ -120,7 +112,7 @@ export function useChat() {
 
         const providerMap = new Map<string, ProviderGroup>();
         for (const connection of connections) {
-          const providerId = connection.provider || connection.id;
+          const providerId = connection.provider;
           const providerName = getProviderLabel(connection);
           const apiType = connection.providerSpecificData?.apiType;
 
@@ -153,7 +145,7 @@ export function useChat() {
         );
 
         for (const result of liveResults) {
-          const group = providerMap.get(result.connection.provider || result.connection.id);
+          const group = providerMap.get(result.connection.provider);
           group?.models.push(...result.models);
         }
 
