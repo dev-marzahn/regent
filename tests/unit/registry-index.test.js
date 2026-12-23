@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { buildRegistryIndex } from "../../scripts/registry-index.mjs";
-
-const REGISTRY_DIR = join(import.meta.dirname, "../../open-sse/providers/registry");
+import { sourceFiles, sourceOf } from "./helpers/sourceFiles.js";
 
 const INDEX = `// Auto-generated: static imports for all registry entries
 import p0 from "./alpha.js";
@@ -22,10 +20,16 @@ export default [
 
 describe("provider registry index", () => {
   it("lists every provider file in the registry folder", () => {
-    const current = readFileSync(join(REGISTRY_DIR, "index.js"), "utf8");
-    const files = readdirSync(REGISTRY_DIR).filter(
-      (file) => file.endsWith(".js") && file !== "index.js",
+    const current = sourceOf(
+      import.meta.glob("../../open-sse/providers/registry/index.js", { query: "?raw" }),
     );
+    const providers = sourceFiles(
+      import.meta.glob(
+        ["../../open-sse/providers/registry/*.js", "!../../open-sse/providers/registry/index.js"],
+        { query: "?raw" },
+      ),
+    );
+    const files = providers.map(({ file }) => basename(file));
     expect(buildRegistryIndex(current, files)).toBe(current);
   });
 

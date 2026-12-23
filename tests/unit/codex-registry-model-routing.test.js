@@ -13,14 +13,12 @@
  */
 
 import { describe, it, expect } from "vite-plus/test";
-import fs from "fs";
-import path from "path";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 // ── #4202 Registry checks ────────────────────────────────────────────────────
 
-const codexSrc = fs.readFileSync(
-  path.resolve(import.meta.dirname, "../../open-sse/providers/registry/codex.js"),
-  "utf-8"
+const codexSrc = sourceOf(
+  import.meta.glob("../../open-sse/providers/registry/codex.js", { query: "?raw" }),
 );
 
 describe("Codex registry — ghost models removed (#4202)", () => {

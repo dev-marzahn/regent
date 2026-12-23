@@ -3,13 +3,19 @@
 // "key created" modal: the create dialog says where to find the key, and the key card
 // keeps its reveal and copy controls.
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync } from "node:fs";
+import { sourceFiles, sourceOf } from "./helpers/sourceFiles.js";
 
 const oldGuidance = "This is the only time you will see this key. Store it securely.";
 const guidance = "Store this key securely. You can view or copy it later from the API Keys list.";
-const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf-8");
-const gatehouse = read("src/app/(dashboard)/dashboard/endpoint/gatehouse/Gatehouse.tsx");
-const keyCard = read("src/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard.tsx");
+const gatehouse = sourceOf(
+  import.meta.glob("../../src/app/*/dashboard/endpoint/gatehouse/Gatehouse.tsx", { query: "?raw" }),
+);
+const keyCard = sourceOf(
+  import.meta.glob("../../src/app/*/dashboard/endpoint/gatehouse/KeyCard.tsx", { query: "?raw" }),
+);
+const literals = sourceFiles(
+  import.meta.glob("../../public/i18n/literals/*.json", { query: "?raw" }),
+);
 
 describe("API key visibility guidance", () => {
   it("tells the creator the key stays available in the list", () => {
@@ -28,7 +34,8 @@ describe("API key visibility guidance", () => {
   it.each(["fa", "id", "km", "pt-BR", "th", "zh-CN"])(
     "updates the existing %s translation without retaining the one-time claim",
     (locale) => {
-      const translations = JSON.parse(read(`public/i18n/literals/${locale}.json`));
+      const { source } = literals.find(({ file }) => file.endsWith(`/${locale}.json`));
+      const translations = JSON.parse(source);
       expect(translations).not.toHaveProperty(oldGuidance);
       expect(translations[guidance]).toEqual(expect.any(String));
       expect(translations[guidance].trim()).not.toBe("");

@@ -1,20 +1,12 @@
 import { execFileSync } from "node:child_process";
-import {
-  chmodSync,
-  copyFileSync,
-  globSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, matchesGlob, relative, resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { testedOutsideTheImportGraph } from "../setup/testedOutsideTheImportGraph.js";
 import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+import { sourceFiles } from "./helpers/sourceFiles.js";
 
 isolateGitEnv();
 
@@ -24,15 +16,12 @@ const SCRIPT_PATH =
   /\b(?:join|resolve)\((?:[^()"']*,\s*)?["'](?:\.\.\/)*(scripts\/[^"']+\.\w+)["']/g;
 const RUN_ONLY_BY_SLOW_TESTS = ["scripts/ci/check-channel.sh"];
 
-function filesRequiredBy(file) {
+function filesRequiredBy({ file, source }) {
   const { resolve: resolveFrom } = createRequire(file);
-  return [...readFileSync(file, "utf8").matchAll(REQUIRED_PATH)].map(([, path]) =>
-    relative(ROOT, resolveFrom(path)),
-  );
+  return [...source.matchAll(REQUIRED_PATH)].map(([, path]) => relative(ROOT, resolveFrom(path)));
 }
 
-function scriptsRunWithoutImportBy(file) {
-  const source = readFileSync(file, "utf8");
+function scriptsRunWithoutImportBy({ source }) {
   return [...source.matchAll(SCRIPT_PATH)]
     .map(([, path]) => path)
     .filter((path) => !source.includes(`from "../../${path}"`));
@@ -99,19 +88,18 @@ describe("the local check", () => {
   });
 
   it("runs every fast test for a file that tests load with require()", () => {
-    const loaders = globSync(["tests/**/*.js", "src/mitm/**/*.js"], {
-      cwd: ROOT,
-      exclude: ["**/node_modules/**"],
-    });
-    const required = new Set(loaders.flatMap((file) => filesRequiredBy(join(ROOT, file))));
+    const loaders = sourceFiles(
+      import.meta.glob(["../**/*.js", "../../src/mitm/**/*.js"], { query: "?raw" }),
+    );
+    const required = new Set(loaders.flatMap(filesRequiredBy));
 
     expect(required).toContain("src/lib/appDir.cjs");
     expect(missingFromTheList(required)).toEqual([]);
   });
 
   it("runs every fast test for a script that a fast test runs as a process", () => {
-    const tests = globSync("tests/**/*.test.js", { cwd: ROOT, exclude: ["**/node_modules/**"] });
-    const scripts = new Set(tests.flatMap((file) => scriptsRunWithoutImportBy(join(ROOT, file))));
+    const tests = sourceFiles(import.meta.glob("../**/*.test.js", { query: "?raw" }));
+    const scripts = new Set(tests.flatMap(scriptsRunWithoutImportBy));
 
     expect(scripts).toContain("scripts/build-kotlin.mjs");
     expect(missingFromTheList(scripts)).toEqual(RUN_ONLY_BY_SLOW_TESTS);

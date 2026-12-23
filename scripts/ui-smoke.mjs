@@ -34,14 +34,6 @@
 // --dev (or SMOKE_MODE=dev) uses `next dev` instead (no build, but each route
 // compiles on first visit and live reloads open pages, so it visits one at a time).
 //
-// Known issues live in scripts/ui-smoke/baseline.txt, one `check | viewport | route | detail`
-// per line (`*` matches any field, `# ...` is a comment, a trailing ` @dev`/` @prod`
-// limits a line to that server mode); a state's route is
-// `state:<name>`. Only issues not in the baseline fail the run; baseline lines
-// that no longer match (among what this run visited) are reported as fixed so
-// they can be deleted. Same idea as tests/__baseline__/known-fails.txt: keep it
-// shrinking. `--update-baseline` rewrites it from the current findings (full runs only).
-//
 // Writes <out>/report.md (also appended to $GITHUB_STEP_SUMMARY) and a
 // screenshot per route/state, viewport and theme to <out>/.
 import { execFileSync } from "node:child_process";

@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect } from "vite-plus/test";
-import fs from "fs";
 import path from "path";
+import { sourceFiles, sourceOf } from "./helpers/sourceFiles.js";
 
 // Test the resolveCliApiKey logic in isolation.
 // The actual module reads from SQLite; we replicate the decision logic here.
@@ -75,9 +75,8 @@ describe("resolveCliApiKey logic (#4399)", () => {
 });
 
 describe("resolveApiKey.js source checks (#4399)", () => {
-  const src = fs.readFileSync(
-    new URL("../../src/app/api/cli-tools/resolveApiKey.js", import.meta.url),
-    "utf-8"
+  const src = sourceOf(
+    import.meta.glob("../../src/app/api/cli-tools/resolveApiKey.js", { query: "?raw" }),
   );
 
   it("resolveApiKey.js exports resolveCliApiKey", () => {
@@ -96,20 +95,17 @@ describe("resolveApiKey.js source checks (#4399)", () => {
   });
 });
 describe("no CLI tool route or card writes the placeholder key", () => {
-  const roots = ["../../src/app/api/cli-tools", "../../src/app/(dashboard)/dashboard/cli-tools"];
-  const files = roots.flatMap((r) => {
-    const dir = path.join(import.meta.dirname, r);
-    return fs.readdirSync(dir, { recursive: true })
-      .filter((f) => f.endsWith(".js"))
-      .map((f) => path.join(dir, f));
-  });
+  const files = sourceFiles(
+    import.meta.glob(
+      ["../../src/app/api/cli-tools/**/*.js", "../../src/app/*/dashboard/cli-tools/**/*.js"],
+      { query: "?raw" },
+    ),
+  );
 
   it("only guards against sk_9router, never falls back to it", () => {
-    const offenders = files.filter((f) => {
-      const src = fs.readFileSync(f, "utf-8");
-      return /\?\s*"sk_9router"|\|\|\s*"sk_9router"|"your_api_key"/.test(src)
-        && !f.endsWith(path.join("antigravity-mitm", "route.js"));
-    });
-    expect(offenders).toEqual([]);
+    const offenders = files.filter(({ file, source }) =>
+      /\?\s*"sk_9router"|\|\|\s*"sk_9router"|"your_api_key"/.test(source)
+        && !file.endsWith(path.join("antigravity-mitm", "route.js")));
+    expect(offenders.map(({ file }) => file)).toEqual([]);
   });
 });

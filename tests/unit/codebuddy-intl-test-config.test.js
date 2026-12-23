@@ -11,16 +11,14 @@
  */
 
 import { describe, it, expect } from "vite-plus/test";
-import fs from "fs";
-import path from "path";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 // Read the source file and verify the config entry is present.
 // testUtils.js is a Next.js server file so we inspect the source text
 // rather than importing it (avoids next/server bootstrap requirements).
 
-const src = fs.readFileSync(
-  path.resolve(import.meta.dirname, "../../src/app/api/providers/[id]/test/testUtils.js"),
-  "utf-8"
+const src = sourceOf(
+  import.meta.glob("../../src/app/api/providers/*/test/testUtils.js", { query: "?raw" }),
 );
 
 describe("OAUTH_TEST_CONFIG — codebuddy-intl (#4232)", () => {

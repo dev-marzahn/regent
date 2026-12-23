@@ -2,8 +2,6 @@
 // remote request (no session cookie, no CLI token, requireLogin on) must be refused by
 // src/dashboardGuard.js unless the route is on the explicit public allow-list. A new
 // route that handles credentials/settings can't silently ship unauthenticated.
-import fs from "node:fs";
-import path from "node:path";
 import { describe, it, expect, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({ next: Symbol("next") }));
@@ -43,25 +41,20 @@ const PUBLIC = [
   /^\/v0\/management\/x$/,
 ];
 
-function collectRoutes(dir, base = "/api") {
-  const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      const seg = entry.name.replace(/^\[\.\.\.(.+)\]$/, "x").replace(/^\[(.+)\]$/, "x");
-      out.push(...collectRoutes(path.join(dir, entry.name), `${base}/${seg}`));
-    } else if (entry.name === "route.js" || entry.name === "route.ts") {
-      out.push(base);
-    }
-  }
-  return out;
-}
+const routeFiles = Object.keys(
+  import.meta.glob("../../src/app/{api,v0}/**/route.{js,ts}", { query: "?raw", exhaustive: true }),
+);
+
+const pathServedBy = (routeFile) =>
+  routeFile
+    .replace("../../src/app", "")
+    .replace(/\/route\.[jt]s$/, "")
+    .replace(/\/\[[^/]+\]/g, "/x");
 
 // A reverse-proxied deployment: its public name is on the Host allow-list.
 process.env.ALLOWED_HOSTS = "regent.example.com";
 
-const apiDir = path.join(import.meta.dirname, "../../src/app/api");
-const v0Dir = path.join(import.meta.dirname, "../../src/app/v0");
-const routes = [...collectRoutes(apiDir), ...collectRoutes(v0Dir, "/v0")].filter((p) => !PUBLIC.some((re) => re.test(p)));
+const routes = routeFiles.map(pathServedBy).filter((p) => !PUBLIC.some((re) => re.test(p)));
 
 function request(pathname, { cookie, headers = {} } = {}) {
   return {

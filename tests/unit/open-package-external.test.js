@@ -2,6 +2,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 // Regression guard for the Windows xAI/Grok token refresh failure.
 //
@@ -16,7 +17,7 @@ import path from "node:path";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("open must not be bundled into the server build", () => {
-  const config = readFileSync(path.join(repoRoot, "next.config.mjs"), "utf8");
+  const config = sourceOf(import.meta.glob("../../next.config.mjs", { query: "?raw" }));
 
   it("is declared in serverExternalPackages", () => {
     const match = config.match(/serverExternalPackages:\s*\[([^\]]*)\]/);
