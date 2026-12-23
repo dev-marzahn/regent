@@ -8,7 +8,7 @@ import { formatClientUsage } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
+import { parseSSEEvents, parseSSEToOpenAIResponse, streamedFormat } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, extractUsageFromResponse, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
@@ -16,6 +16,7 @@ import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
 import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
+import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 
 /**
@@ -242,35 +243,50 @@ export async function handleNonStreamingResponse(options) {
   return readNonStreamingResponse(options).finally(options.trackDone);
 }
 
+const badGateway = (message) => ({ failure: { status: HTTP_STATUS.BAD_GATEWAY, message } });
+
+async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat }) {
+  const events = parseSSEEvents(await providerResponse.text());
+  const isClaudeClient = sourceFormat === FORMATS.CLAUDE;
+  const streamFormat = isClaudeClient ? streamedFormat(events, targetFormat) : FORMATS.OPENAI;
+  const completion = parseSSEToOpenAIResponse(events, model, streamFormat);
+  if (!completion) return badGateway("Invalid SSE response for non-streaming request");
+  if (completion.error) {
+    const upstreamStatus = Number(completion.error.status);
+    const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
+      ? upstreamStatus
+      : HTTP_STATUS.BAD_GATEWAY;
+    return { failure: { status, message: completion.error.message || "Upstream SSE stream failed" } };
+  }
+  return {
+    responseBody: streamFormat === FORMATS.CLAUDE ? claudeReplyFromSSE(events, completion) : completion,
+    bodyFormat: isClaudeClient ? streamFormat : targetFormat,
+    completion,
+  };
+}
+
+async function readJsonReply(providerResponse, { provider, targetFormat }) {
+  try {
+    const responseBody = await providerResponse.json();
+    return { responseBody, bodyFormat: targetFormat, completion: null };
+  } catch (err) {
+    console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.message);
+    return badGateway(`Invalid JSON response from ${provider}`);
+  }
+}
+
 async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
   const contentType = providerResponse.headers.get("content-type") || "";
-  let responseBody;
-
-  if (contentType.includes("text/event-stream")) {
-    const sseText = await providerResponse.text();
-    const parsed = parseSSEToOpenAIResponse(sseText, model);
-    if (!parsed) {
-      appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
-      return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
-    }
-    if (parsed.error) {
-      const upstreamStatus = Number(parsed.error.status);
-      const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
-        ? upstreamStatus
-        : HTTP_STATUS.BAD_GATEWAY;
-      appendLog({ status: `FAILED ${status}` });
-      return createErrorResult(status, parsed.error.message || "Upstream SSE stream failed");
-    }
-    responseBody = parsed;
-  } else {
-    try {
-      responseBody = await providerResponse.json();
-    } catch (err) {
-      appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
-      console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.message);
-      return createErrorResult(HTTP_STATUS.BAD_GATEWAY, `Invalid JSON response from ${provider}`);
-    }
+  const reply = contentType.includes("text/event-stream")
+    ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat })
+    : await readJsonReply(providerResponse, { provider, targetFormat });
+  if (reply.failure) {
+    const { status, message } = reply.failure;
+    appendLog({ status: `FAILED ${status}` });
+    return createErrorResult(status, message);
   }
+  const { bodyFormat, completion } = reply;
+  let { responseBody } = reply;
 
   // Unwrap before any consumer reads choices/usage so non-stream clients get a
   // bare OpenAI body and usage tracking sees data.usage. No-op unless the
@@ -296,8 +312,8 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, apiKeyId, traceId: traceAttempt?.traceId, endpoint: clientRawRequest?.endpoint, silent: true });
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
-  const translatedResponse = needsTranslation(targetFormat, sourceFormat)
-    ? translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames, clientBody)
+  const translatedResponse = needsTranslation(bodyFormat, sourceFormat)
+    ? translateNonStreamingResponse(responseBody, bodyFormat, sourceFormat, customToolNames, clientBody)
     : responseBody;
   const isClaudeMessageResponse = sourceFormat === FORMATS.CLAUDE && translatedResponse?.type === "message";
   // Responses-format translation produces a `object:"response"` body with no
@@ -341,6 +357,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
 
   reqLogger.logConvertedResponse(translatedResponse);
 
+  const recordedChoice = (translatedResponse?.choices ?? completion?.choices)?.[0];
   const totalLatency = Date.now() - requestStartTime;
   recordRequestDetail(traceAttempt, buildRequestDetail({
     provider, model, connectionId,
@@ -350,9 +367,9 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     providerRequest: finalBody || translatedBody || null,
     providerResponse: responseBody || null,
     response: {
-      content: translatedResponse?.choices?.[0]?.message?.content || translatedResponse?.content || null,
-      thinking: translatedResponse?.choices?.[0]?.message?.reasoning_content || translatedResponse?.reasoning_content || null,
-      finish_reason: translatedResponse?.choices?.[0]?.finish_reason || "unknown"
+      content: recordedChoice?.message?.content || translatedResponse?.content || null,
+      thinking: recordedChoice?.message?.reasoning_content || translatedResponse?.reasoning_content || null,
+      finish_reason: recordedChoice?.finish_reason || "unknown"
     },
     pxpipe,
     status: "success"

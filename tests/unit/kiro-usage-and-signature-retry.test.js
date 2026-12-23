@@ -8,7 +8,7 @@ const { KiroExecutor } = await import("../../open-sse/executors/kiro.js");
 const { translateResponse, initState } = await import("../../open-sse/translator/index.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { translateNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
-const { parseSSEToOpenAIResponse } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { parseSSEEvents, parseSSEToOpenAIResponse } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
 const { extractUsage, filterUsageForFormat } = await import("../../open-sse/utils/usageTracking.js");
 
 const enc = new TextEncoder();
@@ -204,16 +204,16 @@ describe("non-streaming reasoning signature", () => {
   ].map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
 
   it("aggregates the signature from the SSE body", () => {
-    const msg = parseSSEToOpenAIResponse(sse, "m").choices[0].message;
+    const msg = parseSSEToOpenAIResponse(parseSSEEvents(sse), "m").choices[0].message;
     expect(msg).toMatchObject({ reasoning_content: "why", reasoning_signature: "SIG" });
   });
   it("keeps a signature-only turn (no thinking text)", () => {
     const only = sse.replace('"reasoning_content":"why"', '"content":""');
-    const msg = parseSSEToOpenAIResponse(only, "m").choices[0].message;
+    const msg = parseSSEToOpenAIResponse(parseSSEEvents(only), "m").choices[0].message;
     expect(msg.reasoning_signature).toBe("SIG");
   });
   it("turns a kiro-target body into a Claude message with a signed thinking block", () => {
-    const body = parseSSEToOpenAIResponse(sse, "m");
+    const body = parseSSEToOpenAIResponse(parseSSEEvents(sse), "m");
     const out = translateNonStreamingResponse(body, FORMATS.KIRO, FORMATS.CLAUDE);
     expect(out.type).toBe("message");
     expect(out.content[0]).toEqual({ type: "thinking", thinking: "why", signature: "SIG" });

@@ -16,6 +16,7 @@ import { canonicalizeUsage, formatClientUsage } from "../../utils/usageTracking.
 // Responses-API providers (e.g. codex) may emit SSE without content-type + use Responses output shape
 const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPONSES;
 import { appendRequestLog } from "@/lib/usageDb.js";
+import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 
 /**
@@ -90,25 +91,40 @@ function chatChunkReader(upstreamFormat) {
   return (event) => translateResponse(FORMATS.CLAUDE, FORMATS.OPENAI, event, state);
 }
 
-/**
- * Parse OpenAI-style SSE text into a single chat completion JSON.
- * Used when provider forces streaming but client wants non-streaming.
- */
-export function parseSSEToOpenAIResponse(rawSSE, fallbackModel, upstreamFormat = FORMATS.OPENAI) {
-  const toChatChunks = chatChunkReader(upstreamFormat);
-  const chunks = [];
-  let streamError = null;
-
+export function parseSSEEvents(rawSSE) {
+  const events = [];
   for (const line of String(rawSSE || "").split("\n")) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("data:")) continue;
     const payload = trimmed.slice(5).trim();
     if (!payload || payload === "[DONE]") continue;
     try {
-      const chunk = JSON.parse(payload);
-      if (chunk?.error) streamError = chunk.error;
-      else chunks.push(...toChatChunks(chunk));
+      events.push(JSON.parse(payload));
     } catch { /* ignore malformed lines */ }
+  }
+  return events;
+}
+
+const isChatChunk = (event) => Array.isArray(event?.choices);
+const isClaudeReplyEvent = (event) => event?.type === "message_start" || event?.type === "content_block_start";
+
+export function streamedFormat(events, declaredFormat) {
+  if (declaredFormat !== FORMATS.CLAUDE) return FORMATS.OPENAI;
+  return events.some(isChatChunk) && !events.some(isClaudeReplyEvent) ? FORMATS.OPENAI : FORMATS.CLAUDE;
+}
+
+export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat = FORMATS.OPENAI) {
+  const toChatChunks = chatChunkReader(upstreamFormat);
+  const chunks = [];
+  let streamError = null;
+
+  for (const event of events) {
+    try {
+      if (event?.error) streamError = event.error;
+      else chunks.push(...toChatChunks(event));
+    } catch (err) {
+      console.warn("[ChatCore] Skipped an unreadable stream event:", err.message);
+    }
   }
 
   if (streamError) return { error: streamError };
@@ -166,6 +182,11 @@ export function parseSSEToOpenAIResponse(rawSSE, fallbackModel, upstreamFormat =
   };
   if (usage) result.usage = usage;
   return result;
+}
+
+function toClaudeReply(completion, events, upstreamFormat, toolNameMap) {
+  if (upstreamFormat !== FORMATS.CLAUDE) return openAICompletionToClaudeMessage(completion);
+  return restoreToolNames(claudeReplyFromSSE(events, completion), toolNameMap);
 }
 
 /**
@@ -248,7 +269,9 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
   // Standard Chat Completions SSE path
   try {
     const sseText = await providerResponse.text();
-    const parsed = restoreToolNames(parseSSEToOpenAIResponse(sseText, model, targetFormat), toolNameMap);
+    const events = parseSSEEvents(sseText);
+    const streamFormat = streamedFormat(events, targetFormat);
+    const parsed = restoreToolNames(parseSSEToOpenAIResponse(events, model, streamFormat), toolNameMap);
     if (!parsed) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
     if (parsed.error) {
       // Structured error chunks may carry the real upstream status (e.g. the
@@ -297,7 +320,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
 
     // Strip answered reasoning_content (kept when it is the only output, e.g.
     // Qwen3.5 or Claude extended thinking, and for Gemini-native clients).
-    stripAnsweredReasoning(parsed?.choices, clientRawRequest?.endpoint);
+    if (sourceFormat !== FORMATS.CLAUDE) stripAnsweredReasoning(parsed?.choices, clientRawRequest?.endpoint);
 
     // A Responses-format client (e.g. Codex) forced this provider to stream,
     // but wants JSON back. parseSSEToOpenAIResponse yields a Chat Completions
@@ -308,7 +331,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     const finalBody = sourceFormat === FORMATS.OPENAI_RESPONSES
       ? chatCompletionToResponses(parsed, customToolNames)
       : sourceFormat === FORMATS.CLAUDE
-        ? openAICompletionToClaudeMessage(parsed)
+        ? toClaudeReply(parsed, events, streamFormat, toolNameMap)
         : (parsed.usage ? { ...parsed, usage: formatClientUsage(parsed.usage, FORMATS.OPENAI) } : parsed);
 
     return { success: true, response: new Response(JSON.stringify(finalBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };

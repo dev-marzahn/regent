@@ -3,7 +3,7 @@ import { fromOpenAIFinish } from "./finishReason.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 import { CLAUDE_BLOCK, MODEL_FALLBACK, RESPONSES_ITEM, ROLE } from "../schema/index.js";
 
-function parseToolArguments(value) {
+export function parseToolArguments(value) {
   if (!value) return {};
   if (typeof value === "object") return value;
   try {
