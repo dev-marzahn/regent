@@ -1,4 +1,5 @@
 import { removeSlot, trackSlots } from "../ownedSlots.js";
+import { connectionEntries } from "./openclawModels.js";
 import {
   PROVIDER_KEY,
   PROVIDER_KEYS,
@@ -80,13 +81,6 @@ function removeEntries(settings) {
   }
 }
 
-export const providerEntry = ({ baseUrl, apiKey, models }) => ({
-  baseUrl,
-  apiKey,
-  api: "openai-completions",
-  models: models.map((id) => ({ id, name: id.split("/").pop() || id })),
-});
-
 export function connectSettings(file, settings, { baseUrl, apiKey, model, agentModels }) {
   const { primaries, tracked } = trackPrimaries(file, settings);
   tracked.removeOwned();
@@ -96,20 +90,14 @@ export function connectSettings(file, settings, { baseUrl, apiKey, model, agentM
   for (const { slot, holder } of agentModelHolders(settings)) {
     if (agentModels[holder.id]) primaries[slot] = prefixModel(agentModels[holder.id]);
   }
-  const models = [...new Set([model, ...Object.values(agentModels).filter(Boolean)])];
+  const { allowedModels, provider } = connectionEntries({ baseUrl, apiKey, model, agentModels });
 
   settings.agents ??= {};
   const defaults = (settings.agents.defaults ??= {});
   defaults.model ??= {};
-  defaults.models = {
-    ...defaults.models,
-    ...Object.fromEntries(models.map((id) => [prefixModel(id), {}])),
-  };
+  defaults.models = { ...defaults.models, ...allowedModels };
   settings.models ??= {};
-  settings.models.providers = {
-    ...settings.models.providers,
-    [PROVIDER_KEY]: providerEntry({ baseUrl, apiKey, models }),
-  };
+  settings.models.providers = { ...settings.models.providers, [PROVIDER_KEY]: provider };
   writePrimaries(settings, primaries);
   return { owned: tracked.claimWritten(), replaced: tracked.claimReplaced() };
 }

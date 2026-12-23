@@ -12,9 +12,9 @@ import {
   connectSettings,
   disconnectSettings,
   primaryModel,
-  providerEntry,
   removeProvider,
 } from "./openclawSetup.js";
+import { providerEntry } from "./openclawModels.js";
 import { DISPLAY_NAME, PROVIDER_KEY, pickProvider } from "@/shared/constants/brand.js";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -57,11 +57,12 @@ const hasRegentConfig = (settings) => {
   return !!pickProvider(settings.models.providers);
 };
 
-// Read per-agent models.json and return current model id (current or legacy provider entry)
-const readAgentModel = async (agentDir) => {
-  const { config } = await readConfigForStatus(agentFileIn(agentDir), "json");
-  return pickProvider(config.providers)?.models?.[0]?.id || null;
-};
+const dashboardAgent = ({ id, name, model, agentDir }) => ({
+  id,
+  name: typeof name === "string" ? name : null,
+  model: primaryModel(model) || null,
+  configurable: Boolean(agentDir),
+});
 
 // GET - Check openclaw CLI and read current settings
 export async function GET() {
@@ -78,26 +79,9 @@ export async function GET() {
 
     const { config: settings } = await readConfigForStatus(getOpenClawSettingsPath(), "json");
 
-    // Enrich agents list with current per-agent model from models.json.
-    // Coerce agent.model to its string id when OpenClaw stores it as
-    // `{ primary, fallbacks }` so downstream `.startsWith()` calls work.
-    const enrichedAgents = await Promise.all(
-      agentsOf(settings).map(async (agent) => {
-        const agentModel = agent.agentDir ? await readAgentModel(agent.agentDir) : null;
-        // Only what the dashboard shows: never spread the raw agent entry (it can carry keys).
-        return {
-          id: agent.id,
-          name: typeof agent.name === "string" ? agent.name : null,
-          model: primaryModel(agent.model) || null,
-          configurable: Boolean(agent.agentDir),
-          currentModel: agentModel,
-        };
-      })
-    );
-
     return NextResponse.json({
       installed: true,
-      agents: enrichedAgents,
+      agents: agentsOf(settings).map(dashboardAgent),
       hasRegent: hasRegentConfig(settings),
       current: openclawCurrent(settings),
       settingsPath: getOpenClawSettingsPath(),
