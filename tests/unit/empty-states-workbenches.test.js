@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement as h } from "react";
+import { act, createElement as h, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -22,7 +22,7 @@ const { ProxyPoolsWorkbench } =
 const { QuotaPage } = await import("@/app/(dashboard)/dashboard/quota/workbench/QuotaPage");
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 const { default: QuotaRoute } = await import("@/app/(dashboard)/dashboard/quota/page");
-const { FrameSlotsProvider } = await import("@/ui/frame/slots");
+const { FrameSlotsProvider, useFrameSlots } = await import("@/ui/frame/slots");
 const { useNotificationStore } = await import("@/store/notificationStore");
 
 const MODEL = "openai/gpt-demo";
@@ -86,6 +86,7 @@ function answer(url, method) {
     };
   }
   if (pathname === `/api/usage/${ACCOUNT.id}`) return server.limits;
+  if (pathname in server.limitsByPath) return server.limitsByPath[pathname];
   throw new Error(`Unexpected request: ${method} ${url}`);
 }
 
@@ -102,12 +103,17 @@ beforeEach(() => {
     stored: STORED,
     settings: {},
     limits: { quotas: {} },
+    limitsByPath: {},
+    heldPaths: {},
+    requests: [],
     hasOlder: false,
   };
   streams = [];
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.stubGlobal("fetch", async (url, init) => {
     const method = init?.method ?? "GET";
+    server.requests.push(url);
+    await server.heldPaths[url.split("?")[0]];
     if (method === "GET" && server.state === "unreachable") throw new TypeError("Failed to fetch");
     if (method === "GET" && server.state === "erroring")
       return Response.json({ error: "Database error" }, { status: 500 });
@@ -127,10 +133,13 @@ afterEach(async () => {
 
 const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const text = () => container.textContent;
+const inClosedNote = (el) => el.closest('.cf-note[data-open="false"]') !== null;
 const button = (label) =>
-  [...document.querySelectorAll("button:not([data-req])")].find((b) =>
-    b.textContent.includes(label),
+  [...document.querySelectorAll("button:not([data-req])")].find(
+    (b) => b.textContent.includes(label) && !inClosedNote(b),
   );
+const alertIn = (pane) =>
+  [...pane.querySelectorAll("[role=alert]")].find((alert) => !inClosedNote(alert));
 const click = async (label) => {
   await act(async () => button(label).click());
   await settle();
@@ -497,7 +506,7 @@ describe("one Quota account that can't be read", () => {
       expect(pane.textContent).toContain("90%");
       server.state = state;
       await click("Refresh");
-      expect(pane.querySelector("[role=alert]").textContent).toContain(
+      expect(alertIn(pane).textContent).toContain(
         "Couldn't refresh this account's limits, so these may be out of date.",
       );
       expect(pane.textContent).toContain("90%");
@@ -514,5 +523,343 @@ describe("one Quota account that can't be read", () => {
     server.limits = { quotas: { session: { used: 10, total: 100, remaining: 90 } } };
     await click("Retry");
     expect(pane.textContent).not.toContain("Couldn't read this account's limits");
+  });
+});
+
+describe("Quota when its account list can't be refreshed", () => {
+  const LIST = "/api/providers/client";
+  const NOTE = "Couldn't refresh your limits. Any shown may be out of date.";
+  const UNREAD = "Limits not read yet";
+  const NO_RESETS = "Nothing resets in the next 24 hours.";
+  const ada = { ...ACCOUNT, id: "ada", name: "Ada" };
+  const bob = { ...ACCOUNT, id: "bob", name: "Bob" };
+  const off = { ...ACCOUNT, id: "off", name: "Off", isActive: false };
+  const cleo = { ...ACCOUNT, id: "cleo", provider: "groq", name: "Cleo" };
+  const accounts = [ada, bob, off, cleo];
+  const usagePath = ({ id }) => `/api/usage/${id}`;
+  const NO_LIMITS = { quotas: {} };
+  const EIGHTY_LEFT = {
+    quotas: {
+      session: { used: 20, total: 100, remaining: 80, resetAt: "2100-01-01T00:00:00Z" },
+    },
+  };
+
+  const main = () => container.querySelector("main");
+  const row = ({ id }) => container.querySelector(`[data-id="a:${id}"]`);
+  const hollow = (el) => el.querySelector('[data-halo="off"]') !== null;
+  const busyParts = (pane) => [...pane.querySelectorAll('.skeleton, [aria-busy="true"]')];
+  const hold = (path) => {
+    let release;
+    server.heldPaths[path] = new Promise((resolve) => {
+      release = resolve;
+    });
+    return async () => {
+      delete server.heldPaths[path];
+      release();
+      await settle();
+    };
+  };
+  const leave = () => act(async () => root.render(null));
+  const visitWhileListFails = async (params = "") => {
+    nav.params = params;
+    server.state = "erroring";
+    await open(quota(accounts));
+  };
+
+  beforeEach(() => {
+    server.stored = { ...STORED, accounts };
+    server.limitsByPath = Object.fromEntries(accounts.map((a) => [usagePath(a), EIGHTY_LEFT]));
+  });
+
+  describe("the note", () => {
+    const PANE_LAYOUT = `
+      .hidden { display: none; }
+      @media (min-width: 768px) {
+        .md\\:hidden { display: none; }
+        .md\\:flex { display: flex; }
+        .md\\:block { display: block; }
+      }
+    `;
+    let layout;
+    beforeEach(() => {
+      layout = document.head.appendChild(document.createElement("style"));
+      layout.textContent = PANE_LAYOUT;
+    });
+    afterEach(() => {
+      layout.remove();
+      window.happyDOM.setViewport({ width: 1024 });
+    });
+    const isShown = (el) =>
+      !el || (getComputedStyle(el).display !== "none" && isShown(el.parentElement));
+
+    describe.each(["erroring", "unreachable"])("with the server %s", (state) => {
+      it.each([
+        [375, "", "SECTION"],
+        [375, "view=overview", "MAIN"],
+        [375, "provider=codex", "MAIN"],
+        [375, "account=ada", "MAIN"],
+        [1440, "", "MAIN"],
+        [1440, "view=overview", "MAIN"],
+        [1440, "provider=codex", "MAIN"],
+        [1440, "account=ada", "MAIN"],
+      ])("shows once at %i with ?%s, in the %s", async (width, params, pane) => {
+        window.happyDOM.setViewport({ width });
+        nav.params = params;
+        server.state = state;
+        await open(quota(accounts));
+        const shown = [...container.querySelectorAll("[role=alert]")].filter(
+          (alert) => !inClosedNote(alert) && isShown(alert),
+        );
+        expect(shown.map((alert) => alert.querySelector("p").textContent)).toEqual([NOTE]);
+        expect(shown[0].closest("main, section").tagName).toBe(pane);
+        expect(shown[0].querySelector("button").textContent).toContain("Retry");
+      });
+    });
+  });
+
+  it("calls accounts it never read unread in every part, and none of them busy", async () => {
+    await visitWhileListFails();
+    for (const account of accounts) expect(row(account).textContent).toContain(UNREAD);
+    expect(hollow(row(ada))).toBe(true);
+    expect(hollow(row(off))).toBe(false);
+    expect(hollow(container.querySelector('[data-id="p:codex"]'))).toBe(true);
+    const timelineAndBothCapacityCards = 3;
+    expect(main().textContent.split(UNREAD)).toHaveLength(timelineAndBothCapacityCards + 1);
+    expect(busyParts(container)).toEqual([]);
+
+    await pick("Running low");
+    expect(container.querySelector('[data-id^="a:"]')).toBeNull();
+    expect(container.querySelector("section").textContent).toContain(UNREAD);
+  });
+
+  it.each([
+    ["provider=codex", ["No data", "Turned off", UNREAD]],
+    ["account=ada", ["No data", "Turned off", UNREAD]],
+    ["account=off", ["No data", "Turned off", UNREAD, NO_RESETS]],
+  ])("says so in the pane of ?%s", async (params, lines) => {
+    await visitWhileListFails(params);
+    for (const line of lines) expect(main().textContent).toContain(line);
+    expect(main().textContent).not.toContain("Checking");
+    expect(busyParts(container)).toEqual([]);
+  });
+
+  it("says an account read without limits reports none, on the next visit too", async () => {
+    for (const account of accounts) server.limitsByPath[usagePath(account)] = NO_LIMITS;
+    const expectNoLimits = async () => {
+      expect(alertIn(main()).textContent).toContain(NOTE);
+      for (const account of accounts)
+        expect(row(account).textContent).toContain("No limits reported");
+      expect(main().textContent).toContain(NO_RESETS);
+      expect(text()).not.toContain(UNREAD);
+      await pick("Running low");
+      expect(text()).toContain("No accounts are running low.");
+    };
+    await open(quota(accounts));
+    server.state = "erroring";
+    await settle(60_000);
+    await expectNoLimits();
+    await leave();
+    await visitWhileListFails();
+    await expectNoLimits();
+  });
+
+  it("keeps an account busy while an earlier read of it still runs", async () => {
+    const finishAda = hold(usagePath(ada));
+    await open(quota(accounts));
+    server.state = "erroring";
+    await settle(60_000);
+    expect(alertIn(main()).textContent).toContain(NOTE);
+    expect(row(ada).textContent).toContain("Reading limits…");
+    expect(row(bob).textContent).toContain("80%");
+    expect(row(bob).querySelector(".opacity-60")).toBeNull();
+    server.state = "up";
+    await finishAda();
+    expect(row(ada).textContent).toContain("80%");
+  });
+
+  describe.each(["", "provider=codex"])("while Ada is read, at ?%s", (params) => {
+    const NO_READABLE_QUOTA = "No active accounts with readable quota.";
+    const skeletons = () => {
+      const all = [...main().querySelectorAll(".skeleton")];
+      const inTimeline = all.filter((el) =>
+        el.closest("section")?.querySelector("h2").textContent.startsWith("Coming back"),
+      );
+      return { timeline: inTimeline.length, capacity: all.length - inTimeline.length };
+    };
+    const capacityAndTimelineBusy = {
+      timeline: 1,
+      capacity: expect.toSatisfy((count) => count > 0),
+    };
+    const refreshAdaThenOpen = async (listed) => {
+      const finishAda = hold(usagePath(ada));
+      await click("Refresh");
+      nav.params = params;
+      await open(quota(listed));
+      return finishAda;
+    };
+
+    it("keeps capacity and the timeline busy though Bob is unread", async () => {
+      const listed = [ada, bob];
+      nav.params = "account=ada";
+      server.state = "erroring";
+      await open(quota(listed));
+      server.state = "up";
+      const finishAda = await refreshAdaThenOpen(listed);
+      expect(skeletons()).toEqual(capacityAndTimelineBusy);
+      expect(main().textContent).not.toContain(UNREAD);
+      await finishAda();
+      expect(skeletons()).toEqual({ timeline: 0, capacity: 0 });
+    });
+
+    it("keeps capacity and the timeline busy though her last read failed", async () => {
+      server.stored.accounts = [ada];
+      server.limitsByPath[usagePath(ada)] = { message: "Usage is paused" };
+      nav.params = "account=ada";
+      await open(quota([ada]));
+      server.state = "erroring";
+      await settle(60_000);
+      server.state = "up";
+      const finishAda = await refreshAdaThenOpen([ada]);
+      expect(alertIn(main()).textContent).toContain(NOTE);
+      expect(skeletons()).toEqual(capacityAndTimelineBusy);
+      expect(main().textContent).not.toContain(NO_READABLE_QUOTA);
+      await finishAda();
+      expect(skeletons()).toEqual({ timeline: 0, capacity: 0 });
+      expect(main().textContent).toContain(NO_READABLE_QUOTA);
+    });
+  });
+
+  it("fills the rows on Retry, with only its button busy until the list answers", async () => {
+    await visitWhileListFails();
+    const answerList = hold(LIST);
+    const finishAda = hold(usagePath(ada));
+    server.state = "up";
+    await click("Retry");
+    expect(busyParts(container)).toEqual([...container.querySelectorAll("[role=alert] button")]);
+    expect(row(ada).textContent).toContain(UNREAD);
+
+    await answerList();
+    expect(alertIn(container)).toBeUndefined();
+    expect(row(ada).textContent).toContain("Reading limits…");
+    await finishAda();
+    for (const account of accounts) expect(row(account).textContent).toContain("80%");
+  });
+
+  it("fills the rows when the page refreshes itself a minute later", async () => {
+    await visitWhileListFails();
+    server.state = "up";
+    await settle(60_000);
+    expect(alertIn(container)).toBeUndefined();
+    for (const account of accounts) expect(row(account).textContent).toContain("80%");
+  });
+
+  it("keeps remembered limits, undimmed, through a reload too", async () => {
+    await open(quota(accounts));
+    await settle(500);
+    await leave();
+    for (const visit of ["the next visit", "a reload"]) {
+      await visitWhileListFails();
+      for (const account of accounts) {
+        expect(row(account).textContent, visit).toContain("80%");
+        expect(row(account).querySelector(".opacity-60"), visit).toBeNull();
+      }
+      await settle(500);
+      await leave();
+    }
+  });
+
+  it("moves no account, provider or capacity card", async () => {
+    const cora = { ...cleo, id: "cora", name: "Cora" };
+    const abel = { ...cleo, id: "abel", name: "Abel" };
+    server.limitsByPath[usagePath(cora)] = NO_LIMITS;
+    server.limitsByPath[usagePath(abel)] = EIGHTY_LEFT;
+    server.stored.accounts = [ada, off, abel, cora];
+    await open(quota(server.stored.accounts));
+    await settle(500);
+    await leave();
+    const order = () => [
+      ...[...container.querySelectorAll("[data-id]")].map((el) => el.dataset.id),
+      ...[...main().querySelectorAll("button .font-medium")].map((el) => el.textContent),
+    ];
+    const answerList = hold(LIST);
+    server.state = "erroring";
+    await open(quota([ada, off, abel, cora, cleo]));
+    const whileLoading = order();
+    await answerList();
+    expect(row(cleo).textContent).toContain(UNREAD);
+    expect(row(cora).textContent).toContain("No limits reported");
+    expect(whileLoading).toEqual([
+      ...["p:groq", "a:cleo", "a:cora", "a:abel", "p:codex", "a:ada", "a:off"],
+      ...["Groq", "Codex"],
+    ]);
+    expect(order()).toEqual(whileLoading);
+  });
+
+  it("reads one account alone on its own Refresh, and keeps the note", async () => {
+    await visitWhileListFails("account=ada");
+    server.state = "up";
+    const finishAda = hold(usagePath(ada));
+    server.requests = [];
+    await click("Refresh");
+    expect(row(ada).textContent).toContain("Reading limits…");
+    expect(main().textContent).not.toContain(UNREAD);
+    await finishAda();
+    expect(server.requests).toEqual([`${usagePath(ada)}?force=1`]);
+    expect(main().textContent).toContain("80%");
+    expect(row(bob).textContent).toContain(UNREAD);
+    expect(alertIn(main()).textContent).toContain(NOTE);
+  });
+
+  it("ignores a refresh that fails after a later one worked", async () => {
+    const failFirst = hold(LIST);
+    await open(quota(accounts));
+    delete server.heldPaths[LIST];
+    await settle(60_000);
+    expect(row(ada).textContent).toContain("80%");
+    server.state = "erroring";
+    await failFirst();
+    expect(alertIn(container)).toBeUndefined();
+  });
+
+  it("ignores a refresh that fails while a later one still runs", async () => {
+    const failFirst = hold(LIST);
+    await open(quota(accounts));
+    const answerSecond = hold(LIST);
+    await settle(60_000);
+    server.state = "erroring";
+    await failFirst();
+    expect(alertIn(container)).toBeUndefined();
+    server.state = "up";
+    await answerSecond();
+    expect(row(ada).textContent).toContain("80%");
+  });
+
+  it("reads every account on Refresh all though a later refresh answers first", async () => {
+    const TopBar = () => h("header", { ref: useFrameSlots().setActions });
+    await open(h(Fragment, null, h(TopBar), quota(accounts)));
+    const answerRefreshAll = hold(LIST);
+    await click("Refresh all");
+    delete server.heldPaths[LIST];
+    server.stored.accounts = [ada, bob];
+    await settle(60_000);
+    expect(row(cleo)).toBeNull();
+    server.stored.accounts = accounts;
+    server.requests = [];
+    await answerRefreshAll();
+    expect(server.requests).toEqual(accounts.map((a) => `${usagePath(a)}?force=1`));
+    expect(row(cleo)).toBeNull();
+  });
+
+  it("ignores a list that arrives after a later refresh failed", async () => {
+    const answerFirst = hold(LIST);
+    await open(quota(accounts));
+    delete server.heldPaths[LIST];
+    server.state = "erroring";
+    await settle(60_000);
+    expect(alertIn(main()).textContent).toContain(NOTE);
+    server.state = "up";
+    await answerFirst();
+    expect(alertIn(main()).textContent).toContain(NOTE);
+    expect(row(ada).textContent).toContain(UNREAD);
   });
 });

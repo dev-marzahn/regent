@@ -6,10 +6,12 @@
 import { useMemo } from "react";
 import { ProviderLogo, Segmented, Skeleton } from "@/ui";
 import { cn } from "@/ui/cn";
+import { LIMITS_NOT_READ } from "./parts";
 import {
   barTone,
   pctText,
   providerName,
+  someRoutingUnread,
   untilText,
   windowLabel,
   type QuotaAccount,
@@ -41,6 +43,7 @@ export function ResetTimeline({
   onHover,
   onPick,
   title,
+  listFailed,
   loading = false,
 }: {
   accounts: QuotaAccount[];
@@ -51,6 +54,7 @@ export function ResetTimeline({
   onHover?: (id: string | null) => void;
   onPick?: (id: string) => void;
   title: string;
+  listFailed: boolean;
   loading?: boolean;
 }) {
   const range = span * 3600_000;
@@ -90,6 +94,10 @@ export function ResetTimeline({
   const rows = Math.min(3, Math.max(1, clusters.length));
   const pos = (x: number) => `calc(20px + (100% - 40px) * ${x})`;
   const spanText = span === 168 ? "week" : `${span} hours`;
+  const reading = accounts.filter((a) => a.isActive && a.loading);
+  const readingResets = listFailed
+    ? !events.length && reading.length > 0
+    : reading.some((a) => !a.windows.length);
 
   return (
     <section className="space-y-3">
@@ -97,7 +105,7 @@ export function ResetTimeline({
         <div className="min-w-0">
           <h2 className="font-display text-xl">{title}</h2>
           <p className="h-4 truncate text-xs leading-4 text-text-muted">
-            {loading ? (
+            {loading || readingResets ? (
               <Skeleton className="inline-block h-3 w-64 align-middle" />
             ) : events.length ? (
               <>
@@ -106,6 +114,8 @@ export function ResetTimeline({
                 {windowLabel(events[0].w.name).toLowerCase()} in{" "}
                 {untilText(events[0].w.resetAt, now)}
               </>
+            ) : someRoutingUnread(accounts) ? (
+              LIMITS_NOT_READ
             ) : (
               `Nothing resets in the next ${spanText}.`
             )}

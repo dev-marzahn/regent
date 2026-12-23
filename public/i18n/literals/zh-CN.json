@@ -940,6 +940,8 @@
   "Redirect URI": "重定向 URI",
   "Ref Image (URL)": "参考图片（URL）",
   "Refresh": "刷新",
+  "Couldn't refresh your limits. Any shown may be out of date.": "无法刷新您的限制。显示的限制（如有）可能已过时。",
+  "Limits not read yet": "尚未读取限制",
   "Refresh All": "全部刷新",
   "Refresh Token": "刷新令牌",
   "Refresh all": "全部刷新",
