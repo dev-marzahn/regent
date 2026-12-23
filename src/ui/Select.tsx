@@ -16,8 +16,9 @@ import { ProgressArc } from "./Button";
 import { cn } from "./cn";
 import { FieldBox, useFieldAria, useFieldName } from "./Field";
 import { Icon } from "./Icon";
+import type { Highlight } from "./listboxHighlight";
 import { movedValue, openingValue, readOptions, typedValue } from "./selectOptions";
-import { optionId, SelectMenu, type Highlight } from "./SelectMenu";
+import { optionId, SelectMenu } from "./SelectMenu";
 
 const OPENING_KEYS = new Set(["ArrowDown", "ArrowUp", "Enter", " "]);
 const PICKING_KEYS = new Set(["Enter", " "]);

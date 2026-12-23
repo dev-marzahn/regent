@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
@@ -17,6 +24,14 @@ const SIZES = {
 };
 const GREATEST_HEIGHT =
   "max-h-[calc(100dvh-var(--space-32)-env(safe-area-inset-top))] md:max-h-[calc(100dvh-var(--space-32))]";
+const SHAPES = {
+  centred: { root: "md:items-center md:p-4", scrim: "", surface: "" },
+  standing: {
+    root: "md:pointer-events-none md:z-40 md:items-stretch md:justify-end md:p-2 md:pt-[calc(var(--top-bar-height)+var(--space-8))]",
+    scrim: "md:invisible",
+    surface: "max-md:h-dvh md:pointer-events-auto ltr:md:origin-right rtl:md:origin-left",
+  },
+};
 
 /**
  * Whether opening a dialog may focus its first field: only with a mouse/trackpad
@@ -65,7 +80,7 @@ type SurfaceProps = {
 };
 
 type DialogProps = SurfaceProps & { headerControls?: ReactNode; showClose?: boolean };
-type ModalProps = SurfaceProps & { role: "dialog" | "alertdialog"; headerAction?: ReactNode };
+type ModalProps = SurfaceProps & { role: "dialog" | "alertdialog"; headerControls?: ReactNode };
 
 export function Dialog({ headerControls, showClose = true, ...props }: DialogProps) {
   const { onClose, dismissible = true } = props;
@@ -73,17 +88,27 @@ export function Dialog({ headerControls, showClose = true, ...props }: DialogPro
     <Modal
       {...props}
       role="dialog"
-      headerAction={
-        <div className="-my-2 -me-2 flex shrink-0 items-center empty:hidden">
+      headerControls={
+        <>
           {headerControls}
           {showClose && (
             <IconButton icon="close" label="Close" onClick={onClose} disabled={!dismissible} />
           )}
-        </div>
+        </>
       }
     />
   );
 }
+
+type OverlaySurfaceProps = Omit<ModalProps, "open" | "identity" | "onClose" | "dismissible"> & {
+  identity: string;
+  shape: keyof typeof SHAPES;
+  modal: boolean;
+  surfaceRef: RefObject<HTMLDivElement | null>;
+  onDismiss: () => void;
+  toolbar?: ReactNode;
+  bodyProps?: Pick<ComponentProps<"div">, "ref" | "role" | "aria-label" | "tabIndex">;
+};
 
 function Modal({ open, identity, ...surface }: ModalProps) {
   const mountedId = useId();
@@ -95,48 +120,63 @@ function Modal({ open, identity, ...surface }: ModalProps) {
 }
 
 function ModalSurface({
-  identity,
-  role,
   onClose,
-  title,
-  headerAction,
-  description,
-  footer,
-  size = "md",
   dismissible = true,
-  className,
-  children,
+  ...surface
 }: Omit<ModalProps, "open" | "identity"> & { identity: string }) {
-  const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
-  const descId = useId();
   const dismiss = () => {
     if (dismissible) onClose();
   };
-  useClosingMotion(rootRef, identity);
-  useSheetHeightMotion(panelRef);
   useOverlay(panelRef, dismiss);
   useEffect(() => {
     if (panelRef.current) initialFocus(panelRef.current, fieldAutofocus()).focus();
   }, []);
+  return (
+    <OverlaySurface {...surface} shape="centred" modal surfaceRef={panelRef} onDismiss={dismiss} />
+  );
+}
+
+export function OverlaySurface({
+  identity,
+  shape,
+  role,
+  modal,
+  surfaceRef,
+  onDismiss,
+  title,
+  headerControls,
+  toolbar,
+  description,
+  footer,
+  size = "md",
+  bodyProps,
+  className,
+  children,
+}: OverlaySurfaceProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descId = useId();
+  const look = SHAPES[shape];
+  useClosingMotion(rootRef, identity);
+  useSheetHeightMotion(surfaceRef);
 
   return (
     <div
       ref={rootRef}
-      className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-4"
+      className={cn("fixed inset-0 z-[100] flex items-end justify-center", look.root)}
     >
       <div
         aria-hidden="true"
         data-overlay-part
-        className="dialog-scrim absolute inset-0 bg-scrim"
-        onClick={dismiss}
+        className={cn("dialog-scrim absolute inset-0 bg-scrim", look.scrim)}
+        onClick={onDismiss}
       />
       <div
-        ref={panelRef}
+        ref={surfaceRef}
         data-overlay-part
         role={role}
-        aria-modal="true"
+        aria-modal={modal || undefined}
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
@@ -146,6 +186,7 @@ function ModalSurface({
           GREATEST_HEIGHT,
           SHEET_WIDTH,
           SIZES[size],
+          look.surface,
           className,
         )}
       >
@@ -157,10 +198,18 @@ function ModalSurface({
           <h2 id={titleId} className="text-headline-small min-w-0 flex-1 wrap-anywhere">
             {title}
           </h2>
-          {headerAction}
+          <div className="-my-2 -me-2 flex shrink-0 items-center empty:hidden">
+            {headerControls}
+          </div>
         </div>
+        {toolbar && (
+          <div data-sheet-part className="shrink-0 border-b border-border px-6 py-3 max-lg:pt-4">
+            {toolbar}
+          </div>
+        )}
         <div
           data-dialog-body
+          {...bodyProps}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-3"
         >
           <div data-sheet-part className={footer ? "pb-3" : "pb-6"}>

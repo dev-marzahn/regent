@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { toPickerGroups } from "@/app/(dashboard)/dashboard/basic-chat/workbench/chat";
+import { useChat } from "@/app/(dashboard)/dashboard/basic-chat/workbench/useChat";
 import { buildProviders } from "@/app/(dashboard)/dashboard/providers/model";
 import { TEMPLATES } from "@/app/(dashboard)/dashboard/providers/workbench/CustomEndpointForm";
 import ModelSelectModal from "@/shared/components/ModelSelectModal";
@@ -31,7 +33,12 @@ const PROVIDER_PAGE_ICONS = {
   Switched: "/providers/oai-r.png",
 };
 const CONNECTIONS = [
-  ...NODES.map((node) => ({ id: `conn-${node.id}`, provider: node.id, name: node.name })),
+  ...NODES.map(({ id, name, apiType }) => ({
+    id: `conn-${id}`,
+    provider: id,
+    name,
+    providerSpecificData: { nodeName: name, apiType },
+  })),
   { id: "conn-openai", provider: "openai", name: "OpenAI account" },
   { id: "conn-embedding", provider: "custom-embedding-5", name: "Embedding" },
 ];
@@ -40,6 +47,9 @@ const RESPONSES = {
   "/api/models/custom": {
     models: [{ id: "embed", name: "embed", providerAlias: "custom-embedding-5" }],
   },
+  ...Object.fromEntries(
+    NODES.map(({ id }) => [`/api/providers/conn-${id}/models`, { models: [{ id: "m" }] }]),
+  ),
 };
 
 let root;
@@ -96,15 +106,18 @@ describe("a custom provider's icon", () => {
   });
 
   it("shows in the playground's picker", async () => {
-    const groups = NODES.slice(0, 3).map((node) => ({
-      providerId: node.id,
-      providerName: node.name,
-      models: [{ id: `${node.id}/m`, name: "m" }],
-    }));
-    await render(h(ModelPicker, { groups, value: null, onChange() {} }));
+    stubApi({ nodes: NODES });
+    function PlaygroundPicker() {
+      const { providerGroups } = useChat();
+      return h(ModelPicker, {
+        groups: toPickerGroups(providerGroups),
+        value: null,
+        onChange() {},
+      });
+    }
+    await render(h(PlaygroundPicker));
     await act(async () => document.querySelector("[data-model-picker]").click());
 
-    const { Switched: _, ...byCreatedType } = PROVIDER_PAGE_ICONS;
-    expect(shownIcons()).toEqual(byCreatedType);
+    expect(shownIcons()).toEqual({ ...PROVIDER_PAGE_ICONS, OpenAI: "/providers/openai.png" });
   });
 });

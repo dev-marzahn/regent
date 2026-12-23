@@ -2,10 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  isAnthropicCompatibleProvider,
-  isOpenAICompatibleProvider,
-} from "@/shared/constants/providers";
-import {
   STORAGE_KEYS,
   buildUserContent,
   cloneSession,
@@ -118,15 +114,11 @@ export function useChat() {
         for (const connection of connections) {
           const providerId = connection.provider || connection.id;
           const providerName = getProviderLabel(connection);
-          const providerType = isOpenAICompatibleProvider(providerId)
-            ? "openai-compatible"
-            : isAnthropicCompatibleProvider(providerId)
-              ? "anthropic-compatible"
-              : providerId;
+          const apiType = connection.providerSpecificData?.apiType;
 
           let group = providerMap.get(providerId);
           if (!group) {
-            group = { providerId, providerName, providerType, connections: [], models: [] };
+            group = { providerId, providerName, apiType, connections: [], models: [] };
             providerMap.set(providerId, group);
           }
           group.connections.push(connection);

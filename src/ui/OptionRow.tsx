@@ -12,11 +12,13 @@ export const optionRowClass = ({ checked, danger }: { checked?: boolean; danger?
 export function ListboxOption({
   checked,
   highlight,
+  detail,
   children,
   ...row
 }: Omit<ComponentProps<"div">, "role" | "className"> & {
   checked: boolean;
   highlight?: "focus" | "hover";
+  detail?: ReactNode;
 }) {
   return (
     <div
@@ -28,7 +30,7 @@ export function ListboxOption({
       data-hover={highlight === "hover" || undefined}
       className={cn(optionRowClass({ checked }), "ui-listbox-option")}
     >
-      <OptionRowContent checked={checked} wrap>
+      <OptionRowContent checked={checked} detail={detail} wrap>
         {children}
       </OptionRowContent>
     </div>
@@ -53,8 +55,8 @@ export function OptionRowContent({
   return (
     <>
       {icon && <Icon name={icon} size={24} />}
-      <span className="min-w-0 flex-1">
-        <span className={cn("block", wrap ? "wrap-anywhere" : "truncate")}>{children}</span>
+      <span className={cn("min-w-0 flex-1", wrap && "wrap-anywhere")}>
+        <span className={cn("block", !wrap && "truncate")}>{children}</span>
         {detail && <span className="block text-body-small text-text-muted">{detail}</span>}
       </span>
       {trailing}

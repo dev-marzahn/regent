@@ -30,8 +30,8 @@ const DARK_MARKS_ON_CLEAR_GROUND = new Set([
   "xquik",
 ]);
 
-function iconSource(src?: string | null, providerId?: string) {
-  if (!src) return providerId ? getProviderIconSrc(providerId) : null;
+function iconSource(src?: string | null, providerId?: string, apiType?: string) {
+  if (!src) return providerId ? getProviderIconSrc(providerId, apiType) : null;
   const bundled = src.match(BUNDLED_ICON);
   return bundled ? getProviderIconSrc(bundled[1]) : src;
 }
@@ -43,18 +43,20 @@ const SHAPES = {
 
 export function ProviderLogo({
   providerId,
+  apiType,
   src,
   name,
   size = 22,
   className,
 }: {
   providerId?: string;
+  apiType?: string;
   src?: string | null;
   name: string;
   size?: number | keyof typeof SHAPES;
   className?: string;
 }) {
-  const source = iconSource(src, providerId);
+  const source = iconSource(src, providerId, apiType);
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const inline = typeof size === "number";
   const box = cn(

@@ -79,6 +79,8 @@
 }
 
 :root {
+  --top-bar-height: calc(env(safe-area-inset-top) + 3rem + var(--hairline));
+
   --shadow-warm: 0 4px 14px -4px color-mix(in srgb, var(--accent) 70%, transparent);
   --shadow-elevated: 0 12px 28px -8px color-mix(in srgb, var(--shadow-ink) 15%, transparent);
 

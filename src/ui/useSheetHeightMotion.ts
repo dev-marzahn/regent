@@ -1,9 +1,7 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { FROM_MD } from "./breakpoints";
+import { isFromMd } from "./breakpoints";
 import { canMove, changeHeight, supportsMotion } from "./contentMotion";
 import { TEXT_ENTRY } from "./useOverlay";
-
-const isSheet = () => !window.matchMedia(FROM_MD).matches;
 
 function heightOnceStill(panel: HTMLElement) {
   const underWay = panel.getAnimations({ subtree: true }).flatMap((motion) => {
@@ -34,7 +32,7 @@ export function useSheetHeightMotion(panelRef: RefObject<HTMLElement | null>) {
     };
     const move = () => {
       const change = settle();
-      if (change && isSheet() && canMove()) motion = changeHeight(panel, change.from, change.to);
+      if (change && !isFromMd() && canMove()) motion = changeHeight(panel, change.from, change.to);
     };
     const settleWhenTyping = ({ target }: Event) => {
       if (target instanceof Element && target.matches(TEXT_ENTRY)) settle();
