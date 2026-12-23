@@ -54,6 +54,22 @@ const toolItem = {
   arguments: '{"code":"A"}',
 };
 
+const thinking = { type: "thinking", thinking: "Look it up." };
+const answer = { type: "text", text: "Checking." };
+const toolUse = { type: "tool_use", id: "toolu_test", name: "lookup", input: { code: "A" } };
+const EMPTY = { thinking: { thinking: "" }, text: { text: "" }, tool_use: { input: {} } };
+
+function deltasOf(block) {
+  if (block.type === "thinking") {
+    return [
+      { type: "thinking_delta", thinking: block.thinking },
+      { type: "signature_delta", signature: "signed" },
+    ];
+  }
+  if (block.type === "text") return [{ type: "text_delta", text: block.text }];
+  return ['{"code":', '"A"}'].map((partial_json) => ({ type: "input_json_delta", partial_json }));
+}
+
 describe("handleForcedSSEToJson across client formats", () => {
   it.each(["<decision>allow</decision>", "<decision>block</decision>"])(
     "preserves upstream text verbatim for Claude JSON clients: %s",
@@ -110,6 +126,38 @@ describe("handleForcedSSEToJson across client formats", () => {
     expect(json.content).toEqual([{ type: "text", text: "partial" }]);
     expect(json.stop_reason).toBe("max_tokens");
     expect(json.usage).toEqual({ input_tokens: 8, output_tokens: 2 });
+  });
+
+  it.each([
+    ["thinking and a tool call", [thinking, toolUse], [thinking, toolUse]],
+    ["an answer without its thinking", [thinking, answer, toolUse], [answer, toolUse]],
+  ])("returns a stream in Claude's format as a Claude message: %s", async (_, sent, received) => {
+    const raw = [
+      { type: "message_start", message: { id: "msg_test", model: "test-model" } },
+      ...sent.flatMap((block, index) => [
+        { type: "content_block_start", index, content_block: { ...block, ...EMPTY[block.type] } },
+        ...deltasOf(block).map((delta) => ({ type: "content_block_delta", index, delta })),
+        { type: "content_block_stop", index },
+      ]),
+      {
+        type: "message_delta",
+        delta: { stop_reason: "tool_use" },
+        usage: { input_tokens: 8, output_tokens: 2 },
+      },
+      { type: "message_stop" },
+    ]
+      .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+      .join("");
+
+    const result = await handleForcedSSEToJson(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+
+    expect(await result.response.json()).toMatchObject({
+      id: "msg_test",
+      type: "message",
+      content: received,
+      stop_reason: "tool_use",
+      usage: { input_tokens: 8, output_tokens: 2 },
+    });
   });
 
   it("keeps empty output as empty text rather than inventing content", async () => {

@@ -38,6 +38,7 @@ export async function POST(request) {
         // translateRequest(source, OPENAI) = only the first half
         const result = translateRequest(sourceFormat, FORMATS.OPENAI, model, clientBody, stream, null, provider);
         delete result._toolNameMap;
+        delete result._customToolNames;
 
         return NextResponse.json({ success: true, result: { body: result } });
       }

@@ -229,7 +229,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
       })
       .filter(Boolean);
   }
-  if (customToolNames.size > 0) result._customToolNames = [...customToolNames];
+  if (customToolNames.size > 0) result._customToolNames = customToolNames;
 
   // Cleanup Responses API specific fields
   // Map Responses-only max_output_tokens to Chat max_tokens (avoid leaking unknown field upstream)

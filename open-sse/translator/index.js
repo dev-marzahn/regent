@@ -69,6 +69,7 @@ function detectClientLastRole(body) {
 export function translateRequest(sourceFormat, targetFormat, model, body, stream = true, credentials = null, provider = null, reqLogger = null, stripList = [], connectionId = null, clientTool = null, apiKeyId = null) {
   ensureInitialized();
   let result = body;
+  let customToolNames;
   // Role the client actually ended on, before any translator drops an emptied turn.
   const clientLastRole = detectClientLastRole(body);
 
@@ -119,6 +120,8 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
         const toOpenAI = requestRegistry.get(`${sourceFormat}:${FORMATS.OPENAI}`);
         if (toOpenAI) {
           result = toOpenAI(model, result, stream, credentials, translationOptions);
+          customToolNames = result._customToolNames;
+          delete result._customToolNames;
           // Log OpenAI intermediate format
           reqLogger?.logOpenAIRequest?.(result);
         }
@@ -169,6 +172,8 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
       }
     }
   }
+
+  if (customToolNames) result._customToolNames = customToolNames;
 
   // Antigravity cloaking disabled
   // if (provider === FORMATS.ANTIGRAVITY && body.userAgent !== FORMATS.ANTIGRAVITY) {

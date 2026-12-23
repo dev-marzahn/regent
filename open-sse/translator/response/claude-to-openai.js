@@ -49,18 +49,17 @@ export function claudeToOpenAIResponse(chunk, state) {
         state.textBlockStarted = true;
       } else if (block?.type === CLAUDE_BLOCK.TOOL_USE) {
         const toolCallIndex = state.toolCallIndex++;
-        const toolName = state.toolNameMap?.get(block.name) || block.name;
         const toolCall = {
           index: toolCallIndex,
           id: block.id,
           type: OPENAI_BLOCK.FUNCTION,
           function: {
-            name: toolName,
+            name: block.name,
             arguments: ""
           }
         };
         state.toolCalls.set(chunk.index, toolCall);
-        results.push(createChunk(state, { tool_calls: [toolCall] }));
+        results.push(createChunk(state, { tool_calls: [structuredClone(toolCall)] }));
       }
       break;
     }
