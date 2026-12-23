@@ -478,15 +478,17 @@ function StepRow({
           isDragging && "shadow-elev",
         )}
       >
-        <button
-          type="button"
+        <Button
+          iconOnly
+          variant="ghost"
+          size="sm"
+          icon="drag_indicator"
           aria-label="Drag to reorder"
-          className="cursor-grab touch-none text-text-subtle active:cursor-grabbing"
+          data-pressed={isDragging || undefined}
+          className="-ms-0.5 -me-2 w-7 cursor-grab! touch-none px-0 text-text-subtle active:cursor-grabbing!"
           {...attributes}
           {...listeners}
-        >
-          <Icon name="drag_indicator" size={18} />
-        </button>
+        />
         <span className="w-4 text-center text-[12px] tabular-nums text-text-subtle">
           {index + 1}
         </span>

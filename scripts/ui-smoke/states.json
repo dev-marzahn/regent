@@ -87,6 +87,11 @@
     "selector": "[role=dialog]"
   },
   {
+    "name": "combos-steps",
+    "route": "/dashboard/combos",
+    "steps": [{ "click": "text=demo-smart" }, { "waitFor": "button[aria-label='Drag to reorder']" }]
+  },
+  {
     "name": "combos-smart-router-model",
     "route": "/dashboard/combos",
     "steps": [
