@@ -11,10 +11,9 @@ import {
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
-  MAX_TOOL_NAME_LEN,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
-import { customToolArguments, customToolFunction } from "../../utils/customTools.js";
+import { customToolArguments, customToolFunction, shortenToolNames } from "../../utils/customTools.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -386,7 +385,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
         result.input.push({
           type: RESPONSES_ITEM.FUNCTION_CALL,
           call_id: clampResponsesCallId(tc.id),
-          name: name.slice(0, MAX_TOOL_NAME_LEN),
+          name,
           arguments: coerceResponsesArguments(tc.function?.arguments)
         });
       }
@@ -417,7 +416,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
         if (!name) return null;
         return {
           type: OPENAI_BLOCK.FUNCTION,
-          name: name.slice(0, MAX_TOOL_NAME_LEN),
+          name: tool.function.name,
           description: String(tool.function.description || ""),
           parameters: normalizeToolParameters(tool.function.parameters),
           strict: tool.function.strict
@@ -426,6 +425,8 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
       return tool;
     }).filter(Boolean);
   }
+  const clientToolNames = shortenToolNames(result);
+  if (clientToolNames.size > 0) result._toolNameMap = clientToolNames;
 
   // Pass through other relevant fields
   if (body.temperature !== undefined) result.temperature = body.temperature;

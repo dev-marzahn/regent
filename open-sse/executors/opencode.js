@@ -7,7 +7,7 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { SessionStore } from "../utils/sessionStore.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
-import { sendCustomToolsAsFunctions } from "../utils/customTools.js";
+import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { opencodeTlsFetch, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
@@ -403,6 +403,7 @@ export class OpenCodeExecutor extends BaseExecutor {
       body.stream = true;
       body.store = false;
       sendCustomToolsAsFunctions(body, body);
+      sendShortToolNames(body, body);
       normalizeResponsesTools(body);
       sanitizeResponsesItems(body);
       // Free-tier fingerprint tools are required even when an agent client

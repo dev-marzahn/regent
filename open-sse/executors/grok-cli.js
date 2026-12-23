@@ -7,7 +7,7 @@ import {
 } from "../services/oauthCredentialManager.js";
 import { isObject } from "../translator/concerns/geminiValues.js";
 import { normalizeResponsesInput } from "../translator/formats/responsesApi.js";
-import { recordSentToolNames, sendCustomToolsAsFunctions, sentToolName } from "../utils/customTools.js";
+import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { getModelUpstreamId } from "../config/providerModels.js";
 import {
   GROK_CLI_CLIENT_IDENTIFIER,
@@ -177,7 +177,7 @@ function normalizeGrokCliInputItem(item) {
 
   if (item.type === "function_call") {
     const callId = item.call_id || item.id;
-    const name = sentToolName(item.name);
+    const name = typeof item.name === "string" ? item.name.trim() : "";
     if (!callId || !name) return null;
     return {
       type: "function_call",
@@ -224,17 +224,15 @@ function stripStoredItemReferences(body) {
 
 const isString = (value) => typeof value === "string";
 
-function grokCliTool(tool, request) {
+function grokCliTool(tool) {
   if (!isObject(tool)) return null;
   if (HOSTED_TOOL_TYPES.has(tool.type)) return tool;
   const hasOtherType = isString(tool.type) && tool.type !== "" && tool.type !== "function";
   if (hasOtherType && !isString(tool.name)) return null;
 
   const declarations = [tool, tool.function];
-  const declaredName = declarations.map((declared) => declared?.name).find(isString);
-  const name = sentToolName(declaredName);
-  if (!name) return null;
-  recordSentToolNames(request, [declaredName]);
+  const name = declarations.map((declared) => declared?.name).find(isString);
+  if (!name?.trim()) return null;
 
   const description = declarations.map((declared) => declared?.description).find(isString);
   const parameters = declarations.map((declared) => declared?.parameters).find(isObject);
@@ -250,13 +248,13 @@ function grokCliTool(tool, request) {
  * Flatten Chat Completions tool shape → Responses flat format.
  * Keep hosted tools (web_search / x_search) passthrough.
  */
-function normalizeGrokCliTools(body, request) {
+function normalizeGrokCliTools(body) {
   if (!Array.isArray(body.tools) || body.tools.length === 0) {
     delete body.tools;
     delete body.tool_choice;
     return;
   }
-  body.tools = body.tools.map((tool) => grokCliTool(tool, request)).filter(Boolean);
+  body.tools = body.tools.map(grokCliTool).filter(Boolean);
 
   if (body.tools.length === 0) {
     delete body.tools;
@@ -267,8 +265,8 @@ function normalizeGrokCliTools(body, request) {
   if (body.tool_choice && typeof body.tool_choice === "object" && !Array.isArray(body.tool_choice)) {
     const choiceType = typeof body.tool_choice.type === "string" ? body.tool_choice.type : "";
     if (choiceType === "function") {
-      const name = sentToolName(body.tool_choice.name ?? body.tool_choice.function?.name);
-      if (body.tools.some((tool) => tool.type === "function" && tool.name === name)) {
+      const name = [body.tool_choice.name, body.tool_choice.function?.name].find(isString)?.trim();
+      if (body.tools.some((tool) => tool.type === "function" && tool.name.trim() === name)) {
         body.tool_choice = { type: "function", name };
       } else {
         delete body.tool_choice;
@@ -406,7 +404,8 @@ export class GrokCliExecutor extends BaseExecutor {
     // (Codex converts system→developer; Grok CLI does not).
     normalizeGrokCliInput(body);
     stripStoredItemReferences(body);
-    normalizeGrokCliTools(body, requestKey);
+    normalizeGrokCliTools(body);
+    sendShortToolNames(body, requestKey);
 
     // Turn index after input is finalized (user-message count, monotonic per session)
     this._currentTurnIdx = resolveGrokCliTurnIdx(this._currentSessionId, body.input, requestKey);

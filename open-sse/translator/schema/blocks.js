@@ -49,6 +49,7 @@ export const RESPONSES_ITEM = {
   SUMMARY_TEXT: "summary_text",
   REASONING_TEXT: "reasoning_text",
 };
+export const RESPONSES_TOOL_CALLS = new Set([RESPONSES_ITEM.FUNCTION_CALL, RESPONSES_ITEM.CUSTOM_TOOL_CALL]);
 
 // Valid OpenAI block types (used by filterToOpenAIFormat).
 export const VALID_OPENAI_CONTENT_TYPES = [

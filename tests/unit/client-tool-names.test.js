@@ -36,8 +36,24 @@ const CHAT = {
     tools: names.map(chatTool),
   }),
   wholeCalls: (reply) => reply.choices[0].message.tool_calls,
-  streamedCalls: (events) => events.flatMap(({ choices }) => choices?.[0]?.delta?.tool_calls ?? []),
+  streamedCalls: (events) => {
+    const calls = [];
+    for (const { choices } of events) {
+      for (const { index, ...part } of choices?.[0]?.delta?.tool_calls ?? []) {
+        const call = (calls[index] ??= { ...part, function: { ...part.function, arguments: "" } });
+        call.function.arguments += part.function.arguments ?? "";
+      }
+    }
+    return calls;
+  },
   call: (name) => ({ function: { name, arguments: JSON.stringify(ARGS) } }),
+  earlierCall: (name) => ({
+    messages: [
+      { role: "user", content: "Run pwd" },
+      { role: "assistant", tool_calls: [{ id: "call_0", type: "function", ...CHAT.call(name) }] },
+      { role: "tool", tool_call_id: "call_0", content: "/srv" },
+    ],
+  }),
 };
 const CLAUDE = {
   format: "claude",
@@ -51,6 +67,13 @@ const CLAUDE = {
   streamedCalls: (events) =>
     events.map((event) => event.content_block).filter((block) => block?.type === "tool_use"),
   call: (name) => ({ name }),
+  earlierCall: (name) => ({
+    messages: [
+      { role: "user", content: "Run pwd" },
+      { role: "assistant", content: [{ type: "tool_use", id: "call_0", name, input: ARGS }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "call_0", content: "/srv" }] },
+    ],
+  }),
 };
 const isCall = (item) => /^(custom_tool|function)_call$/.test(item?.type);
 const RESPONSES = {
@@ -64,18 +87,34 @@ const RESPONSES = {
       .map(({ item }) => item)
       .filter(isCall),
   call: (name) => ({ type: "function_call", name, arguments: JSON.stringify(ARGS) }),
+  earlierCall: (name) => ({
+    input: [
+      { role: "user", content: "Run pwd" },
+      { ...RESPONSES.call(name), call_id: "call_0" },
+      { type: "function_call_output", call_id: "call_0", output: "/srv" },
+    ],
+  }),
 };
 const CUSTOM = {
   ...RESPONSES,
   request: (names) => ({ input: "Run pwd", tools: names.map(customTool) }),
   call: (name) => ({ type: "custom_tool_call", name, input: PROGRAM }),
+  earlierCall: (name) => ({
+    input: [
+      { role: "user", content: "Run pwd" },
+      { ...CUSTOM.call(name), call_id: "call_0" },
+      { type: "custom_tool_call_output", call_id: "call_0", output: "/srv" },
+    ],
+  }),
 };
 
-async function replyText(client, { provider, model }, request, stream) {
-  const body = { model, stream, ...request };
+const replyText = (client, { provider, model }, request, stream) =>
+  replyToBody(client, provider, { model, stream, ...request });
+
+async function replyToBody(client, provider, body) {
   const { response } = await handleChatCore({
     body,
-    modelInfo: { provider, model },
+    modelInfo: { provider, model: body.model },
     credentials: {
       apiKey: "sk-invented",
       accessToken: "invented",
@@ -277,32 +316,195 @@ it("a tool is sent to Gemini under one valid name of its own, whatever tools com
   );
 });
 
-describe("a Responses client on Grok CLI", () => {
-  const GROK = { provider: "grok-cli", model: "grok-4.5" };
+const GROK = { provider: "grok-cli", model: "grok-4.5" };
+const CODEX = { provider: "codex", model: "gpt-5.5" };
 
-  function grokCallingEachTool(_, { body }) {
-    const output = JSON.parse(body).tools.map(({ name }, index) => ({
-      type: "function_call",
-      id: `fc_${index}`,
-      call_id: `call_${index}`,
-      name,
-      arguments: JSON.stringify(ARGS),
-    }));
-    return eventStream([
-      ...output.flatMap((item, output_index) => [
-        {
-          type: "response.output_item.added",
-          output_index,
-          item: { ...item, arguments: "" },
-        },
-        { type: "response.output_item.done", output_index, item },
-      ]),
-      { type: "response.completed", response: { id: "resp_1", status: "completed", output } },
-    ]);
+const declaredByClient = ({ tools }) =>
+  tools
+    .flatMap((tool) => (tool.type === "namespace" ? tool.tools : tool))
+    .filter((tool) => tool.type === "custom" || tool.parameters.properties.input);
+
+function responsesCallingEachTool(url, { body }) {
+  if (url.endsWith("/chat/completions")) {
+    return new Response("The requested model is not supported", { status: 400 });
   }
+  const output = declaredByClient(JSON.parse(body)).map(({ type, name }, index) => ({
+    ...(type === "custom" ? CUSTOM : RESPONSES).call(name),
+    id: `item_${index}`,
+    call_id: `call_${index}`,
+  }));
+  return eventStream([
+    ...output.flatMap((item, output_index) => [
+      { type: "response.output_item.added", output_index, item },
+      { type: "response.output_item.done", output_index, item },
+    ]),
+    { type: "response.completed", response: { id: "resp_1", status: "completed", output } },
+  ]);
+}
 
+const RESPONSES_PROVIDERS = [
+  ["Grok CLI", GROK],
+  ["Codex", CODEX],
+  ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
+  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.3-contributor-free" }],
+  ["a GPT model on OpenCode Zen", { provider: "opencode-zen", model: "gpt-5.5" }],
+  ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
+];
+const LONG_NAMES = ["a", "b"].map((end) => "open_terminal_".padEnd(140, "n") + end);
+
+describe.each([
+  ...RESPONSES_PROVIDERS,
+  ["GitHub Copilot", { provider: "github", model: "gpt-5.5" }],
+])("two tools on %s whose long names differ only at the end", (_, upstream) => {
   beforeEach(() => {
-    providerFetch.mockImplementation(async (...args) => grokCallingEachTool(...args));
+    providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+  });
+
+  it.each([
+    ["a chat client", CHAT],
+    ["a Claude client", CLAUDE],
+    ["a Responses client", RESPONSES],
+    ["a Responses client's custom tools", CUSTOM],
+  ])("come back whole to %s, and its earlier call names the declared tool", async (_, client) => {
+    const request = { ...client.request(LONG_NAMES), ...client.earlierCall(LONG_NAMES[1]) };
+    const calls = LONG_NAMES.map((name) => expect.objectContaining(client.call(name)));
+
+    expect(await ask(client, upstream, request, false)).toEqual(calls);
+    expect(await ask(client, upstream, request, true)).toEqual(calls);
+
+    const sent = lastSent();
+    const declared = declaredByClient(sent).map(({ name }) => name);
+    expect(declared.every((name) => name.length <= 128)).toBe(true);
+    expect(sent.input.filter(isCall).map(({ name }) => name)).toEqual([declared[1]]);
+    expect(JSON.stringify(sent)).not.toContain("_toolNameMap");
+  });
+
+  it("come back whole when a second account answers the request the first one failed", async () => {
+    const request = RESPONSES.request(LONG_NAMES);
+    providerFetch.mockImplementationOnce(async () => new Response("no quota", { status: 402 }));
+
+    await replyText(RESPONSES, upstream, request, false);
+
+    expect(await ask(RESPONSES, upstream, request, false)).toEqual(
+      LONG_NAMES.map((name) => expect.objectContaining(RESPONSES.call(name))),
+    );
+  });
+});
+
+it("long names come back whole when Copilot moves to /responses only after a token refresh", async () => {
+  const refusesTheToken = async () => new Response("token expired", { status: 401 });
+  const issuesAToken = async () => Response.json({ token: "invented", expires_at: 0 });
+  providerFetch
+    .mockImplementationOnce(refusesTheToken)
+    .mockImplementationOnce(issuesAToken)
+    .mockImplementation(async (...args) => responsesCallingEachTool(...args));
+
+  const copilot = { provider: "github", model: "gpt-5.4" };
+  const calls = await ask(CHAT, copilot, CHAT.request(LONG_NAMES), false);
+
+  const paths = providerFetch.mock.calls.map(([url]) => new URL(url).pathname);
+  expect(paths).toEqual([
+    "/chat/completions",
+    "/copilot_internal/v2/token",
+    "/chat/completions",
+    "/responses",
+  ]);
+  expect(calls).toEqual(LONG_NAMES.map((name) => expect.objectContaining(CHAT.call(name))));
+});
+
+it.each([
+  ["chat", "kimi-k3", CHAT],
+  ["Claude", "claude-opus-5", CLAUDE],
+  ["Responses", "gpt-5.5", RESPONSES],
+  ["Responses", "muse-spark-1.3-contributor-free", RESPONSES],
+])(
+  "the tools added for OpenCode Zen stay out of a %s client's request to %s",
+  async (_, model, client) => {
+    providerFetch.mockImplementation(async () => new Response("no quota", { status: 402 }));
+    const body = { model, stream: false, ...client.request(["search"]) };
+
+    await replyToBody(client, "opencode-zen", body);
+
+    expect(lastSent().tools.length).toBeGreaterThan(1);
+    expect(body.tools.map((tool) => tool.name ?? tool.function.name)).toEqual(["search"]);
+  },
+);
+
+it.each([
+  ["a chat client", CHAT],
+  ["a Claude client", CLAUDE],
+  ["a Responses client", RESPONSES],
+])("a GPT model on OpenCode Zen gets every tool of %s as a Responses tool", async (_, client) => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+
+  await replyText(
+    client,
+    { provider: "opencode-zen", model: "gpt-5.5" },
+    client.request(["search"]),
+    false,
+  );
+
+  expect(lastSent().tools).toEqual(
+    ["search", "bash", "glob", "grep", "read"].map((name) =>
+      expect.objectContaining({ type: "function", name, parameters: expect.any(Object) }),
+    ),
+  );
+});
+
+it("a forced choice reaches Grok CLI when only the declared name has spaces around it", async () => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+  const tool_choice = { type: "function", name: "search" };
+
+  await ask(RESPONSES, GROK, { ...RESPONSES.request(["search "]), tool_choice }, false);
+
+  expect(lastSent().tools[0].name).toBe("search");
+  expect(lastSent().tool_choice).toEqual(tool_choice);
+});
+
+it.each(RESPONSES_PROVIDERS)("a forced long name reaches %s as declared", async (_, upstream) => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+
+  for (const client of [RESPONSES, CUSTOM]) {
+    const request = client.request(LONG_NAMES);
+    const tool_choice = { type: request.tools[1].type, name: LONG_NAMES[1] };
+    await ask(client, upstream, { ...request, tool_choice }, false);
+
+    const { type, name } = declaredByClient(lastSent())[1];
+    expect(lastSent().tool_choice).toEqual({ type, name });
+  }
+});
+
+it("a long name inside a Codex namespace comes back whole, beside its namespace", async () => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+  const namespace = { type: "namespace", name: "files", tools: LONG_NAMES.map(functionTool) };
+
+  const calls = await ask(RESPONSES, CODEX, { input: "Run pwd", tools: [namespace] }, true);
+
+  expect(calls).toEqual(LONG_NAMES.map((name) => expect.objectContaining(RESPONSES.call(name))));
+  const [sent] = lastSent().tools;
+  expect(sent.name).toBe("files");
+  expect(sent.tools.every(({ name }) => name.length <= 128)).toBe(true);
+});
+
+it("long namespace names that Grok CLI gets as functions are short enough and stay apart", async () => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+  const tools = LONG_NAMES.map((name) => ({
+    type: "namespace",
+    name,
+    tools: [functionTool("search")],
+  }));
+
+  await replyText(RESPONSES, GROK, { input: "Run pwd", tools }, false);
+
+  const sent = lastSent().tools;
+  expect(sent.map(({ type }) => type)).toEqual(["function", "function"]);
+  expect(sent.every(({ name }) => name.length <= 128)).toBe(true);
+  expect(new Set(sent.map(({ name }) => name)).size).toBe(LONG_NAMES.length);
+});
+
+describe("a Responses client on Grok CLI", () => {
+  beforeEach(() => {
+    providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
   });
 
   it.each([
@@ -314,43 +516,6 @@ describe("a Responses client on Grok CLI", () => {
     expect(await ask(RESPONSES, GROK, { input: "Run pwd", tools }, stream)).toEqual([
       expect.objectContaining(CUSTOM.call("exec")),
       expect.objectContaining(RESPONSES.call("search")),
-    ]);
-  });
-
-  it.each([
-    ["function", RESPONSES],
-    ["custom", CUSTOM],
-  ])("keeps two %s tools apart whose long names differ only at the end", async (_, client) => {
-    const names = ["a", "b"].map((end) => "n".repeat(140) + end);
-    const call_id = "call_0";
-    const request = {
-      ...client.request(names),
-      input: [
-        { role: "user", content: "Run pwd" },
-        { ...client.call(names[1]), call_id },
-      ],
-      tool_choice: { type: client.request(names).tools[1].type, name: names[1] },
-    };
-
-    const calls = names.map((name) => expect.objectContaining(client.call(name)));
-    expect(await ask(client, GROK, request, false)).toEqual(calls);
-    expect(await ask(client, GROK, request, true)).toEqual(calls);
-
-    const { tools, input, tool_choice } = lastSent();
-    expect(tools.every(({ name }) => name.length <= 128)).toBe(true);
-    expect(input[1]).toEqual({ ...RESPONSES.call(tools[1].name), call_id });
-    expect(tool_choice).toEqual({ type: "function", name: tools[1].name });
-  });
-
-  it("gets a long name back when a second account answers the request the first one failed", async () => {
-    const name = "n".repeat(140);
-    const request = RESPONSES.request([name]);
-    providerFetch.mockImplementationOnce(async () => new Response("no quota", { status: 402 }));
-
-    await replyText(RESPONSES, GROK, request, false);
-
-    expect(await ask(RESPONSES, GROK, request, false)).toEqual([
-      expect.objectContaining(RESPONSES.call(name)),
     ]);
   });
 

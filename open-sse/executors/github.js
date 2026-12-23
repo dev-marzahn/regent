@@ -7,6 +7,7 @@ import { openaiResponsesToOpenAIResponse } from "../translator/response/openai-r
 import { initState, translateRequest, translateResponse } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
 import { parseSSELine, formatSSE } from "../utils/streamHelpers.js";
+import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
@@ -168,7 +169,8 @@ export class GithubExecutor extends BaseExecutor {
     const url = this.config.responsesUrl;
     const headers = this.buildHeaders(credentials, stream);
 
-    const transformedBody = openaiToOpenAIResponsesRequest(model, body, stream, credentials);
+    const { _toolNameMap, ...transformedBody } = openaiToOpenAIResponsesRequest(model, body, stream, credentials);
+    recordRenamedToolNames(body, _toolNameMap);
 
     log?.debug("GITHUB", "Sending translated request to /responses");
 
