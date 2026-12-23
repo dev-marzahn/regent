@@ -99,7 +99,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
     select(null);
   };
 
-  const totals = useMemo(() => totalsOf(providers), [providers]);
+  const totals = useMemo(() => (loading ? null : totalsOf(providers)), [loading, providers]);
   const attention = providers.filter((p) => needsAttention(p.status));
   const needle = q.trim().toLowerCase();
   const matches = (p: { name: string; id: string }) =>
@@ -142,15 +142,18 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
   return (
     <>
       <TopBarContent>
-        <InlineStat value={totals.live} label="live" />
-        <InlineStat value={totals.healthy} label={`of ${totals.accounts} accounts healthy`} />
+        <InlineStat value={totals?.live} label="live" />
         <InlineStat
-          value={totals.failing}
+          value={totals?.healthy}
+          label={totals ? `of ${totals.accounts} accounts healthy` : "accounts healthy"}
+        />
+        <InlineStat
+          value={totals?.failing}
           label="failing"
           tone="danger"
           onClick={() => attention[0] && select(attention[0].id)}
         />
-        <InlineStat value={totals.free} label="free, no-auth" />
+        <InlineStat value={totals?.free} label="free, no-auth" />
         <span
           className={cn(
             "ml-auto flex items-center gap-1.5 text-[11px]",
@@ -201,8 +204,8 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
                 value={scope}
                 onChange={setScope}
                 options={[
-                  { value: "live", label: `In use · ${totals.live}` },
-                  { value: "all", label: `All · ${providers.length}` },
+                  { value: "live", label: totals ? `In use · ${totals.live}` : "In use" },
+                  { value: "all", label: totals ? `All · ${totals.available}` : "All" },
                 ]}
               />
             </>
@@ -298,7 +301,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
               onClearCooldown={clearCooldown}
               liveVersion={dataVersion}
             />
-          ) : loading ? null : (
+          ) : !totals ? null : (
             <ProviderOverview
               totals={totals}
               attention={attention}
