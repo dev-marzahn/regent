@@ -5,6 +5,7 @@ const requiredByTests = [
   "**/src/lib/appDir.cjs",
   "**/src/shared/constants/mitmToolHosts.js",
   "**/open-sse/utils/maskSecrets.cjs",
+  "**/open-sse/translator/concerns/leftOutImages.cjs",
 ];
 
 const runByTestsAsProcesses = [

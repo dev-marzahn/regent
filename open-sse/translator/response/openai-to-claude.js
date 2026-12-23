@@ -3,7 +3,7 @@ import { FORMATS } from "../formats.js";
 import { ROLE, CLAUDE_BLOCK, MODEL_FALLBACK } from "../schema/index.js";
 import { fromOpenAIFinish } from "../concerns/finishReason.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
-import { leftOutImagesText } from "../concerns/streamedImages.js";
+import { leftOutImagesText } from "../concerns/leftOutImages.cjs";
 import { mergeOpenAIUsageAsClaude } from "../concerns/usage.js";
 import { extractTextContent } from "../formats/gemini.js";
 
