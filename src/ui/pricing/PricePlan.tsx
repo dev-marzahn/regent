@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, IconButton } from "../Button";
 import { Dialog } from "../Dialog";
 import { Field, Input } from "../Field";
+import { Note } from "../SettingRow";
 
 /**
  * One custom rate, USD per 1M tokens. `model` is written the way clients route:
@@ -111,27 +112,20 @@ interface RateDraft {
   cached: string;
 }
 
-/** Name, markup, minimum fee and custom per-model rates. */
-export function PlanEditor({
-  initial,
-  fixedName,
-  resolved = {},
-  onSave,
-  onRemove,
-  onCancel,
-  saveLabel = "Save plan",
-  removeLabel = "Delete plan",
-}: {
+interface PlanFormProps {
   initial: PricePlan | null;
   /** The default plan keeps its name. */
   fixedName?: string;
   resolved?: Record<string, string | null>;
   onSave: (p: PricePlan) => Promise<void>;
-  onRemove?: () => Promise<void>;
-  onCancel?: () => void;
-  saveLabel?: string;
-  removeLabel?: string;
-}) {
+}
+
+function usePlanForm({
+  initial,
+  fixedName,
+  onSave,
+  onDone,
+}: PlanFormProps & { onDone?: () => void }) {
   const [name, setName] = useState(fixedName ?? initial?.name ?? "");
   const [markup, setMarkup] = useState(toText(initial?.markupPercent ?? 0));
   const [minFee, setMinFee] = useState(toText(initial?.minFee));
@@ -145,14 +139,22 @@ export function PlanEditor({
   );
   const [busy, setBusy] = useState<null | "save" | "remove">(null);
   const [error, setError] = useState<string | null>(null);
-  const setRate = (i: number, patch: Partial<RateDraft>) =>
-    setRates(rates.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
-  const submit = async () => {
-    setBusy("save");
+  const run = async (step: "save" | "remove", request: () => Promise<void>) => {
+    setBusy(step);
     setError(null);
     try {
-      await onSave({
+      await request();
+      onDone?.();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const save = () =>
+    run("save", () =>
+      onSave({
         name: fixedName ?? name,
         markupPercent: toNum(markup) ?? 0,
         minFee: toNum(minFee),
@@ -164,13 +166,19 @@ export function PlanEditor({
             output: toNum(r.output) as number,
             cached: toNum(r.cached),
           })),
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
+      }),
+    );
+  const fields = { name, setName, markup, setMarkup, minFee, setMinFee, rates, setRates };
+  return { fields, busy, error, run, save };
+}
+
+function PlanFields({
+  fields: { name, setName, markup, setMarkup, minFee, setMinFee, rates, setRates },
+  fixedName,
+  resolved = {},
+}: Pick<PlanFormProps, "fixedName" | "resolved"> & Pick<ReturnType<typeof usePlanForm>, "fields">) {
+  const setRate = (i: number, patch: Partial<RateDraft>) =>
+    setRates(rates.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
     <div className="space-y-4">
@@ -266,6 +274,15 @@ export function PlanEditor({
       <p className="text-[11px] text-text-subtle">
         Charges are fixed when each request is recorded: edits apply to new requests only.
       </p>
+    </div>
+  );
+}
+
+export function PlanEditor({ saveLabel, ...props }: PlanFormProps & { saveLabel: string }) {
+  const { fields, busy, error, save } = usePlanForm(props);
+  return (
+    <div className="space-y-4">
+      <PlanFields fields={fields} fixedName={props.fixedName} resolved={props.resolved} />
       {error && <div className="text-[12px] text-danger-text">{error}</div>}
       <div className="flex flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch">
         <Button
@@ -273,30 +290,10 @@ export function PlanEditor({
           size="sm"
           icon="save"
           loading={busy === "save"}
-          onClick={() => void submit()}
+          onClick={() => void save()}
         >
           {saveLabel}
         </Button>
-        {onCancel && (
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        {onRemove && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="delete"
-            loading={busy === "remove"}
-            className="md:ml-auto"
-            onClick={() => {
-              setBusy("remove");
-              void onRemove().finally(() => setBusy(null));
-            }}
-          >
-            {removeLabel}
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -312,16 +309,14 @@ export function PlanDialog({
   onClose,
   onSave,
   onRemove,
-}: {
+}: PlanFormProps & {
   title: string;
   description?: string;
-  initial: PricePlan | null;
-  fixedName?: string;
-  resolved?: Record<string, string | null>;
   onClose: () => void;
-  onSave: (p: PricePlan) => Promise<void>;
   onRemove?: () => Promise<void>;
 }) {
+  const form = { initial, fixedName, onSave, onDone: onClose };
+  const { fields, busy, error, run, save } = usePlanForm(form);
   return (
     <Dialog
       open
@@ -330,25 +325,41 @@ export function PlanDialog({
       title={title}
       size="lg"
       description={description ?? "What customers on this plan pay per request."}
+      dismissible={!busy}
+      footer={
+        <>
+          {error && (
+            <Note tone="danger" className="w-full">
+              {error}
+            </Note>
+          )}
+          {onRemove && (
+            <Button
+              variant="dangerTonal"
+              icon="delete"
+              loading={busy === "remove"}
+              disabled={busy === "save"}
+              onClick={() => void run("remove", onRemove)}
+            >
+              Delete plan
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClose} disabled={!!busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            icon="save"
+            loading={busy === "save"}
+            disabled={busy === "remove"}
+            onClick={() => void save()}
+          >
+            Save plan
+          </Button>
+        </>
+      }
     >
-      <PlanEditor
-        initial={initial}
-        fixedName={fixedName}
-        resolved={resolved}
-        onCancel={onClose}
-        onSave={async (p) => {
-          await onSave(p);
-          onClose();
-        }}
-        onRemove={
-          onRemove
-            ? async () => {
-                await onRemove();
-                onClose();
-              }
-            : undefined
-        }
-      />
+      <PlanFields fields={fields} fixedName={fixedName} resolved={resolved} />
     </Dialog>
   );
 }

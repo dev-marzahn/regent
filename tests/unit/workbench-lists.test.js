@@ -8,6 +8,7 @@ import {
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { CombosWorkbench } from "@/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench";
 import { MediaWorkbench } from "@/app/(dashboard)/dashboard/media-providers/workbench/MediaWorkbench";
 import { ProvidersWorkbench } from "@/app/(dashboard)/dashboard/providers/workbench/ProvidersWorkbench";
 import { ProxyPoolsWorkbench } from "@/app/(dashboard)/dashboard/proxy-pools/workbench/ProxyPoolsWorkbench";
@@ -30,6 +31,19 @@ let answer;
 let held;
 let answerHeld;
 let arrival;
+let replies;
+let refusesDeletes;
+let failsAfterDelete;
+let failing;
+
+function answerDelete(path) {
+  if (refusesDeletes) return Response.json({ error: "Still in use" }, { status: 500 });
+  const [, collection, id] = path.match(/^(.+)\/([^/]+)$/);
+  const [[name, items]] = Object.entries(replies[collection]);
+  replies[collection] = { [name]: items.filter((item) => item.id !== id) };
+  failing = failsAfterDelete;
+  return Response.json({});
+}
 
 beforeEach(() => {
   arrival = Promise.resolve();
@@ -43,10 +57,16 @@ beforeEach(() => {
   held = new Set();
   const answered = new Promise((resolve) => (answer = resolve));
   const heldAnswered = new Promise((resolve) => (answerHeld = resolve));
-  vi.stubGlobal("fetch", async (url) => {
+  replies = structuredClone(REPLIES);
+  refusesDeletes = false;
+  failsAfterDelete = false;
+  failing = false;
+  vi.stubGlobal("fetch", async (url, init) => {
     const path = String(url).split("?")[0];
     await (held.has(path) ? heldAnswered : answered);
-    return Response.json(REPLIES[path] ?? {});
+    if (init?.method === "DELETE") return answerDelete(path);
+    if (failing) return Response.json({ error: "Unavailable" }, { status: 500 });
+    return Response.json(replies[path] ?? {});
   });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -184,6 +204,111 @@ describe("renaming a pipeline", () => {
     expect(nameField()?.value).toBe("shorten");
     expect(description().value).toBe("Drops old logs");
     expect(host.querySelector("[data-id=trim]")).toBeNull();
+  });
+});
+
+describe("focus after a delete", () => {
+  const proxy = (id, name) => ({ id, name, proxyUrl: "http://proxy.test", isActive: true });
+  const COMBOS = {
+    page: { component: CombosWorkbench },
+    path: "/api/combos",
+    reply: { combos: ["first", "second"].map((id) => ({ id, name: id, models: [] })) },
+    search: "combo=second",
+    emptied: "__vision",
+  };
+  const PROXY_POOLS = {
+    page: POOLS,
+    path: "/api/proxy-pools",
+    reply: { proxyPools: [proxy("first", "Berlin"), proxy("second", "Paris")] },
+    search: "pool=second",
+    emptied: "Proxy Pools",
+  };
+  const REQUEST_PIPELINES = {
+    page: PIPELINES,
+    path: "/api/settings",
+    reply: { requestPipelines: ["first", "second"].map((name) => ({ name, rules: [] })) },
+    search: "pipeline=second",
+    emptied: "Request Pipelines",
+  };
+  const ALL = [
+    ["combo", COMBOS],
+    ["proxy pool", PROXY_POOLS],
+    ["pipeline", REQUEST_PIPELINES],
+  ];
+
+  const press = (el) =>
+    act(async () => {
+      el.focus();
+      el.click();
+    });
+  const inBody = (selector, label) =>
+    [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(label));
+  const more = () => host.querySelector("[data-detail-pane] [aria-label=More]");
+  const labelOf = (el) =>
+    document.getElementById(el.getAttribute("aria-labelledby"))?.textContent ??
+    el.getAttribute("aria-label");
+  const focused = () => document.activeElement.dataset.id ?? labelOf(document.activeElement);
+  const openItem = async ({ page, path, reply, search }) => {
+    replies[path] = structuredClone(reply);
+    await open({ ...page, search });
+    await load();
+  };
+  const askToDelete = async () => {
+    await press(more());
+    await press(inBody("[role=menuitem]", "Delete"));
+  };
+  const answerConfirm = (label) => press(inBody("[role=alertdialog] button", label));
+  const deleteOpenItem = async () => {
+    await askToDelete();
+    await answerConfirm("Delete");
+    await settle(() => expect(more()).toBeNull());
+  };
+
+  it.each(ALL)("goes to the first row after a %s", async (_name, kind) => {
+    await openItem(kind);
+    await deleteOpenItem();
+    expect(focused()).toBe("first");
+  });
+
+  it("stays on the combo's row when the list can't be reloaded", async () => {
+    await openItem(COMBOS);
+    failsAfterDelete = true;
+    await deleteOpenItem();
+    expect(focused()).toBe("second");
+  });
+
+  it.each(ALL)("has a place to go after the last %s", async (_name, kind) => {
+    const [[name, items]] = Object.entries(kind.reply);
+    await openItem({ ...kind, reply: { [name]: items.slice(1) } });
+    await deleteOpenItem();
+    expect(focused()).toBe(kind.emptied);
+  });
+
+  it.each(ALL)("returns to the menu's button when a %s is kept", async (_name, kind) => {
+    await openItem(kind);
+    await askToDelete();
+    await answerConfirm("Cancel");
+    expect(focused()).toBe("More");
+  });
+
+  it.each([ALL[0], ALL[1]])("returns to the menu's button when a %s can't go", async (_n, kind) => {
+    await openItem(kind);
+    refusesDeletes = true;
+    await askToDelete();
+    await answerConfirm("Delete");
+    await settle(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
+    expect(focused()).toBe("More");
+  });
+
+  it("stays in the search the reader moved to while the combo was deleted", async () => {
+    await openItem(COMBOS);
+    held.add("/api/combos/second");
+    await askToDelete();
+    await answerConfirm("Delete");
+    host.querySelector("input").focus();
+    answerHeld();
+    await settle(() => expect(more()).toBeNull());
+    expect(document.activeElement).toBe(host.querySelector("input"));
   });
 });
 
