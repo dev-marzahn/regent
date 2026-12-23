@@ -283,6 +283,8 @@
   "/open-sse/handlers/chatCore/*",
   "!/open-sse/handlers/chatCore/claudeReplyFromSSE.js",
   "!/open-sse/handlers/chatCore/openAITerms.js",
+  "!/open-sse/handlers/chatCore/responsesReply.js",
+  "!/open-sse/handlers/chatCore/unaskedStream.js",
   "!/tests",
   "/tests/*",
   "!/tests/setup",

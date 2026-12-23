@@ -78,6 +78,25 @@ function geminiBody({
   };
 }
 
+const eventStream = (events) =>
+  new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+    headers: { "content-type": "text/event-stream" },
+  });
+
+function geminiEvents(options) {
+  const { candidates, usageMetadata, ...reply } = geminiBody(options);
+  const [{ content, finishReason }] = candidates;
+  const events = content.parts.map((part) => ({
+    ...reply,
+    candidates: [{ content: { role: "model", parts: [part] } }],
+  }));
+  return [...events, { ...reply, candidates: [{ finishReason }] }, { ...reply, usageMetadata }];
+}
+
+const geminiStream = (options) => eventStream(geminiEvents(options));
+const wrappedGeminiStream = (options) =>
+  eventStream(geminiEvents(options).map((response) => ({ response })));
+
 function ollamaBody({ calls = [], cutOff = false } = {}) {
   return {
     model: "gpt-oss:20b",
@@ -98,17 +117,23 @@ function ollamaBody({ calls = [], cutOff = false } = {}) {
 const GEMINI_PROVIDER = { provider: "gemini", model: "gemini-2.5-flash" };
 const OLLAMA_PROVIDER = { provider: "ollama", model: "gpt-oss:20b" };
 const CLAUDE_PROVIDER = { provider: "anthropic", model: "claude-opus-5-5" };
+const GEMINI_CLI_PROVIDER = { provider: "gemini-cli", model: "gemini-3.1-pro-preview" };
+const ANTIGRAVITY_PROVIDER = { provider: "antigravity", model: "gemini-4-carbon-low" };
+const VERTEX_PROVIDER = { provider: "vertex", model: "gemini-2.5-flash" };
+const ALWAYS_STREAMING_PROVIDER = { provider: "api-airforce", model: "m" };
+
+const GEMINI_REASONING_USAGE = { output_tokens_details: { reasoning_tokens: 5 } };
 
 async function send(client, upstream, reply, { stream }) {
   providerFetch.mockImplementation(async () =>
-    reply instanceof Response ? reply : Response.json(reply),
+    reply instanceof Response ? reply.clone() : Response.json(reply),
   );
   const { provider, model, apiKey = "sk-invented" } = upstream;
   const body = { ...structuredClone(client.request), model, stream };
   const { response } = await handleChatCore({
     body,
     modelInfo: { provider, model },
-    credentials: { apiKey },
+    credentials: { apiKey, projectId: "invented-project" },
     sourceFormatOverride: client.sourceFormatOverride,
     clientRawRequest: { endpoint: client.endpoint, body, headers: {} },
     connectionId: "test-connection",
@@ -122,7 +147,7 @@ async function ask(client, upstream, reply) {
 
 async function askForStream(client, upstream, reply) {
   const text = await (await send(client, upstream, reply, { stream: true })).text();
-  return [...text.matchAll(/^data: (.+)$/gm)].map(([, data]) => JSON.parse(data));
+  return [...text.matchAll(/^data: (\{.+)$/gm)].map(([, data]) => JSON.parse(data));
 }
 
 const recordedReply = () => saveRequestDetail.mock.calls.at(-1)[0].response;
@@ -133,15 +158,24 @@ beforeEach(() => {
 });
 
 describe.each([
-  ["Gemini's", GEMINI_PROVIDER, geminiBody, { output_tokens_details: { reasoning_tokens: 5 } }],
+  ["in Gemini's format", GEMINI_PROVIDER, geminiBody, GEMINI_REASONING_USAGE],
   [
-    "Gemini CLI's wrapped",
-    { provider: "gemini-cli", model: "gemini-3.1-pro-preview" },
+    "in Gemini CLI's wrapped format",
+    GEMINI_CLI_PROVIDER,
     (options) => ({ response: geminiBody(options) }),
-    { output_tokens_details: { reasoning_tokens: 5 } },
+    GEMINI_REASONING_USAGE,
   ],
-  ["Ollama's", OLLAMA_PROVIDER, ollamaBody, {}],
-])("a whole reply in %s format", (_, upstream, bodyWith, reasoningUsage) => {
+  ["in Ollama's format", OLLAMA_PROVIDER, ollamaBody, {}],
+  ["Gemini streamed unasked", GEMINI_PROVIDER, geminiStream, GEMINI_REASONING_USAGE],
+  ["Gemini CLI streamed unasked", GEMINI_CLI_PROVIDER, wrappedGeminiStream, GEMINI_REASONING_USAGE],
+  [
+    "Antigravity streamed unasked",
+    ANTIGRAVITY_PROVIDER,
+    wrappedGeminiStream,
+    GEMINI_REASONING_USAGE,
+  ],
+  ["Vertex streamed unasked", VERTEX_PROVIDER, geminiStream, GEMINI_REASONING_USAGE],
+])("a whole reply %s", (_, upstream, bodyWith, reasoningUsage) => {
   it("reaches a Responses client as a response, with each tool call in its own kind", async () => {
     const reply = await ask(RESPONSES, upstream, bodyWith({ calls: CALLS }));
 
@@ -254,15 +288,117 @@ it.each([
   },
 );
 
-it("a Gemini reply stopped for safety says so in the client's own words", async () => {
-  const stopped = geminiBody({ finishReason: "SAFETY" });
+it.each([
+  ["whole", geminiBody({ finishReason: "SAFETY" })],
+  ["streamed unasked", geminiStream({ finishReason: "SAFETY" })],
+  [
+    "streamed unasked, its prompt blocked",
+    eventStream([{ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } }]),
+  ],
+])(
+  "a Gemini reply stopped for safety says so in the client's own words: %s",
+  async (_, stopped) => {
+    expect(await ask(RESPONSES, GEMINI_PROVIDER, stopped)).toMatchObject({
+      status: "incomplete",
+      incomplete_details: { reason: "content_filter" },
+    });
+    expect(await ask(CLAUDE, GEMINI_PROVIDER, stopped)).toMatchObject({ stop_reason: "refusal" });
+  },
+);
 
-  expect(await ask(RESPONSES, GEMINI_PROVIDER, stopped)).toMatchObject({
-    status: "incomplete",
-    incomplete_details: { reason: "content_filter" },
+it("a chat client gets the text, tool calls and usage of a Gemini reply streamed unasked", async () => {
+  const reply = await ask(CHAT, GEMINI_PROVIDER, geminiStream({ calls: CALLS }));
+
+  expect(reply).toMatchObject({
+    object: "chat.completion",
+    choices: [
+      {
+        message: {
+          content: TEXT,
+          tool_calls: CALLS.map(({ name, args }) => ({
+            type: "function",
+            function: { name, arguments: JSON.stringify(args) },
+          })),
+        },
+        finish_reason: "tool_calls",
+      },
+    ],
+    usage: { prompt_tokens: 100, completion_tokens: 12, total_tokens: 112 },
   });
-  expect(await ask(CLAUDE, GEMINI_PROVIDER, stopped)).toMatchObject({ stop_reason: "refusal" });
 });
+
+it("a chat client gets the thinking of a Gemini reply streamed unasked when it is all there is", async () => {
+  const [thinkingOnly] = geminiEvents();
+  const { choices } = await ask(CHAT, GEMINI_PROVIDER, eventStream([thinkingOnly]));
+
+  expect(choices[0].message.reasoning_content).toBe(THINKING);
+});
+
+const withPart = (part) => ({ candidates: [{ content: { parts: [part] } }] });
+const IMAGE = { inlineData: { mimeType: "image/png", data: "aW1n" } };
+const IMAGE_URL = "data:image/png;base64,aW1n";
+const SIGNED_IMAGE = { ...IMAGE, thoughtSignature: "image-signature" };
+
+it.each([
+  ["an image", IMAGE],
+  ["a signed image", SIGNED_IMAGE],
+])(
+  "%s in a Gemini reply streamed unasked reaches the client, and an odd event is skipped",
+  async (_, image) => {
+    const stream = eventStream([withPart(null), null, withPart({ text: TEXT }), withPart(image)]);
+
+    expect((await ask(CHAT, GEMINI_PROVIDER, stream)).choices[0].message.content).toBe(
+      `${TEXT}\n![image](${IMAGE_URL})\n`,
+    );
+  },
+);
+
+it("a signed image in a live Gemini stream reaches a chat client", async () => {
+  const chunks = await askForStream(
+    CHAT,
+    GEMINI_PROVIDER,
+    eventStream([withPart(SIGNED_IMAGE), { candidates: [{ finishReason: "STOP" }] }]),
+  );
+
+  expect(chunks.flatMap(({ choices }) => choices?.[0]?.delta.images ?? [])).toEqual([
+    { type: "image_url", image_url: { url: IMAGE_URL } },
+  ]);
+});
+
+it("a signature on an image goes back with the tool call after it, for the model that was asked", async () => {
+  const upstream = { provider: "antigravity", model: "claude-opus-4-6-thinking" };
+  const functionCall = { id: "call-after-image", name: "search", args: {} };
+  const reply = await ask(
+    CHAT,
+    upstream,
+    eventStream([withPart(SIGNED_IMAGE), withPart({ functionCall })]),
+  );
+  expect(reply.model).toBe(upstream.model);
+
+  const [{ message }] = reply.choices;
+  const toolResult = { role: "tool", tool_call_id: functionCall.id, content: "Open" };
+  const messages = [...CHAT.request.messages, message, toolResult];
+  await ask({ ...CHAT, request: { messages } }, upstream, geminiStream());
+
+  const { request } = JSON.parse(providerFetch.mock.lastCall[1].body);
+  const sentCall = request.contents.flatMap(({ parts }) => parts).find((part) => part.functionCall);
+  expect(sentCall.thoughtSignature).toBe(SIGNED_IMAGE.thoughtSignature);
+});
+
+it.each([
+  ["length", { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }],
+  ["content_filter", { status: "incomplete", incomplete_details: { reason: "content_filter" } }],
+  ["stop", { status: "completed" }],
+])(
+  "a Responses client learns how a reply collected from an always-streaming provider ended: %s",
+  async (finishReason, ending) => {
+    const chunk = { choices: [{ delta: { content: TEXT }, finish_reason: finishReason }] };
+    const reply = await ask(RESPONSES, ALWAYS_STREAMING_PROVIDER, eventStream([chunk]));
+
+    expect(reply).toMatchObject({ output: [{ content: [{ text: TEXT }] }], ...ending });
+    expect("incomplete_details" in reply).toBe("incomplete_details" in ending);
+  },
+);
 
 it.each([
   ["cut off", true, "response.incomplete", { reason: "max_output_tokens" }],
@@ -316,6 +452,17 @@ describe("a provider set to another format", () => {
     });
   });
 
+  it("that is Gemini's but streams chat chunks unasked is read as OpenAI chat", async () => {
+    const [{ message, ...choice }] = chatBody.choices;
+    const stream = eventStream([{ ...chatBody, choices: [{ ...choice, delta: message }] }]);
+
+    expect(await ask(RESPONSES, GEMINI_PROVIDER, stream)).toMatchObject({
+      status: "incomplete",
+      output: [{ type: "message", content: [{ text: TEXT }] }],
+      usage: { input_tokens: 3, output_tokens: 4 },
+    });
+  });
+
   it("that is Claude's tells a Responses client its reply was cut off", async () => {
     const message = {
       id: "msg_1",
@@ -345,14 +492,10 @@ describe("a provider set to another format", () => {
       { type: "content_block_stop", index: 1 },
       { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 4 } },
     ];
-    const stream = new Response(
-      events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-      { headers: { "content-type": "text/event-stream" } },
-    );
     const { output } = await ask(
       RESPONSES,
       { ...CLAUDE_PROVIDER, provider: "claude", apiKey: "sk-ant-oat01-invented" },
-      stream,
+      eventStream(events),
     );
 
     expect(output).toEqual([

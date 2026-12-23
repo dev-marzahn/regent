@@ -46,6 +46,7 @@ function hasChoicePayload(choice) {
     (delta.content && delta.content !== "") ||
     (delta.reasoning_content && delta.reasoning_content !== "") ||
     (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) ||
+    (Array.isArray(delta.images) && delta.images.length > 0) ||
     delta.role
   );
 }

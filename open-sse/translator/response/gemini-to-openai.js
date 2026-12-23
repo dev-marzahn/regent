@@ -67,31 +67,6 @@ export function geminiToOpenAIResponse(chunk, state) {
       }
       const isThought = part.thought === true;
 
-      // Handle thought signature (thinking mode)
-      if (hasThoughtSig) {
-        const hasTextContent = part.text !== undefined && part.text !== "";
-        const hasFunctionCall = !!part.functionCall;
-
-        // Standalone thoughtSignature part (no text, no functionCall): keep pending for next functionCall
-        if (!hasTextContent && !hasFunctionCall) {
-          continue;
-        }
-
-        if (hasTextContent) {
-          results.push(buildChunk(
-            chunkMeta(state),
-            isThought ? reasoningDelta(part.text) : { content: part.text },
-            null
-          ));
-        }
-
-        if (hasFunctionCall) {
-          results.push(emitFunctionCall(part.functionCall, state, hasThoughtSig));
-          state.pendingThoughtSignature = null;
-        }
-        continue;
-      }
-
       // Text content. Gemini marks model-internal thinking with `thought: true`.
       // Some responses include a thoughtSignature, but Google AI Studio/Gemini API
       // can also stream thought parts without a signature; those must not be
