@@ -10,7 +10,6 @@ permissions:
 
 concurrency:
   group: nightly-${{ github.repository }}
-  queue: max
 
 jobs:
   check:
