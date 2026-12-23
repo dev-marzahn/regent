@@ -12,6 +12,7 @@ export const OPENAI_FINISH = {
 export const CLAUDE_STOP = {
   END_TURN: "end_turn",
   MAX_TOKENS: "max_tokens",
+  CONTEXT_WINDOW_EXCEEDED: "model_context_window_exceeded",
   TOOL_USE: "tool_use",
   STOP_SEQUENCE: "stop_sequence",
   // Anthropic's API-level refusal (streaming classifier / ToS). Arrives in

@@ -11,7 +11,10 @@ import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
 import { leftOutImagesText } from "../concerns/leftOutImages.cjs";
-import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT } from "../schema/index.js";
+import {
+  ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT,
+  RESPONSES_STATUS, RESPONSES_INCOMPLETE_REASON,
+} from "../schema/index.js";
 
 /**
  * Translate OpenAI chunk to Responses API events
@@ -147,6 +150,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 
   // Handle finish_reason
   if (choice.finish_reason) {
+    state.finishReason = choice.finish_reason;
     closeMessage(state, emit);
     closeReasoning(state, emit);
     for (const i in state.funcCallIds) closeToolCall(state, emit, i);
@@ -162,7 +166,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
     // it, leaving nothing to iterate — so flushEvents() is never called and deferring
     // would swallow the terminal event entirely. Keep the old behaviour there.
     const flushReachesUs = state.targetFormat === FORMATS.OPENAI;
-    if (state.responsesUsage || !flushReachesUs) sendCompleted(state, emit);
+    if (state.responsesUsage || !flushReachesUs) sendFinalResponse(state, emit);
     else state.completionPending = true;
   }
 
@@ -425,23 +429,35 @@ function collectCompletedOutputItems(state) {
     .map(([, item]) => item);
 }
 
-function sendCompleted(state, emit) {
-  if (!state.completedSent) {
-    state.completedSent = true;
-    emit("response.completed", {
-      type: "response.completed",
-      response: {
-        id: state.responseId,
-        object: "response",
-        created_at: state.created,
-        status: "completed",
-        background: false,
-        error: null,
-        output: collectCompletedOutputItems(state),
-        ...(state.responsesUsage ? { usage: state.responsesUsage } : {})
-      }
-    });
+const COMPLETED_ENDING = {
+  type: RESPONSES_EVENT.COMPLETED,
+  outcome: { status: RESPONSES_STATUS.COMPLETED }
+};
+const CUT_OFF_ENDING = {
+  type: RESPONSES_EVENT.INCOMPLETE,
+  outcome: {
+    status: RESPONSES_STATUS.INCOMPLETE,
+    incomplete_details: { reason: RESPONSES_INCOMPLETE_REASON.MAX_OUTPUT_TOKENS }
   }
+};
+
+function sendFinalResponse(state, emit) {
+  if (state.completedSent) return;
+  state.completedSent = true;
+  const { type, outcome } = state.finishReason === OPENAI_FINISH.LENGTH ? CUT_OFF_ENDING : COMPLETED_ENDING;
+  emit(type, {
+    type,
+    response: {
+      id: state.responseId,
+      object: "response",
+      created_at: state.created,
+      ...outcome,
+      background: false,
+      error: null,
+      output: collectCompletedOutputItems(state),
+      ...(state.responsesUsage ? { usage: state.responsesUsage } : {})
+    }
+  });
 }
 
 function flushEvents(state) {
@@ -457,8 +473,8 @@ function flushEvents(state) {
   closeMessage(state, emit);
   closeReasoning(state, emit);
   for (const i in state.funcCallIds) closeToolCall(state, emit, i);
-  sendCompleted(state, emit);
-  
+  sendFinalResponse(state, emit);
+
   return events;
 }
 
