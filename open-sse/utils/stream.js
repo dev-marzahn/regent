@@ -102,11 +102,11 @@ export function createSSEStream(options = {}) {
   const decoder = new TextDecoder("utf-8", { fatal: false });
 
   const { claudeToolNames, otherToolNames } = splitToolNameMap(provider, toolNameMap);
-  const restoreClaudeToolName = (chunk) =>
-    claudeToolNames ? restoreClaudeToolNameInChunk(chunk, claudeToolNames) : chunk;
+  const restoreClientToolNames = (chunk) =>
+    claudeToolNames ? restoreClaudeToolNameInChunk(chunk, claudeToolNames) : restoreToolNames(chunk, otherToolNames);
 
   const state = mode === STREAM_MODE.TRANSLATE
-    ? { ...initState(sourceFormat), provider, toolNameMap: otherToolNames, customToolNames: new Set(customToolNames || []), model, sessionId: credentials?._clientSessionId || null,
+    ? { ...initState(sourceFormat), provider, customToolNames, model, sessionId: credentials?._clientSessionId || null,
         // Which upstream format this stream came from. A response translator can be
         // reached either directly (target === its registered source) or as the second
         // hop of a pivot, and on the terminal null chunk the pivot drops it — so a
@@ -355,7 +355,7 @@ export function createSSEStream(options = {}) {
               // (read -> read_client). On this path nothing restored it, so the
               // client received a call to a tool it never declared and answered
               // "Model tried to call unavailable tool 'read_client'" (#4986).
-              const restored = restoreToolNames(restoreClaudeToolName(parsed), otherToolNames);
+              const restored = restoreClientToolNames(parsed);
               const toolNameRestored = restored !== parsed;
               parsed = restored;
 
@@ -635,7 +635,7 @@ export function createSSEStream(options = {}) {
         currentOpenAIResponsesEvent = null;
 
         // Translate: targetFormat -> openai -> sourceFormat
-        const translated = translateResponse(targetFormat, sourceFormat, restoreClaudeToolName(parsed), state);
+        const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
 
         // Log OpenAI intermediate chunks (if available)
         if (translated?._openaiIntermediate) {
@@ -716,7 +716,7 @@ export function createSSEStream(options = {}) {
           const tailIsDone = tailLine.startsWith("data:") && tailLine.slice(5).trim() === "[DONE]";
           if (!tailIsDone && buffer) {
             let output = buffer;
-            const clientTail = tail && stripClientUsage(restoreClaudeToolName(tail));
+            const clientTail = tail && stripClientUsage(restoreClientToolNames(tail));
             if (clientTail && clientTail !== tail) {
               output = `data: ${JSON.stringify(clientTail)}\n`;
             } else if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
@@ -757,7 +757,7 @@ export function createSSEStream(options = {}) {
             const extracted = extractUsage(parsed);
             if (extracted) recordExtractedUsage(extracted);
 
-            const translated = translateResponse(targetFormat, sourceFormat, restoreClaudeToolName(parsed), state);
+            const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
 
             if (translated?._openaiIntermediate) {
               for (const item of translated._openaiIntermediate) {

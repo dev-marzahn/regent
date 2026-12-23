@@ -21,6 +21,27 @@ describe("translator debug helpers", () => {
     expect(translatorDisabledResponse()).toBeNull();
   });
 
+  it("keeps Regent's own list of custom tools out of the request it hands back", async () => {
+    process.env.ENABLE_TRANSLATOR = "true";
+    const { POST } = await import("../../src/app/api/translator/translate/route.js");
+    const clientBody = {
+      model: "deepseek/deepseek-v4-pro",
+      input: [{ type: "message", role: "user", content: "Run pwd" }],
+      tools: [{ type: "custom", name: "exec" }],
+    };
+
+    const response = await POST(
+      new Request("http://localhost/api/translator/translate", {
+        method: "POST",
+        body: JSON.stringify({ step: 2, body: clientBody }),
+      }),
+    );
+    const { result } = await response.json();
+
+    expect(result.body.tools).toHaveLength(1);
+    expect(result.body).not.toHaveProperty("_customToolNames");
+  });
+
   it("hides credential headers but keeps the rest", () => {
     const out = redactHeaders({
       Authorization: "Bearer sk-live",
