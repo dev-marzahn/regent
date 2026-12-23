@@ -41,9 +41,11 @@ export function ListRow({
       <LiveHighlight value={version} />
       {leading}
       <span className="min-w-0 flex-1">
-        <span className="text-title-medium block truncate">{title}</span>
+        <span className="ui-cut-line text-title-medium block truncate">{title}</span>
         {subtitle && (
-          <span className="text-body-medium block truncate text-text-muted">{subtitle}</span>
+          <span className="ui-cut-line text-body-medium block truncate text-text-muted">
+            {subtitle}
+          </span>
         )}
       </span>
       {trailing}

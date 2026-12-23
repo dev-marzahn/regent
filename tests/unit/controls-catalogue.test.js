@@ -172,6 +172,17 @@ describe("AddButton, BackButton and Segmented", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("follows the screen with ← and → in a right-to-left page", async () => {
+    host.style.direction = "rtl";
+    const onChange = vi.fn();
+    const options = ["day", "week", "month"].map((value) => ({ value, label: value }));
+    await render(h(Segmented, { label: "Period", value: "week", onChange, options }));
+    const chosen = host.querySelector('[aria-checked="true"]');
+    await press(chosen, "ArrowLeft");
+    await press(chosen, "ArrowRight");
+    expect(onChange.mock.calls).toEqual([["month"], ["day"]]);
+  });
+
   it("keeps one Tab stop when no segment is chosen", async () => {
     const options = ["a", "b"].map((value) => ({ value, label: value }));
     await render(h(Segmented, { label: "Level", value: "other", onChange: () => {}, options }));

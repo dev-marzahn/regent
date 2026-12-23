@@ -14,6 +14,71 @@ const HARNESS = `
   ];
   createRoot(document.getElementById("root")).render(NAMES.map((name) => <Icon key={name} name={name} />));
 `;
+const SHARED_COMPONENTS = `
+  import React, { useState } from "react";
+  import { createRoot } from "react-dom/client";
+  import { Input } from "${ROOT}/src/ui/Field.tsx";
+  import { ListRow } from "${ROOT}/src/ui/ListRow.tsx";
+  import { Segmented } from "${ROOT}/src/ui/Segmented.tsx";
+
+  const PERIODS = ["Day", "Last seven days", "Month", "Quarter", "Everything so far"];
+  function Page() {
+    const [period, setPeriod] = useState("Day");
+    return (
+      <div style={{ width: 300 }}>
+        <ListRow
+          title={<span className="font-mono">{"a-long-combo-name-".repeat(5)}</span>}
+          subtitle={<span className="font-mono">{"a-provider/a-long-model-name-".repeat(5)}</span>}
+        />
+        <ListRow title={<>نشط <span className="font-mono">gpt-5</span></>} />
+        <ListRow title={<>Uses <span className="font-mono">{"a-long-model-name-".repeat(5)}</span></>} />
+        <Input aria-label="Price" type="number" defaultValue="3" className="text-end" />
+        <Input aria-label="Name" defaultValue="Two words" />
+        <Segmented
+          label="Period"
+          value={period}
+          onChange={setPeriod}
+          options={PERIODS.map((label) => ({ value: label, label }))}
+        />
+      </div>
+    );
+  }
+  createRoot(document.getElementById("root")).render(<Page />);
+`;
+const STATS = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { InlineStat } from "${ROOT}/src/ui/Stat.tsx";
+
+  createRoot(document.getElementById("root")).render(
+    ["live", "Active"].map((label) => <InlineStat key={label} value="12 / 40" label={label} />),
+  );
+`;
+const CUSTOMER_USAGE = {
+  key: { name: "Demo customer" },
+  period: {
+    period: "month",
+    resetsAt: "2027-01-01T00:00:00Z",
+    spend: 12.4,
+    tokens: 0,
+    requests: 1,
+  },
+  budget: { enabled: true, spendLimit: 20, tokenLimit: null, requestLimit: null, ratio: 0.62 },
+  daily: [],
+  byModel: [],
+  recent: [],
+};
+const CUSTOMER_VIEW = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { CustomerView } from "${ROOT}/src/ui/customer/CustomerView.tsx";
+
+  const storage = { getItem: () => null, setItem() {}, removeItem() {} };
+  Object.defineProperty(window, "localStorage", { value: storage });
+  Object.defineProperty(window, "sessionStorage", { value: { ...storage, getItem: () => "demo" } });
+  window.fetch = async () => Response.json(${JSON.stringify(CUSTOMER_USAGE)});
+  createRoot(document.getElementById("root")).render(<CustomerView />);
+`;
 const TRANSLATE_PAGE = `
   import { initRuntimeI18n } from "${ROOT}/src/i18n/runtime.js";
   Object.defineProperty(document, "cookie", { get: () => "locale=ar" });
@@ -63,6 +128,18 @@ const characterEdges = (page, selector) =>
     };
     return { first: edge(0), last: edge(text.length - 1) };
   });
+
+const gapsTo = (sibling, locator) =>
+  locator.evaluate((element, siblingName) => {
+    const box = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect();
+    };
+    const own = box(element);
+    const other = box(element[siblingName]);
+    return { onTheLeft: own.left - other.right, onTheRight: other.left - own.right };
+  }, sibling);
 
 describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
   it.each(Object.entries(VALUES))(
@@ -222,6 +299,122 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
         textAlign,
       })),
     );
+  });
+
+  describe("shared components", () => {
+    const openComponents = async () => {
+      const page = await ui.openPage('<div id="root"></div>', {
+        contextOptions: { reducedMotion: "reduce" },
+      });
+      await page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"));
+      await page.addScriptTag({ content: bundleHarness(SHARED_COMPONENTS) });
+      await page.waitForSelector(".ui-segment-tab");
+      return page;
+    };
+
+    it.each([
+      ["title", 1],
+      ["subtitle", 2],
+    ])("show the beginning of a list %s that is cut", async (_, position) => {
+      const page = await openComponents();
+      const line = await page.locator(`:nth-match(.ui-cut-line, ${position})`).boundingBox();
+      const value = `:nth-match(.ui-cut-line > .font-mono, ${position})`;
+      const { first, last } = await characterEdges(page, value);
+      expect(first).toBeCloseTo(line.x, 0);
+      expect(last).toBeGreaterThan(line.x + line.width);
+    });
+
+    it("start a list title with its Arabic words, before the value beside them", async () => {
+      const page = await openComponents();
+      const title = page.locator(".ui-cut-line", { hasText: "نشط" });
+      const words = await gapsTo("previousSibling", title.locator(".font-mono"));
+      expect(words.onTheRight).toBeCloseTo(0, 0);
+    });
+
+    it("show the beginning of a cut value after the English words before it", async () => {
+      const page = await openComponents();
+      const title = page.locator(".ui-cut-line", { hasText: "Uses" });
+      const line = await title.boundingBox();
+      const value = title.locator(".font-mono");
+      const words = await gapsTo("previousSibling", value);
+      const { left } = await value.evaluate((element) => element.getClientRects()[0].toJSON());
+      expect(words.onTheLeft).toBeCloseTo(0, 0);
+      expect(left).toBeGreaterThan(line.x);
+      expect(left).toBeLessThan(line.x + line.width / 2);
+    });
+
+    it("align a price at the end of its field and a name at the start, in both directions", async () => {
+      const page = await openComponents();
+      const alignment = (name) =>
+        page.getByLabel(name).evaluate((field) => getComputedStyle(field).textAlign);
+      expect(await alignment("Price")).toBe("left");
+      expect(await alignment("Name")).toBe("right");
+      await page.evaluate(() => document.documentElement.setAttribute("dir", "ltr"));
+      expect(await alignment("Price")).toBe("end");
+      expect(await alignment("Name")).toBe("start");
+    });
+
+    const openTranslated = async (harness) => {
+      const page = await ui.openPage('<div id="root"></div>');
+      await page.addScriptTag({ content: bundleHarness(harness) });
+      await page.getByText("12").first().waitFor();
+      await page.addScriptTag({ content: bundleHarness(TRANSLATE_PAGE) });
+      await page.evaluate(() => window.translated);
+      return page;
+    };
+
+    it("read a stat from the left until its label is translated", async () => {
+      const values = (await openTranslated(STATS)).locator("#root b");
+      const label = await gapsTo("nextSibling", values.nth(0));
+      const translatedLabel = await gapsTo("nextSibling", values.nth(1));
+      expect(label.onTheRight).toBeCloseTo(6, 0);
+      expect(translatedLabel.onTheLeft).toBeCloseTo(6, 0);
+    });
+
+    it("read the customer's budget from the left", async () => {
+      const page = await openTranslated(CUSTOMER_VIEW);
+      const limit = page.getByText("of $20.00", { exact: true });
+      const spend = await gapsTo("previousSibling", limit);
+      expect(spend.onTheLeft).toBeCloseTo(12, 0);
+    });
+
+    it("keep the tab on the chosen segment, also once the page turns around", async () => {
+      const page = await openComponents();
+      const expectTabOnChosen = async () => {
+        const tab = await page.locator(".ui-segment-tab").boundingBox();
+        const chosen = await page.locator('[aria-checked="true"]').boundingBox();
+        expect(Math.abs(tab.x - chosen.x)).toBeLessThan(2);
+        expect(Math.abs(tab.width - chosen.width)).toBeLessThan(2);
+      };
+      await expectTabOnChosen();
+      await page.getByRole("radio", { name: "Everything so far" }).click();
+      await expectTabOnChosen();
+      await page.evaluate(() => document.documentElement.setAttribute("dir", "ltr"));
+      await expectTabOnChosen();
+    });
+  });
+
+  it.each([
+    ["https://", "ltr"],
+    ["Team (prod)", "ltr"],
+    ["فريق (prod)", "rtl"],
+  ])("shows %s in a one-line field in its own order, at the right", async (value, ownDirection) => {
+    const field = `<input value="${value}" />`;
+    const alignedRight = `<input value="${value}" dir="${ownDirection}" style="text-align: right" />`;
+    const page = await openRightToLeft(`<div dir="ltr">${field}</div>`);
+    const reference = await ui.openPage(alignedRight);
+    const pixels = (somePage) => somePage.locator("input").screenshot();
+    expect((await pixels(page)).equals(await pixels(reference))).toBe(true);
+  });
+
+  it("places an icon at the side its page starts from", async () => {
+    const icon = (style) =>
+      `<span class="material-symbols-outlined" style="position: absolute; ${style}">search</span>`;
+    const page = await openRightToLeft(icon("inset-inline-start: 8px"));
+    const fromTheRight = await page
+      .locator("span")
+      .evaluate((element) => innerWidth - element.getBoundingClientRect().right);
+    expect(fromTheRight).toBe(8);
   });
 
   it("mirrors only the icons that point along the reading direction", async () => {

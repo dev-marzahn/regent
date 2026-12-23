@@ -119,3 +119,10 @@
     line-height: var(--type-code-dense-line-height);
   }
 }
+@layer components {
+  .ui-cut-line:dir(rtl) {
+    unicode-bidi: plaintext;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+}

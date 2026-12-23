@@ -7,6 +7,7 @@ const HARNESS = `
   import React, { useRef, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { BackButton, IconButton } from "${ROOT}/src/ui/Button.tsx";
+  import { RailTooltip } from "${ROOT}/src/ui/frame/Tooltip.tsx";
   import { MenuItem, MenuLabel, MenuSeparator, Popover } from "${ROOT}/src/ui/Popover.tsx";
 
   window.pageKeys = [];
@@ -40,16 +41,19 @@ const HARNESS = `
     const menu = { updateFound };
     return (
       <>
-        <Menu {...menu} name="Top start" side="bottom-end" style={{ top: 0, left: 0 }} />
-        <Menu {...menu} name="Top end" side="bottom-start" style={{ top: 0, right: 0 }} />
-        <Menu {...menu} name="Bottom start" side="right" style={{ bottom: 0, left: 0 }} />
-        <Menu {...menu} name="Bottom end" side="bottom-end" style={{ bottom: 0, right: 0 }} />
+        <Menu {...menu} name="Top start" side="bottom-end" style={{ top: 0, insetInlineStart: 0 }} />
+        <Menu {...menu} name="Top end" side="bottom-start" style={{ top: 0, insetInlineEnd: 0 }} />
+        <Menu {...menu} name="Bottom start" side="end" style={{ bottom: 0, insetInlineStart: 0 }} />
+        <Menu {...menu} name="Bottom end" side="bottom-end" style={{ bottom: 0, insetInlineEnd: 0 }} />
         <div style={{ position: "fixed", top: "40%", left: "50%" }}>
           <BackButton iconOnly destination="All providers" />
         </div>
         <button style={{ position: "fixed", top: "60%", left: "50%" }} onClick={() => setUpdateFound(true)}>
           Find an update
         </button>
+        <div style={{ position: "fixed", top: "30%", insetInlineStart: 0 }}>
+          <RailTooltip label="Media Providers"><button>Media</button></RailTooltip>
+        </div>
       </>
     );
   }
@@ -72,11 +76,17 @@ afterAll(async () => {
   await ui?.close();
 });
 
-async function openHarness({ width = 1440, theme = "", ...contextOptions } = {}) {
+async function openHarness({
+  width = 1440,
+  theme = "",
+  direction = "ltr",
+  ...contextOptions
+} = {}) {
   const page = await ui.openPage('<div id="root"></div>', {
     rootClass: theme,
     contextOptions: { viewport: { width, height: HEIGHT }, ...contextOptions },
   });
+  await page.evaluate((dir) => document.documentElement.setAttribute("dir", dir), direction);
   await page.addScriptTag({ content: harness });
   await trigger(page, "Top start").waitFor();
   return page;
@@ -174,6 +184,36 @@ describe("Menus in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     }
   });
 
+  it.each(WIDTHS)("opens as its mirror image in a right-to-left page at %i", async (width) => {
+    const leftToRight = await openHarness({ width });
+    const rightToLeft = await openHarness({ width, direction: "rtl" });
+    const openedAt = async (page, name) => {
+      await trigger(page, name).click();
+      await menu(page).waitFor();
+      await settled(page);
+      const box = await menu(page).evaluate((el) => {
+        const { left, right, top } = el.getBoundingClientRect();
+        return {
+          left,
+          right,
+          top,
+          growsFrom: left + parseFloat(getComputedStyle(el).transformOrigin),
+        };
+      });
+      await page.keyboard.press("Escape");
+      await expect.poll(() => menu(page).count()).toBe(0);
+      return box;
+    };
+    for (const name of ["Top start", "Top end", "Bottom start", "Bottom end"]) {
+      const box = await openedAt(leftToRight, name);
+      const mirrored = await openedAt(rightToLeft, name);
+      expect(mirrored.left, name).toBeCloseTo(width - box.right, 0);
+      expect(mirrored.right, name).toBeCloseTo(width - box.left, 0);
+      expect(mirrored.top, name).toBeCloseTo(box.top, 0);
+      expect(mirrored.growsFrom, name).toBeCloseTo(width - box.growsFrom, 0);
+    }
+  });
+
   it.each(["Bottom start", "Bottom end"])(
     "stays inside the viewport and off its trigger when %s gains an item while open",
     async (name) => {
@@ -227,6 +267,19 @@ describe("Icon button tooltips in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(await back.evaluate((el) => el === document.activeElement)).toBe(true);
     await page.keyboard.press("Escape");
     await expect.poll(() => page.locator(".ui-tooltip").count()).toBe(0);
+  });
+
+  it.each(WIDTHS)("opens left of the rail in a right-to-left page at %i", async (width) => {
+    const page = await openHarness({ width, direction: "rtl" });
+    const railItem = trigger(page, "Media");
+    await railItem.hover();
+    await hint(page, "Media Providers").waitFor();
+    await settled(page);
+    const tooltip = await hint(page, "Media Providers").boundingBox();
+    const anchor = await railItem.boundingBox();
+    expect(tooltip.x).toBeGreaterThanOrEqual(8);
+    expect(tooltip.x + tooltip.width).toBeLessThanOrEqual(anchor.x);
+    expect(tooltip.y + tooltip.height / 2).toBeCloseTo(anchor.y + anchor.height / 2, 0);
   });
 
   it("names the button once to a screen reader and leaves no browser title", async () => {

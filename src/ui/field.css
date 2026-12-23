@@ -33,8 +33,12 @@
     padding: 0;
     color: inherit;
     font: inherit;
-    @apply text-start;
+    text-align: inherit;
     outline: none;
+  }
+
+  .ui-field-slot[dir] {
+    @apply text-start;
   }
 
   .ui-field-slot::placeholder {

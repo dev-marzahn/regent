@@ -26,7 +26,7 @@ const isKeyboardFocus = ({ target }: FocusEvent) =>
 type TooltipProps = {
   anchorRef: RefObject<HTMLElement | null>;
   label: ReactNode;
-  placement?: Extract<Placement, "bottom-center" | "right-center">;
+  placement?: Extract<Placement, "bottom-center" | "end-center">;
 };
 
 export function Tooltip(props: TooltipProps) {
@@ -84,7 +84,7 @@ export function RailTooltip({ label, children }: { label: ReactNode; children: R
   return (
     <div ref={ref}>
       {children}
-      <Tooltip anchorRef={ref} label={label} placement="right-center" />
+      <Tooltip anchorRef={ref} label={label} placement="end-center" />
     </div>
   );
 }
