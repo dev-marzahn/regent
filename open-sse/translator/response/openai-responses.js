@@ -10,6 +10,7 @@ import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
+import { leftOutImagesText } from "../concerns/streamedImages.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT } from "../schema/index.js";
 
 /**
@@ -72,7 +73,6 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
   };
 
   const choice = chunk.choices[0];
-  const idx = choice.index || 0;
   const delta = choice.delta || {};
 
   // Emit initial events
@@ -106,10 +106,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 
   // Handle reasoning across vendor shapes (reasoning_content / reasoning / reasoning_details)
   const reasoningText = extractReasoningText(delta);
-  if (reasoningText) {
-    startReasoning(state, emit, idx);
-    emitReasoningDelta(state, emit, reasoningText);
-  }
+  if (reasoningText) emitReasoningDelta(state, emit, reasoningText);
 
   // Handle text content
   if (delta.content) {
@@ -118,7 +115,6 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
     if (content.includes("<think>")) {
       state.inThinking = true;
       content = content.replace("<think>", "");
-      startReasoning(state, emit, idx);
     }
 
     if (content.includes("</think>")) {
@@ -131,23 +127,19 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
       content = textPart;
     }
 
-    if (state.inThinking && content) {
-      emitReasoningDelta(state, emit, content);
-      return events;
-    }
-
     if (content) {
-      // The answer starts, so thinking is over. Upstreams that send reasoning via
-      // reasoning_content never emit "</think>", so close it here rather than at finish.
-      closeReasoning(state, emit);
-      emitTextContent(state, emit, idx, content);
+      if (state.inThinking) emitReasoningDelta(state, emit, content);
+      else emitTextContent(state, emit, content);
     }
   }
+
+  const imagesText = leftOutImagesText(delta.images);
+  if (imagesText) emitTextContent(state, emit, imagesText);
 
   // Handle tool_calls (empty array is truthy; require a real call)
   if (delta.tool_calls && delta.tool_calls.length) {
     closeReasoning(state, emit);
-    closeMessage(state, emit, idx);
+    closeMessage(state, emit);
     for (const tc of delta.tool_calls) {
       emitToolCall(state, emit, tc);
     }
@@ -155,7 +147,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 
   // Handle finish_reason
   if (choice.finish_reason) {
-    for (const i in state.msgItemAdded) closeMessage(state, emit, i);
+    closeMessage(state, emit);
     closeReasoning(state, emit);
     for (const i in state.funcCallIds) closeToolCall(state, emit, i);
     // Upstreams report usage either on the finish chunk itself or on a trailing chunk
@@ -178,155 +170,151 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 }
 
 // Helper functions
-function startReasoning(state, emit, idx) {
-  if (!state.reasoningId) {
-    state.reasoningId = `rs_${state.responseId}_${idx}`;
-    state.reasoningIndex = idx;
-    
-    emit("response.output_item.added", {
-      type: "response.output_item.added",
-      output_index: idx,
-      item: { id: state.reasoningId, type: RESPONSES_ITEM.REASONING, summary: [] }
-    });
+function openItem(state, idPrefix) {
+  const outputIndex = state.nextOutputIndex++;
+  return { id: `${idPrefix}_${state.responseId}_${outputIndex}`, outputIndex, text: "" };
+}
 
-    emit("response.reasoning_summary_part.added", {
-      type: "response.reasoning_summary_part.added",
-      item_id: state.reasoningId,
-      output_index: idx,
-      summary_index: 0,
-      part: { type: RESPONSES_ITEM.SUMMARY_TEXT, text: "" }
-    });
-    state.reasoningPartAdded = true;
-  }
+function openReasoning(state, emit) {
+  closeMessage(state, emit);
+  state.currentReasoning = openItem(state, "rs");
+  const { id, outputIndex } = state.currentReasoning;
+
+  emit("response.output_item.added", {
+    type: "response.output_item.added",
+    output_index: outputIndex,
+    item: { id, type: RESPONSES_ITEM.REASONING, summary: [] }
+  });
+
+  emit("response.reasoning_summary_part.added", {
+    type: "response.reasoning_summary_part.added",
+    item_id: id,
+    output_index: outputIndex,
+    summary_index: 0,
+    part: { type: RESPONSES_ITEM.SUMMARY_TEXT, text: "" }
+  });
 }
 
 function emitReasoningDelta(state, emit, text) {
-  if (!text) return;
-  state.reasoningBuf += text;
+  if (!state.currentReasoning) openReasoning(state, emit);
+  state.currentReasoning.text += text;
   emit("response.reasoning_summary_text.delta", {
     type: "response.reasoning_summary_text.delta",
-    item_id: state.reasoningId,
-    output_index: state.reasoningIndex,
+    item_id: state.currentReasoning.id,
+    output_index: state.currentReasoning.outputIndex,
     summary_index: 0,
     delta: text
   });
 }
 
 function closeReasoning(state, emit) {
-  if (state.reasoningId && !state.reasoningDone) {
-    state.reasoningDone = true;
-    
-    emit("response.reasoning_summary_text.done", {
-      type: "response.reasoning_summary_text.done",
-      item_id: state.reasoningId,
-      output_index: state.reasoningIndex,
-      summary_index: 0,
-      text: state.reasoningBuf
-    });
+  if (!state.currentReasoning) return;
+  const { id, outputIndex, text } = state.currentReasoning;
+  state.currentReasoning = null;
 
-    emit("response.reasoning_summary_part.done", {
-      type: "response.reasoning_summary_part.done",
-      item_id: state.reasoningId,
-      output_index: state.reasoningIndex,
-      summary_index: 0,
-      part: { type: RESPONSES_ITEM.SUMMARY_TEXT, text: state.reasoningBuf }
-    });
+  emit("response.reasoning_summary_text.done", {
+    type: "response.reasoning_summary_text.done",
+    item_id: id,
+    output_index: outputIndex,
+    summary_index: 0,
+    text
+  });
 
-    const item = {
-      id: state.reasoningId,
-      type: RESPONSES_ITEM.REASONING,
-      summary: [{ type: RESPONSES_ITEM.SUMMARY_TEXT, text: state.reasoningBuf }]
-    };
+  emit("response.reasoning_summary_part.done", {
+    type: "response.reasoning_summary_part.done",
+    item_id: id,
+    output_index: outputIndex,
+    summary_index: 0,
+    part: { type: RESPONSES_ITEM.SUMMARY_TEXT, text }
+  });
 
-    emit("response.output_item.done", {
-      type: "response.output_item.done",
-      output_index: state.reasoningIndex,
-      item
-    });
-
-    recordCompletedOutputItem(state, state.reasoningIndex, item);
-  }
+  completeItem(state, emit, outputIndex, {
+    id,
+    type: RESPONSES_ITEM.REASONING,
+    summary: [{ type: RESPONSES_ITEM.SUMMARY_TEXT, text }]
+  });
 }
 
-function emitTextContent(state, emit, idx, content) {
-  if (!state.msgItemAdded[idx]) {
-    state.msgItemAdded[idx] = true;
-    const msgId = `msg_${state.responseId}_${idx}`;
-    
-    emit("response.output_item.added", {
-      type: "response.output_item.added",
-      output_index: idx,
-      item: { id: msgId, type: RESPONSES_ITEM.MESSAGE, content: [], role: ROLE.ASSISTANT }
-    });
-  }
+function openMessage(state, emit) {
+  closeReasoning(state, emit);
+  state.currentMessage = openItem(state, "msg");
+  const { id, outputIndex } = state.currentMessage;
 
-  if (!state.msgContentAdded[idx]) {
-    state.msgContentAdded[idx] = true;
-    
-    emit("response.content_part.added", {
-      type: "response.content_part.added",
-      item_id: `msg_${state.responseId}_${idx}`,
-      output_index: idx,
-      content_index: 0,
-      part: { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text: "" }
-    });
-  }
+  emit("response.output_item.added", {
+    type: "response.output_item.added",
+    output_index: outputIndex,
+    item: { id, type: RESPONSES_ITEM.MESSAGE, content: [], role: ROLE.ASSISTANT }
+  });
 
+  emit("response.content_part.added", {
+    type: "response.content_part.added",
+    item_id: id,
+    output_index: outputIndex,
+    content_index: 0,
+    part: { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text: "" }
+  });
+}
+
+function emitTextContent(state, emit, text) {
+  if (!state.currentMessage) openMessage(state, emit);
+  state.currentMessage.text += text;
   emit("response.output_text.delta", {
     type: "response.output_text.delta",
-    item_id: `msg_${state.responseId}_${idx}`,
-    output_index: idx,
+    item_id: state.currentMessage.id,
+    output_index: state.currentMessage.outputIndex,
     content_index: 0,
-    delta: content,
+    delta: text,
+    logprobs: []
+  });
+}
+
+function closeMessage(state, emit) {
+  if (!state.currentMessage) return;
+  const { id, outputIndex, text } = state.currentMessage;
+  state.currentMessage = null;
+
+  emit("response.output_text.done", {
+    type: "response.output_text.done",
+    item_id: id,
+    output_index: outputIndex,
+    content_index: 0,
+    text,
     logprobs: []
   });
 
-  if (!state.msgTextBuf[idx]) state.msgTextBuf[idx] = "";
-  state.msgTextBuf[idx] += content;
+  const part = { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text };
+  emit("response.content_part.done", {
+    type: "response.content_part.done",
+    item_id: id,
+    output_index: outputIndex,
+    content_index: 0,
+    part
+  });
+
+  completeItem(state, emit, outputIndex, {
+    id,
+    type: RESPONSES_ITEM.MESSAGE,
+    content: [part],
+    role: ROLE.ASSISTANT
+  });
 }
 
-function closeMessage(state, emit, idx) {
-  if (state.msgItemAdded[idx] && !state.msgItemDone[idx]) {
-    state.msgItemDone[idx] = true;
-    const fullText = state.msgTextBuf[idx] || "";
-    const msgId = `msg_${state.responseId}_${idx}`;
-
-    emit("response.output_text.done", {
-      type: "response.output_text.done",
-      item_id: msgId,
-      output_index: parseInt(idx),
-      content_index: 0,
-      text: fullText,
-      logprobs: []
-    });
-
-    emit("response.content_part.done", {
-      type: "response.content_part.done",
-      item_id: msgId,
-      output_index: parseInt(idx),
-      content_index: 0,
-      part: { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text: fullText }
-    });
-
-    const item = {
-      id: msgId,
-      type: RESPONSES_ITEM.MESSAGE,
-      content: [{ type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text: fullText }],
-      role: ROLE.ASSISTANT
-    };
-
-    emit("response.output_item.done", {
-      type: "response.output_item.done",
-      output_index: parseInt(idx),
-      item
-    });
-
-    recordCompletedOutputItem(state, parseInt(idx), item);
-  }
+function completeItem(state, emit, outputIndex, item) {
+  emit("response.output_item.done", {
+    type: "response.output_item.done",
+    output_index: outputIndex,
+    item
+  });
+  state.completedOutputItems ??= new Map();
+  state.completedOutputItems.set(outputIndex, item);
 }
 
 function isCustomTool(state, name) {
   return !!name && state.customToolNames?.has(name);
+}
+
+function toolOutputIndex(state, tcIdx) {
+  return (state.funcOutputIndexes[tcIdx] ??= state.nextOutputIndex++);
 }
 
 function emitToolCall(state, emit, tc) {
@@ -347,7 +335,7 @@ function emitToolCall(state, emit, tc) {
 
     emit("response.output_item.added", {
       type: "response.output_item.added",
-      output_index: tcIdx,
+      output_index: toolOutputIndex(state, tcIdx),
       item: {
         id: `${custom ? "ctc" : "fc"}_${callId}`,
         type: custom ? RESPONSES_ITEM.CUSTOM_TOOL_CALL : RESPONSES_ITEM.FUNCTION_CALL,
@@ -366,7 +354,7 @@ function emitToolCall(state, emit, tc) {
       emit("response.function_call_arguments.delta", {
         type: "response.function_call_arguments.delta",
         item_id: `fc_${refCallId}`,
-        output_index: tcIdx,
+        output_index: toolOutputIndex(state, tcIdx),
         delta: tc.function.arguments
       });
     }
@@ -381,6 +369,7 @@ function closeToolCall(state, emit, idx) {
   const callId = state.funcCallIds[idx];
   if (callId && !state.funcItemDone[idx]) {
     const args = state.funcArgsBuf[idx] || "{}";
+    const outputIndex = toolOutputIndex(state, idx);
     const custom = isCustomTool(state, state.funcNames[idx]);
 
     if (custom) {
@@ -388,42 +377,33 @@ function closeToolCall(state, emit, idx) {
       emit("response.custom_tool_call_input.delta", {
         type: "response.custom_tool_call_input.delta",
         item_id: `ctc_${callId}`,
-        output_index: parseInt(idx),
+        output_index: outputIndex,
         delta: input
       });
       emit("response.custom_tool_call_input.done", {
         type: "response.custom_tool_call_input.done",
         item_id: `ctc_${callId}`,
-        output_index: parseInt(idx),
+        output_index: outputIndex,
         input
       });
     } else {
       emit("response.function_call_arguments.done", {
         type: "response.function_call_arguments.done",
         item_id: `fc_${callId}`,
-        output_index: parseInt(idx),
+        output_index: outputIndex,
         arguments: args
       });
     }
 
-    const item = {
+    completeItem(state, emit, outputIndex, {
       id: `${custom ? "ctc" : "fc"}_${callId}`,
       type: custom ? RESPONSES_ITEM.CUSTOM_TOOL_CALL : RESPONSES_ITEM.FUNCTION_CALL,
       ...(custom ? { input: customToolInput(args) } : { arguments: args }),
       call_id: callId,
       name: state.funcNames[idx] || ""
-    };
-
-    emit("response.output_item.done", {
-      type: "response.output_item.done",
-      output_index: parseInt(idx),
-      item
     });
 
-    recordCompletedOutputItem(state, parseInt(idx), item);
-
     state.funcItemDone[idx] = true;
-    state.funcArgsDone[idx] = true;
   }
 }
 
@@ -437,12 +417,6 @@ function closeToolCall(state, emit, idx) {
 // item, and ordered by output_index so response.output matches the order the items
 // were emitted in. Lazily created because stream.js can hand us a state it built
 // itself rather than one from initState().
-function recordCompletedOutputItem(state, outputIndex, item) {
-  state.completedOutputItems ??= new Map();
-  const index = Number.isInteger(outputIndex) ? outputIndex : Number.parseInt(outputIndex, 10) || 0;
-  state.completedOutputItems.set(index, item);
-}
-
 function collectCompletedOutputItems(state) {
   const recorded = state.completedOutputItems;
   if (!(recorded instanceof Map) || recorded.size === 0) return [];
@@ -480,7 +454,7 @@ function flushEvents(state) {
     events.push({ event: eventType, data });
   };
 
-  for (const i in state.msgItemAdded) closeMessage(state, emit, i);
+  closeMessage(state, emit);
   closeReasoning(state, emit);
   for (const i in state.funcCallIds) closeToolCall(state, emit, i);
   sendCompleted(state, emit);
