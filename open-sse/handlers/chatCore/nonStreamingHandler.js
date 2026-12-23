@@ -286,7 +286,10 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
       });
   }
 
-  responseBody = restoreClaudeToolNames(responseBody, toolNameMap);
+  const { claudeToolNames, otherToolNames } = splitToolNameMap(provider, toolNameMap);
+  responseBody = claudeToolNames
+    ? restoreClaudeToolNames(responseBody, claudeToolNames)
+    : restoreToolNames(responseBody, otherToolNames);
 
   const usage = extractUsageFromResponse(responseBody);
   appendLog({ tokens: usage, status: "200 OK" });
@@ -357,11 +360,10 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     console.error("[RequestDetail] Failed to save:", err.message);
   });
 
-  const { otherToolNames } = splitToolNameMap(provider, toolNameMap);
   return {
     success: true,
     clientUsage,
-    response: new Response(JSON.stringify(restoreToolNames(translatedResponse, otherToolNames)), {
+    response: new Response(JSON.stringify(translatedResponse), {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...upstreamResponseHeaders(providerResponse.headers) }
     })
   };

@@ -105,16 +105,13 @@ async function namesAtClient(sentNames, options) {
   return namesInStream(await streamToClient(lines, options));
 }
 
-async function namesInWholeReply(sentNames, { sourceFormat, toolNameMap = RENAMED }) {
-  const content = sentNames.map((name, index) => ({
-    type: "tool_use",
-    id: `toolu_${index}`,
-    name,
-    input: {},
-  }));
+async function wholeReply(
+  content,
+  { sourceFormat, provider = "claude", toolNameMap = RENAMED, customToolNames },
+) {
   const { response } = await handleNonStreamingResponse({
     providerResponse: Response.json({ id: "msg_1", type: "message", model: MODEL, content }),
-    provider: "claude",
+    provider,
     model: MODEL,
     sourceFormat,
     targetFormat: FORMATS.CLAUDE,
@@ -122,11 +119,22 @@ async function namesInWholeReply(sentNames, { sourceFormat, toolNameMap = RENAME
     stream: false,
     requestStartTime: Date.now(),
     toolNameMap,
+    customToolNames,
     reqLogger: { logProviderResponse() {}, logConvertedResponse() {} },
     appendLog() {},
     trackDone() {},
   });
-  return namesIn([await response.text()]);
+  return response.text();
+}
+
+async function namesInWholeReply(sentNames, options) {
+  const content = sentNames.map((name, index) => ({
+    type: "tool_use",
+    id: `toolu_${index}`,
+    name,
+    input: {},
+  }));
+  return namesIn([await wholeReply(content, options)]);
 }
 
 describe.each(CLIENT_FORMATS)("tool names from Claude Code to a %s client", (sourceFormat) => {
@@ -155,12 +163,54 @@ describe.each(CLIENT_FORMATS)("tool names from Claude Code to a %s client", (sou
     ["the request had no names to change", { toolNameMap: null }],
     ["the request changed no name", { toolNameMap: new Map([["Bash", "Bash"]]) }],
     [
+      "another provider answered a request with no names to change",
+      { provider: "minimax", toolNameMap: null },
+    ],
+    [
       "another provider sent them",
       { provider: "opencode", toolNameMap: new Map([["read_client", "read"]]) },
     ],
   ])("keep a real _ide ending when %s", async (_, options) => {
-    expect(await namesAtClient(["real_ide"], { sourceFormat, ...options })).toEqual(["real_ide"]);
+    const received = { sourceFormat, ...options };
+
+    expect(await namesAtClient(["real_ide"], received)).toEqual(["real_ide"]);
+    expect(await namesInWholeReply(["real_ide"], received)).toEqual(["real_ide"]);
   });
+});
+
+const RENAMED_FOR_OPENCODE = new Map([
+  ["read_client", "read"],
+  ["run_command", "open_terminal"],
+]);
+
+it.each([FORMATS.CLAUDE, FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES])(
+  "a %s client gets its own tool names in a whole reply from OpenCode",
+  async (sourceFormat) => {
+    const names = await namesInWholeReply(["read_client", "run_command", "open_ide"], {
+      sourceFormat,
+      provider: "opencode",
+      toolNameMap: RENAMED_FOR_OPENCODE,
+    });
+
+    expect(names).toEqual(["read", "open_terminal", "open_ide"]);
+  },
+);
+
+it("a Responses client gets a renamed custom tool's call as a custom tool call in a whole reply", async () => {
+  const content = [
+    { type: "tool_use", id: "toolu_0", name: "run_command", input: { input: "ls" } },
+  ];
+
+  const reply = await wholeReply(content, {
+    sourceFormat: FORMATS.OPENAI_RESPONSES,
+    provider: "opencode",
+    toolNameMap: RENAMED_FOR_OPENCODE,
+    customToolNames: new Set(["open_terminal"]),
+  });
+
+  expect(JSON.parse(reply).output).toEqual([
+    expect.objectContaining({ type: "custom_tool_call", name: "open_terminal", input: "ls" }),
+  ]);
 });
 
 it.each([FORMATS.CLAUDE, FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES])(
