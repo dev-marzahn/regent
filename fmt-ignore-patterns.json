@@ -415,6 +415,7 @@
   "/tests/unit/helpers/*",
   "!/tests/unit/helpers/fakeClock.js",
   "!/tests/unit/helpers/happyDom.js",
+  "!/tests/unit/helpers/heldReference.js",
   "!/tests/unit/helpers/domGlobalsProbe.js",
   "!/tests/unit/helpers/domGlobalsNodeProbe.js",
   "!/tests/unit/helpers/domGlobalsHappyDomProbe.js",
