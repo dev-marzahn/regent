@@ -1,6 +1,7 @@
 const { err } = require("../logger");
 const { IS_DEV } = require("../config");
 const { fetchRouter, pipeTransformedEventStream } = require("./base");
+const { leftOutImagesText } = require("../../../open-sse/translator/concerns/leftOutImages.cjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -448,6 +449,11 @@ function convertOpenAIToKiro(chunk, state) {
         modelId
       }));
     }
+  }
+
+  const imagesText = leftOutImagesText(delta.images);
+  if (imagesText) {
+    frames.push(buildEventStreamFrame("assistantResponseEvent", { content: imagesText, modelId }));
   }
 
   // Handle finish_reason

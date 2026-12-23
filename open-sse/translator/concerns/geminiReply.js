@@ -1,6 +1,7 @@
 import { GEMINI_ROLE } from "../schema/index.js";
 import { isObject, nonempty } from "./geminiValues.js";
 import { safeParseJSON } from "./json.js";
+import { streamedImageParts } from "./streamedImages.js";
 import { toGeminiUsageMetadata } from "./usage.js";
 
 function functionCallParts(calls) {
@@ -68,6 +69,7 @@ function candidate(message, finish, streaming) {
   if (message.reasoning_content) parts.push({ text: message.reasoning_content, thought: true });
   const calls = functionCallParts(message.tool_calls);
   if (message.content || (!streaming && !calls.length)) parts.push({ text: message.content || "" });
+  if (streaming) parts.push(...streamedImageParts(message.images));
   for (const call of calls) parts.push(call);
   if (!parts.length && !finish) return null;
   if (!parts.length) parts.push({ text: "" });

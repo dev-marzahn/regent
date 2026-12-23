@@ -3,6 +3,7 @@ import { FORMATS } from "../formats.js";
 import { toGeminiUsageMetadata } from "../concerns/usage.js";
 import { GEMINI_ROLE, OPENAI_FINISH, GEMINI_FINISH } from "../schema/index.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
+import { streamedImageParts } from "../concerns/streamedImages.js";
 
 // Convert OpenAI SSE chunk to Antigravity SSE format
 // Real Antigravity format:
@@ -42,6 +43,8 @@ export function openaiToAntigravityResponse(chunk, state) {
   if (delta.content) {
     parts.push({ text: delta.content });
   }
+
+  parts.push(...streamedImageParts(delta.images));
 
   // Accumulate tool calls silently (no emit until finish)
   if (delta.tool_calls) {
