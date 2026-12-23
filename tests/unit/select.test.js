@@ -217,6 +217,18 @@ describe("Select", () => {
     expect(document.querySelector("output").textContent).toBe("one");
   });
 
+  it.each([
+    ["saving a pick", { busy: true }, true],
+    ["disabled while saving", { busy: true, disabled: true }, false],
+    ["empty while saving", { busy: true, children: [] }, false],
+    ["loading while saving", { busy: true, loading: true }, false],
+    ["loading", { loading: true }, false],
+    ["idle", {}, false],
+  ])("when %s, %j, its box takes the busy look: %s", async (_state, props, looksBusy) => {
+    await render(h(Region, props));
+    expect(field().parentElement.matches(".ui-control[data-busy]")).toBe(looksBusy);
+  });
+
   it("sends its value with a form and hands its select to a ref", async () => {
     const ref = React.createRef();
     await render(h("form", null, h(Region, { ref, name: "region", first: "ap" })));

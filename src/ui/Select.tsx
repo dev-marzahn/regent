@@ -136,6 +136,7 @@ export function Select({
       ref={boxRef}
       className={className}
       invalid={aria["aria-invalid"]}
+      busy={busy && !withoutOptions && !disabled}
       trailing={working ? <ProgressArc spinning /> : <Icon name="expand_more" size={20} />}
     >
       <button
