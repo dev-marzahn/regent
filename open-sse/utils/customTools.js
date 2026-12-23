@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { isObject } from "../translator/concerns/geminiValues.js";
 import { MAX_TOOL_NAME_LEN } from "../translator/formats/responsesApi.js";
-import { RESPONSES_EVENT, RESPONSES_ITEM } from "../translator/schema/index.js";
+import {
+  RESPONSES_EVENT,
+  RESPONSES_ITEM,
+  RESPONSES_TOOL_CALLS,
+} from "../translator/schema/index.js";
 import { recordRenamedToolNames } from "./opencodeFingerprint.js";
 
 const customToolNamesByRequest = new WeakMap();
@@ -37,25 +42,56 @@ export function customToolInput(args) {
 
 const isCustomTool = (tool) => tool?.type === "custom" && typeof tool.name === "string";
 
-export function sentToolName(name) {
-  const trimmed = typeof name === "string" ? name.trim() : "";
+function sentToolName(name) {
+  const trimmed = name.trim();
   if (trimmed.length <= MAX_TOOL_NAME_LEN) return trimmed;
   const nameHash = createHash("sha256").update(trimmed).digest("hex").slice(0, 8);
   return `${trimmed.slice(0, MAX_TOOL_NAME_LEN - nameHash.length - 1)}_${nameHash}`;
 }
 
-export function recordSentToolNames(request, names) {
-  const changed = names.filter((name) => sentToolName(name) !== name);
-  recordRenamedToolNames(request, new Map(changed.map((name) => [sentToolName(name), name])));
+const NAMESPACE_TOOL = "namespace";
+
+function withSentNames(named, sentName) {
+  if (!isObject(named)) return named;
+  const { type, name, function: declaration, tools } = named;
+  const hasToolName = typeof name === "string" && type !== NAMESPACE_TOOL;
+  return {
+    ...named,
+    ...(hasToolName && { name: sentName(name) }),
+    ...(isObject(declaration) && { function: withSentNames(declaration, sentName) }),
+    ...(Array.isArray(tools) && { tools: tools.map((tool) => withSentNames(tool, sentName)) }),
+  };
+}
+
+export function shortenToolNames(body) {
+  const clientNames = new Map();
+  const declaredName = (name) => {
+    const sent = sentToolName(name);
+    if (sent !== name) clientNames.set(sent, name);
+    return sent;
+  };
+  const shortenItem = (item) => {
+    if (item?.type === RESPONSES_ITEM.ADDITIONAL_TOOLS) return withSentNames(item, declaredName);
+    return RESPONSES_TOOL_CALLS.has(item?.type) ? withSentNames(item, sentToolName) : item;
+  };
+
+  if (Array.isArray(body.tools)) {
+    body.tools = body.tools.map((tool) => withSentNames(tool, declaredName));
+  }
+  if (Array.isArray(body.input)) body.input = body.input.map(shortenItem);
+  if (body.tool_choice) body.tool_choice = withSentNames(body.tool_choice, sentToolName);
+  return clientNames;
+}
+
+export function sendShortToolNames(body, request) {
+  recordRenamedToolNames(request, shortenToolNames(body));
 }
 
 const functionTool = (tool) =>
-  isCustomTool(tool)
-    ? { type: "function", ...customToolFunction(tool), name: sentToolName(tool.name) }
-    : tool;
+  isCustomTool(tool) ? { type: "function", ...customToolFunction(tool) } : tool;
 
 function functionChoice(choice) {
-  if (isCustomTool(choice)) return { type: "function", name: sentToolName(choice.name) };
+  if (isCustomTool(choice)) return { type: "function", name: choice.name };
   if (Array.isArray(choice?.tools)) return { ...choice, tools: choice.tools.map(functionChoice) };
   return choice;
 }
@@ -70,7 +106,7 @@ function functionItem(item) {
     return {
       type: RESPONSES_ITEM.FUNCTION_CALL,
       call_id,
-      name: sentToolName(name),
+      name,
       arguments: customToolArguments(input),
     };
   }
@@ -87,10 +123,7 @@ export function sendCustomToolsAsFunctions(body, request) {
   const names = [...tools, ...input.flatMap(additionalTools)]
     .filter(isCustomTool)
     .map(({ name }) => name);
-  if (names.length > 0) {
-    customToolNamesByRequest.set(request, new Set(names));
-    recordSentToolNames(request, names);
-  }
+  if (names.length > 0) customToolNamesByRequest.set(request, new Set(names));
   if (tools.length > 0) body.tools = tools.map(functionTool);
   if (input.length > 0) body.input = input.map(functionItem);
   if (body.tool_choice) body.tool_choice = functionChoice(body.tool_choice);

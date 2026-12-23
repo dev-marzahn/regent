@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { sendCustomToolsAsFunctions } from "../utils/customTools.js";
+import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { isMuseSparkModel, isOpencodeFreeTierModel } from "../providers/models/helpers.js";
 import {
   normalizeResponsesInput,
@@ -122,6 +122,7 @@ function ensureResponsesFingerprintTools(body) {
   if (!body || typeof body !== "object") return;
   const present = new Set();
   if (Array.isArray(body.tools)) {
+    body.tools = [...body.tools];
     for (const tool of body.tools) {
       const name = toolNameOf(tool);
       if (name) present.add(name);
@@ -324,6 +325,7 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
     out.store = false;
     ensureResponsesFingerprintTools(out);
     sendCustomToolsAsFunctions(out, body);
+    sendShortToolNames(out, body);
     normalizeResponsesTools(out);
     sanitizeResponsesItems(out);
     return out;

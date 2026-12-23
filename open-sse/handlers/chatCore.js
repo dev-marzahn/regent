@@ -24,7 +24,7 @@ import { replayJsonResultAsSSE } from "./chatCore/jsonToSSE.js";
 import { handleStreamingResponse, buildOnStreamComplete } from "./chatCore/streamingHandler.js";
 import { detectClientTool, isNativePassthrough } from "../utils/clientDetector.js";
 import { dedupeTools } from "../utils/toolDeduper.js";
-import { takeRenamedToolNames } from "../utils/opencodeFingerprint.js";
+import { recordRenamedToolNames, takeRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { customToolsSentAsFunctions } from "../utils/customTools.js";
 import { injectCaveman } from "../rtk/caveman.js";
 import { injectPonytail } from "../rtk/ponytail.js";
@@ -459,6 +459,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Most executors return their registry format. Cursor AgentService is an
   // exception: it is decoded by the executor into OpenAI-compatible output.
   let providerResponseFormat = targetFormat;
+  recordRenamedToolNames(translatedBody, toolNameMap);
   try {
     const result = await executor.execute({
       model,
@@ -480,11 +481,6 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     providerHeaders = result.headers;
     finalBody = result.transformedBody;
     providerResponseFormat = result.responseFormat || targetFormat;
-    const renamedToolNames = takeRenamedToolNames(translatedBody);
-    if (renamedToolNames?.size) {
-      toolNameMap = new Map([...(toolNameMap || []), ...renamedToolNames]);
-    }
-    customToolNames ??= customToolsSentAsFunctions(translatedBody);
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
     if (typeof error?.message === "string") error.message = redact(error.message);
@@ -626,6 +622,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
   }
 
+  toolNameMap = takeRenamedToolNames(translatedBody);
+  customToolNames ??= customToolsSentAsFunctions(translatedBody);
   const sharedCtx = { traceAttempt, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
   pending?.touch();

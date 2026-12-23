@@ -19,7 +19,7 @@
  */
 import os from "node:os";
 import path from "node:path";
-import { RESPONSES_EVENT } from "../translator/schema/index.js";
+import { RESPONSES_EVENT, RESPONSES_TOOL_CALLS } from "../translator/schema/index.js";
 
 /** Names required by the upstream free-tier gate. */
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
@@ -448,6 +448,11 @@ function restoreGeminiCallNames(candidate, map) {
   return { ...candidate, content: { ...candidate.content, parts } };
 }
 
+function restoreResponsesCallName(item, map) {
+  if (!RESPONSES_TOOL_CALLS.has(item?.type) || !map.has(item.name)) return item;
+  return { ...item, name: map.get(item.name) };
+}
+
 /** Restore caller tool spellings in supported response/event shapes. */
 export function restoreToolNames(payload, map) {
   if (!map?.size || !payload) return payload;
@@ -504,17 +509,12 @@ export function restoreToolNames(payload, map) {
 
   // OpenAI Responses final JSON body.
   if (Array.isArray(payload.output)) {
-    put("output", payload.output.map((item) =>
-      item?.type === "function_call" && typeof item.name === "string" && map.has(item.name)
-        ? { ...item, name: map.get(item.name) }
-        : item));
+    put("output", payload.output.map((item) => restoreResponsesCallName(item, map)));
   }
 
   // OpenAI Responses SSE events such as response.output_item.added/done.
-  const item = payload.item;
-  if (item?.type === "function_call" && typeof item.name === "string" && map.has(item.name)) {
-    put("item", { ...item, name: map.get(item.name) });
-  }
+  const item = restoreResponsesCallName(payload.item, map);
+  if (item !== payload.item) put("item", item);
 
   if (payload.type === RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DONE && map.has(payload.name)) {
     put("name", map.get(payload.name));
