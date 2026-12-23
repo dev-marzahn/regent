@@ -2,13 +2,23 @@
 
 ## Translated streaming chat
 
-Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthrough skips `translateRequest`. For non-streaming responses, see `handlers/chatCore/nonStreamingHandler.js`. Token savers below run when enabled and applicable:
+Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthrough skips `translateRequest`. [Whole replies](#whole-replies) covers the reply side when the client asked for no stream. Token savers below run when enabled and applicable:
 
 1. **RTK before translate, for `cursor` only.** Cursor's translator rewrites `tool_result` into user text, so `rtk/index.js` `compressMessages` runs on the source body.
 2. `translator/index.js` `translateRequest` (client format → provider format).
 3. **Token savers on the translated body**: RTK for every other provider, `rtk/headroom.js` (external compress proxy), the `rtk/caveman.js`, `rtk/ponytail.js` and `rtk/customPrompt.js` system-prompt injectors, then `rtk/pxpipe.js`.
 4. `executors/index.js` `getExecutor(provider)` → `executor.execute()` calls the upstream.
 5. The response streams back through `translateResponse` (provider chunks → client format, via `utils/stream.js`).
+
+## Whole replies
+
+`handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply, an event stream the provider sent unasked included. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks and cache-write breakdown come [from the stream's own events](#conventions).
+
+1. **Read into a chat completion:**
+   - JSON body: `readAsChatCompletion` in `nonStreamingHandler.js`, with a branch per provider format. A body in a format without one is returned as it came.
+   - Event stream: `parseSSEToOpenAIResponse` in `sseToJsonHandler.js`. `streamedFormat` in `handlers/chatCore/unaskedStream.js` looks at the events themselves: a provider set to Claude's format or one of Gemini's (Gemini CLI, Antigravity and Vertex included) may send its own events or chat chunks. Every other stream is read as chat chunks.
+   - Responses event stream: `transformer/streamToJsonConverter.js`, then `translator/concerns/responsesBody.js`.
+2. **Converted for the client:** `handlers/chatCore/responsesReply.js` builds a Responses client's reply and `translator/concerns/claudeMessage.js` a Claude client's. Both handlers call them, and a chat client gets the chat completion.
 
 ## Directory map
 
@@ -27,7 +37,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 The [Kotlin library](../kotlin/README.md), imported as `@regent/providers`, does two steps:
 
-- **Tool names:** the library renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in the reply. It does so only for replies from the `claude` provider whose request renamed a tool, before any translation and for every client format: `handlers/chatCore/nonStreamingHandler.js` calls it for a whole reply, `utils/stream.js` on each chunk of a stream. `splitToolNameMap` in `utils/claudeToolNames.js` keeps those names away from the [restore step for other providers](#renamed-and-custom-tools).
+- **Tool names:** the library renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in replies from the `claude` provider, before any translation. `utils/stream.js` calls it on each chunk of a stream, for every client format. `handlers/chatCore/nonStreamingHandler.js` calls it on a whole reply only when the body itself is in Claude's format. A Claude stream collected into a chat completion for another client goes through `restoreToolNames` instead, the [restore step for other providers](#renamed-and-custom-tools). `splitToolNameMap` in `utils/claudeToolNames.js` tells the library's renames from the others.
 - **[Signature](../kotlin/README.md#signature):** `finalizeClaudeRequest` in `utils/claudeCloaking.js` calls `signClaudeRequest`. It is the last step of `transformRequest` in `executors/default.js`, for translated and passed-through requests. Regent signs only requests to the `claude` provider with a subscription token.
 
 The rest is JavaScript:
@@ -49,8 +59,8 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
 
 - **Names:** a rename is recorded in one of two places. An executor calls `recordRenamedToolNames` in `utils/opencodeFingerprint.js`. A request translator sets `_toolNameMap` on the translated body, as Kiro's do (`translator/request/openai-to-kiro.js` and `claude-to-kiro.js`). `handlers/chatCore.js` merges both into one map, and `restoreToolNames` in `utils/opencodeFingerprint.js` puts the client's names back:
   - Stream: `restoreClientToolNames` in `utils/stream.js` restores them in each chunk, before any translation.
-  - Whole reply: `handlers/chatCore/nonStreamingHandler.js` restores them before any translation.
-  - Stream collected into a whole reply: `handlers/chatCore/sseToJsonHandler.js` restores them in the finished reply if the provider streams the Responses format. Otherwise it restores them in the collected chat completion, before converting that to the client's format. If the provider's stream and the client both use Claude's format, it also restores them in the finished reply, whose content comes from the stream's own events.
+  - Whole reply: `handlers/chatCore/nonStreamingHandler.js` restores them before any translation. In a stream sent unasked, it restores them once the stream is collected, before converting the reply to the client's format.
+  - Stream of a provider that always streams or answers in the Responses format: `handlers/chatCore/sseToJsonHandler.js` restores them in the finished reply if the provider streams the Responses format. Otherwise it restores them in the collected chat completion, before converting that to the client's format. If the provider's stream and the client both use Claude's format, it also restores them in the finished reply, whose content comes from the stream's own events.
 - **Not every rename is recorded.** For example, `sanitizeGeminiFunctionName` in `translator/request/openai-to-gemini.js` changes names Gemini refuses, and the client gets the changed name back. `executors/devin-cli.js` adds an `mcp_` prefix to names without one and strips that prefix from every call itself.
 - **Custom tools of a Responses client, provider with another format:** `translator/request/openai-responses.js` declares each one as a function with one text `input`. The conversion back to the Responses format turns a call into a `custom_tool_call` item if it carries the client's name for the tool. A call under a changed name, such as one from Gemini, comes back as a `function_call`.
 - **Custom tools when client and provider both speak the Responses format:** no translator converts the tools. An executor whose provider takes only function tools must call `sendCustomToolsAsFunctions` in `utils/customTools.js`, as the OpenCode executors do. It makes the same declaration, turns earlier custom calls and their outputs into function ones, and records the tools' names. In the reply, `restoreCustomToolCalls` turns the calls back in a whole reply (both handlers above) and `customToolEventRestorer` in a stream (`utils/stream.js`). Other function calls stay `function_call`. `executors/grok-cli.js` does not call it: its own code turns custom tools into functions and records nothing, so their calls reach the client as `function_call`.
@@ -59,7 +69,7 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
 
 - Config-driven and DRY, camelCase. Take values, models and role/block strings from `config/` and `translator/schema/` constants.
 - Translation pivots through OpenAI as the intermediate format. A translator registered on an exact `source:target` pair (e.g. `claude:kiro`) runs as a **direct route**, skipping the lossy double hop.
-- When a provider streams Claude's format and a Claude client wants a whole reply, `handlers/chatCore/claudeReplyFromSSE.js` builds the content blocks from the stream's own events, because the OpenAI bridge loses thinking signatures, `redacted_thinking` and the order of blocks. The cache-write breakdown (`usage.cache_creation`) also comes from those events; the rest of the reply comes through the bridge. `streamedFormat` in `handlers/chatCore/sseToJsonHandler.js` looks at the stream itself: chat chunks from a provider set to Claude's format are read as OpenAI chat.
+- When a provider streams Claude's format and a Claude client wants a whole reply, `handlers/chatCore/claudeReplyFromSSE.js` builds the content blocks from the stream's own events, because the OpenAI bridge loses thinking signatures, `redacted_thinking` and the order of blocks. The cache-write breakdown (`usage.cache_creation`) also comes from those events; the rest of the reply comes through the bridge.
 - Translators self-register with `register(from, to, reqFn, resFn)` as an import side effect: a new file must be imported at the bottom of `translator/index.js`.
 
 ## How to add
@@ -70,6 +80,11 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
   - If the provider speaks the Responses format but takes only function tools, call `sendCustomToolsAsFunctions(out, body)` in `transformRequest`, before any step that filters, cleans up or renames tools. `out` is the body to send, which the call edits. `body` is the object `transformRequest` received: `handlers/chatCore.js` finds the custom tools' names by that object, so an `execute` override must pass it on uncopied. The reply side needs no code in the executor.
   - If the executor renames tools itself, call `recordRenamedToolNames(body, map)` after that, with a `Map` from the name sent to the name it replaced. Rename the same tools in `tool_choice` and in earlier calls too, or the request names tools the provider was not sent: for chat and Responses bodies, `retargetToolChoice(out, map)` and `aliasHistoryToolCalls(out, map)` in `utils/opencodeFingerprint.js` do it. In a Responses body, `aliasHistoryToolCalls` renames only `function_call` items. It covers earlier custom calls once `sendCustomToolsAsFunctions` has turned them into function calls; if the provider takes custom tools, rename the `custom_tool_call` items in the executor. [Renamed and custom tools](#renamed-and-custom-tools) says how both come back.
 - **Translator**: add `request/` or `response/<from>-to-<to>.js` calling `register(...)`, then import it in `translator/index.js`. Reuse `schema/` and `concerns/` for parsing.
+- **Provider format**: a response translator covers streams only. For [whole replies](#whole-replies), unless the executor already emits OpenAI chat:
+  - Add a branch to `readAsChatCompletion` in `handlers/chatCore/nonStreamingHandler.js`.
+  - If that branch keeps the provider's own finish reasons, map them in `toOpenAIFinish` (`translator/concerns/finishReason.js`) and add the format to `PROVIDER_TERMS` in `handlers/chatCore/openAITerms.js`. Without that, a Responses or Claude client isn't told that a reply was cut off.
+  - If the provider can answer with an event stream in its own format, add a row to `STREAM_BY_FORMAT` in `handlers/chatCore/unaskedStream.js`.
+  - The conversion for the client needs no change.
 
 ## Pitfalls
 
