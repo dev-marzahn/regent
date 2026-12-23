@@ -8,7 +8,6 @@ component-copy :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaW
 component-copy :: src/app/(dashboard)/dashboard/providers/[id]/ConnectionRow.js :: 1
 component-copy :: src/app/(dashboard)/dashboard/providers/workbench/ProvidersWorkbench.tsx :: 1
 component-copy :: src/app/(dashboard)/dashboard/usage/live/LiveTraffic.tsx :: 1
-component-copy :: src/app/(dashboard)/dashboard/usage/live/RequestDrawer.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/basic-chat/workbench/ChatWorkbench.tsx :: 2
 raw-control :: src/app/(dashboard)/dashboard/cli-tools/connect/ConnectPanel.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/cli-tools/connect/McpMarketplace.tsx :: 2
@@ -88,12 +87,11 @@ raw-font-size :: src/app/(dashboard)/dashboard/skills/SkillsPage.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/token-saver/TokenSaver.tsx :: 5
 raw-font-size :: src/app/(dashboard)/dashboard/translator/Translator.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/usage/live/LiveTraffic.tsx :: 20
-raw-font-size :: src/app/(dashboard)/dashboard/usage/live/RequestDrawer.tsx :: 10
+raw-font-size :: src/app/(dashboard)/dashboard/usage/live/RequestDrawer.tsx :: 7
 raw-font-size :: src/app/(dashboard)/dashboard/usage/live/RouteTrace.tsx :: 13
 raw-font-size :: src/app/(dashboard)/dashboard/usage/live/shared.tsx :: 2
 raw-font-size :: src/app/dashboard/settings/pricing/PricingDialog.tsx :: 3
 raw-font-size :: src/ui/budget/Budget.tsx :: 7
 raw-font-size :: src/ui/customer/CustomerView.tsx :: 18
 raw-font-size :: src/ui/customer/KeyRotation.tsx :: 1
-raw-font-size :: src/ui/ModelPicker.tsx :: 6
 raw-font-size :: src/ui/pricing/PricePlan.tsx :: 5

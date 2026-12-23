@@ -548,6 +548,7 @@ export default defineConfig({
       "!/tests/unit/tts-json-format.test.js",
       "!/tests/unit/key-pricing-guard.test.js",
       "!/tests/unit/usage-key-refs.test.js",
+      "!/tests/unit/usage-request-details.test.js",
       "!/tests/unit/usage-key-backup.test.js",
       "!/tests/unit/backup-archive.test.js",
       "!/tests/unit/backup-archive-route.test.js",
