@@ -941,6 +941,8 @@
   "Redirect URI": "Redirect URI",
   "Ref Image (URL)": "រូបភាពយោង (URL)",
   "Refresh": "ផ្ទុកឡើងវិញ",
+  "Couldn't refresh your limits. Any shown may be out of date.": "មិនអាចផ្ទុកកម្រិតរបស់អ្នកឡើងវិញបានទេ។ កម្រិតណាមួយដែលបង្ហាញ អាចហួសសម័យ។",
+  "Limits not read yet": "មិនទាន់បានអានកម្រិត",
   "Refresh All": "ផ្ទុកទាំងអស់ឡើងវិញ",
   "Refresh Token": "Refresh Token",
   "Refresh all": "ផ្ទុកទាំងអស់ឡើងវិញ",

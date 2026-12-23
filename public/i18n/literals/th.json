@@ -939,6 +939,8 @@
   "Redirect URI": "Redirect URI",
   "Ref Image (URL)": "Ref Image (URL)",
   "Refresh": "รีเฟรช",
+  "Couldn't refresh your limits. Any shown may be out of date.": "ไม่สามารถรีเฟรชขีดจำกัดของคุณได้ ขีดจำกัดที่แสดงอยู่ (ถ้ามี) อาจไม่เป็นปัจจุบัน",
+  "Limits not read yet": "ยังไม่ได้อ่านขีดจำกัด",
   "Refresh All": "รีเฟรชทั้งหมด",
   "Refresh Token": "Refresh Token",
   "Refresh all": "รีเฟรชทั้งหมด",

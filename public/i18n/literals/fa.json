@@ -939,6 +939,8 @@
   "Redirect URI": "URI تغییر مسیر",
   "Ref Image (URL)": "تصویر مرجع (URL)",
   "Refresh": "تازه‌سازی",
+  "Couldn't refresh your limits. Any shown may be out of date.": "تازه‌سازی محدودیت‌های شما ناموفق بود. هر محدودیتی که نمایش داده شده ممکن است قدیمی باشد.",
+  "Limits not read yet": "محدودیت‌ها هنوز خوانده نشده‌اند",
   "Refresh All": "تازه‌سازی همه",
   "Refresh Token": "توکن بازسازی",
   "Refresh all": "تازه‌سازی همه",

@@ -809,6 +809,8 @@
   "Reduction": "Redução",
   "Ref Image (URL)": "URL da Imagem de Referência",
   "Refresh": "Atualizar",
+  "Couldn't refresh your limits. Any shown may be out of date.": "Não foi possível atualizar seus limites. Os que estiverem visíveis podem estar desatualizados.",
+  "Limits not read yet": "Limites ainda não lidos",
   "Refresh all": "Atualizar tudo",
   "Refresh quota": "Atualizar cota",
   "Region": "Região",
