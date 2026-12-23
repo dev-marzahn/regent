@@ -17,7 +17,7 @@ import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
 import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
-import { inOpenAITerms } from "./openAITerms.js";
+import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { openAICompletionToResponses } from "./responsesReply.js";
 import { streamedFormat } from "./unaskedStream.js";
@@ -27,9 +27,9 @@ const FROM_CHAT_REPLY = {
   [FORMATS.CLAUDE]: openAICompletionToClaudeMessage,
 };
 
-export function chatReplyForClient(chatReply, { sourceFormat, customToolNames, providerReply, providerFormat }) {
+export function chatReplyForClient(chatReply, { sourceFormat, customToolNames }) {
   const convert = FROM_CHAT_REPLY[sourceFormat];
-  return convert ? convert(inOpenAITerms(chatReply, providerReply, providerFormat), customToolNames) : chatReply;
+  return convert ? convert(chatReply, customToolNames) : chatReply;
 }
 
 /**
@@ -80,8 +80,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     if (!message.content && !message.tool_calls) message.content = "";
 
-    let finishReason = (candidate.finishReason || "stop").toLowerCase();
-    if (finishReason === "stop" && toolCalls.length > 0) finishReason = "tool_calls";
+    const finishReason = finishInOpenAITerms(candidate.finishReason, "gemini", toolCalls.length > 0);
 
     const result = {
       id: `chatcmpl-${response.responseId || Date.now()}`,
@@ -92,14 +91,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
     };
 
     if (usage) {
-      result.usage = {
-        prompt_tokens: (usage.promptTokenCount || 0) + (usage.thoughtsTokenCount || 0),
-        completion_tokens: usage.candidatesTokenCount || 0,
-        total_tokens: usage.totalTokenCount || 0
-      };
-      if (usage.thoughtsTokenCount > 0) {
-        result.usage.completion_tokens_details = { reasoning_tokens: usage.thoughtsTokenCount };
-      }
+      result.usage = toOpenAIUsage(usage, "gemini");
     }
     return result;
   }
@@ -133,9 +125,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     if (!message.content && !message.tool_calls) message.content = "";
 
-    let finishReason = responseBody.stop_reason || "stop";
-    if (finishReason === "end_turn") finishReason = "stop";
-    if (finishReason === "tool_use") finishReason = "tool_calls";
+    const finishReason = finishInOpenAITerms(responseBody.stop_reason, "claude", toolCalls.length > 0);
 
     const result = {
       id: `chatcmpl-${responseBody.id || Date.now()}`,
@@ -240,7 +230,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(responseBody, customToolNames)
-    : chatReplyForClient(chatReply, { sourceFormat, customToolNames, providerReply: responseBody, providerFormat: bodyFormat });
+    : chatReplyForClient(chatReply, { sourceFormat, customToolNames });
   const isClaudeMessageResponse = sourceFormat === FORMATS.CLAUDE && translatedResponse?.type === "message";
   // Responses-format translation produces a `object:"response"` body with no
   // `choices`; skip the Chat-Completions-specific post-processing below for it.
@@ -251,9 +241,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     const choice = translatedResponse.choices[0];
     const msg = choice.message;
     const hasToolCalls = Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0;
-    if (hasToolCalls && choice.finish_reason !== "tool_calls") {
-      choice.finish_reason = "tool_calls";
-    }
+    if (hasToolCalls) choice.finish_reason = finishWithToolCalls(choice.finish_reason);
   }
 
   // Ensure OpenAI-required fields

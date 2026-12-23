@@ -14,7 +14,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 `handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply, an event stream the provider sent unasked included. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks and cache-write breakdown come [from the stream's own events](#conventions).
 
-1. **Read into a chat completion:**
+1. **Read into a chat completion.** Finish reasons and token counts from Claude, Gemini, Ollama and the Responses format become OpenAI's here, whichever client the reply is for:
    - JSON body: `readAsChatCompletion` in `nonStreamingHandler.js`, with a branch per provider format. A body in a format without one is returned as it came.
    - Event stream: `parseSSEToOpenAIResponse` in `sseToJsonHandler.js`. `streamedFormat` in `handlers/chatCore/unaskedStream.js` looks at the events themselves: a provider set to Claude's format or one of Gemini's (Gemini CLI, Antigravity and Vertex included) may send its own events or chat chunks. Every other stream is read as chat chunks.
    - Responses event stream: `transformer/streamToJsonConverter.js`, then `translator/concerns/responsesBody.js`.
@@ -90,7 +90,8 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
 - **Translator**: add `request/` or `response/<from>-to-<to>.js` calling `register(...)`, then import it in `translator/index.js`. Reuse `schema/` and `concerns/` for parsing. If a request translator renames tools, set `_toolNameMap` on the body it returns: a `Map` from the name sent to the client's name.
 - **Provider format**: a response translator covers streams only. For [whole replies](#whole-replies), unless the executor already emits OpenAI chat:
   - Add a branch to `readAsChatCompletion` in `handlers/chatCore/nonStreamingHandler.js`.
-  - If that branch keeps the provider's own finish reasons, map them in `toOpenAIFinish` (`translator/concerns/finishReason.js`) and add the format to `PROVIDER_TERMS` in `handlers/chatCore/openAITerms.js`. Without that, a Responses or Claude client isn't told that a reply was cut off.
+  - If the format has its own finish reasons, map them in `toOpenAIFinish` (`translator/concerns/finishReason.js`) and have the branch set `finish_reason` with `finishInOpenAITerms` (`handlers/chatCore/openAITerms.js`). Without that, no client is told in its own terms that a reply was cut off.
+  - If the format has its own token count fields, add them to `USAGE_EXTRACTORS` in `translator/concerns/usage.js` and have the branch set `usage` with `toOpenAIUsage`.
   - If the provider can answer with an event stream in its own format, add a row to `STREAM_BY_FORMAT` in `handlers/chatCore/unaskedStream.js`.
   - The conversion for the client needs no change.
 

@@ -10,6 +10,7 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
+import { extractReasoningText } from "../translator/concerns/reasoning.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
 import {
   getStickyComboModel,
@@ -316,15 +317,12 @@ export function isZeroContentResponse(data) {
     const msg = choice.message || choice.delta;
     const content = msg?.content;
     const hasContent = typeof content === "string" ? content.trim().length > 0 : (Array.isArray(content) && content.length > 0);
+    const hasCompletionText = typeof choice.text === "string" && choice.text.trim().length > 0;
     const hasToolCalls = (Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0) || Boolean(msg?.function_call);
-    const hasReasoning = typeof msg?.reasoning_content === "string" ? msg.reasoning_content.trim().length > 0 : false;
+    const hasReasoning = extractReasoningText(msg).trim().length > 0;
+    const hasMediaOrRefusal = Boolean(msg?.images?.length || msg?.audio || msg?.refusal);
 
-    const finish = choice.finish_reason;
-    const isNormalFinish = finish === "stop" || finish === "length" || finish === "tool_calls" || finish === "function_call";
-
-    if (!hasContent && !hasToolCalls && !hasReasoning && (!isNormalFinish || finish === "in_progress" || finish === "incomplete")) {
-      return true;
-    }
+    if (!hasContent && !hasCompletionText && !hasToolCalls && !hasReasoning && !hasMediaOrRefusal) return true;
   }
 
   // Anthropic messages format
@@ -500,6 +498,7 @@ export async function handleComboChat({
   let earliestRetryAfter = null;
   let lastStatus = null;
   let requestScopedResult = null;
+  let firstEmptyReply = null;
 
   for (let i = 0; i < rotatedModels.length; i++) {
     const modelStr = rotatedModels[i];
@@ -547,8 +546,7 @@ export async function handleComboChat({
                   if (comboStrategy === "smart" && sessionId && modelStr === activeStickyModel) {
                     clearStickyComboSession(comboName, sessionId);
                   }
-                  lastError = "Zero usable content";
-                  lastStatus = 200;
+                  firstEmptyReply ??= result;
                   continue;
                 }
               } catch {
@@ -672,6 +670,11 @@ export async function handleComboChat({
       if (!lastStatus) lastStatus = 500;
       log.warn("COMBO", `Model ${modelStr} threw error, trying next`, { error: lastError });
     }
+  }
+
+  if (firstEmptyReply) {
+    log.warn("COMBO", "No model served the request; returning the first empty reply");
+    return firstEmptyReply;
   }
 
   // At least one member rejected the request itself. Hand back that member's own
