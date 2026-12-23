@@ -16,7 +16,7 @@ raw-control :: src/app/(dashboard)/dashboard/combos/workbench/ComboDetail.tsx ::
 raw-control :: src/app/(dashboard)/dashboard/console-log/ConsoleLog.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard.tsx :: 4
 raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/examples/SttExample.tsx :: 1
-raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/examples/TtsExample.tsx :: 4
+raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/examples/TtsExample.tsx :: 2
 raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaDetail.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaWorkbench.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/profile/settings/Sso.tsx :: 2

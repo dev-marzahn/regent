@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Input, Switch, Select } from "@/ui";
+import { Input, Switch, Select, useFieldName } from "@/ui";
 import { getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import {
@@ -27,6 +27,18 @@ type Model = {
   providerAlias?: string;
 };
 const ALL_FORMATS = ["json", "text", "srt", "verbose_json", "vtt"];
+
+function AudioFileInput({ onPick }: { onPick: (file: File | null) => void }) {
+  return (
+    <input
+      {...useFieldName({})}
+      type="file"
+      accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.opus"
+      onChange={(e) => onPick(e.target.files?.[0] || null)}
+      className="block w-full min-w-0 text-xs text-text-muted file:mr-2 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-border-strong file:bg-surface file:px-3 file:text-xs file:text-text hover:file:bg-surface-2 dark:file:border-border"
+    />
+  );
+}
 
 export function SttExample({ providerId }: { providerId: string }) {
   const alias = getProviderAlias(providerId) as string;
@@ -159,12 +171,7 @@ export function SttExample({ providerId }: { providerId: string }) {
       <KeyRow env={env} />
       <Row label="Audio file">
         <div className="min-w-0 space-y-1">
-          <input
-            type="file"
-            accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.opus"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="block w-full min-w-0 text-xs text-text-muted file:mr-2 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-border-strong file:bg-surface file:px-3 file:text-xs file:text-text hover:file:bg-surface-2 dark:file:border-border"
-          />
+          <AudioFileInput onPick={setFile} />
           {file && (
             <span className="block truncate font-mono text-[11px] text-text-muted">
               {file.name} · {(file.size / 1024).toFixed(1)} KB
