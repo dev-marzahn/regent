@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { thinkingSignature } from "../utils/claudeSignature.js";
 
 const TTL_MS = 1000 * 60 * 60;
 const MAX_ENTRIES = 1000;
@@ -131,8 +132,7 @@ export function rememberClaudeSignatures({ content, provider, model }) {
   if (!Array.isArray(content)) return;
   const now = Date.now();
   for (const block of content) {
-    if (block?.type !== "thinking") continue;
-    const key = seenKey(provider, model, block.signature);
+    const key = seenKey(provider, model, thinkingSignature(block));
     if (!key) continue;
     seenSignatures.delete(key);
     seenSignatures.set(key, now + SEEN_TTL_MS);
@@ -157,7 +157,29 @@ const THINKING_REJECTED_RE = [
 function replayFingerprint(block) {
   const replayable = replayableBlock(block);
   if (!replayable) return null;
-  return `${replayable.type}${SEPARATOR}${replayable.signature ?? replayable.data}`;
+  return `${replayable.type}${SEPARATOR}${thinkingSignature(replayable)}`;
+}
+
+export function completeClaudeThinking({ content, ...scope }) {
+  const toolUseIds = content.filter((block) => block.type === "tool_use").map((block) => block.id);
+  const segments = (restoreClaudeThinking({ toolUseIds, ...scope }) ?? [])
+    .filter(({ toolUseId, blocks }) => blocks.length && toolUseIds.includes(toolUseId));
+  const stored = new Set(segments.flatMap(({ blocks }) => blocks.map(replayFingerprint)));
+  const sent = new Set(content.map(replayFingerprint));
+  if ([...stored].every((fingerprint) => sent.has(fingerprint))) return { content, restored: [] };
+
+  const blocksByToolUse = new Map(segments.map(({ toolUseId, blocks }) => [toolUseId, blocks]));
+  const completed = [];
+  let stepStart = 0;
+  for (const block of content) {
+    if (stored.has(replayFingerprint(block))) continue;
+    if (block.type === "tool_use") {
+      completed.splice(stepStart, 0, ...(blocksByToolUse.get(block.id) ?? []));
+      stepStart = completed.length + 1;
+    }
+    completed.push(block);
+  }
+  return { content: completed, restored: segments };
 }
 
 export async function buildThinkingRecoveryBody(response, body, restoredTurns) {
