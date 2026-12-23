@@ -20,6 +20,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", async (importOriginal) => ({
 
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
+import { CLAUDE_CODE_ENTRYPOINT } from "../../open-sse/providers/shared.js";
 import {
   clearClaudeThinkingStore,
   rememberClaudeSignatures,
@@ -41,11 +42,6 @@ import {
   sanitizeClaudeRequestParams,
 } from "../../open-sse/utils/claudeCloaking.js";
 import {
-  ensureBillingHeader,
-  signClaudeBody,
-  stripBillingHeader,
-} from "../../open-sse/utils/claudeFingerprint.js";
-import {
   ensureClaudeAccountIdentity,
   ensureClaudeIdentityPrompt,
   rebuildClaudeUserId,
@@ -57,6 +53,7 @@ import {
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
+  signClaudeRequest,
 } from "@regent/providers";
 
 const GOLDEN_DIR = join(
@@ -112,10 +109,9 @@ function expectModelCapabilities({ provider, capabilities }, { model }) {
 }
 
 const SIGNATURE_STEPS = {
-  async sign({ body, cliVersion }) {
-    await adoptCliVersion(cliVersion);
-    const unsigned = ensureBillingHeader(stripBillingHeader(JSON.parse(body)));
-    return JSON.stringify(signClaudeBody(unsigned));
+  sign({ body, cliVersion }) {
+    const signed = signClaudeRequest(JSON.parse(body), cliVersion, CLAUDE_CODE_ENTRYPOINT);
+    return JSON.stringify(signed);
   },
   async finalize(input) {
     const body = JSON.parse(input.body);

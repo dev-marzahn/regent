@@ -25,16 +25,23 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 ## Claude Code requests
 
-The [Kotlin library](../kotlin/README.md) renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in the reply. For a whole JSON reply, `handlers/chatCore/nonStreamingHandler.js` calls it. For a stream from the `claude` provider whose request renamed a tool, `utils/stream.js` calls it on each chunk before any translation, for every client format. `splitToolNameMap` in `utils/claudeToolNames.js` keeps those names from a second lookup: `restoreToolNames` in `utils/opencodeFingerprint.js` and `translator/response/claude-to-openai.js` restore only the names other providers' requests changed. The rest is JavaScript:
+The [Kotlin library](../kotlin/README.md), imported as `@regent/providers`, does two steps:
 
-- **Signature:** `utils/claudeFingerprint.js`, applied by `finalizeClaudeRequest` in `utils/claudeCloaking.js`.
-- **Billing block and `metadata.user_id` of a translated request:** `applyCloaking` in `utils/claudeCloaking.js`, called by `prepareClaudeRequest` in `translator/formats/claude.js`, adds them where the request has none. In an existing `metadata.user_id` that holds JSON, it replaces a `session_id` that isn't a UUID with one derived from it.
+- **Tool names:** the library renames a client's tools in the request, called from `translateRequest` in `translator/index.js`, and restores their names in the reply. For a whole JSON reply, `handlers/chatCore/nonStreamingHandler.js` calls it. For a stream from the `claude` provider whose request renamed a tool, `utils/stream.js` calls it on each chunk before any translation, for every client format. `splitToolNameMap` in `utils/claudeToolNames.js` keeps those names from a second lookup: `restoreToolNames` in `utils/opencodeFingerprint.js` and `translator/response/claude-to-openai.js` restore only the names other providers' requests changed.
+- **[Signature](../kotlin/README.md#signature):** `finalizeClaudeRequest` in `utils/claudeCloaking.js` calls `signClaudeRequest`. It is the last step of `transformRequest` in `executors/default.js`, for translated and passed-through requests. Regent signs only requests to the `claude` provider with a subscription token.
+
+The rest is JavaScript:
+
+- **Billing header and `metadata.user_id` of a translated request:** `applyCloaking` in `utils/claudeCloaking.js`, called by `prepareClaudeRequest` in `translator/formats/claude.js`, adds them where the request has none and the token is a subscription token. The library writes that header with the placeholder signature `cch=00000`; on a request to the `claude` provider, `finalizeClaudeRequest` replaces it with a signed one. In an existing `metadata.user_id` that holds JSON, `applyCloaking` replaces a `session_id` that isn't a UUID with one derived from it.
 - **Identity prompt, user id and account profile:** `utils/claudeIdentity.js`.
+- **Recognising a request from Claude Code itself:** `utils/claudeCodeDetection.js`, which asks the library whether the request has a billing header.
 - **Message clean-up and cache markers:** `translator/formats/claude.js`. Request parameters: `sanitizeClaudeRequestParams` in `utils/claudeCloaking.js`.
+- **Signed thinking of earlier replies:** `executors/claude.js` captures it with `services/claudeThinkingCapture.js` and keeps it in `services/claudeThinkingStore.js`, where `translator/formats/claude.js` looks it up. If Claude rejects restored thinking, the executor sends the request again without it.
 - **Headers and CLI version:** `utils/claudeRequestHeaders.js`, `utils/claudeBeta.js`, `utils/claudeCliVersion.js`.
+- **TLS connection and header order:** `services/claudeTlsClient.js` connects with Claude Code's TLS settings through the optional `wreq-js` package. `usesClaudeCodeWire` in `executors/default.js` picks it for requests to the `claude` provider at Anthropic's own address. Until `wreq-js` has loaded, and for a while after a certificate error, Regent uses its normal connection. `proxyAwareFetch` in `utils/proxyFetch.js` skips this client in two more cases: a connection with a relay proxy (Vercel, Cloudflare, Deno or Netlify) sends its requests to the relay over the normal connection, and one with "Browser TLS fingerprint" on and no HTTP proxy uses the browser's TLS settings.
 - **Sign-in and token refresh:** `../src/lib/oauth/providers/claude.js`, `services/tokenRefresh/providers.js`.
 
-[Golden fixtures](../kotlin/README.md#golden-fixtures) hold the output of the library and of every JavaScript step above: a change to that output needs its fixtures updated.
+[Golden fixtures](../kotlin/README.md#golden-fixtures) hold the output of the library and of the JavaScript steps above, except the TLS connection and header order, and the capture of thinking and the second request without it. A change to that output needs its fixtures updated.
 
 ## Conventions
 

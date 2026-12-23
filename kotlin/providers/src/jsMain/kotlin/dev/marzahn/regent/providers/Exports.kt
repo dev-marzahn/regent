@@ -12,6 +12,7 @@ public external interface ClaudeRequest {
   @JsName("tool_choice")
   public val toolChoice: ClaudeToolChoice?
   public val messages: Array<ClaudeMessage>?
+  public val system: Any?
 }
 
 @JsExport
@@ -93,5 +94,33 @@ public fun restoreJsClaudeToolNameInChunk(
   val restored = restoreClaudeToolNameInChunk(received, originalNames?.toMap().orEmpty())
   return if (restored === received) chunk else restored.toJs().unsafeCast<ClaudeStreamChunk>()
 }
+
+@JsExport
+@JsName("hasClaudeBillingHeader")
+public fun hasJsClaudeBillingHeader(request: ClaudeRequest?): Boolean {
+  if (request == null) return false
+  return hasClaudeBillingHeader(jsonObjectOf(request, fields = FIELDS_FOR_BILLING_TEXT))
+}
+
+@JsExport
+@JsName("withoutClaudeBillingHeader")
+public fun withoutJsClaudeBillingHeader(request: ClaudeRequest): ClaudeRequest {
+  if (!hasJsClaudeBillingHeader(request)) return request
+  return withoutClaudeBillingHeader(jsonObjectOf(request)).toJs().unsafeCast<ClaudeRequest>()
+}
+
+@JsExport
+@JsName("withClaudeBillingHeader")
+public fun withJsClaudeBillingHeader(
+  request: ClaudeRequest,
+  cliVersion: String,
+  entrypoint: String,
+): ClaudeRequest =
+  withClaudeBillingHeader(jsonObjectOf(request), cliVersion, entrypoint).toJs().unsafeCast<ClaudeRequest>()
+
+@JsExport
+@JsName("signClaudeRequest")
+public fun signJsClaudeRequest(request: ClaudeRequest, cliVersion: String, entrypoint: String): ClaudeRequest =
+  signClaudeRequest(jsonObjectOf(request), cliVersion, entrypoint).toJs().unsafeCast<ClaudeRequest>()
 
 private fun isNonEmptyList(value: Any?): Boolean = value is Array<*> && value.isNotEmpty()

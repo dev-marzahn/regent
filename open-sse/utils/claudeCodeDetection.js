@@ -1,5 +1,5 @@
+import { hasClaudeBillingHeader } from "@regent/providers";
 import { ANTHROPIC_BETA, splitBetaFlags } from "../providers/shared.js";
-import { findBillingText } from "./claudeFingerprint.js";
 import { headerValue } from "./claudeHeaders.js";
 
 const CLAUDE_NATIVE_ENTRYPOINTS = new Set(["cli", "sdk-cli", "sdk-ts", "claude-vscode"]);
@@ -25,7 +25,7 @@ export function detectClaudeCodeRequest(headers = {}, body = {}) {
   const xApp = headerValue(headers, "x-app").trim().toLowerCase();
   const betaFlags = splitBetaFlags(headerValue(headers, "anthropic-beta"));
   const hasClaudeCodeBeta = betaFlags.includes(ANTHROPIC_BETA.CLAUDE_CODE);
-  const billing = Boolean(findBillingText(body));
+  const billing = hasClaudeBillingHeader(body);
   const userId = hasClaudeUserId(body);
   const native = CLAUDE_NATIVE_ENTRYPOINTS.has(entrypoint);
   const strong = xApp === "cli" && entrypoint !== "" && (hasClaudeCodeBeta || billing);

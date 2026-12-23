@@ -1,7 +1,6 @@
 package dev.marzahn.regent.providers
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -132,8 +131,6 @@ private fun JsonObject.toolName(): String =
   }
 
 private fun JsonObject.text(field: String): String? = (this[field] as? JsonPrimitive)?.contentOrNull
-
-private fun JsonObject.with(field: String, value: JsonElement): JsonObject = JsonObject(this + (field to value))
 
 private fun JsonObject.withEach(field: String, change: (JsonObject) -> JsonObject): JsonObject {
   val items = this[field] as? JsonArray ?: return this

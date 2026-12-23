@@ -1,0 +1,8 @@
+{
+  "input": {
+    "step": "sign",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":10,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\ufeff\\u00a0\\n<System-Reminder>Today is Monday, the first of June</System-Reminder>\"},{\"type\":\"text\",\"text\":\"\\u0085<system-reminder>counts as the user's own text after U+0085\"}]}]}",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":10,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"﻿ \\n<System-Reminder>Today is Monday, the first of June</System-Reminder>\"},{\"type\":\"text\",\"text\":\"<system-reminder>counts as the user's own text after U+0085\"}]}],\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=99.1.234.6f8; cc_entrypoint=cli; cch=f7c93;\"}]}"
+}

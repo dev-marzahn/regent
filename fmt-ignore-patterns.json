@@ -248,7 +248,6 @@
   "!/open-sse/utils/oauthErrorCode.js",
   "!/open-sse/utils/claudeCodeDetection.js",
   "!/open-sse/utils/claudeErrors.js",
-  "!/open-sse/utils/claudeFingerprint.js",
   "!/open-sse/utils/claudeHeaders.js",
   "!/open-sse/utils/claudeIdentity.js",
   "!/open-sse/utils/claudeRequestHeaders.js",
