@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useState, type ButtonHTMLAttributes } from "react";
 import {
-  Button,
   Dialog,
-  IconButton,
   Input,
   SearchInput,
   Segmented,
   Tag,
+  Textarea,
   cn,
   inputClass,
   Select,
+  useFieldName,
 } from "@/ui";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
@@ -101,6 +101,13 @@ function pcmToWav(pcm: ArrayBuffer, sampleRate = 24000, channels = 1): Blob {
   view.setUint32(40, pcm.byteLength, true);
   new Uint8Array(buffer, 44).set(new Uint8Array(pcm));
   return new Blob([buffer], { type: "audio/wav" });
+}
+
+function ChoiceButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
+  const choiceId = useId();
+  const { "aria-labelledby": rowLabelId } = useFieldName({});
+  const labelIds = [rowLabelId, choiceId].filter(Boolean).join(" ");
+  return <button {...props} type="button" id={choiceId} aria-labelledby={labelIds} />;
 }
 
 const PLACEHOLDER = `// Audio plays here after running.
@@ -401,8 +408,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
       )}
       {config.hasBrowseButton && (
         <Row label="Language">
-          <button
-            type="button"
+          <ChoiceButton
             onClick={() => void openPicker()}
             className={cn(inputClass, "flex items-center justify-between gap-2 text-left")}
           >
@@ -410,16 +416,15 @@ export function TtsExample({ providerId }: { providerId: string }) {
               {lang ? languages.find((l) => l.code === lang)?.name || lang : "Choose a language"}
             </span>
             <span className="shrink-0 text-xs text-text-muted">Browse</span>
-          </button>
+          </ChoiceButton>
         </Row>
       )}
       {voices.length > 0 && (
         <Row label="Voice">
           <div className="flex flex-wrap gap-1.5">
             {voices.map((v) => (
-              <button
+              <ChoiceButton
                 key={v.id}
-                type="button"
                 aria-pressed={voice === v.id}
                 onClick={() => {
                   setVoice(v.id);
@@ -437,7 +442,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
                 {v.gender ? ` · ${v.gender[0].toUpperCase()}` : ""}
                 {v.free_users_allowed === true && <Tag tone="success">Free</Tag>}
                 {v.free_users_allowed === false && <Tag tone="warning">Paid</Tag>}
-              </button>
+              </ChoiceButton>
             ))}
           </div>
         </Row>
@@ -477,16 +482,14 @@ export function TtsExample({ providerId }: { providerId: string }) {
       </Row>
       {config.hasStyleInput && (
         <Row label={translate("Style") as string}>
-          <textarea
+          <Textarea
             value={style}
             onChange={(e) => setStyle(e.target.value)}
-            rows={2}
             placeholder={
               translate(
                 "e.g. a warm, gentle voice, speaking slowly with a British accent",
               ) as string
             }
-            className={cn(inputClass, "h-auto resize-none py-2")}
           />
         </Row>
       )}
