@@ -119,7 +119,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 value={form.anchor}
                 onChange={(e) => update({ anchor: e.target.value })}
                 error={anchorValid ? "" : "Use HH:MM"}
-                inputClassName="ring-1 ring-black/10 dark:ring-white/15"
+                inputClassName="ring-1 ring-black/10 dark:ring-white/15 rtl:[&::-webkit-datetime-edit]:justify-end"
               />
               <Input
                 label="Window (hours)"
@@ -140,7 +140,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 step="1"
                 value={form.slotsPerDay}
                 onChange={(e) => update({ slotsPerDay: e.target.value })}
-                error={slotsValid ? "" : `1 – ${slotsMax}`}
+                error={slotsValid ? "" : <bdi dir="ltr">{`1 – ${slotsMax}`}</bdi>}
                 hint={slotsValid ? `Max ${slotsMax}` : ""}
                 inputClassName="ring-1 ring-black/10 dark:ring-white/15"
               />
@@ -151,7 +151,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
                   Daily slots ({form.timezone})
                 </p>
-                <p className="mt-1 text-sm font-medium text-text-main">{previewSlots.join("  →  ")}</p>
+                <p className="mt-1 text-sm font-medium text-text-main"><bdi dir="ltr">{previewSlots.join("  →  ")}</bdi></p>
                 <p className="mt-1 text-xs text-text-muted">
                   Covers {previewSlots[0]} – {coverageEnd}, then pauses until {previewSlots[0]} next day.
                 </p>

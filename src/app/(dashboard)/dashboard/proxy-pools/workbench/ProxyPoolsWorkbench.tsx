@@ -86,7 +86,7 @@ export function ProxyPoolsWorkbench() {
           testing ? (
             <span className="text-accent-text">{STATUS_TEXT.pending}</span>
           ) : (
-            <span className="font-mono">
+            <span className="font-mono rtl:block rtl:truncate">
               {kind ? `${kind} · ` : ""}
               {p.proxyUrl}
             </span>

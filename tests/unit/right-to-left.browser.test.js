@@ -146,6 +146,38 @@ const LIVE_TRAFFIC = pageHarness("LiveTraffic", "usage/live/LiveTraffic.tsx", {
     },
   ],
 });
+const PROXY_MENU = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import ConnectionRow from "${DASHBOARD}/providers/[id]/ConnectionRow.js";
+
+  createRoot(document.getElementById("root")).render(
+    <ConnectionRow connection={{ name: "Demo account" }} proxyPools={[{ id: "demo", name: "Demo pool" }]} />,
+  );
+`;
+const CUSTOM_ENDPOINT = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+  import { MediaDetail } from "${DASHBOARD}/media-providers/workbench/MediaDetail.tsx";
+  import { kindById } from "${DASHBOARD}/media-providers/workbench/model.ts";
+
+  window.fetch = () => new Promise(() => {});
+  window.EventSource = class extends EventTarget { close() {} };
+  const endpoint = {
+    id: "demo-endpoint",
+    name: "Demo endpoint",
+    custom: { id: "demo-endpoint", prefix: "acme" },
+    connections: [],
+    stats: { total: 0 },
+    status: "none",
+  };
+  createRoot(document.getElementById("root")).render(
+    <AppRouterContext.Provider value={{ push() {}, replace() {} }}>
+      <MediaDetail p={endpoint} kind={kindById("embedding")} />
+    </AppRouterContext.Provider>,
+  );
+`;
 const SENTENCE = (value) => `<p>שלום ${value} עולם</p>`;
 const VALUES = {
   code: "<code>/v1/models/</code>",
@@ -579,6 +611,40 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
     const leftToRight = await roomBesideDetails("ltr");
     expect(leftToRight.gap).toBeGreaterThan(0);
     expect(await roomBesideDetails("rtl")).toEqual(leftToRight);
+  });
+
+  it("opens an account's proxy menu from the left edge of its button", async () => {
+    const page = await ui.openPage('<div id="root"></div>', { extraCss: ICON_FOOTPRINT_CSS });
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+    await page.addScriptTag({ content: bundleHarness(PROXY_MENU) });
+    const button = page.getByRole("button", { name: "Proxy", exact: true });
+    await button.click();
+    const menu = page.locator("body > div", { has: page.getByText("Demo pool") });
+    const buttonBox = await button.boundingBox();
+    const menuBox = await menu.boundingBox();
+    expect(menuBox.x).toBeCloseTo(buttonBox.x, 0);
+    expect(menuBox.width).toBeGreaterThan(buttonBox.width);
+  });
+
+  it("keeps the dot of a custom endpoint's tag between its two words", async () => {
+    const page = await openRightToLeft('<div id="root"></div>');
+    await page.addScriptTag({ content: bundleHarness(CUSTOM_ENDPOINT) });
+    const fromTheLeft = await page.locator(".cf-tag", { hasText: "acme" }).evaluate((tag) => {
+      const texts = document.createTreeWalker(tag, NodeFilter.SHOW_TEXT);
+      const pieces = [];
+      while (texts.nextNode()) {
+        for (const { 0: piece, index } of texts.currentNode.data.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(texts.currentNode, index);
+          range.setEnd(texts.currentNode, index + piece.length);
+          pieces.push({ piece, left: range.getBoundingClientRect().left });
+        }
+      }
+      return pieces.sort((one, other) => one.left - other.left).map(({ piece }) => piece);
+    });
+    expect(fromTheLeft).toEqual(["acme", "·", "Custom"]);
   });
 
   it("places an icon at the side its page starts from", async () => {

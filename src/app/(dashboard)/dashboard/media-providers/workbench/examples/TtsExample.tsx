@@ -426,7 +426,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
         <Row label="Language">
           <ChoiceButton
             onClick={() => void openPicker()}
-            className={cn(inputClass, "flex items-center justify-between gap-2 text-left")}
+            className={cn(inputClass, "flex items-center justify-between gap-2 text-start")}
           >
             <span className={cn("truncate", !lang && "text-text-subtle")}>
               {lang ? languages.find((l) => l.code === lang)?.name || lang : "Choose a language"}
@@ -596,7 +596,7 @@ function LanguagePicker({
                 type="button"
                 onClick={() => onPick(l)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-surface-2",
+                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-[13px] hover:bg-surface-2",
                   selected === l.code && "bg-accent-soft text-accent-text",
                 )}
               >

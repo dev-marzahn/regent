@@ -110,7 +110,7 @@ export default function PricingSettingsPage() {
           <p>
             <strong>Token Types:</strong>
           </p>
-          <ul className="list-disc list-inside ml-4 space-y-1">
+          <ul className="list-disc list-inside rtl:list-outside ms-4 rtl:ps-4 space-y-1">
             <li><strong>Input:</strong> Standard prompt tokens</li>
             <li><strong>Output:</strong> Completion/response tokens</li>
             <li><strong>Cached:</strong> Cached input tokens (typically 50% of input rate)</li>

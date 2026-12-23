@@ -253,7 +253,7 @@ export function McpMarketplace({
         </div>
       )}
       {!loading && servers.length > 0 && (
-        <p className="text-right text-[11px] tabular-nums text-text-subtle">
+        <p className="text-end text-[11px] tabular-nums text-text-subtle">
           {filtered.length} of {servers.length} servers
         </p>
       )}
@@ -274,7 +274,7 @@ export function McpMarketplace({
         <button
           type="button"
           onClick={() => setSelUrl(null)}
-          className="-ml-1 flex items-center gap-1 rounded-lg px-1 text-[13px] text-text-muted transition-colors hover:text-text"
+          className="-ms-1 flex items-center gap-1 rounded-lg px-1 text-[13px] text-text-muted transition-colors hover:text-text"
         >
           <Icon name="arrow_back" size={16} />
           All servers
@@ -291,8 +291,8 @@ export function McpMarketplace({
           </div>
         </div>
         {current.description && <p className="text-text-muted">{current.description}</p>}
-        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-          <span className="min-w-0 flex-1 truncate">{current.url}</span>
+        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
+          <span className="min-w-0 flex-1 truncate font-mono">{current.url}</span>
         </div>
         {isAdded ? (
           <Note tone="success">Already added. Remove it from the MCP servers list to change its tools.</Note>
