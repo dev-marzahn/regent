@@ -79,7 +79,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 - **`Tag`**: a compact fact. `tone` is `neutral` (the default), `accent`, `success`, `warning`, `danger`, `info`, `paused` or `solid-danger`. `mono` is for codes and numbers.
 - **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. Give each `StatGrid` cell at least 152px, which fits six digits; a narrower cell can cut its value. `compactOnMobile` is for drawers and narrow panels: below `md` it tightens the cells, shrinks the value and its `sub` line, and ends either with an ellipsis when it is too long.
-- **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. `name` is the alternative text, and its first letter replaces a missing or failed image.
+- **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. For a custom OpenAI-compatible provider, pass its current `apiType` beside `providerId`; without it, the icon shows the type the provider was created with. `name` is the alternative text, and its first letter replaces a missing or failed image.
 - **Dark logos:** in dark, the bundled icons listed in `DARK_MARKS_ON_CLEAR_GROUND` (`ProviderLogo.tsx`) get a light backing at every size. Add a new icon from `public/providers/` when at least 40% of its square is clear and at least two thirds of its mark has less than 3:1 contrast with the dark `--surface`. `tests/unit/provider-logo.browser.test.js` fails when the list and the icons disagree. Custom icons never get the backing.
 - **`CodeBlock`**: a panel of its own. Pass `inset` when it sits inside another panel, a dialog or a drawer. `text` is the code and `copy` the string its copy button copies. `wrap` breaks long lines instead of scrolling. Screen readers hear `label`, or `title` when that is a string.
 
@@ -103,13 +103,14 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 | offer actions or choices from a button | `Popover` with `MenuItem`s |
 | pick one value in a form | [`Select`](#fields) |
 | show a form or details | `Dialog` |
+| show details beside a page that stays usable | [`StandingPanel`](#standing-panel) |
 | ask before an action, above all a destructive one | `ConfirmDialog` |
-| pick a model | [`ModelPicker`](#settings-rows) |
+| pick a model | [`ModelPicker`](#model-picker) |
 | report an outcome the reader can miss | a [toast](#toasts) |
 | report an outcome that must stay on the page | [`ResultNote` or `Note`](#notes-and-empty-states) |
 | name an icon-only button | `IconButton`, which shows its `label` as a tooltip |
 
-The overlay opened last is on top. Escape closes only that one, and a press outside a menu opened from a dialog closes only the menu. Closing an overlay returns focus to the control that opened it. Under `prefers-reduced-motion: reduce`, overlays open and close instantly.
+The overlay opened last is on top. Escape closes only that one, and a press outside a menu opened from a dialog closes only the menu. Closing a dialog or menu returns focus to the control that opened it; a [standing panel](#standing-panel) follows its own rule. Under `prefers-reduced-motion: reduce`, overlays open and close instantly.
 
 ### Dialogs
 
@@ -121,6 +122,23 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 - **Mounted only while open:** if you render `{editing && <Dialog open … />}`, also pass a fixed `identity`, such as `"combo-name"`, that no other dialog uses. A dialog reopened while it is closing then continues from where it is.
 - **First focus:** with a mouse, focus goes to the first text field in the body, or to the first control there if it has no text field. If the body has no controls, focus goes to the dialog itself, not to the × or a footer button. On touch it goes to the dialog itself, so the keyboard stays closed. Mark another control with `data-autofocus` to change this; on touch, a marked text field is ignored. Don't use `autoFocus`.
 - **`ConfirmDialog`**: pass `title`, `message`, `onConfirm` and `onClose`. `confirmText` and `confirmIcon` set the commit button, and `variant` is `danger` (the default) or `primary`. It has no ×, and focus starts on Cancel. Confirming doesn't close it: set `loading` while the request runs, which locks it, then clear `open`. It takes no `identity`, so keep it mounted and switch `open`; otherwise a reopen starts the opening motion from the beginning.
+
+### Standing panel
+
+From `md`, `StandingPanel` stands at the end edge below the top bar, whose height is `--top-bar-height` in `globals.css`. The page stays usable: Tab can leave the panel, a press outside keeps it open, and the [workbench keys](#workbench-list--detail) except Escape work while focus is on the page. Escape calls the panel's `onClose` and never reaches the workbench keys. Below `md` it is a modal bottom sheet. The request details on Usage (`RequestDrawer.tsx`) use it.
+
+- **Opening:** it has no `open`, so mount it while there is something to show. Pass `title`, `onClose` and a fixed `identity`, as on a [`Dialog`](#dialogs). Its × is built in.
+- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs. The panel covers the end of the page: pad content that must stay in view, as `LiveTraffic.tsx` does.
+- **Focus:** pass `surfaceRef` and `bodyRef`, refs to the panel and its scrolling part. Opening focuses the panel. When the reader picks another item on the page, swap the content and call `surfaceRef.current?.focus()`. On close, focus goes to the element `findReturnTarget` returns, or to whatever had it before the panel opened if that is `null`. From `md`, focus that is already on the page stays there.
+
+### Model picker
+
+`ModelPicker` draws the button with the current model and the dialog it opens. Pass `groups`, `value` (a model id or `null`) and `onChange`. `title` names the dialog and `placeholder` fills the button while nothing is chosen. The picker has no loading or error state: pass `disabled` until the models are there, and show a failed load in a `Note` on the page. For multiple combo steps, see `ModelSelectModal` in `ComboDetail.tsx`.
+
+- **Groups:** one per provider, in the order to show them, with `providerId`, `providerName` and `models`. For a custom provider, add its current `apiType`, as on [`ProviderLogo`](#facts-and-figures). A model has an `id` and a `name`. Its `detail`, such as the id sent upstream, shows below when it differs from the name, and `note` adds a caution.
+- **Recent:** `recent` takes model ids, newest first. The first five that are in `groups` lead the list until the reader searches. Keep the ids in the page and add each pick with `pushRecent` from `@/ui`.
+- **Search:** each word must occur in the model's name, id or `detail`, or in the provider's name. A provider shows at most 50 models at once, and the reader types to reach the rest.
+- **Closing:** a pick calls `onChange` and closes the dialog, even on the current model. Cancel in the footer, Escape and the scrim keep the choice. There is no ×.
 
 ### Menus
 
@@ -138,13 +156,13 @@ A toast leaves after `--motion-snackbar-timeout`, an error after twice that. It 
 
 ### Adding an overlay
 
-Build it in `src/ui` on the shared layer, as `Popover.tsx` does:
+An overlay is a modal, a menu or a standing panel. For a standing panel, use [`StandingPanel`](#standing-panel). Build any other in `src/ui` on the shared layer, as `Popover.tsx` does:
 
-1. Portal a `fixed z-[100]` root into `document.body`, from a component mounted only while the overlay is open. The root is the surface itself or, for a modal, the element that holds the scrim and the surface. Give the surface `tabIndex={-1}`. For the rows of a listbox, use `ListboxOption` from `OptionRow.tsx`, which has the look of a `MenuItem`. Pass it `checked`, and `highlight` as `"focus"` or `"hover"` on the highlighted row: the row shows no hover by itself.
-2. Call `useOverlay(surfaceRef, onClose, triggerRef, tab)` for the stacking order, Escape, Tab and focus return. `tab` is `"stays inside"` (the default: Tab goes round the surface's controls), `"closes and moves on"` (for menus: Tab calls `onClose` and moves on from the trigger) or `"leaves it open"` (Tab may leave the surface, which stays open). Without `triggerRef`, focus returns to whatever had it when `useOverlay`'s effect ran. Move focus into the surface in a `useEffect` declared after this call: an earlier one makes the overlay record itself as the place to return to. A listbox instead keeps focus on its trigger, as `SelectMenu.tsx` does, and the trigger names the highlighted row in `aria-activedescendant`. Inside the overlay, put `data-owns-escape` on a control that handles Escape itself.
+1. Portal a `fixed z-[100]` root into `document.body`, from a component mounted only while the overlay is open. The root is the surface itself or, for a modal, the element that holds the scrim and the surface. Give the surface `tabIndex={-1}`. For the rows of a listbox, use `ListboxOption` from `OptionRow.tsx`, which has the look of a `MenuItem`. Pass it `checked`, an optional `detail` for a line below, and `highlight` as `"focus"` or `"hover"` on the highlighted row: the row shows no hover by itself. `listboxHighlight.ts` picks between the two and keeps the row in view.
+2. Call `useOverlay(surfaceRef, onClose, triggerRef, tab, findReturnTarget)` for the stacking order, Escape, Tab and focus return. `tab` is `"stays inside"` (the default: Tab goes round the surface's controls), `"closes and moves on"` (for menus: Tab calls `onClose` and moves on from the trigger) or `"leaves it open"` (Tab may leave the surface, which stays open, and closing it leaves focus that is already on the page there). Without `triggerRef`, focus returns to whatever had it when `useOverlay`'s effect ran. The optional `findReturnTarget` runs on close and names another element to return to; `null` keeps the usual one. Move focus into the surface in a `useEffect` declared after this call: an earlier one makes the overlay record itself as the place to return to. A listbox never takes focus: it stays on the trigger, as in `SelectMenu.tsx`, or in the search field, as in `ModelPicker.tsx`, and that control names the highlighted row in `aria-activedescendant`. Inside the overlay, put `data-owns-escape` on a control that handles Escape itself.
 3. Handle presses outside and the page's keys:
-   - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, as `ModalSurface` in `Dialog.tsx` does. Make the `onClose` you pass to `useOverlay` respect the lock too.
-   - **Not modal:** call `usePressOutside(surfaceRef, onClose, triggerRef)`. Give the surface an `onKeyDown` that calls `e.stopPropagation()`, as `Popover` does. Otherwise the [workbench keys](#workbench-list--detail) also act behind it: j, k and the arrow keys move the selection, `/` focuses the search and Enter calls `onEnter` for the selected row.
+   - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, and make the `onClose` you pass to `useOverlay` respect the lock too. In `Dialog.tsx`, `ModalSurface` checks the lock for both and `OverlaySurface` draws the scrim.
+   - **Menu:** call `usePressOutside(surfaceRef, onClose, triggerRef)`. The press also acts on what it hits, unless the menu was opened over a modal. Give the surface an `onKeyDown` that calls `e.stopPropagation()`, as `Popover` does. Otherwise the [workbench keys](#workbench-list--detail) also act behind it: j, k and the arrow keys move the selection, `/` focuses the search and Enter calls `onEnter` for the selected row.
 4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`. To size the surface, use the variables it sets on it: `--anchor-width`, the control's width, and, with a `bottom-*` placement, `--anchor-room`, the height free on the surface's side of the control.
 5. Call `useClosingMotion(rootRef, identity)`, with a string or the trigger's ref as `identity`. It keeps the closed overlay on the page, inert, until its motion ends. Put `data-overlay-part` on each element that moves.
 6. Animate `opacity`, `scale`, `translate` or `transform` with `--motion-*` tokens, in a stylesheet that `globals.css` imports after `overlay.css`. Put the opening animation under `prefers-reduced-motion: no-preference` and the closing one under `[data-closing]`. Without a closing animation, the parts fade out.
@@ -168,7 +186,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 ```
 ┌────┬──────────────────────────────────────────────┐
-│rail│ Title   [page KPI strip…]   [search][actions] │ ← TopBar (h-12)
+│rail│ Title   [page KPI strip…]   [search][actions] │ ← TopBar (--top-bar-height)
 │    ├──────────────────────────────────────────────┤
 │ E  │                                              │
 │ ▣  │   page content                               │
@@ -221,8 +239,6 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 **Other rows:** the control sits beside the text and drops below it when there is no room. Pass `stack` to keep a wide control, such as a form, below the text at all widths. Show `SettingRowSkeleton` while loading, with `stack` if the row has it, and a [`ResultNote`](#notes-and-empty-states) with the result of an action.
 
-**Model selection:** group models by provider in `ModelPicker`. For multiple combo steps, see `ModelSelectModal` in `ComboDetail.tsx`.
-
 ### Rotating a secret
 For any secret that dies the moment it is replaced and is shown only once:
 
@@ -271,7 +287,7 @@ Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `s
   | a `listbox` or `option` role | `Select` or `ModelPicker` |
   | a `tooltip` role | `Tooltip` |
   | an inverse or `-soft` background that floats | a [toast](#toasts), or `Button`'s `inverse` variant |
-  | a surface, page, pane, sidebar or white background that floats, or a `Panel` that is `absolute` with a z-index, `top-full` or `bottom-full` | `Popover` for a menu, `Dialog` for a dialog or sheet |
+  | a surface, page, pane, sidebar or white background that floats, or a `Panel` that is `absolute` with a z-index, `top-full` or `bottom-full` | `Popover` for a menu, `Dialog` for a dialog or sheet, `StandingPanel` for details beside a page that stays usable |
   | `bg-accent-soft` for a selected state, such as `aria-selected:`, or set by a condition on something the reader can pick | `ListRow`, `MenuItem`, `FilterChip` or `Segmented` |
 
   A background floats when its element is `fixed`, has a large shadow (`shadow-elev`, or `shadow-md` and up), or is `absolute` with a border or rounded corners and a z-index, `top-full` or `bottom-full`. An `absolute inset-0` element floats only with a large shadow. Hover, focus, active and disabled styles don't count. The check reads the class names written on the element and CSS rules, but not inline styles or class names that come from a constant, a function or another file.

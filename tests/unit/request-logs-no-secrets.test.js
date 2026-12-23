@@ -7,6 +7,10 @@ import path from "node:path";
 import http from "node:http";
 import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
+
 const CLIENT_KEY = "sk-client-SEEDED-7f3a9c1e5b";
 const PROVIDER_KEY = "sk-provider-SEEDED-2d8e4b6a0c";
 const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), "regent-reqlogs-"));

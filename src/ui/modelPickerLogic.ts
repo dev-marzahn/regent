@@ -15,19 +15,26 @@ export interface PickerGroup {
   providerId: string;
   /** Provider display name, used as the group header. */
   providerName: string;
+  apiType?: string;
   models: PickerModel[];
+}
+
+export interface PickerOption extends PickerModel {
+  key: string;
+  providerId: string;
+  providerName: string;
 }
 
 export interface PickerSection {
   key: string;
   title: string;
-  /** Provider id of the section, for a logo (absent for "Recent"). */
-  providerId?: string;
-  models: (PickerModel & { providerId: string; providerName: string })[];
+  provider?: Pick<PickerGroup, "providerId" | "apiType">;
+  models: PickerOption[];
   /** Matching models in the group before the render cap (`models` may hold fewer). */
   total: number;
 }
 
+const RECENT_KEY = "__recent";
 export const RECENT_LIMIT = 5;
 /** Options rendered per provider group; the rest are reached by typing. */
 export const GROUP_LIMIT = 50;
@@ -53,7 +60,7 @@ export function filterModelGroups(groups: PickerGroup[], query: string): PickerG
   if (!terms.length) return groups.filter((g) => g.models.length > 0);
   const out: PickerGroup[] = [];
   for (const g of groups) {
-    const provider = `${g.providerName} ${g.providerId}`.toLowerCase();
+    const provider = g.providerName.toLowerCase();
     const models = g.models.filter((m) => {
       const h = haystack(m);
       return terms.every((t) => h.includes(t) || provider.includes(t));
@@ -74,33 +81,30 @@ export function buildPickerSections(
   recentIds: string[] = [],
   limit = GROUP_LIMIT,
 ): PickerSection[] {
-  const withProvider = (g: PickerGroup) =>
-    g.models.map((m) => ({ ...m, providerId: g.providerId, providerName: g.providerName }));
+  const optionsIn = (section: string, { providerId, providerName, models }: PickerGroup) =>
+    models.map((m) => ({ ...m, key: `${section}::${m.id}`, providerId, providerName }));
   const sections: PickerSection[] = [];
   if (!query.trim() && recentIds.length) {
-    const byId = new Map(groups.flatMap(withProvider).map((m) => [m.id, m]));
+    const byId = new Map(
+      groups.flatMap((g) => optionsIn(RECENT_KEY, g)).map((option) => [option.id, option]),
+    );
     const recent = recentIds
       .map((id) => byId.get(id))
       .filter((m): m is NonNullable<typeof m> => !!m)
       .slice(0, RECENT_LIMIT);
     if (recent.length)
-      sections.push({ key: "__recent", title: "Recent", models: recent, total: recent.length });
+      sections.push({ key: RECENT_KEY, title: "Recent", models: recent, total: recent.length });
   }
   for (const g of filterModelGroups(groups, query)) {
     sections.push({
       key: g.providerId,
       title: g.providerName,
-      providerId: g.providerId,
-      models: withProvider({ ...g, models: g.models.slice(0, limit) }),
+      provider: g,
+      models: optionsIn(g.providerId, { ...g, models: g.models.slice(0, limit) }),
       total: g.models.length,
     });
   }
   return sections;
-}
-
-/** Option keys in display order (a model under "Recent" and its provider has two). */
-export function optionKeys(sections: PickerSection[]): string[] {
-  return sections.flatMap((s) => s.models.map((m) => `${s.key}::${m.id}`));
 }
 
 /** `id` moved to the front of the recent list, deduplicated and capped. */

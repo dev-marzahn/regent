@@ -4,6 +4,7 @@ import {
   isAnthropicCompatibleProvider,
   isOpenAICompatibleProvider,
 } from "@/shared/constants/providers";
+import type { PickerGroup } from "@/ui/modelPickerLogic";
 
 export const STORAGE_KEYS = {
   sessions: "basic-chat.sessions",
@@ -54,7 +55,7 @@ export interface ChatModel {
 export interface ProviderGroup {
   providerId: string;
   providerName: string;
-  providerType: string;
+  apiType?: string;
   connections: Connection[];
   models: ChatModel[];
 }
@@ -64,7 +65,7 @@ export interface Connection {
   provider?: string;
   name?: string;
   isActive?: boolean;
-  providerSpecificData?: { nodeName?: string };
+  providerSpecificData?: { nodeName?: string; apiType?: string };
 }
 
 export function createId(): string {
@@ -304,14 +305,11 @@ export function splitFences(text: string): Segment[] {
 }
 
 /** Provider groups in the shape `ModelPicker` takes (the id sent upstream as detail). */
-export function toPickerGroups(groups: ProviderGroup[]): {
-  providerId: string;
-  providerName: string;
-  models: { id: string; name: string; detail: string }[];
-}[] {
+export function toPickerGroups(groups: ProviderGroup[]): PickerGroup[] {
   return groups.map((g) => ({
     providerId: g.providerId,
     providerName: g.providerName,
+    apiType: g.apiType,
     models: g.models.map((m) => ({ id: m.id, name: m.name, detail: m.requestModel })),
   }));
 }

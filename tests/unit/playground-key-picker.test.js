@@ -24,7 +24,6 @@ const groups = [
   {
     providerId: "p1",
     providerName: "P1",
-    providerType: "p1",
     connections: [],
     models: [
       {
@@ -48,7 +47,6 @@ const groups = [
   {
     providerId: "p2",
     providerName: "P2",
-    providerType: "p2",
     connections: [],
     models: [
       {

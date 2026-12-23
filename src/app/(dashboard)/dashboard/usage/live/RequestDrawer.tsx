@@ -1,9 +1,25 @@
-// Side drawer with one logged request: its numbers and the four captured
-// payloads. Bodies are fetched when opened — never part of the live feed.
 "use client";
 
-import { useEffect, useState } from "react";
-import { CodeBlock, Eyebrow, Icon, IconButton, Kbd, StatGrid, StatusLabel, Tag } from "@/ui";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import {
+  CodeBlock,
+  Eyebrow,
+  Icon,
+  IconButton,
+  Kbd,
+  StandingPanel,
+  StatGrid,
+  StatusLabel,
+  Tag,
+} from "@/ui";
+import { isTopOverlay } from "@/ui/useOverlay";
 import { RouteTrace } from "./RouteTrace";
 import { fmtCost, fmtTokens, isFailed, type FeedItem } from "./useUsage";
 
@@ -16,17 +32,137 @@ const SECTIONS: { key: string; title: string; hint: string }[] = [
   { key: "response", title: "Client response", hint: "what your tool received" },
 ];
 
+export type Step = 1 | -1;
+
+const STEP_KEYS = new Map<string, Step>([
+  ["j", 1],
+  ["ArrowDown", 1],
+  ["k", -1],
+  ["ArrowUp", -1],
+]);
+const OWNS_STEP_KEYS =
+  "input,textarea,select,[contenteditable],[role=radiogroup],[role=combobox],[role=listbox],[role=menu]";
+
+function useStepKeys(surfaceRef: RefObject<HTMLElement | null>, onStep: (dir: Step) => void) {
+  const step = useEffectEvent(onStep);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dir = STEP_KEYS.get(e.key);
+      if (!dir || e.metaKey || e.ctrlKey || e.altKey || !isTopOverlay(surfaceRef.current)) return;
+      if (e.target instanceof Element && e.target.closest(OWNS_STEP_KEYS)) return;
+      e.preventDefault();
+      step(dir);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [surfaceRef]);
+}
+
 export function RequestDrawer({
   item,
+  surfaceRef,
+  findReturnTarget,
   onClose,
   onStep,
   position,
 }: {
   item: FeedItem;
+  surfaceRef: RefObject<HTMLDivElement | null>;
+  findReturnTarget: () => HTMLElement | null;
   onClose: () => void;
-  onStep: (dir: 1 | -1) => void;
+  onStep: (dir: Step) => void;
   position: string;
 }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useStepKeys(surfaceRef, onStep);
+  return (
+    <StandingPanel
+      identity="request-details"
+      title="Request details"
+      surfaceRef={surfaceRef}
+      bodyRef={bodyRef}
+      findReturnTarget={findReturnTarget}
+      onClose={onClose}
+      toolbar={
+        <div className="flex items-start gap-2">
+          <RequestSummary item={item} />
+          <div className="-me-2 flex shrink-0 items-center">
+            <span className="text-label-small tabular-nums text-text-muted">{position}</span>
+            <IconButton icon="keyboard_arrow_up" label="Previous" onClick={() => onStep(-1)} />
+            <IconButton
+              icon="keyboard_arrow_down"
+              label="Next"
+              onClick={() => onStep(1)}
+              className="max-lg:ms-4"
+            />
+          </div>
+        </div>
+      }
+      footer={<Hints />}
+    >
+      <RequestContent key={item.id} item={item} bodyRef={bodyRef} />
+    </StandingPanel>
+  );
+}
+
+function RequestSummary({ item }: { item: FeedItem }) {
+  const failed = isFailed(item.status);
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="wrap-anywhere font-mono">{item.model}</div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-small text-text-muted">
+        <StatusLabel
+          status={failed ? "error" : "ok"}
+          label={failed ? "Failed" : "Completed"}
+          className="text-body-small"
+        />
+        <span>·</span>
+        <span>{item.providerName || item.provider}</span>
+        <span>·</span>
+        <span className="tabular-nums">{new Date(item.timestamp).toLocaleTimeString()}</span>
+      </div>
+    </div>
+  );
+}
+
+function Hints() {
+  return (
+    <div className="flex w-full items-center gap-3 text-label-small text-text-muted">
+      <span className="flex items-center gap-1">
+        <Kbd>j</Kbd>
+        <Kbd>k</Kbd> step
+      </span>
+      <span className="flex items-center gap-1">
+        <Kbd>esc</Kbd> close
+      </span>
+      <span className="ml-auto">Live feed paused while open</span>
+    </div>
+  );
+}
+
+function useFreshScroll(
+  contentRef: RefObject<HTMLElement | null>,
+  bodyRef: RefObject<HTMLElement | null>,
+) {
+  const focusBody = useEffectEvent(() => bodyRef.current?.focus());
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    bodyRef.current?.scrollTo(0, 0);
+    return () => {
+      if (content?.contains(document.activeElement)) focusBody();
+    };
+  }, [contentRef, bodyRef]);
+}
+
+function RequestContent({
+  item,
+  bodyRef,
+}: {
+  item: FeedItem;
+  bodyRef: RefObject<HTMLElement | null>;
+}) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  useFreshScroll(contentRef, bodyRef);
   const [detail, setDetail] = useState<Raw | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,37 +189,6 @@ export function RequestDrawer({
     };
   }, [item.id, item.logged]);
 
-  // On phones the drawer is full-screen: lock the page behind it so only the
-  // drawer scrolls (otherwise both scroll areas fight over the same swipe).
-  useEffect(() => {
-    if (!window.matchMedia("(max-width: 767px)").matches) return;
-    const page = document.querySelector("main");
-    const body = document.body;
-    const prev = [page?.style.overflow ?? "", body.style.overflow];
-    if (page) page.style.overflow = "hidden";
-    body.style.overflow = "hidden";
-    return () => {
-      if (page) page.style.overflow = prev[0];
-      body.style.overflow = prev[1];
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest("input, textarea")) return;
-      if (e.key === "Escape") onClose();
-      else if (e.key === "j" || e.key === "ArrowDown") {
-        e.preventDefault();
-        onStep(1);
-      } else if (e.key === "k" || e.key === "ArrowUp") {
-        e.preventDefault();
-        onStep(-1);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onStep]);
-
   const failed = isFailed(item.status);
   const stats = [
     { label: "Input", value: fmtTokens(item.inTokens) },
@@ -100,78 +205,42 @@ export function RequestDrawer({
   ];
 
   return (
-    <aside
-      role="dialog"
-      aria-label="Request details"
-      className="fixed inset-0 z-50 flex flex-col bg-surface md:inset-auto md:bottom-0 md:right-0 md:top-12 md:z-40 md:w-[min(560px,100vw)] md:border-l md:border-border md:shadow-elev"
-    >
-      <header className="flex items-start gap-3 border-b border-border px-5 py-4">
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-mono text-sm">{item.model}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-xs text-text-muted">
-            <StatusLabel status={failed ? "error" : "ok"} label={failed ? "Failed" : "Completed"} />
-            <span>·</span>
-            <span>{item.providerName || item.provider}</span>
-            <span>·</span>
-            <span className="tabular-nums">{new Date(item.timestamp).toLocaleTimeString()}</span>
-          </div>
+    <div ref={contentRef} className="space-y-6">
+      <StatGrid items={stats} compactOnMobile />
+
+      <RouteTrace key={item.traceId ?? item.id} traceId={item.traceId} />
+
+      {failed && detail?.providerResponse?.error && (
+        <div className="rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-body-medium text-danger-text">
+          <Tag tone="danger" mono className="mr-2">
+            {detail.providerResponse.error.type ?? "ERR"}
+          </Tag>
+          {detail.providerResponse.error.message}
         </div>
-        <span className="mt-0.5 text-[11px] tabular-nums text-text-subtle">{position}</span>
-        <IconButton icon="keyboard_arrow_up" label="Previous (k)" onClick={() => onStep(-1)} />
-        <IconButton icon="keyboard_arrow_down" label="Next (j)" onClick={() => onStep(1)} />
-        <IconButton icon="close" label="Close (Esc)" onClick={onClose} />
-      </header>
+      )}
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5">
-        <StatGrid items={stats} compactOnMobile />
-
-        <RouteTrace key={item.traceId ?? item.id} traceId={item.traceId} />
-
-        {failed && detail?.providerResponse?.error && (
-          <div className="rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-xs text-danger-text">
-            <Tag tone="danger" mono className="mr-2">
-              {detail.providerResponse.error.type ?? "ERR"}
-            </Tag>
-            {detail.providerResponse.error.message}
-          </div>
-        )}
-
-        {!item.logged ? (
-          <p className="text-[12px] text-text-muted">
-            Request and response bodies aren&apos;t captured while request logging is off.
-          </p>
-        ) : error ? (
-          <p className="text-sm text-text-muted">{error}</p>
-        ) : !detail ? (
-          <p className="text-sm text-text-muted">Loading request…</p>
-        ) : (
-          <div className="space-y-2">
-            {detail.response?.thinking && <Thinking text={detail.response.thinking} />}
-            <RegentHeaders headers={detail.request?.regentHeaders} />
-            {SECTIONS.map((s, i) => (
-              <Section
-                key={s.key}
-                title={s.title}
-                hint={s.hint}
-                value={s.key === "request" ? withoutRegentHeaders(detail.request) : detail[s.key]}
-                defaultOpen={i === 0 || i === 3}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <footer className="hidden items-center gap-3 border-t border-border px-5 py-2.5 text-[11px] text-text-subtle md:flex">
-        <span className="flex items-center gap-1">
-          <Kbd>j</Kbd>
-          <Kbd>k</Kbd> step
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>esc</Kbd> close
-        </span>
-        <span className="ml-auto">Live feed paused while open</span>
-      </footer>
-    </aside>
+      {!detail ? (
+        <p className="text-body-medium text-text-muted">
+          {item.logged
+            ? (error ?? "Loading request…")
+            : "Request and response bodies aren't captured while request logging is off."}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {detail.response?.thinking && <Thinking text={detail.response.thinking} />}
+          <RegentHeaders headers={detail.request?.regentHeaders} />
+          {SECTIONS.map((s, i) => (
+            <Section
+              key={s.key}
+              title={s.title}
+              hint={s.hint}
+              value={s.key === "request" ? withoutRegentHeaders(detail.request) : detail[s.key]}
+              defaultOpen={i === 0 || i === 3}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
