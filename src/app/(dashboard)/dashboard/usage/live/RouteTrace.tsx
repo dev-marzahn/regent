@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { Eyebrow, Icon, StatusDot, Tag, cn } from "@/ui";
-import { fmtCost, fmtTokens } from "./useUsage";
+import { fmtCompact, fmtCost } from "./useUsage";
 
 interface TraceTokens {
   in?: number;
@@ -160,10 +160,10 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
         <Fact label="Attempts" value={String(trace.attempts.length)} />
         <Fact label="Total latency" value={secs(trace.totalLatencyMs)} />
         <Fact label="Cost" value={trace.cost ? fmtCost(trace.cost) : "—"} />
-        <Fact label="In" value={t?.in != null ? fmtTokens(t.in) : "—"} />
-        <Fact label="Out" value={t?.out != null ? fmtTokens(t.out) : "—"} />
-        <Fact label="Cached" value={t?.cached ? fmtTokens(t.cached) : "—"} />
-        <Fact label="Reasoning" value={t?.reasoning ? fmtTokens(t.reasoning) : "—"} />
+        <Fact label="In" value={t?.in != null ? fmtCompact(t.in) : "—"} />
+        <Fact label="Out" value={t?.out != null ? fmtCompact(t.out) : "—"} />
+        <Fact label="Cached" value={t?.cached ? fmtCompact(t.cached) : "—"} />
+        <Fact label="Reasoning" value={t?.reasoning ? fmtCompact(t.reasoning) : "—"} />
       </dl>
     </section>
   );

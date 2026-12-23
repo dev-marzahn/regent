@@ -3,7 +3,7 @@
 
 import { useId } from "react";
 import { cn } from "@/ui/cn";
-import { fmtCost, fmtTokens, type ChartPoint } from "./useUsage";
+import { fmtCompact, fmtCost, type ChartPoint } from "./useUsage";
 
 export type Metric = "requests" | "tokens" | "cost" | "credits";
 
@@ -11,7 +11,7 @@ export const fmtMetric = (m: Metric, v: number) =>
   m === "cost"
     ? fmtCost(v)
     : m === "tokens"
-      ? fmtTokens(v)
+      ? fmtCompact(v)
       : m === "credits"
         ? v.toFixed(1)
         : Math.round(v).toLocaleString();
