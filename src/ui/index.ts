@@ -10,6 +10,7 @@ export { Select } from "./Select";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { RunningLine, StatusDot, StatusLabel } from "./StatusDot";
 export { Tag } from "./Tag";
+export { Sentence } from "./Sentence";
 export {
   BuildKindProvider,
   BuildTag,

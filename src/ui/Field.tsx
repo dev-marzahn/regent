@@ -52,17 +52,19 @@ export function FieldBox({
   ref,
   className,
   invalid,
+  busy = false,
   trailing,
   children,
 }: {
   ref?: Ref<HTMLSpanElement>;
   className?: string;
   invalid?: AriaAttributes["aria-invalid"];
+  busy?: boolean;
   trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <span ref={ref} className={cn(inputClass, className)}>
+    <span ref={ref} className={cn(inputClass, className)} data-busy={busy || undefined}>
       {children}
       {isAriaInvalid(invalid) && (
         <Icon name="error" size={20} className="shrink-0 text-danger-text" />

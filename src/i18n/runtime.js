@@ -29,7 +29,8 @@ export function translate(text) {
   const trimmed = text.trim();
   if (!trimmed) return text;
   if (currentLocale === "en") return text;
-  return translationMap[trimmed] || text;
+  const translation = translationMap[trimmed];
+  return translation ? text.replace(trimmed, () => translation) : text;
 }
 
 // Get current locale - exported for use in components
@@ -121,13 +122,9 @@ function processElement(element) {
 // Initialize runtime i18n
 export async function initRuntimeI18n() {
   if (typeof window === "undefined") return;
-  
-  currentLocale = getPreferredLocale();
-  await loadTranslations(currentLocale);
-  
-  // Process existing DOM
-  processElement(document.body);
-  
+
+  await reloadTranslations();
+
   // Watch for new nodes AND in-place text rewrites. React reuses text nodes on
   // re-render (only nodeValue changes → a characterData mutation with no
   // childList event), so observing childList alone leaves later-updated labels

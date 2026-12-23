@@ -1,6 +1,5 @@
 // Microsoft Edge / Bing TTS (no auth) — via Bing translator endpoint
-import { Buffer } from "node:buffer";
-import { UA } from "./_base.js";
+import { UA, readAudioAsBase64, throwUpstreamError } from "./_base.js";
 
 const REFRESH_MS = 5 * 60 * 1000; // token TTL ~1h, refresh early
 const VOICES_TTL = 24 * 60 * 60 * 1000;
@@ -78,12 +77,7 @@ export default {
       res = await ttsRequest(text, voiceId, token);
     }
 
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`Bing TTS failed: ${res.status}${body ? " - " + body : ""}`);
-    }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 1024) throw new Error("Bing TTS returned empty audio");
-    return { base64: Buffer.from(buf).toString("base64"), format: "mp3" };
+    if (!res.ok) await throwUpstreamError(res);
+    return { base64: await readAudioAsBase64(res, { minBytes: 1024 }), format: "mp3" };
   },
 };

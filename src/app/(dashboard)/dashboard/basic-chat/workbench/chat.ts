@@ -5,6 +5,7 @@ import {
   isOpenAICompatibleProvider,
 } from "@/shared/constants/providers";
 import type { PickerGroup } from "@/ui/modelPickerLogic";
+import type { Connection } from "../../loadConnections";
 
 export const STORAGE_KEYS = {
   sessions: "basic-chat.sessions",
@@ -58,14 +59,6 @@ export interface ProviderGroup {
   apiType?: string;
   connections: Connection[];
   models: ChatModel[];
-}
-
-export interface Connection {
-  id: string;
-  provider?: string;
-  name?: string;
-  isActive?: boolean;
-  providerSpecificData?: { nodeName?: string; apiType?: string };
 }
 
 export function createId(): string {
@@ -215,7 +208,7 @@ export function normalizeStaticModel(
     id: `${connection.provider}/${model.id}`,
     requestModel: `${connection.provider}/${model.id}`,
     name: model.name || model.id,
-    providerId: connection.provider ?? "",
+    providerId: connection.provider,
     providerName: getProviderLabel(connection),
     source: "static",
   };
@@ -242,7 +235,7 @@ export function normalizeLiveModel(model: LiveModel, connection: Connection): Ch
     id: requestModel,
     requestModel,
     name: displayName,
-    providerId: connection.provider ?? "",
+    providerId: connection.provider,
     providerName: getProviderLabel(connection),
     source: "live",
   };

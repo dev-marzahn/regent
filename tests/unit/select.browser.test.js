@@ -24,8 +24,20 @@ const HARNESS = `
     );
   }
 
+  function SavedPick() {
+    const [saving, setSaving] = useState(false);
+    window.finishSaving = () => setSaving(false);
+    return (
+      <Select aria-label="Saved" value="pro" busy={saving} onChange={() => setSaving(true)}>
+        <option value="pro">Pro</option>
+        <option value="starter">Starter</option>
+      </Select>
+    );
+  }
+
   createRoot(document.getElementById("root")).render(
     <>
+      <div style={{ position: "fixed", top: 80, left: 40, width: 200 }}><SavedPick /></div>
       <div style={{ position: "fixed", top: 150, left: 40, width: 110 }}><Models label="Upper" /></div>
       <div style={{ position: "fixed", bottom: 150, left: 40, width: 110 }}><Models label="Lower" /></div>
       <form style={{ position: "fixed", top: 0 }}>
@@ -152,6 +164,38 @@ describe("Select's menu in Chromium", { tags: ["kind/ui", "feature/ui"] }, () =>
     expect(outline).toBeGreaterThan(0);
     expect(Math.min(above, below)).toBeGreaterThanOrEqual(outline - 0.5);
     expect(fading).toBe(0);
+    await page.context().close();
+  });
+
+  it("keeps its focus and focus edge while a pick is saved, wherever it is clicked", async () => {
+    const page = await open();
+    const field = select(page, "Saved");
+    const box = page.locator(".ui-field-box:has([aria-label=Saved])");
+    const edge = () => box.evaluate((el) => getComputedStyle(el).boxShadow);
+    const focused = () => field.evaluate((el) => el === document.activeElement);
+    const settle = () =>
+      box.evaluate((el) => Promise.all(el.getAnimations().map((motion) => motion.finished)));
+    await field.focus();
+    await settle();
+    const idleEdge = await edge();
+    expect(idleEdge).toContain("inset");
+
+    for (const key of ["Enter", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+    await page.locator("button[aria-label=Saved][aria-busy=true]").waitFor();
+    await page.getByRole("listbox").waitFor({ state: "detached" });
+    await settle();
+    expect(await edge()).toBe(idleEdge);
+
+    const { width, height } = await box.boundingBox();
+    const spinner = { x: width - 22, y: height / 2 };
+    for (const position of [{ x: 20, y: height / 2 }, spinner]) {
+      await box.click({ position });
+      expect(await focused()).toBe(true);
+      expect(await page.getByRole("listbox").count()).toBe(0);
+    }
+    await page.evaluate(() => window.finishSaving());
+    await page.locator("button[aria-label=Saved]:not([aria-busy])").waitFor();
+    expect(await focused()).toBe(true);
     await page.context().close();
   });
 

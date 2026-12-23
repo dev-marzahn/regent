@@ -52,6 +52,7 @@ type SelectProps = AriaAttributes & {
   required?: boolean;
   disabled?: boolean;
   loading?: boolean;
+  busy?: boolean;
   placeholder?: string;
   children?: ReactNode;
 };
@@ -66,7 +67,8 @@ export function Select({
   onChange,
   required,
   disabled,
-  loading,
+  loading = false,
+  busy = false,
   placeholder,
   children,
   "aria-required": announcedRequired = required,
@@ -87,7 +89,9 @@ export function Select({
 
   const options = readOptions(children);
   const pickable = options.filter((option) => !option.disabled);
-  const waiting = loading || options.length === 0;
+  const withoutOptions = loading || options.length === 0;
+  const working = loading || busy;
+  const waiting = withoutOptions || busy;
   const unavailable = Boolean(disabled || waiting);
   const chosen =
     options.find((option) => option.value === String(value)) ??
@@ -132,7 +136,8 @@ export function Select({
       ref={boxRef}
       className={className}
       invalid={aria["aria-invalid"]}
-      trailing={loading ? <ProgressArc spinning /> : <Icon name="expand_more" size={20} />}
+      busy={busy && !withoutOptions && !disabled}
+      trailing={working ? <ProgressArc spinning /> : <Icon name="expand_more" size={20} />}
     >
       <button
         {...ownAria}
@@ -144,11 +149,11 @@ export function Select({
         role="combobox"
         id={id}
         title={title}
-        className={cn("ui-field-slot ui-select-trigger", !waiting && chosen && "truncate")}
+        className={cn("ui-field-slot ui-select-trigger", !withoutOptions && chosen && "truncate")}
         disabled={disabled}
         aria-required={announcedRequired}
         aria-disabled={unavailable || undefined}
-        aria-busy={loading || undefined}
+        aria-busy={working || undefined}
         aria-haspopup="listbox"
         aria-expanded={highlight !== null}
         aria-controls={highlight ? menuId : undefined}
@@ -158,7 +163,7 @@ export function Select({
         onClick={toggle}
         onKeyDown={handleKey}
       >
-        {waiting ? waitingText : (chosen?.content ?? placeholder)}
+        {withoutOptions ? waitingText : (chosen?.content ?? placeholder)}
       </button>
       <select
         {...fieldName}

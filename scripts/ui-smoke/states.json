@@ -60,6 +60,12 @@
     "selector": "[role=dialog]"
   },
   {
+    "name": "provider-add-speech-model",
+    "route": "/dashboard/media-providers/tts/openai",
+    "steps": [{ "click": "button:has-text('Add model')" }],
+    "selector": "[role=dialog]:has-text('Test asks the provider to speak one word')"
+  },
+  {
     "name": "usage-request-drawer",
     "route": "/dashboard/usage",
     "steps": [

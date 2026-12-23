@@ -7,6 +7,7 @@ import { cn } from "../cn";
 import { Field, Input } from "../Field";
 import { Logo } from "../Logo";
 import { EmptyState, Eyebrow, Panel, SectionTitle } from "../Panel";
+import { Sentence } from "../Sentence";
 import { Note } from "../SettingRow";
 import { Tag } from "../Tag";
 import { customerFetch, KeySection } from "./KeyRotation";
@@ -52,6 +53,12 @@ interface Usage {
     spend: number;
   }[];
 }
+
+const PERIOD_SUMMARY = {
+  day: "Today (UTC): <b>{spend}</b> across {requests} {requests|request|requests} and {tokens} {tokens|token|tokens}.",
+  month:
+    "This month (UTC): <b>{spend}</b> across {requests} {requests|request|requests} and {tokens} {tokens|token|tokens}.",
+};
 
 const money = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 })}`;
@@ -261,8 +268,11 @@ function Dashboard({
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-3xl tracking-tight">{usage.key.name}</h1>
           <p className="mt-1 text-sm text-text-muted">
-            {periodLabel} (UTC): <strong className="text-text">{money(p.spend)}</strong> across{" "}
-            {plural(p.requests, "request")} and {plural(p.tokens, "token")}.
+            <Sentence
+              text={PERIOD_SUMMARY[p.period]}
+              values={{ spend: money(p.spend), requests: int(p.requests), tokens: int(p.tokens) }}
+              marks={{ b: (text) => <strong className="text-text">{text}</strong> }}
+            />
           </p>
         </div>
         <Button icon="refresh" onClick={onRefresh} loading={refreshing}>

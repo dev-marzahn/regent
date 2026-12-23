@@ -121,6 +121,11 @@ describe("value redaction", () => {
     expect(redactValuesDeep({ a: [{ m: "prov-key-abcdef" }], n: 1 }, secrets)).toEqual({ a: [{ m: REDACTED }], n: 1 });
   });
 
+  it("redacts the key half of a user:key credential on its own", () => {
+    const secrets = knownSecrets({ apiKey: "user-id-1234:key-half-5678" });
+    expect(redactValues("user-id-1234:key-half-5678 and key-half-5678", secrets)).toBe(`${REDACTED} and ${REDACTED}`);
+  });
+
   it("collects the decrypted credentials kept in providerSpecificData and copilot tokens", () => {
     const secrets = knownSecrets({
       copilotToken: "copilot-tok-1234",

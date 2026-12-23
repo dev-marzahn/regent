@@ -40,17 +40,20 @@ export async function enableModels(providerAlias, ids) {
       db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, [SCOPE, providerAlias]);
       return;
     }
-    const row = db.get(`SELECT value FROM kv WHERE scope = ? AND key = ?`, [SCOPE, providerAlias]);
-    const current = row ? (parseJson(row.value, []) || []) : [];
-    const removeSet = new Set(ids);
-    const next = current.filter((id) => !removeSet.has(id));
-    if (next.length === 0) {
-      db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, [SCOPE, providerAlias]);
-    } else {
-      db.run(
-        `INSERT INTO kv(scope, key, value) VALUES(?, ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
-        [SCOPE, providerAlias, stringifyJson(next)]
-      );
-    }
+    enableModelsInTransaction(db, providerAlias, ids);
   });
+}
+
+export function enableModelsInTransaction(db, providerAlias, ids) {
+  const row = db.get(`SELECT value FROM kv WHERE scope = ? AND key = ?`, [SCOPE, providerAlias]);
+  const current = row ? (parseJson(row.value, []) || []) : [];
+  const next = current.filter((id) => !ids.includes(id));
+  if (next.length === 0) {
+    db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, [SCOPE, providerAlias]);
+  } else {
+    db.run(
+      `INSERT INTO kv(scope, key, value) VALUES(?, ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
+      [SCOPE, providerAlias, stringifyJson(next)]
+    );
+  }
 }

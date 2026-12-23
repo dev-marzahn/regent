@@ -71,7 +71,7 @@ export async function POST(request) {
     const cleanCaps = sanitizeCaps(caps);
     const cleanTransport = sanitizeTransport(transport, type || "llm");
     const cleanUpstreamModelId = sanitizeUpstreamModelId(upstreamModelId);
-    const added = await addCustomModel({
+    const { added, model } = await addCustomModel({
       providerAlias,
       id,
       type: type || "llm",
@@ -80,7 +80,7 @@ export async function POST(request) {
       ...(cleanTransport ? { transport: cleanTransport } : {}),
       ...(cleanUpstreamModelId ? { upstreamModelId: cleanUpstreamModelId } : {}),
     });
-    return NextResponse.json({ success: true, added });
+    return NextResponse.json({ success: true, added, model });
   } catch (error) {
     console.log("Error adding custom model:", error);
     return NextResponse.json({ error: "Failed to add custom model" }, { status: 500 });

@@ -34,10 +34,12 @@ import {
   now,
   useExampleEnv,
 } from "./shared";
+import { useAddedModels } from "./addedModels";
 
 interface TtsConfig {
   hasLanguageDropdown?: boolean;
   hasModelSelector?: boolean;
+  sendsNoModel?: boolean;
   hasBrowseButton?: boolean;
   hasVoiceIdInput?: boolean;
   hasLanguageHint?: boolean;
@@ -65,11 +67,30 @@ interface Language {
   voices: Voice[];
 }
 type Model = { id: string; name?: string };
+type SpeechModel = { id: string; name: string; isAdded: boolean };
 
 const CONFIGS = TTS_PROVIDER_CONFIG as Record<string, TtsConfig>;
-const PROVIDERS = AI_PROVIDERS as Record<string, { ttsConfig?: { models?: { id: string }[] } }>;
+const PROVIDERS = AI_PROVIDERS as Record<string, { ttsConfig?: { models?: Model[] } }>;
 const ttsModelsOf = (id: string) =>
   (getModelsByProviderId(id) as Model[]).filter((m) => getModelKind(m) === "tts") as Voice[];
+const builtInModelsOf = (providerId: string): Model[] =>
+  [
+    getModelsByProviderId(CONFIGS[providerId]?.modelKey) as Model[],
+    ttsModelsOf(providerId),
+    PROVIDERS[providerId]?.ttsConfig?.models ?? [],
+  ].find((models) => models.length > 0) ?? [];
+
+function withAddedModels(builtIn: Model[], added: Model[]): SpeechModel[] {
+  const byId = new Map<string, SpeechModel>(
+    builtIn.map(({ id, name = id }) => [id, { id, name, isAdded: false }]),
+  );
+  for (const { id, name } of added) {
+    const listed = byId.get(id) ?? { id, name: id, isAdded: true };
+    byId.set(id, name && name !== id ? { ...listed, name } : listed);
+  }
+  return [...byId.values()];
+}
+
 const voicesFor = (providerId: string, model: string) =>
   (getTtsVoicesForModel(providerId, model) || []) as Voice[];
 
@@ -122,17 +143,32 @@ export function TtsExample({ providerId }: { providerId: string }) {
   const config = CONFIGS[providerId] || CONFIGS["edge-tts"];
   const env = useExampleEnv();
 
-  const [voice, setVoice] = useState(config.defaultVoiceId || "");
-  const [voiceId, setVoiceId] = useState(config.defaultVoiceId || ""); // editable id (ElevenLabs etc.)
+  const typesModel = providerId === "selfhosted-tts";
+  const added = useAddedModels(providerId, "tts");
+  const models =
+    config.hasModelSelector && !typesModel
+      ? withAddedModels(builtInModelsOf(providerId), config.sendsNoModel ? [] : added)
+      : [];
+  const isListed = (id: string) => models.some((m) => m.id === id);
+  const [pickedModel, setPickedModel] = useState("");
+  if (pickedModel && !typesModel && !isListed(pickedModel)) setPickedModel("");
+  const listedModel = models.find((m) => m.id === pickedModel) ?? models[0];
+  const model = listedModel?.id ?? pickedModel;
+  const isAddedModel = listedModel?.isAdded === true;
+
+  const [builtInVoice, setBuiltInVoice] = useState(config.defaultVoiceId || "");
+  const [addedModelVoices, setAddedModelVoices] = useState<Record<string, string>>({});
+  const voicesOfListedModels = Object.entries(addedModelVoices).filter(([id]) => isListed(id));
+  if (voicesOfListedModels.length < Object.keys(addedModelVoices).length)
+    setAddedModelVoices(Object.fromEntries(voicesOfListedModels));
+  const voice = isAddedModel ? (addedModelVoices[model] ?? "") : builtInVoice;
+  const pickVoice = (id: string) =>
+    isAddedModel
+      ? setAddedModelVoices((picked) => ({ ...picked, [model]: id }))
+      : setBuiltInVoice(id);
   const [voices, setVoices] = useState<Voice[]>([]);
+  const offeredVoices = isAddedModel && config.voicesPerModel ? [] : voices;
   const [lang, setLang] = useState("");
-  const [model, setModel] = useState(() => {
-    const cfgModels = PROVIDERS[providerId]?.ttsConfig?.models;
-    if (cfgModels?.length) return cfgModels[0].id;
-    if (config.hasModelSelector && config.modelKey)
-      return (getModelsByProviderId(config.modelKey) as Model[])?.[0]?.id || "";
-    return "";
-  });
   const [input, setInput] = useState("Hello, this is a text to speech test.");
   const [style, setStyle] = useState("");
   const [languageHint, setLanguageHint] = useState("");
@@ -168,35 +204,29 @@ export function TtsExample({ providerId }: { providerId: string }) {
 
     // Hardcoded voices are preselected; api-language providers wait for a language pick.
     if (config.voiceSource !== "hardcoded") return;
-    const defaultModel = model;
     const list =
-      config.voicesPerModel && defaultModel
-        ? voicesFor(providerId, defaultModel)
+      config.voicesPerModel && model
+        ? voicesFor(providerId, model)
         : ttsModelsOf(config.voiceKey || providerId);
     if (!list.length) return;
     if (config.hasBrowseButton) {
-      // Google TTS: English by default, shown as a single chip
       const v = list.find((x) => x.id === "en") || list[0];
       setLang(v.id);
-      setVoice(v.id);
+      setBuiltInVoice(v.id);
       setVoices([{ id: v.id, name: v.name }]);
     } else {
       setVoices(list);
-      setVoice(list[0].id);
-      if (config.hasVoiceIdInput) setVoiceId(list[0].id);
+      setBuiltInVoice(list[0].id);
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- config derives from providerId
   }, [providerId]);
 
   // Providers with per-model voices: refresh the chips when the model changes
   useEffect(() => {
-    if (!config.voicesPerModel || !model) return;
+    if (!config.voicesPerModel || !model || isAddedModel) return;
     const list = voicesFor(providerId, model);
     setVoices(list);
-    // A model without preset voices (voicedesign/voiceclone) drops the stale voice
-    setVoice(list[0]?.id ?? "");
-    // The typed voice id follows too, so a checkpoint without the old voice doesn't keep it
-    if (config.hasVoiceIdInput && list[0]) setVoiceId(list[0].id);
+    setBuiltInVoice(list[0]?.id ?? "");
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- config derives from providerId
   }, [model]);
 
@@ -255,28 +285,23 @@ export function TtsExample({ providerId }: { providerId: string }) {
     setLang(l.code);
     const list = byLang[l.code]?.voices || [];
     setVoices(list);
-    if (list.length) {
-      setVoice(list[0].id);
-      if (config.hasVoiceIdInput) setVoiceId(list[0].id);
-    }
+    if (list.length) pickVoice(list[0].id);
   };
 
-  const activeVoice = config.hasVoiceIdInput ? voiceId || voice : voice;
   const modelFull = (() => {
-    if (providerId === "selfhosted-tts") {
+    if (typesModel) {
       const m = model.trim();
-      const v = activeVoice.trim();
+      const v = voice.trim();
       return m ? `${alias}/${m}${v ? `/${v}` : ""}` : "";
     }
     if (providerId === "ollama-local") {
       // "default" is the checkpoint's own voice: leave it off the path
-      const m = (model || "phonon:multilingual").trim();
-      const v = activeVoice.trim();
-      return `${alias}/${m}${v && v !== "default" ? `/${v}` : ""}`;
+      const v = voice.trim();
+      return `${alias}/${model}${v && v !== "default" ? `/${v}` : ""}`;
     }
-    if (config.hasModelSelector && model && activeVoice) return `${alias}/${model}/${activeVoice}`;
+    if (config.hasModelSelector && model && voice) return `${alias}/${model}/${voice}`;
     if (config.hasModelSelector && model) return `${alias}/${model}`;
-    if (activeVoice) return `${alias}/${activeVoice}`;
+    if (voice) return `${alias}/${voice}`;
     return "";
   })();
 
@@ -345,15 +370,6 @@ export function TtsExample({ providerId }: { providerId: string }) {
     }
   };
 
-  const modelOptions = (() => {
-    const own = ttsModelsOf(providerId);
-    return own.length ? own : (getModelsByProviderId(config.modelKey) as Model[]) || [];
-  })();
-  const showModelSelect =
-    providerId !== "selfhosted-tts" &&
-    config.hasModelSelector &&
-    (!!config.modelKey || ttsModelsOf(providerId).length > 0);
-
   return (
     <ExamplePanel method="POST" path="/v1/audio/speech">
       <EndpointRow env={env} path="/v1/audio/speech" />
@@ -365,22 +381,22 @@ export function TtsExample({ providerId }: { providerId: string }) {
             : undefined
         }
       />
-      {providerId === "selfhosted-tts" && (
+      {typesModel && (
         <Row label="Model">
           <Input
             mono
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={(e) => setPickedModel(e.target.value)}
             placeholder="e.g. kokoro or Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16"
           />
         </Row>
       )}
-      {showModelSelect && (
+      {models.length > 0 && !config.sendsNoModel && (
         <Row label="Model">
-          <Select value={model} onChange={(e) => setModel(e.target.value)}>
-            {modelOptions.map((m) => (
+          <Select value={model} onChange={(e) => setPickedModel(e.target.value)}>
+            {models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name || m.id}
+                {m.name}
               </option>
             ))}
           </Select>
@@ -419,17 +435,14 @@ export function TtsExample({ providerId }: { providerId: string }) {
           </ChoiceButton>
         </Row>
       )}
-      {voices.length > 0 && (
+      {offeredVoices.length > 0 && (
         <Row label="Voice">
           <div className="flex flex-wrap gap-1.5">
-            {voices.map((v) => (
+            {offeredVoices.map((v) => (
               <ChoiceButton
                 key={v.id}
                 aria-pressed={voice === v.id}
-                onClick={() => {
-                  setVoice(v.id);
-                  if (config.hasVoiceIdInput) setVoiceId(v.id);
-                }}
+                onClick={() => pickVoice(v.id)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
                   voice === v.id
@@ -451,13 +464,10 @@ export function TtsExample({ providerId }: { providerId: string }) {
         <Row label="Voice ID">
           <Input
             mono
-            value={voiceId}
-            onChange={(e) => {
-              setVoiceId(e.target.value);
-              setVoice(e.target.value);
-            }}
+            value={voice}
+            onChange={(e) => pickVoice(e.target.value)}
             placeholder={
-              providerId === "selfhosted-tts"
+              typesModel
                 ? "e.g. af_heart or vivian (optional)"
                 : providerId === "ollama-local"
                   ? "e.g. Zoey, Easton, Freya, or default"
@@ -468,7 +478,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
       )}
       {config.hasLanguageDropdown && (
         <Row label="Language">
-          <Select value={voice} onChange={(e) => setVoice(e.target.value)}>
+          <Select value={voice} onChange={(e) => pickVoice(e.target.value)}>
             {ttsModelsOf(providerId).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name || m.id}

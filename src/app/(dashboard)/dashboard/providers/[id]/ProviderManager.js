@@ -23,12 +23,14 @@ import ConnectionRow from "./ConnectionRow";
 import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
+import { listSpeechModels, saveSpeechModel, takesSpeechModels } from "./speechModels";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
 import { MinimaxLeaseButton, MCODE_LEASE_PROVIDERS } from "./MinimaxLeaseButton";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
+import { useNotificationStore } from "@/store/notificationStore";
 
 const ONE_BY_ONE_DELAY_MS = 1000;
 
@@ -57,6 +59,8 @@ function sleep(ms) {
 export default function ProviderManager({ providerId, embedded = false, liveVersion, mediaKind = null }) {
   const modelKind = mediaKind || "llm";
   const isMedia = !!mediaKind;
+  const isSpeech = mediaKind === "tts";
+  const hasModelsSection = isSpeech ? takesSpeechModels(providerId) : !["webSearch", "webFetch"].includes(mediaKind);
   const router = useRouter();
   const { getCaps } = useModelCaps();
   const [connections, setConnections] = useState([]);
@@ -252,12 +256,13 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     }
   };
 
-  const handleEnableModel = async (modelId) => {
+  const handleEnableModels = async (modelIds) => {
     try {
-      const res = await fetch(`/api/models/disabled?providerAlias=${encodeURIComponent(providerStorageAlias)}&id=${encodeURIComponent(modelId)}`, { method: "DELETE" });
+      const params = new URLSearchParams([["providerAlias", providerStorageAlias], ...modelIds.map((id) => ["id", id])]);
+      const res = await fetch(`/api/models/disabled?${params}`, { method: "DELETE" });
       if (res.ok) await fetchDisabledModels();
     } catch (error) {
-      console.log("Error enabling model:", error);
+      console.log("Error enabling models:", error);
     }
   };
 
@@ -280,15 +285,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         }
       }
     });
-  };
-
-  const handleEnableAll = async () => {
-    try {
-      const res = await fetch(`/api/models/disabled?providerAlias=${encodeURIComponent(providerStorageAlias)}`, { method: "DELETE" });
-      if (res.ok) await fetchDisabledModels();
-    } catch (error) {
-      console.log("Error enabling all models:", error);
-    }
   };
 
   // Define callbacks BEFORE the useEffect that uses them
@@ -630,6 +626,15 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       }
     } catch (error) {
       console.log("Error updating custom model:", error);
+    }
+  };
+
+  const handleSaveSpeechModel = async (modelId, name) => {
+    const saved = await saveSpeechModel(editingCustomModel ? "PATCH" : "POST", { providerId, customModels, id: modelId, name });
+    await Promise.all([fetchCustomModels(), fetchDisabledModels()]);
+    window.dispatchEvent(new CustomEvent("customModelChanged"));
+    if (!isSpeech) {
+      useNotificationStore.getState().success(`Added ${saved.name}. It's on ${providerInfo.name}'s Speech page in Media Providers.`);
     }
   };
 
@@ -1234,6 +1239,39 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     }
   };
 
+  const listChatOrMediaModels = () => {
+    const allModels = [
+      ...models,
+      ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
+    ].filter((m) => { const k = getModelKind(m); return isMedia ? k === mediaKind : !k || k === "llm"; });
+    const disabledSet = new Set(disabledModelIds);
+    const displayModels = allModels.filter((m) => !disabledSet.has(m.id));
+    const aliasOf = (modelId) => Object.entries(modelAliases).find(
+      ([, m]) => m === `${providerStorageAlias}/${modelId}` || m === `${providerId}/${modelId}`
+    )?.[0];
+    const withDetails = (model) => ({
+      ...model,
+      caps: getCaps(`${providerId}/${model.id}`),
+      thinkingSuffix: resolveThinkingSuffix(model.id),
+    });
+    return {
+      customModelRows: getProviderCustomModelRows({
+        customModels,
+        modelAliases,
+        providerAlias: providerStorageAlias,
+        builtInModels: models,
+        type: modelKind,
+      }).map((row) => withDetails({ ...row, providerAlias: providerStorageAlias })),
+      displayModels: displayModels.map((m) => withDetails({ ...m, alias: aliasOf(m.id) })),
+      disabledDisplayModels: allModels.filter((m) => disabledSet.has(m.id)),
+      disableableIds: displayModels.map((m) => m.id),
+      restorableIds: disabledModelIds,
+    };
+  };
+  const { customModelRows, displayModels, disabledDisplayModels, disableableIds, restorableIds } = isSpeech
+    ? listSpeechModels({ providerId, customModels, disabledModelIds })
+    : listChatOrMediaModels();
+
   const renderModelsSection = () => {
     if (isCompatible) {
       return (
@@ -1253,22 +1291,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         />
       );
     }
-    // Combine hardcoded models with Kilo free models (deduplicated)
-    // Exclude non-llm models (embedding, tts, etc.) — they have dedicated pages under media-providers
-    const allModels = [
-      ...models,
-      ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
-    ].filter((m) => { const k = getModelKind(m); return isMedia ? k === mediaKind : !k || k === "llm"; });
-    const disabledSet = new Set(disabledModelIds);
-    const displayModels = allModels.filter((m) => !disabledSet.has(m.id));
-    const disabledDisplayModels = allModels.filter((m) => disabledSet.has(m.id));
-    const customModelRows = getProviderCustomModelRows({
-      customModels,
-      modelAliases,
-      providerAlias: providerStorageAlias,
-      builtInModels: models,
-      type: modelKind,
-    });
 
     return (
       <div className="flex flex-col gap-3">
@@ -1284,10 +1306,10 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             copied={copied}
             onCopy={copy}
             onSetAlias={() => {}}
-            onEdit={model.source === "custom" ? () => setEditingCustomModel(customModels.find((entry) => entry.providerAlias === providerStorageAlias && entry.id === model.id && (entry.kind || entry.type || "llm") === model.type)) : undefined}
+            onEdit={model.source === "custom" ? () => setEditingCustomModel(customModels.find((entry) => entry.providerAlias === model.providerAlias && entry.id === model.id && (entry.kind || entry.type || "llm") === model.type)) : undefined}
             onDeleteAlias={() => {
               if (model.source === "custom") {
-                handleDeleteCustomModel(model.id, modelKind, providerStorageAlias);
+                handleDeleteCustomModel(model.id, modelKind, model.providerAlias);
               } else {
                 handleDeleteAlias(model.alias);
               }
@@ -1297,37 +1319,30 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             isTesting={testingModelIds.has(model.id)}
             isCustom
             isFree={false}
-            caps={getCaps(`${providerId}/${model.id}`)}
-            thinkingSuffix={resolveThinkingSuffix(model.id)}
+            caps={model.caps}
+            thinkingSuffix={model.thinkingSuffix}
           />
         ))}
 
-        {displayModels.map((model) => {
-          const fullModel = `${providerStorageAlias}/${model.id}`;
-          const oldFormatModel = `${providerId}/${model.id}`;
-          const existingAlias = Object.entries(modelAliases).find(
-            ([, m]) => m === fullModel || m === oldFormatModel
-          )?.[0];
-          return (
-            <ModelRow
-              key={model.id}
-              model={model}
-              fullModel={`${providerDisplayAlias}/${model.id}`}
-              alias={existingAlias}
-              copied={copied}
-              onCopy={copy}
-              onSetAlias={(alias) => handleSetAlias(model.id, alias, providerStorageAlias)}
-              onDeleteAlias={() => handleDeleteAlias(existingAlias)}
-              testStatus={modelTestResults[model.id]}
-              onTest={!isMedia && (connections.length > 0 || isFreeNoAuth) ? () => handleTestModel(model.id) : undefined}
-              isTesting={testingModelIds.has(model.id)}
-              isFree={model.isFree}
-              onDisable={() => handleDisableModel(model.id)}
-              caps={getCaps(`${providerId}/${model.id}`)}
-              thinkingSuffix={resolveThinkingSuffix(model.id)}
-            />
-          );
-        })}
+        {displayModels.map((model) => (
+          <ModelRow
+            key={model.id}
+            model={model}
+            fullModel={`${providerDisplayAlias}/${model.id}`}
+            alias={model.alias}
+            copied={copied}
+            onCopy={copy}
+            onSetAlias={(alias) => handleSetAlias(model.id, alias, providerStorageAlias)}
+            onDeleteAlias={() => handleDeleteAlias(model.alias)}
+            testStatus={modelTestResults[model.id]}
+            onTest={!isMedia && (connections.length > 0 || isFreeNoAuth) ? () => handleTestModel(model.id) : undefined}
+            isTesting={testingModelIds.has(model.id)}
+            isFree={model.isFree}
+            onDisable={disableableIds.includes(model.id) ? () => handleDisableModel(model.id) : undefined}
+            caps={model.caps}
+            thinkingSuffix={model.thinkingSuffix}
+          />
+        ))}
 
           </div>
           {customModelRows.length === 0 && displayModels.length === 0 && (
@@ -1394,8 +1409,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               {disabledDisplayModels.map((m) => (
                 <button
                   key={m.id}
-                  onClick={() => handleEnableModel(m.id)}
-                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors hover:border-accent-ring hover:text-accent-text dark:border-border"
+                  onClick={() => handleEnableModels([m.id])}
+                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors max-md:min-h-10 hover:border-accent-ring hover:text-accent-text dark:border-border"
                   title="Restore model"
                 >
                   <Icon name="add" size={13} />
@@ -1667,8 +1682,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       {/* Per-provider user overrides (custom headers / connect timeout) */}
       {!isMedia && <CustomConfigCard providerId={providerId} />}
 
-      {/* Models (media kinds where the provider is the model have none) */}
-      {!["tts", "webSearch", "webFetch"].includes(mediaKind) && (
+      {hasModelsSection && (
       <section>
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <Eyebrow>Models</Eyebrow>
@@ -1685,23 +1699,16 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               ))}
             </UiSelect>
           )}
-          {!isCompatible && (() => {
-            const allIds = [
-              ...models,
-              ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
-            ].filter((m) => { const k = getModelKind(m); return isMedia ? k === mediaKind : !k || k === "llm"; }).map((m) => m.id);
-            const activeIds = allIds.filter((id) => !disabledModelIds.includes(id));
-            return (
-              <div className="ml-auto flex gap-2">
-                {disabledModelIds.length > 0 && (
-                  <UiButton variant="ghost" icon="restart_alt" onClick={handleEnableAll}>Enable all</UiButton>
-                )}
-                {activeIds.length > 0 && (
-                  <UiButton variant="ghost" icon="block" onClick={() => handleDisableAll(activeIds)}>Disable all</UiButton>
-                )}
-              </div>
-            );
-          })()}
+          {!isCompatible && (
+            <div className="ml-auto flex gap-2">
+              {restorableIds.length > 0 && (
+                <UiButton variant="ghost" icon="restart_alt" onClick={() => handleEnableModels(restorableIds)}>Enable all</UiButton>
+              )}
+              {disableableIds.length > 0 && (
+                <UiButton variant="ghost" icon="block" onClick={() => handleDisableAll(disableableIds)}>Disable all</UiButton>
+              )}
+            </div>
+          )}
         </div>
         {!!modelsTestError && (
           <div className="mb-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2">
@@ -1837,7 +1844,9 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           model={editingCustomModel}
           mediaKind={isMedia ? modelKind : undefined}
           onSave={async (modelId, type, caps, transport, name) => {
-            if (editingCustomModel) {
+            if (type === "tts") {
+              await handleSaveSpeechModel(modelId, name);
+            } else if (editingCustomModel) {
               await handleUpdateCustomModel(modelId, editingCustomModel.kind || editingCustomModel.type || "llm", caps, transport, name);
             } else {
               await handleAddCustomModel(modelId, type, providerStorageAlias, caps, transport, name);

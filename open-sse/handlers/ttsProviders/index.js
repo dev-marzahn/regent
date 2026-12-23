@@ -12,7 +12,8 @@ import selfhostedTts from "./selfhostedTts.js";
 import ollamaLocal from "./ollamaLocal.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
-import { builtInSpeechModels, findVoiceId } from "./speechModels.js";
+import { builtInSpeechModels } from "../../config/builtInSpeechModels.js";
+import { findVoiceId } from "./speechModels.js";
 
 // Special providers with custom synthesize() logic
 const SPECIAL_ADAPTERS = {

@@ -140,10 +140,10 @@ describe("aliasRepo.addCustomModel upstreamModelId persistence (#5748)", () => {
       name: "Clef Next",
       upstreamModelId: "  clef-next  ",
     });
-    expect(inserted).toBe(true);
+    expect(inserted.added).toBe(true);
 
     const updated = await addCustomModel({ ...identity, name: "Clef Next Renamed" });
-    expect(updated).toBe(false);
+    expect(updated.added).toBe(false);
 
     expect(await getCustomModels()).toEqual([
       { ...identity, name: "Clef Next Renamed", upstreamModelId: "clef-next" },

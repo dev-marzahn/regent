@@ -7,6 +7,7 @@ import {
   LinkedPanel,
   ProviderLogo,
   SectionTitle,
+  Sentence,
   StatGrid,
   StatusLabel,
   Tag,
@@ -14,6 +15,11 @@ import {
 } from "@/ui";
 import { KIND_LABEL, type ProviderEntry } from "../model";
 import type { Totals } from "./totals";
+
+const SUMMARY_ALL_CLEAR =
+  "<b>{providers} {providers|provider|providers}</b> and <b>{accounts} healthy {accounts|account|accounts}</b> in rotation · all clear.";
+const SUMMARY_WITH_FAILING =
+  "<b>{providers} {providers|provider|providers}</b> and <b>{accounts} healthy {accounts|account|accounts}</b> in rotation · <alert>{failing} {failing|needs|need} attention</alert>.";
 
 /** Detail pane when nothing is selected: headline, KPIs, problems, then everything live. */
 export function ProviderOverview({
@@ -39,17 +45,14 @@ export function ProviderOverview({
     <div className="mx-auto max-w-4xl px-6 py-10 lg:px-8">
       <h1 className="font-display text-4xl tracking-tight">Routing overview</h1>
       <p className="mt-2 text-text-muted">
-        <b className="text-text">{totals.live} providers</b> and{" "}
-        <b className="text-text">{totals.healthy} healthy accounts</b> in rotation
-        {totals.failing ? (
-          <>
-            {" "}
-            · <span className="text-danger-text">{totals.failing} need attention</span>
-          </>
-        ) : (
-          " · all clear"
-        )}
-        .
+        <Sentence
+          text={totals.failing ? SUMMARY_WITH_FAILING : SUMMARY_ALL_CLEAR}
+          values={{ providers: totals.live, accounts: totals.healthy, failing: totals.failing }}
+          marks={{
+            b: (text) => <b className="text-text">{text}</b>,
+            alert: (text) => <span className="text-danger-text">{text}</span>,
+          }}
+        />
       </p>
 
       <StatGrid

@@ -512,7 +512,7 @@ function StepRow({
           label={STEP_LABEL[tone]}
           className="hidden sm:inline-flex"
         />
-        <span className="inline-flex sm:hidden">
+        <span className="relative inline-flex sm:hidden">
           <StatusDot status={STEP_STATUS[tone]} />
           <span className="sr-only">{STEP_LABEL[tone]}</span>
         </span>

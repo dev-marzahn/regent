@@ -4,6 +4,7 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getTtsAdapter, synthesizeViaConfig } from "./ttsProviders/index.js";
 import { findAddedModel } from "./ttsProviders/speechModels.js";
 import { runCoreInProxyScope } from "../utils/proxyScope.js";
+import { knownSecrets, maskString, redactValues } from "../utils/maskSecrets.cjs";
 
 // Re-export voice fetchers + voices APIs for backward compat with existing routes
 export {
@@ -81,7 +82,8 @@ async function handleTtsCoreInScope({ provider, model, input, credentials, respo
 
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support TTS via this route.`);
   } catch (err) {
-    const failure = createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, err.message || "TTS synthesis failed");
+    const message = maskString(redactValues(err.message, knownSecrets(credentials)));
+    const failure = createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, message || "TTS synthesis failed");
     return { ...failure, requestAtFault: err.requestAtFault === true };
   }
 }

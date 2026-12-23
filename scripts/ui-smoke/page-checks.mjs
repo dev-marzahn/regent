@@ -157,6 +157,24 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
     });
   }
 
+  const vh = doc.clientHeight;
+  const main = document.querySelector("main");
+  const framed = main !== null && CLIPS.test(getComputedStyle(main).overflowY);
+  if (framed && doc.scrollHeight > vh) {
+    const culprits = [...main.querySelectorAll("*")]
+      .filter(
+        (el) => getComputedStyle(el).position === "absolute" && !main.contains(el.offsetParent),
+      )
+      .filter((el) => el.getBoundingClientRect().bottom > vh)
+      .slice(0, 5)
+      .map((el) => `${describe(el)} bottom=${Math.round(el.getBoundingClientRect().bottom)}`);
+    out.push({
+      check: "overflow",
+      detail: "document scrolls past the app frame",
+      extra: `scrollHeight ${doc.scrollHeight} > ${vh}; ${culprits.join(", ") || "no single culprit"}`,
+    });
+  }
+
   const scope = selector ? document.querySelector(selector) : null;
   if (scope) {
     const box = scope.getBoundingClientRect();

@@ -90,7 +90,8 @@ describe("a JSON speech answer names the audio's format", () => {
   });
 
   it("a short self-hosted answer is served as JSON just as it is as audio", async () => {
-    const short = () => new Response(Buffer.from("short"));
+    const shortAudio = "\u0001short";
+    const short = () => new Response(shortAudio);
     const asJson = await synthesize({ provider: "selfhosted-tts", answer: short });
     const asAudio = await synthesize({
       provider: "selfhosted-tts",
@@ -100,8 +101,8 @@ describe("a JSON speech answer names the audio's format", () => {
 
     expect(asJson.result.success).toBe(true);
     const { audio: servedAsJson } = await asJson.result.response.json();
-    expect(Buffer.from(servedAsJson, "base64").toString()).toBe("short");
-    expect(await asAudio.result.response.text()).toBe("short");
+    expect(Buffer.from(servedAsJson, "base64").toString()).toBe(shortAudio);
+    expect(await asAudio.result.response.text()).toBe(shortAudio);
   });
 
   it("Grok speech with timestamps keeps them and names the codec", async () => {
