@@ -9,7 +9,6 @@ permissions:
 
 concurrency:
   group: canary-docker-${{ github.repository }}
-  queue: max
 
 jobs:
   version:
