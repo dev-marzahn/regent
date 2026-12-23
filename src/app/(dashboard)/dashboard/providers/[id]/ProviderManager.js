@@ -1410,7 +1410,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                 <button
                   key={m.id}
                   onClick={() => handleEnableModels([m.id])}
-                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors hover:border-accent-ring hover:text-accent-text dark:border-border"
+                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors max-md:min-h-10 hover:border-accent-ring hover:text-accent-text dark:border-border"
                   title="Restore model"
                 >
                   <Icon name="add" size={13} />
