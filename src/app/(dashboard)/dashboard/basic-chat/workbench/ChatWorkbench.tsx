@@ -171,6 +171,10 @@ function ChatWorkbenchInner() {
       >
         {chat.currentSession ? (
           <Conversation chat={chat} onDelete={() => setConfirmDelete(chat.activeSessionId)} />
+        ) : chat.providersFailed ? (
+          <div className="mx-auto max-w-3xl p-4 md:p-6">
+            <Note tone="danger">{chat.loadError}</Note>
+          </div>
         ) : (
           <div className="mx-auto max-w-3xl space-y-3 p-4 md:p-6">
             {chat.loadError && <Note tone="danger">{chat.loadError}</Note>}

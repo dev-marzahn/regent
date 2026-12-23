@@ -42,10 +42,18 @@ function readStorage(key: string): string {
   }
 }
 
+async function fetchConnections(): Promise<Connection[]> {
+  const response = await fetch("/api/providers", { cache: "no-store" });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const { connections }: { connections?: Connection[] } = await response.json();
+  if (!Array.isArray(connections)) throw new Error("The answer has no provider list");
+  return connections;
+}
+
 /** State and actions of the Basic Chat page (sessions live in localStorage). */
 export function useChat() {
   const [providerGroups, setProviderGroups] = useState<ProviderGroup[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const [providerLoad, setProviderLoad] = useState<"loading" | "loaded" | "failed">("loading");
   const [loadError, setLoadError] = useState("");
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     const saved = safeParse<unknown>(readStorage(STORAGE_KEYS.sessions) || null, []);
@@ -95,20 +103,14 @@ export function useChat() {
     };
 
     async function loadData() {
-      setLoadingData(true);
-      setLoadError("");
       try {
-        const providersRes = await fetch("/api/providers", { cache: "no-store" });
-        const providersData = await providersRes.json().catch(() => ({}));
-        const connections: Connection[] = Array.isArray(providersData.connections)
-          ? providersData.connections.filter(
-              (c: Connection) => c?.isActive !== false && isChatProvider(c.provider || c.id),
-            )
-          : [];
+        const connections = (await fetchConnections()).filter(
+          (c) => c.isActive !== false && isChatProvider(c.provider || c.id),
+        );
 
         if (connections.length === 0) {
           if (!cancelled) {
-            setProviderGroups([]);
+            setProviderLoad("loaded");
             setLoadError("No providers connected yet.");
           }
           return;
@@ -166,17 +168,16 @@ export function useChat() {
           .sort((a, b) => a.providerName.localeCompare(b.providerName));
 
         if (!cancelled) {
+          setProviderLoad("loaded");
           setProviderGroups(normalized);
           initialize(normalized);
           if (normalized.length === 0) setLoadError("Providers connected but no models available.");
         }
-      } catch (error) {
+      } catch {
         if (!cancelled) {
-          setLoadError(textValue((error as Error)?.message) || "Failed to load providers/models.");
-          setProviderGroups([]);
+          setProviderLoad("failed");
+          setLoadError("Couldn't load your providers.");
         }
-      } finally {
-        if (!cancelled) setLoadingData(false);
       }
     }
 
@@ -513,7 +514,8 @@ export function useChat() {
   return {
     providerGroups: groups,
     keys,
-    loadingData,
+    loadingData: providerLoad === "loading",
+    providersFailed: providerLoad === "failed",
     loadError,
     sessions: sessionItems,
     currentSession,
