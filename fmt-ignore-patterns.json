@@ -360,6 +360,7 @@
   "!/tests/unit/sheet-height.test.js",
   "!/tests/unit/sheet-height.browser.test.js",
   "!/tests/unit/combo-router-load.test.js",
+  "!/tests/unit/combo-step-drag.browser.test.js",
   "!/tests/unit/overlays.test.js",
   "!/tests/unit/overlays.browser.test.js",
   "!/tests/unit/toasts.test.js",
