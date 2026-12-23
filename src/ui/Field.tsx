@@ -22,7 +22,11 @@ import { Icon } from "./Icon";
 type FieldAria = Pick<AriaAttributes, "aria-invalid" | "aria-describedby">;
 type FieldName = Pick<AriaAttributes, "aria-label" | "aria-labelledby">;
 
-const FieldContext = createContext<{ invalid: boolean; labelId?: string; describedBy?: string }>({
+export const FieldContext = createContext<{
+  invalid: boolean;
+  labelId?: string;
+  describedBy?: string;
+}>({
   invalid: false,
 });
 
@@ -127,11 +131,13 @@ export const Input = forwardRef<
   InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }
 >(function Input({ className, mono, placeholder, ...rest }, ref) {
   const aria = useFieldAria(rest);
+  const fieldName = useFieldName(rest);
   return (
     <FieldBox className={className} invalid={aria["aria-invalid"]}>
       <input
         {...rest}
         {...aria}
+        {...fieldName}
         ref={ref}
         className={cn("ui-field-slot", mono && "font-mono")}
         placeholder={placeholder || " "}
@@ -145,6 +151,7 @@ export const Textarea = forwardRef<
   TextareaHTMLAttributes<HTMLTextAreaElement> & { mono?: boolean }
 >(function Textarea({ className, mono, placeholder, ...rest }, ref) {
   const aria = useFieldAria(rest);
+  const fieldName = useFieldName(rest);
   return (
     <FieldBox
       className={cn("items-start py-[var(--field-edge,var(--space-12))]", className)}
@@ -153,6 +160,7 @@ export const Textarea = forwardRef<
       <textarea
         {...rest}
         {...aria}
+        {...fieldName}
         ref={ref}
         className={cn("ui-field-slot", mono && "font-mono")}
         placeholder={placeholder || " "}

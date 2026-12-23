@@ -5,6 +5,7 @@ export { FileButton, type FileButtonProps } from "./FileButton";
 export { Switch } from "./Switch";
 export { Checkbox } from "./Checkbox";
 export { Field, Input, SearchInput, Kbd, Textarea, inputClass } from "./Field";
+export { FieldContext, useFieldName } from "./Field";
 export { Select } from "./Select";
 export { Segmented, type SegmentedOption } from "./Segmented";
 export { RunningLine, StatusDot, StatusLabel } from "./StatusDot";

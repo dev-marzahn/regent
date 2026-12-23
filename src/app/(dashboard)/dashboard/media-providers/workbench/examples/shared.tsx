@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button, CodeBlock, Eyebrow, Icon, Tag, cn } from "@/ui";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button, CodeBlock, Eyebrow, FieldContext, Icon, Tag, cn } from "@/ui";
 
 const noSubscribe = () => () => {};
 
@@ -95,11 +95,16 @@ export function maskB64(obj: unknown): unknown {
 
 /** Label + control; stacked on mobile, side by side from sm. */
 export function Row({ label, children }: { label: string; children: ReactNode }) {
+  const labelId = useId();
   return (
-    <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center sm:gap-3">
-      <span className="text-xs font-medium text-text-muted">{label}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
+    <FieldContext value={{ invalid: false, labelId }}>
+      <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+        <span id={labelId} className="text-xs font-medium text-text-muted">
+          {label}
+        </span>
+        <div className="min-w-0">{children}</div>
+      </div>
+    </FieldContext>
   );
 }
 
