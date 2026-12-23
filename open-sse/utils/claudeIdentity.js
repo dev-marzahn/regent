@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "crypto";
+import { withoutClaudeBillingHeader } from "@regent/providers";
 import { CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
 import { PROVIDERS } from "../providers/index.js";
 import { CLAUDE_BLOCK } from "../translator/schema/blocks.js";
 import { getClaudeCliVersion } from "./claudeCliVersion.js";
-import { isBillingText, isOfficialAnthropicBase } from "./claudeFingerprint.js";
 import { proxyAwareFetch } from "./proxyFetch.js";
 import { resolveSessionId } from "./sessionManager.js";
 
@@ -25,6 +25,21 @@ export function deriveUuid(seed) {
 
 export function isClaudeOAuthToken(credentials) {
   return (credentials?.accessToken || credentials?.apiKey || "").includes(OAUTH_TOKEN_MARKER);
+}
+
+export function isOfficialAnthropicBase(baseUrl) {
+  const raw = String(baseUrl || "").trim();
+  if (!raw) return true;
+  try {
+    const url = new URL(raw);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "api.anthropic.com" &&
+      (url.port === "" || url.port === "443")
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function needsClaudeIdentity(provider, configFormat, credentials) {
@@ -161,14 +176,12 @@ function systemHasClaudeIdentity(system) {
         : [];
   return texts.some(
     (text) =>
-      typeof text === "string" &&
-      !isBillingText(text) &&
-      CLAUDE_IDENTITY_MARKERS.some((marker) => text.includes(marker)),
+      typeof text === "string" && CLAUDE_IDENTITY_MARKERS.some((marker) => text.includes(marker)),
   );
 }
 
 export function ensureClaudeIdentityPrompt(body) {
-  if (systemHasClaudeIdentity(body.system)) return body;
+  if (systemHasClaudeIdentity(withoutClaudeBillingHeader(body).system)) return body;
   const identity = { type: CLAUDE_BLOCK.TEXT, text: CLAUDE_SYSTEM_PROMPT };
   if (Array.isArray(body.system)) return { ...body, system: [identity, ...body.system] };
   if (typeof body.system === "string" && body.system.trim()) {

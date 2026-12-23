@@ -1,69 +1,17 @@
 import { describe, it, expect } from "vite-plus/test";
-import {
-  xxHash64,
-  computeBuildHash,
-  computeCch,
-  isOfficialAnthropicBase,
-  ensureBillingHeader,
-  stripBillingHeader,
-  signClaudeBody,
-  findBillingText,
-} from "../../open-sse/utils/claudeFingerprint.js";
+import { hasClaudeBillingHeader, withClaudeBillingHeader } from "@regent/providers";
 import { detectClaudeCodeRequest } from "../../open-sse/utils/claudeCodeDetection.js";
 import { selectClaudeBeta } from "../../open-sse/utils/claudeBeta.js";
 import { applyClaudeRequestHeaders } from "../../open-sse/utils/claudeRequestHeaders.js";
 import { isUnifiedRateLimitRejection, parseClaudeResetMs, classifyClaudeError } from "../../open-sse/utils/claudeErrors.js";
-import { needsClaudeIdentity } from "../../open-sse/utils/claudeIdentity.js";
+import { isOfficialAnthropicBase, needsClaudeIdentity } from "../../open-sse/utils/claudeIdentity.js";
 import { sanitizeClaudeRequestParams, finalizeClaudeRequest } from "../../open-sse/utils/claudeCloaking.js";
 
-const CCH_SEED = 0x4d659218e32a3268n;
-
 describe("claudeCloaking fingerprint and request shaping", () => {
-  it.each([
-    ["", 0xef46db3751d8e999n],
-    ["a", 0xd24ec4f1a98c6e5bn],
-    ["abc", 0x44bc2cf5ad770999n],
-    ["Nobody inspects the spammish repetition", 0xfbcea83c8a378bf1n],
-    ["a".repeat(33), 0x18f3ff0c21e3b24bn],
-    ["a".repeat(128), 0x6550288941193272n],
-  ])("xxHash64 matches the reference vector for %j", (input, expected) => {
-    expect(xxHash64(Buffer.from(input))).toBe(expected);
-  });
-
-  it("xxHash64 matches the reference vector with the cch seed", () => {
-    expect(xxHash64(Buffer.from("abc"), CCH_SEED)).toBe(0xdfc4f4d6913699b6n);
-  });
-
-  it("computes the cch over the body view with the model emptied", () => {
-    expect(computeCch('{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}')).toBe("03074");
-  });
-
-  it("computes the build hash from the sampled characters of the first user message", () => {
-    expect(computeBuildHash("hello world from user message", "2.1.337")).toBe("6a9");
-  });
-
   it("identifies official Anthropic hosts and rejects third-party relays", () => {
     expect(isOfficialAnthropicBase("https://api.anthropic.com/v1/messages")).toBe(true);
     expect(isOfficialAnthropicBase("https://proxy.example.com/v1/messages")).toBe(false);
     expect(isOfficialAnthropicBase("not-a-url")).toBe(false);
-  });
-
-  it("adds, signs, and strips the billing header cleanly", () => {
-    const base = {
-      model: "claude-opus-5-5",
-      system: "Be concise.",
-      messages: [{ role: "user", content: "Explain how TLS handshakes work in detail" }],
-    };
-    const withBilling = ensureBillingHeader(base);
-    expect(findBillingText(withBilling)).toMatch(/x-anthropic-billing-header:.*cch=00000;/);
-
-    const signed = signClaudeBody(withBilling);
-    expect(findBillingText(signed)).toMatch(/cch=[0-9a-f]{5};/);
-    expect(findBillingText(signed)).not.toContain("cch=00000;");
-
-    const stripped = stripBillingHeader(signed);
-    expect(findBillingText(stripped)).toBeNull();
-    expect(stripped.system).toEqual([{ type: "text", text: "Be concise." }]);
   });
 
   it("sanitizes incompatible sampling and forced tool_choice parameters", () => {
@@ -119,7 +67,7 @@ describe("claudeCloaking fingerprint and request shaping", () => {
       "claude",
       oauthCreds,
     );
-    expect(findBillingText(finalized)).toMatch(/cch=[0-9a-f]{5};/);
+    expect(finalized.system[0].text).toMatch(/^x-anthropic-billing-header:.* cch=[0-9a-f]{5};$/);
     const parsedUserId = JSON.parse(finalized.metadata?.user_id || "{}");
     expect(parsedUserId).toMatchObject({
       device_id: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -133,17 +81,18 @@ describe("claudeCloaking fingerprint and request shaping", () => {
       "claude",
       { providerSpecificData: { baseUrl: "https://relay.example.com/v1/messages" } },
     );
-    expect(findBillingText(thirdParty)).toBeNull();
+    expect(hasClaudeBillingHeader(thirdParty)).toBe(false);
   });
 
   it("applies Claude request headers and selects model-appropriate beta flags", () => {
     const headers = {};
-    const body = ensureBillingHeader({
+    const request = {
       model: "claude-opus-5-5",
       speed: "fast",
       thinking: { type: "adaptive", display: "updates" },
       messages: [{ role: "user", content: "hi" }],
-    });
+    };
+    const body = withClaudeBillingHeader(request, "2.1.337", "cli");
     const rawHeaders = {
       "user-agent": "claude-cli/2.1.337 (external, cli)",
       "x-app": "cli",

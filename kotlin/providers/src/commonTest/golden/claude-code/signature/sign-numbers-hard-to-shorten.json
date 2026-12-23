@@ -1,0 +1,8 @@
+{
+  "input": {
+    "step": "sign",
+    "body": "{\"model\":\"claude-opus-5-5\",\"messages\":[{\"role\":\"user\",\"content\":\"Scale it\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"scale\",\"input\":{\"values\":[5e-324,2.2250738585072014e-308,1.7976931348623157e308,1e400,1e23,2e-3,5.684341886080802e-14,9.5367431640625e-7,9007199254740992.0,0.30000000000000004,-1.5e-9,-123.4560,-1.25e30,4.35,2.98023223876953125e-8]}}]}]}",
+    "cliVersion": "99.1.234"
+  },
+  "expected": "{\"model\":\"claude-opus-5-5\",\"messages\":[{\"role\":\"user\",\"content\":\"Scale it\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"scale\",\"input\":{\"values\":[5e-324,2.2250738585072014e-308,1.7976931348623157e+308,null,1e+23,0.002,5.684341886080802e-14,9.5367431640625e-7,9007199254740992,0.30000000000000004,-1.5e-9,-123.456,-1.25e+30,4.35,2.9802322387695312e-8]}}]}],\"system\":[{\"type\":\"text\",\"text\":\"x-anthropic-billing-header: cc_version=99.1.234.ca2; cc_entrypoint=cli; cch=3484d;\"}]}"
+}

@@ -1,9 +1,13 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
+  hasClaudeBillingHeader,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
+  signClaudeRequest,
+  withClaudeBillingHeader,
+  withoutClaudeBillingHeader,
 } from "@regent/providers";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
@@ -159,6 +163,53 @@ describe("a malformed request for Claude Code", () => {
   });
 });
 
+describe("a request signed for Claude Code", () => {
+  const signed = (request) => signClaudeRequest(request, "99.1.234", "cli");
+  const billingBlock = {
+    type: "text",
+    text: expect.stringMatching(/^x-anthropic-billing-header: .* cch=[0-9a-f]{5};$/),
+  };
+
+  it("leaves the client's own request as it was", () => {
+    const system = [{ type: "text", text: "x-anthropic-billing-header: cch=1a2b3;" }];
+    const request = { system, messages: [{ role: "user", content: "hi" }] };
+    const before = structuredClone(request);
+
+    signed(request);
+
+    expect(request).toEqual(before);
+  });
+
+  it("keeps every field but the system prompt, whatever the messages hold", () => {
+    fc.assert(
+      fc.property(fc.jsonValue(), fc.jsonValue(), (messages, metadata) => {
+        const { system, ...rest } = signed({ messages, metadata });
+
+        expect(JSON.stringify(rest)).toBe(JSON.stringify({ messages, metadata }));
+        expect(system).toEqual([billingBlock]);
+      }),
+    );
+  });
+
+  it("may be nested as deep as JavaScript can write it", () => {
+    const messages = [{ role: "user", content: [nested(2_000)] }];
+
+    expect(JSON.stringify(signed({ messages }).messages)).toBe(JSON.stringify(messages));
+  });
+
+  it.each([
+    ["with odd blocks", [null, "text", 5, { text: 7 }], [null, "text", 5, { text: 7 }]],
+    ["that is no list or text", { type: "text", text: "Be brief." }, []],
+  ])("goes out with a system prompt %s as before", (_, system, sentAfterBilling) => {
+    const messages = [{ role: "user", content: "hi" }];
+
+    expect(signed({ system, messages })).toEqual({
+      system: [billingBlock, ...sentAfterBilling],
+      messages,
+    });
+  });
+});
+
 describe("a reply on its way back to the client", () => {
   it.each([null, undefined, "text", 5, {}, { content: "text" }, { content: null }])(
     "passes %j through",
@@ -239,6 +290,7 @@ describe("a token in the library's input", () => {
       tool_choice: fc.oneof(block, anything),
       messages: fc.oneof(fc.array(message, { minLength: 1, maxLength: 3 }), anything),
       content: blocks,
+      system: fc.oneof(blocks, fc.constant(`x-anthropic-billing-header: ${ACCESS_TOKEN}`)),
     });
     const names = fc.constantFrom(null, new Map([[`${ACCESS_TOKEN}_ide`, ACCESS_TOKEN]]));
 
@@ -248,6 +300,13 @@ describe("a token in the library's input", () => {
           renameClaudeTools,
           restoreClaudeToolNames,
           restoreClaudeToolNameInChunk,
+          hasClaudeBillingHeader,
+          withoutClaudeBillingHeader,
+          (request) => withClaudeBillingHeader(request, "99.1.234", "cli"),
+          (request) => {
+            const [billing] = signClaudeRequest(request, "99.1.234", "cli").system;
+            expect(billing.text).not.toContain(ACCESS_TOKEN);
+          },
         ]) {
           try {
             call(input, originalNames);

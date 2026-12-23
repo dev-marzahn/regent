@@ -1,18 +1,19 @@
 import { createHash, randomBytes, randomUUID } from "crypto";
-import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import {
-  ensureBillingHeader,
-  findBillingText,
-  generateBillingHeader,
-  isOfficialAnthropicBase,
-  signClaudeBody,
-  stripBillingHeader,
-} from "./claudeFingerprint.js";
+  hasClaudeBillingHeader,
+  signClaudeRequest,
+  withClaudeBillingHeader,
+  withoutClaudeBillingHeader,
+} from "@regent/providers";
+import { getCapabilitiesForModel } from "../providers/capabilities.js";
+import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
+import { getClaudeCliVersion } from "./claudeCliVersion.js";
 import {
   UUID_PATTERN,
   deriveUuid,
   ensureClaudeIdentityPrompt,
   isClaudeOAuthToken,
+  isOfficialAnthropicBase,
   rebuildClaudeUserId,
 } from "./claudeIdentity.js";
 
@@ -63,13 +64,13 @@ export function finalizeClaudeRequest(body, provider, configFormat, credentials)
 
   const baseUrl = credentials?.runtimeTransport?.baseUrl || credentials?.providerSpecificData?.baseUrl || "";
   const officialAnthropic = provider === "claude" || isOfficialAnthropicBase(baseUrl);
-  if (!officialAnthropic) return stripBillingHeader(body);
+  if (!officialAnthropic) return withoutClaudeBillingHeader(body);
 
   body = sanitizeClaudeRequestParams(body, provider);
   if (!isClaudeOAuthToken(credentials)) return body;
 
-  const withIdentity = rebuildClaudeUserId(ensureClaudeIdentityPrompt(stripBillingHeader(body)), credentials);
-  return signClaudeBody(ensureBillingHeader(withIdentity));
+  const withIdentity = rebuildClaudeUserId(ensureClaudeIdentityPrompt(withoutClaudeBillingHeader(body)), credentials);
+  return signClaudeRequest(withIdentity, getClaudeCliVersion(), CLAUDE_CODE_ENTRYPOINT);
 }
 
 function toSessionUuid(sessionId) {
@@ -101,16 +102,9 @@ export function applyCloaking(body, apiKey, sessionId) {
   if (!apiKey || !apiKey.includes("sk-ant-oat")) return body;
 
   const result = { ...body };
-  const billingBlock = { type: "text", text: generateBillingHeader(body) };
-
-  if (!findBillingText(result)) {
-    if (Array.isArray(result.system)) {
-      result.system = [billingBlock, ...result.system];
-    } else if (typeof result.system === "string") {
-      result.system = [billingBlock, { type: "text", text: result.system }];
-    } else {
-      result.system = [billingBlock];
-    }
+  if (!hasClaudeBillingHeader(body)) {
+    const { system, messages } = body;
+    result.system = withClaudeBillingHeader({ system, messages }, getClaudeCliVersion(), CLAUDE_CODE_ENTRYPOINT).system;
   }
 
   const existingUserId = result.metadata?.user_id;
