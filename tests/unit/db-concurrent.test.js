@@ -147,8 +147,7 @@ describe("DB Concurrency — atomic safety", () => {
       promises.push(db.addCustomModel({ providerAlias: "racep", id: "racemodel", type: "llm", name: "r" }));
     }
     const results = await Promise.all(promises);
-    const trueCount = results.filter((r) => r === true).length;
-    expect(trueCount).toBe(1); // exactly one wins
+    expect(results.filter(({ added }) => added)).toHaveLength(1);
     const all = await db.getCustomModels();
     expect(all.filter((m) => m.providerAlias === "racep" && m.id === "racemodel").length).toBe(1);
   });

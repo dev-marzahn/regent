@@ -73,6 +73,7 @@ export const TTS_PROVIDER_CONFIG = {
   },
   "xai": {
     hasModelSelector: true,
+    sendsNoModel: true,
     hasBrowseButton: false,
     hasVoiceIdInput: true,
     voiceSource: "config",
@@ -112,6 +113,12 @@ export const TTS_PROVIDER_CONFIG = {
     hasVoiceIdInput: true,
     voiceSource: "config",
   },
+  "fish-audio": {
+    hasModelSelector: true,
+    hasBrowseButton: false,
+    hasVoiceIdInput: true,
+    voiceSource: "config",
+  },
   "playht": {
     hasModelSelector: true,
     hasBrowseButton: false,
@@ -120,12 +127,14 @@ export const TTS_PROVIDER_CONFIG = {
   },
   "coqui": {
     hasModelSelector: true,
+    sendsNoModel: true,
     hasBrowseButton: false,
     hasVoiceIdInput: true,
     voiceSource: "config",
   },
   "tortoise": {
     hasModelSelector: true,
+    sendsNoModel: true,
     hasBrowseButton: false,
     hasVoiceIdInput: true,
     voiceSource: "config",

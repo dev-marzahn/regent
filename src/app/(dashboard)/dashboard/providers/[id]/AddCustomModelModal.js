@@ -4,14 +4,20 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Select, Toggle } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
+import { ResultNote } from "@/ui";
 import { CAPACITY_META, STT_TRANSPORT_META, STT_TRANSPORTS } from "@/shared/constants/models";
+import { takesSpeechModels } from "./speechModels";
 
 const defaultCaps = () => Object.fromEntries(Object.keys(CAPACITY_META).map((key) => [key, false]));
 
 const MODEL_TYPES = [
-  { value: "llm", label: "Chat / LLM" },
-  { value: "stt", label: "Speech to text (STT)" },
+  { value: "llm", label: "Chat / LLM", hint: "Chat models appear in this provider's Available Models." },
+  { value: "stt", label: "Speech to text (STT)", hint: "Audio transcription models use /v1/audio/transcriptions." },
+  { value: "tts", label: "Text to speech (TTS)", hint: "Speech models are listed on this provider's Speech page in Media Providers." },
 ];
+
+const CHAT_PLACEHOLDERS = { id: "claude-opus-4.6", name: "e.g. Claude Opus 4.6" };
+const SPEECH_PLACEHOLDERS = { id: "gpt-4o-mini-tts", name: "e.g. GPT-4o Mini TTS" };
 
 // `model` (a stored custom model record) switches the dialog to edit mode: the id
 // and type are the record's key so they stay locked; name/caps/transport are editable.
@@ -25,10 +31,14 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   // The type is explicit: a chat model with Vision/Reasoning on must not turn into STT.
   const [pickedType, setModelType] = useState(() => (model ? model.kind || model.type || "llm" : "llm"));
   const modelType = mediaKind || pickedType;
+  const isSpeech = modelType === "tts";
+  const placeholders = isSpeech ? SPEECH_PLACEHOLDERS : CHAT_PLACEHOLDERS;
+  const modelTypes = MODEL_TYPES.filter((type) => type.value !== "tts" || takesSpeechModels(providerId));
   const [caps, setCaps] = useState(() => ({ ...defaultCaps(), ...(model?.caps || {}) }));
   const [testStatus, setTestStatus] = useState(null); // null | "testing" | "ok" | "error"
   const [testError, setTestError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveFailure, setSaveFailure] = useState(null);
   // Realtime dispatch marker for the transport select; "" = provider default REST.
   const [transport, setTransport] = useState(() => model?.transport || "");
 
@@ -66,9 +76,12 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     const cleanId = stripAlias(modelId.trim());
     if (!cleanId || saving) return;
     setSaving(true);
+    setSaveFailure(null);
     try {
       // Caps belong to chat models; a transport only to STT records (null = provider default).
       await onSave(cleanId, modelType, modelType === "llm" ? caps : undefined, modelType === "stt" ? transport : null, name.trim());
+    } catch {
+      setSaveFailure({ tone: "danger", text: `Couldn't ${isEdit ? "save" : "add"} the model. Try again.` });
     } finally {
       setSaving(false);
     }
@@ -85,23 +98,22 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           <Select
             label="Model type"
             value={modelType}
-            options={MODEL_TYPES}
+            options={modelTypes}
             onChange={(e) => {
               setModelType(e.target.value);
               setCaps(defaultCaps());
               setTransport("");
               setTestStatus(null);
               setTestError("");
+              setSaveFailure(null);
             }}
             disabled={isEdit || saving || testStatus === "testing"}
-            hint={modelType === "llm"
-              ? "Chat models appear in this provider's Available Models."
-              : "Audio transcription models use /v1/audio/transcriptions."}
+            hint={modelTypes.find((type) => type.value === modelType)?.hint}
           />
         )}
         <div>
           <label htmlFor="custom-model-id" className="text-sm font-medium mb-1.5 block">Model ID</label>
-          <div className="flex gap-2">
+          <div className={`flex gap-2 ${isSpeech ? "max-md:flex-col" : ""}`}>
             <div className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-background focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
               <span className="shrink-0 select-none border-r border-border px-2.5 py-2 font-mono text-sm text-text-muted" title="Provider prefix, added automatically">
                 {providerDisplayAlias}/
@@ -110,11 +122,11 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
                 id="custom-model-id"
                 type="text"
                 value={modelId}
-                onChange={(e) => { setModelId(e.target.value); setTestStatus(null); setTestError(""); }}
+                onChange={(e) => { setModelId(e.target.value); setTestStatus(null); setTestError(""); setSaveFailure(null); }}
                 onBlur={() => setModelId((v) => stripAlias(v.trim()))}
                 onKeyDown={handleKeyDown}
-                placeholder="claude-opus-4.6"
-                className="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-sm focus:outline-none"
+                placeholder={placeholders.id}
+                className="min-w-0 flex-1 bg-transparent max-md:min-h-10 px-2.5 py-2 font-mono text-sm focus:outline-none"
                 readOnly={isEdit}
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -135,6 +147,9 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             Call it as <code className="font-mono bg-sidebar px-1 rounded">{providerDisplayAlias}/{stripAlias(modelId.trim()) || "model-id"}</code>
             {" · "}sent upstream as <code className="font-mono bg-sidebar px-1 rounded">{stripAlias(modelId.trim()) || "model-id"}</code>
           </p>
+          {isSpeech && (
+            <p className="text-xs text-text-muted mt-1">Test asks the provider to speak one word, which can cost a little.</p>
+          )}
         </div>
 
         <div>
@@ -145,9 +160,9 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             id="custom-model-name"
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { setName(e.target.value); setSaveFailure(null); }}
             maxLength={120}
-            placeholder="e.g. Claude Opus 4.6"
+            placeholder={placeholders.name}
             className="w-full min-w-0 px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
           />
           <p className="text-xs text-text-muted mt-1">Shown in model pickers and as the name in /v1/models.</p>
@@ -197,6 +212,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             <span>{testError || "Model not reachable"}</span>
           </div>
         )}
+
+        <ResultNote result={saveFailure} />
 
         <div className="flex gap-2 pt-1">
           <Button onClick={onClose} variant="ghost" size="sm" className="min-w-0 flex-1">Cancel</Button>

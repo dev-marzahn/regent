@@ -3,11 +3,49 @@ import { Buffer } from "node:buffer";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
 
-// Convert upstream Response (binary audio) to { base64, format }
+const ENOUGH_BYTES_TO_TELL_AUDIO = 512;
+const CONTROL_CHARACTER = /(?![\t\n\f\r])\p{Cc}/u;
+
+function isText(bytes) {
+  try {
+    return !CONTROL_CHARACTER.test(new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true }));
+  } catch {
+    return false;
+  }
+}
+
+export async function holdsAudio(res) {
+  const reader = res.clone().body?.getReader();
+  if (!reader) return false;
+  let start = Buffer.alloc(0);
+  try {
+    while (start.length < ENOUGH_BYTES_TO_TELL_AUDIO) {
+      const { value, done } = await reader.read();
+      if (done) return false;
+      start = Buffer.concat([start, value]);
+      if (!isText(start)) return true;
+    }
+    return false;
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+export async function requireAudio(res) {
+  if (await holdsAudio(res)) return;
+  const reason = providerMessageIn(await res.text());
+  throw new Error(`Provider returned no audio${reason ? `: ${reason}` : ""}`);
+}
+
+export async function readAudioAsBase64(res, { minBytes = 1 } = {}) {
+  await requireAudio(res);
+  const audio = Buffer.from(await res.arrayBuffer());
+  if (audio.length < minBytes) throw new Error("Upstream returned empty audio");
+  return audio.toString("base64");
+}
+
 export async function responseToBase64(res, defaultFormat = "mp3") {
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength < 100) throw new Error("Upstream returned empty audio");
-  return { base64: Buffer.from(buf).toString("base64"), format: audioFormatOf(res, defaultFormat) };
+  return { base64: await readAudioAsBase64(res, { minBytes: 100 }), format: audioFormatOf(res, defaultFormat) };
 }
 
 export function audioFormatOf(res, defaultFormat) {
@@ -19,14 +57,23 @@ export function audioFormatOf(res, defaultFormat) {
   return defaultFormat;
 }
 
+const WEB_PAGE = /^\s*</;
+
+function providerMessageIn(text) {
+  if (WEB_PAGE.test(text)) return "";
+  try {
+    const { error, message, detail, base_resp: minimax } = JSON.parse(text);
+    const candidates = [error?.message, message, detail?.message, minimax?.status_msg, error, detail];
+    return candidates.find((candidate) => candidate && typeof candidate === "string") ?? text;
+  } catch {
+    return text.trim();
+  }
+}
+
 export async function throwUpstreamError(res) {
   const text = await res.text().catch(() => "");
-  let msg = `Upstream error (${res.status})`;
-  try {
-    const parsed = JSON.parse(text);
-    msg = parsed?.error?.message || parsed?.message || parsed?.detail?.message || (typeof parsed?.detail === "string" ? parsed.detail : null) || text || msg;
-  } catch { msg = text || msg; }
-  throw new Error(msg);
+  const message = providerMessageIn(text) || `Upstream error (${res.status})`;
+  throw Object.assign(new Error(message), { status: res.status });
 }
 
 export function matchLongestKnownModel(model, knownModels) {

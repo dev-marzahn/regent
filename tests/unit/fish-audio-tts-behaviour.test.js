@@ -6,12 +6,7 @@ import { FORMAT_HANDLERS } from "../../open-sse/handlers/ttsProviders/genericFor
 const AUDIO = new Uint8Array(256).fill(7);
 
 function okResponse() {
-  return {
-    ok: true,
-    status: 200,
-    headers: new Headers({ "content-type": "audio/mpeg" }),
-    arrayBuffer: async () => AUDIO.buffer,
-  };
+  return new Response(AUDIO, { headers: { "content-type": "audio/mpeg" } });
 }
 
 describe("Fish Audio TTS dispatch and request shaping", () => {

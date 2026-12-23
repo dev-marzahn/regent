@@ -8,6 +8,7 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { unwrapClineEnvelope } from "open-sse/shared/clineEnvelope.js";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
 import { CLI_TOKEN_HEADER, getCliToken } from "@/lib/auth/cliToken";
+import { pingSpeechModel } from "./pingSpeech.js";
 
 function createSilentWavFile() {
   const sampleRate = 16000;
@@ -147,6 +148,8 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
     }
     return { ok: true, latencyMs, error: null, status: res.status };
   }
+
+  if (kind === "tts") return pingSpeechModel(model, baseUrl, headers);
 
   if (kind === "systemone") {
     const slashIdx = typeof model === "string" ? model.indexOf("/") : -1;

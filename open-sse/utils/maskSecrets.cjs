@@ -155,6 +155,9 @@ function knownSecrets(...sources) {
   const add = (v) => {
     if (typeof v === "string" && v.length >= 8) out.add(v);
   };
+  const addPartsOfCompoundKey = (apiKey) => {
+    if (typeof apiKey === "string") apiKey.split(":").forEach(add);
+  };
   for (const s of sources) {
     if (!s) continue;
     if (typeof s === "string") add(s);
@@ -162,6 +165,7 @@ function knownSecrets(...sources) {
       // Credentials are stored encrypted (src/lib/credentials/fields.js) and decrypted in
       // memory: redact them by value too, including those in providerSpecificData.
       for (const f of SECRET_VALUE_FIELDS) add(s[f]);
+      addPartsOfCompoundKey(s.apiKey);
       const psd = s.providerSpecificData;
       if (psd && typeof psd === "object") for (const f of SECRET_VALUE_FIELDS) add(psd[f]);
     }

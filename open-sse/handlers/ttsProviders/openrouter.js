@@ -1,6 +1,6 @@
 import { TTS_MODELS_CONFIG } from "../../config/ttsModels.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
-import { parseModelVoice, responseToBase64 } from "./_base.js";
+import { parseModelVoice, requireAudio, responseToBase64, throwUpstreamError } from "./_base.js";
 
 const { baseUrl, defaultModel, headers } = PROVIDER_MEDIA.openrouter.ttsConfig;
 const { voices } = TTS_MODELS_CONFIG.openrouter;
@@ -24,12 +24,10 @@ export default {
       body: JSON.stringify({ model: modelId, input: text, voice, response_format: audioFormat }),
     });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `OpenRouter TTS failed: ${res.status}`);
-    }
+    if (!res.ok) await throwUpstreamError(res);
 
     if (asJson) return responseToBase64(res, audioFormat);
+    await requireAudio(res);
 
     return {
       success: true,
