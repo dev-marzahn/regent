@@ -4,12 +4,12 @@
  * URL. The workbench is a client component, so the source text is checked.
  */
 import { describe, it, expect } from "vite-plus/test";
-import fs from "fs";
-import path from "path";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
-const src = fs.readFileSync(
-  path.resolve(import.meta.dirname, "../../src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx"),
-  "utf-8",
+const src = sourceOf(
+  import.meta.glob("../../src/app/*/dashboard/quota/workbench/QuotaWorkbench.tsx", {
+    query: "?raw",
+  }),
 );
 
 describe("Quota workbench — URL selection sync (#4217)", () => {

@@ -1,19 +1,10 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  globSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
-
-const TESTS = resolve(import.meta.dirname, "..");
+import { sourceFiles } from "./helpers/sourceFiles.js";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -63,15 +54,11 @@ describe("the isolated git environment", () => {
   });
 
   it("is set up by every test file that creates a repo", () => {
-    const repoCreators = globSync("**/*.test.js", {
-      cwd: TESTS,
-      exclude: ["**/node_modules/**", relative(TESTS, import.meta.filename)],
-    })
-      .map((file) => ({ file, source: readFileSync(join(TESTS, file), "utf8") }))
-      .filter(({ source }) => createsRepo(source));
+    const otherTests = sourceFiles(import.meta.glob("../**/*.test.js", { query: "?raw" }));
+    const repoCreators = otherTests.filter(({ source }) => createsRepo(source));
     const notIsolated = repoCreators.filter(({ source }) => !/^isolateGitEnv\(\);$/m.test(source));
 
-    expect(repoCreators.map(({ file }) => file)).toContain("unit/release.test.js");
+    expect(repoCreators.map(({ file }) => basename(file))).toContain("release.test.js");
     expect(notIsolated.map(({ file }) => file)).toEqual([]);
   });
 });

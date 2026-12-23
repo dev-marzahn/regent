@@ -49,7 +49,7 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 ### 4. Tests and CI
 - On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
 - Commit, then run the local check: `bun run check:changed origin/master`. It runs the typecheck, Oxlint on changed files, the design lint, the fast tests the change reaches through imports, the 80% coverage rule on changed lines and the [slow-test limit](tests/README.md#slow-tests). A change the import graph can't follow, such as `bun.lock`, `kotlin/` or a deleted file (other than a `*.test.js` or `*.md`), runs every fast test.
-- Require PR CI (`Typecheck, lint, test`) to pass on the branch. It also runs for the merge queue, without the 80% rule. The local check leaves it the Kotlin tests, the design token check, the production build, the fast tests the change doesn't reach and the overall coverage ratchet. A test that reads a changed file from disk without importing it may fail only there. To run a gate by itself:
+- Require PR CI (`Typecheck, lint, test`) to pass on the branch. It also runs for the merge queue, without the 80% rule. The local check leaves it the Kotlin tests, the design token check, the production build, the fast tests the change doesn't reach and the overall coverage ratchet. A test that reads a changed file from disk without importing or [declaring](tests/README.md#writing-a-test) it may fail only there. A pass can include failed tests: read each one in the job summary against the [flaky-test rule](tests/README.md#flaky-tests). To run a gate by itself:
   ```bash
   (cd kotlin && ./gradlew allTests)                 # Kotlin library tests
   bun run typecheck
@@ -65,9 +65,9 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 - Check heavy tests against the [tagging rule](CLAUDE.md#ci-tiers-and-test-tagging).
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
 - A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
-- Baselines (`known-fails.txt`, `design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer known fails and violations, higher coverage.
+- Baselines (`design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer violations, higher coverage.
 - New behaviour has tests that would fail without the change (spot-check by reverting a line). Security properties get explicit tests.
-- No new entries in `tests/__baseline__/known-fails.txt` (or any other baseline) without a reason in the PR.
+- No new entries in any baseline without a reason in the PR.
 - Migrations: numbered after master's latest, apply on an empty DB and on an existing one; the PR's Merge Danger says it's hard to undo.
 
 ### 5. The PR itself

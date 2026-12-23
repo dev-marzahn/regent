@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { createElement as h, act } from "react";
 import { createRoot } from "react-dom/client";
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 const { prefersReducedMotion, readMotionMs, readSpringEasing } = await import("@/ui/live/motion");
 const { ListRow } = await import("@/ui/ListRow");
@@ -15,8 +14,7 @@ const { CopyButton } = await import("@/ui/CopyButton");
 const { FrameSlotsProvider, useFrameSlots } = await import("@/ui/frame/slots");
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-const GLOBALS_CSS = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
+const GLOBALS_CSS = sourceOf(import.meta.glob("../../src/app/globals.css", { query: "?raw" }));
 
 let container;
 let root;

@@ -1,3 +1,4 @@
 # Known UI smoke findings (scripts/ui-smoke.mjs). Format: check | viewport | route | detail
 # `*` matches any field; a trailing ` @dev` or ` @prod` limits a line to that server mode. Every entry is a real bug to fix: delete the line when it is.
-# Regenerate with `node scripts/ui-smoke.mjs --update-baseline` only to accept current findings.
+# The route of a state from states.json is `state:<name>`.
+# Regenerate with `node scripts/ui-smoke.mjs --update-baseline` only to accept current findings. It needs a full run.

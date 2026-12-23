@@ -4,9 +4,8 @@
 // pops over the bottom sheet. matchMedia is mocked per case.
 import { createElement as h, act } from "react";
 import { createRoot } from "react-dom/client";
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { sourceFiles } from "./helpers/sourceFiles.js";
 
 const { Dialog, ConfirmDialog, fieldAutofocus } = await import("@/ui/Dialog");
 const { BudgetDialog } = await import("@/ui/budget/Budget");
@@ -105,17 +104,17 @@ describe("Dialog initial focus", () => {
 
 describe("no dialog bypasses the rule with autoFocus", () => {
   it("dashboard pages and src/ui use data-autofocus, not the autoFocus prop", () => {
-    const roots = ["src/ui", "src/app/(dashboard)", "src/shared/components"];
-    const hits = [];
-    const walk = (dir) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (/\.(jsx?|tsx?)$/.test(e.name) && /\sautoFocus(?=[\s=/>])/.test(fs.readFileSync(p, "utf8")))
-          hits.push(p);
-      }
-    };
-    for (const r of roots) walk(path.resolve(import.meta.dirname, "../..", r));
-    expect(hits).toEqual([]);
+    const files = sourceFiles(
+      import.meta.glob(
+        [
+          "../../src/ui/**/*.{js,jsx,ts,tsx}",
+          "../../src/app/\\(dashboard\\)/**/*.{js,jsx,ts,tsx}",
+          "../../src/shared/components/**/*.{js,jsx,ts,tsx}",
+        ],
+        { query: "?raw" },
+      ),
+    );
+    const hits = files.filter(({ source }) => /\sautoFocus(?=[\s=/>])/.test(source));
+    expect(hits.map(({ file }) => file)).toEqual([]);
   });
 });

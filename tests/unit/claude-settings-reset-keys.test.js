@@ -1,17 +1,15 @@
 import { describe, it, expect } from "vite-plus/test";
-import fs from "fs";
-import path from "path";
 import claudeEnv from "../../cli/src/cli/utils/claudeEnv.js";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 const { REGENT_ENV_KEYS } = claudeEnv;
-
-const read = (rel) => fs.readFileSync(path.join(import.meta.dirname, "../..", rel), "utf-8");
 
 describe("Claude Code reset", () => {
   it("recognises every env key the connect panel or tool catalog can write", () => {
     const sources =
-      read("src/app/(dashboard)/dashboard/cli-tools/connect/specs.ts") +
-      read("src/shared/constants/cliTools.js");
+      sourceOf(
+        import.meta.glob("../../src/app/*/dashboard/cli-tools/connect/specs.ts", { query: "?raw" }),
+      ) + sourceOf(import.meta.glob("../../src/shared/constants/cliTools.js", { query: "?raw" }));
     const written = new Set(
       sources.match(/\b(?:ANTHROPIC_[A-Z_]+|CLAUDE_CODE_AUTO_COMPACT_WINDOW|API_TIMEOUT_MS)\b/g),
     );
