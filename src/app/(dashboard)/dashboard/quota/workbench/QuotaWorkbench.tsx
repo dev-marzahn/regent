@@ -35,9 +35,18 @@ import {
   WorkbenchOverviewRow,
   useListKeyboard,
 } from "@/ui";
-import { STATUS_ORDER } from "@/ui/status";
+import { STATUS_ORDER, type Status } from "@/ui/status";
 import { cn } from "@/ui/cn";
-import { AccountActions, AccountStatus, WindowBar, statusWord, type Actions } from "./parts";
+import {
+  AccountActions,
+  AccountStatus,
+  CapacitySkeleton,
+  LIMITS_NOT_READ,
+  ListFailedNote,
+  WindowBar,
+  statusWord,
+  type Actions,
+} from "./parts";
 import { ResetTimeline, type Span } from "./ResetTimeline";
 import { LEGACY_LAST_VIEW_KEY, SPAN_TO_RANGE, quotaViewFromParams, type Sel } from "./viewState";
 import {
@@ -46,6 +55,7 @@ import {
   barTone,
   pctText,
   providerName,
+  someRoutingUnread,
   sortAccounts,
   untilText,
   useNow,
@@ -58,7 +68,8 @@ type Scope = "all" | "low" | "off";
 interface Group {
   provider: string;
   accounts: QuotaAccount[];
-  status: QuotaAccount["status"];
+  status: Status;
+  sortStatus: Status;
 }
 
 function groupsOf(accounts: QuotaAccount[]): Group[] {
@@ -67,15 +78,16 @@ function groupsOf(accounts: QuotaAccount[]): Group[] {
   return [...by.entries()]
     .map(([provider, list]) => {
       const live = list.filter((a) => a.isActive);
-      const status = (live.length ? live : list).reduce<QuotaAccount["status"]>(
+      const counted = live.length ? live : list;
+      const status = counted.reduce<Status>(
         (s, a) => (STATUS_ORDER[a.status] < STATUS_ORDER[s] ? a.status : s),
         "none",
       );
-      return { provider, accounts: list, status };
+      return { provider, accounts: list, status, sortStatus: counted[0].sortStatus };
     })
     .sort(
       (x, y) =>
-        STATUS_ORDER[x.status] - STATUS_ORDER[y.status] ||
+        STATUS_ORDER[x.sortStatus] - STATUS_ORDER[y.sortStatus] ||
         providerName(x.provider).localeCompare(providerName(y.provider)),
     );
 }
@@ -84,11 +96,17 @@ export function QuotaWorkbench({
   accounts,
   actions,
   onRefreshAll,
+  listFailed,
+  listing,
+  onRetryList,
   loading = false,
 }: {
   accounts: QuotaAccount[];
   actions: Actions;
   onRefreshAll: () => Promise<void>;
+  listFailed: boolean;
+  listing: boolean;
+  onRetryList: () => void;
   /** No account list yet: keep the real frame, shimmer only where data goes. */
   loading?: boolean;
 }) {
@@ -164,6 +182,7 @@ export function QuotaWorkbench({
     rowId({ kind: "provider", id: g.provider }),
     ...g.accounts.map((a) => rowId({ kind: "account", id: a.id })),
   ]);
+  const listFailedNote = { open: listFailed, retrying: listing, onRetry: onRetryList };
   const listLoading = loading && !groups.length;
   const selRow = sel ? rowId(sel) : null;
   const pickRow = (id: string | null) =>
@@ -187,7 +206,7 @@ export function QuotaWorkbench({
           ["esc", "overview"],
         ]}
         header={
-          <>
+          <div className="flex flex-col gap-(--space-8)">
             <SearchInput
               ref={searchRef}
               placeholder="Search accounts or providers"
@@ -205,7 +224,8 @@ export function QuotaWorkbench({
                 { value: "off", label: "Turned off" },
               ]}
             />
-          </>
+            <ListFailedNote {...listFailedNote} className="md:hidden" />
+          </div>
         }
       >
         <WorkbenchOverviewRow
@@ -217,6 +237,8 @@ export function QuotaWorkbench({
           <ListSkeleton />
         ) : !groups.length && query ? (
           <NoMatches query={query} />
+        ) : !groups.length && scope === "low" && someRoutingUnread(accounts) ? (
+          <ListMessage>{LIMITS_NOT_READ}</ListMessage>
         ) : !groups.length ? (
           <ListMessage>
             No accounts are {scope === "low" ? "running low" : "turned off"}.
@@ -275,9 +297,11 @@ export function QuotaWorkbench({
         }
       >
         <div className="mx-auto max-w-4xl space-y-8 px-4 py-6 md:space-y-10 md:px-8 md:py-8">
+          <ListFailedNote {...listFailedNote} />
           {selAccount ? (
             <AccountDetail
               a={selAccount}
+              listFailed={listFailed}
               siblings={accounts.filter(
                 (x) => x.provider === selAccount.provider && x.id !== selAccount.id,
               )}
@@ -290,6 +314,7 @@ export function QuotaWorkbench({
           ) : selProvider && allGroups.some((g) => g.provider === selProvider) ? (
             <ProviderDetail
               group={allGroups.find((g) => g.provider === selProvider)!}
+              listFailed={listFailed}
               now={now}
               span={span}
               setSpan={setSpan}
@@ -333,9 +358,8 @@ export function QuotaWorkbench({
                 onHover={setHover}
                 onPick={(id) => setSel({ kind: "account", id })}
                 title="Coming back"
-                loading={
-                  loading || accounts.some((a) => a.isActive && a.loading && !a.windows.length)
-                }
+                listFailed={listFailed}
+                loading={loading}
               />
               <section className="space-y-3">
                 <div>
@@ -351,6 +375,7 @@ export function QuotaWorkbench({
                     <CapacityCard
                       key={g.provider}
                       group={g}
+                      listFailed={listFailed}
                       now={now}
                       onOpen={() => setSel({ kind: "provider", id: g.provider })}
                       hover={hover}
@@ -446,6 +471,8 @@ function AccountRow({
               </span>
             ))}
           </span>
+        ) : a.unread ? (
+          LIMITS_NOT_READ
         ) : (
           "No limits reported"
         )
@@ -464,33 +491,27 @@ const shortName = (n: string) =>
 /** Per-provider capacity: one bar per window type, one segment per active account. */
 function Capacity({
   group,
+  listFailed,
   now,
   hover,
   setHover,
   onPick,
 }: {
   group: Group;
+  listFailed: boolean;
   now: number;
   hover?: string | null;
   setHover?: (id: string | null) => void;
   onPick?: (id: string) => void;
 }) {
-  const live = group.accounts.filter((a) => a.isActive && !a.error);
-  const kinds = useMemo(() => {
-    const m = new Map<
-      string,
-      { label: string; cells: { a: QuotaAccount; w: QuotaAccount["windows"][number] }[] }
-    >();
-    for (const a of live)
-      for (const w of a.windows) {
-        const k = windowLabel(w.name);
-        if (!m.has(k)) m.set(k, { label: k, cells: [] });
-        m.get(k)!.cells.push({ a, w });
-      }
-    return [...m.values()];
-  }, [live]);
-  if (!kinds.length && live.some((a) => a.loading))
-    // Same markup as one real capacity row, so the card keeps its height.
+  const routing = group.accounts.filter((a) => a.isActive);
+  const live = routing.filter((a) => !a.error);
+  const cells = live.flatMap((a) => a.windows.map((w) => ({ a, w, label: windowLabel(w.name) })));
+  const kinds = [...new Set(cells.map((c) => c.label))].map((label) => ({
+    label,
+    cells: cells.filter((c) => c.label === label),
+  }));
+  if (!kinds.length && (listFailed || live.length) && routing.some((a) => a.loading))
     return (
       <div className="space-y-3" aria-hidden>
         <div className="space-y-1">
@@ -504,6 +525,8 @@ function Capacity({
     );
   if (!live.length)
     return <p className="text-xs text-text-muted">No active accounts with readable quota.</p>;
+  if (!kinds.length && someRoutingUnread(live))
+    return <p className="text-xs text-text-muted">{LIMITS_NOT_READ}</p>;
   return (
     <div className="space-y-3">
       {kinds.map((k) => {
@@ -571,12 +594,14 @@ function Capacity({
 
 function CapacityCard({
   group,
+  listFailed,
   now,
   onOpen,
   hover,
   setHover,
 }: {
   group: Group;
+  listFailed: boolean;
   now: number;
   onOpen: () => void;
   hover: string | null;
@@ -596,13 +621,21 @@ function CapacityCard({
           <Icon name="chevron_right" size={18} className="text-text-subtle" />
         </span>
       </button>
-      <Capacity group={group} now={now} hover={hover} setHover={setHover} onPick={() => onOpen()} />
+      <Capacity
+        group={group}
+        listFailed={listFailed}
+        now={now}
+        hover={hover}
+        setHover={setHover}
+        onPick={onOpen}
+      />
     </Panel>
   );
 }
 
 function ProviderDetail({
   group,
+  listFailed,
   now,
   span,
   setSpan,
@@ -612,6 +645,7 @@ function ProviderDetail({
   actions,
 }: {
   group: Group;
+  listFailed: boolean;
   now: number;
   span: Span;
   setSpan: (s: Span) => void;
@@ -633,7 +667,14 @@ function ProviderDetail({
         </div>
       </div>
       <Panel className="p-5">
-        <Capacity group={group} now={now} hover={hover} setHover={setHover} onPick={onPick} />
+        <Capacity
+          group={group}
+          listFailed={listFailed}
+          now={now}
+          hover={hover}
+          setHover={setHover}
+          onPick={onPick}
+        />
       </Panel>
       <ResetTimeline
         accounts={group.accounts}
@@ -644,6 +685,7 @@ function ProviderDetail({
         onHover={setHover}
         onPick={onPick}
         title="Coming back"
+        listFailed={listFailed}
       />
       <section className="space-y-3">
         <h2 className="font-display text-xl">Accounts</h2>
@@ -690,6 +732,7 @@ function ProviderDetail({
 function AccountDetail({
   a,
   siblings,
+  listFailed,
   now,
   span,
   setSpan,
@@ -698,6 +741,7 @@ function AccountDetail({
 }: {
   a: QuotaAccount;
   siblings: QuotaAccount[];
+  listFailed: boolean;
   now: number;
   span: Span;
   setSpan: (s: Span) => void;
@@ -765,7 +809,9 @@ function AccountDetail({
                 </div>
               ))
             ) : (
-              <p className="text-sm text-text-muted">No limits reported.</p>
+              <p className="text-sm text-text-muted">
+                {a.unread ? LIMITS_NOT_READ : "No limits reported."}
+              </p>
             ))}
         </Panel>
       )}
@@ -784,7 +830,14 @@ function AccountDetail({
           ))}
         </p>
       )}
-      <ResetTimeline accounts={[a]} now={now} span={span} setSpan={setSpan} title="Comes back" />
+      <ResetTimeline
+        accounts={[a]}
+        now={now}
+        span={span}
+        setSpan={setSpan}
+        title="Comes back"
+        listFailed={listFailed}
+      />
       {siblings.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-display text-xl">Other {providerName(a.provider)} accounts</h2>
@@ -931,25 +984,6 @@ function BulkMenu({ accounts, actions }: { accounts: QuotaAccount[]; actions: Ac
         }}
       />
     </>
-  );
-}
-
-function CapacitySkeleton() {
-  return (
-    <Panel className="space-y-4 p-4" aria-hidden>
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-[22px] rounded-md" />
-        <Skeleton className="h-4 w-28" />
-      </div>
-      <div className="space-y-3">
-        {[0, 1].map((i) => (
-          <div key={i} className="space-y-1">
-            <Skeleton className="h-3.5 w-1/2" />
-            <Skeleton className="h-2.5 rounded-[3px]" />
-          </div>
-        ))}
-      </div>
-    </Panel>
   );
 }
 

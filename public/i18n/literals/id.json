@@ -939,6 +939,8 @@
   "Redirect URI": "URI Pengalihan",
   "Ref Image (URL)": "Gambar Referensi (URL)",
   "Refresh": "Segarkan",
+  "Couldn't refresh your limits. Any shown may be out of date.": "Gagal menyegarkan batas Anda. Batas apa pun yang ditampilkan mungkin sudah usang.",
+  "Limits not read yet": "Batas belum dibaca",
   "Refresh All": "Segarkan Semua",
   "Refresh Token": "Token Penyegaran",
   "Refresh all": "Segarkan semua",

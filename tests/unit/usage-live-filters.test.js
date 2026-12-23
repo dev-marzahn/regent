@@ -2,14 +2,13 @@
 import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
 
 const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 const { FrameSlotsProvider } = await import("@/ui/frame/slots");
-const page = () => h(FrameSlotsProvider, null, h(LiveTraffic));
 
 const MODELS = Array.from({ length: 9 }, (_, i) => `model-${i}`);
 const detail = (id, model) => ({
@@ -37,86 +36,130 @@ const routes = (url) => {
   return { details: [detail(`r${page}-${model}`, model)], pagination: { hasNext: page < 2 } };
 };
 
-let container;
-let root;
-let fetchMock;
-
 class FakeEventSource {
   close() {}
 }
 
-beforeEach(() => {
+const TURNS_TO_DRAW = 20;
+
+function createUsagePage() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
-  fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => routes(url) }));
+  const fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => routes(url) }));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("EventSource", FakeEventSource);
-  container = document.createElement("div");
+  const container = document.createElement("div");
   document.body.appendChild(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
+  const root = createRoot(container);
+  let closed = false;
+  let running = Promise.resolve();
 
-const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
-const buttons = () => [...container.querySelectorAll("button")];
-const button = (text) =>
-  buttons().find((b) => !b.hasAttribute("data-req") && b.textContent.includes(text));
-const click = async (el) => {
-  await act(async () => el.click());
-  await settle();
-};
-const breakdownUrls = () =>
-  fetchMock.mock.calls.map(([u]) => u).filter((u) => u.startsWith("/api/usage/breakdown"));
+  const run = (step) => {
+    if (closed) throw new Error("This page's test is over");
+    running = Promise.resolve(act(step));
+    return running;
+  };
+  const settle = async (change = () => {}) => {
+    await run(async () => change());
+    await run(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  };
+  const drawn = async (name, find) => {
+    for (let turn = 0; turn < TURNS_TO_DRAW; turn++) {
+      const element = find();
+      if (element) return element;
+      await settle();
+    }
+    throw new Error(`The page never drew ${name}`);
+  };
+  const button = (text) =>
+    [...container.querySelectorAll("button")].find(
+      (b) => !b.hasAttribute("data-req") && b.textContent.includes(text),
+    );
+
+  const requestedUrls = () => fetchMock.mock.calls.map(([url]) => url);
+
+  return {
+    container,
+    fetchMock,
+    button,
+    settle,
+    requestedUrls,
+    lastBreakdownUrl: () =>
+      requestedUrls().findLast((url) => url.startsWith("/api/usage/breakdown")),
+    async open() {
+      await settle(() => root.render(h(FrameSlotsProvider, null, h(LiveTraffic))));
+      await drawn("its heading", () => container.querySelector("h1"));
+    },
+    async click(text) {
+      const target = await drawn(`the button "${text}"`, () => button(text));
+      await settle(() => target.click());
+    },
+    async close() {
+      closed = true;
+      await Promise.allSettled([running]);
+      await act(async () => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    },
+  };
+}
+
+async function drawOnceOutsideTheTimeLimits() {
+  const page = createUsagePage();
+  await page.open();
+  await page.close();
+}
+await drawOnceOutsideTheTimeLimits();
+
+beforeEach((context) => {
+  const page = createUsagePage();
+  context.page = page;
+  return () => page.close();
+});
 
 describe("Usage page filters", () => {
-  it("filters by a model picked from By model, and clears it from its chip", async () => {
-    await act(async () => root.render(page()));
-    await settle();
-    expect(button("model-8")).toBeUndefined();
-    await click(button("All 9 models"));
-    expect(button("model-8")).toBeDefined();
+  it("filters by a model picked from By model, and clears it from its chip", async ({ page }) => {
+    await page.open();
+    expect(page.button("model-8")).toBeUndefined();
+    await page.click("All 9 models");
+    expect(page.button("model-8")).toBeDefined();
 
-    await click(button("model-3"));
-    expect(breakdownUrls().at(-1)).toContain("model=model-3");
-    expect(container.textContent).toContain("Requests to model-3");
-    expect(button("Model")?.title).toBe("Stop filtering by model");
+    await page.click("model-3");
+    expect(page.lastBreakdownUrl()).toContain("model=model-3");
+    expect(page.container.textContent).toContain("Requests to model-3");
+    expect(page.button("Model")?.title).toBe("Stop filtering by model");
 
-    await click(button("Model"));
-    expect(breakdownUrls().at(-1)).not.toContain("model=");
-    expect(container.textContent).not.toContain("Requests to");
+    await page.click("Model");
+    expect(page.lastBreakdownUrl()).not.toContain("model=");
+    expect(page.container.textContent).not.toContain("Requests to");
   });
 
-  it("combines a model and a key filter, and clears both at once", async () => {
-    await act(async () => root.render(page()));
-    await settle();
-    await click(button("model-1"));
-    await click(button("Acme"));
-    expect(breakdownUrls().at(-1)).toContain("key=id%3Ak1");
-    expect(container.textContent).toContain("isn't narrowed by key");
+  it("combines a model and a key filter, and clears both at once", async ({ page }) => {
+    await page.open();
+    await page.click("model-1");
+    await page.click("Acme");
+    expect(page.lastBreakdownUrl()).toContain("key=id%3Ak1");
+    expect(page.container.textContent).toContain("isn't narrowed by key");
 
-    await click(button("Clear all"));
-    expect(breakdownUrls().at(-1)).not.toMatch(/model=|key=/);
+    await page.click("Clear all");
+    expect(page.lastBreakdownUrl()).not.toMatch(/model=|key=/);
   });
 
-  it("follows a new filter while the feed is paused", async () => {
-    await act(async () => root.render(page()));
-    await settle();
-    await click(button("Pause"));
-    expect(button("Pause")).toBeUndefined();
-    await click(button("model-4"));
-    expect(container.querySelector('[data-req="r1-model-4"]')).not.toBeNull();
-    expect(container.querySelector('[data-req="r1-model-0"]')).toBeNull();
-    expect(button("Pause")).toBeDefined();
+  it("follows a new filter while the feed is paused", async ({ page }) => {
+    await page.open();
+    await page.click("Pause");
+    expect(page.button("Pause")).toBeUndefined();
+    await page.click("model-4");
+    expect(page.container.querySelector('[data-req="r1-model-4"]')).not.toBeNull();
+    expect(page.container.querySelector('[data-req="r1-model-0"]')).toBeNull();
+    expect(page.button("Pause")).toBeDefined();
   });
 
-  it("ignores a slow answer for a filter that has since changed", async () => {
-    await act(async () => root.render(page()));
-    await settle();
+  it("ignores a slow answer for a filter that has since changed", async ({ page }) => {
+    await page.open();
     let release;
     const stale = new Promise((resolve) => {
       release = () =>
@@ -125,51 +168,48 @@ describe("Usage page filters", () => {
           json: async () => ({ totals: {}, chart: [], models: [{ model: "stale-model" }] }),
         });
     });
-    fetchMock.mockImplementation(async (url) =>
+    page.fetchMock.mockImplementation(async (url) =>
       url.startsWith("/api/usage/breakdown") && url.includes("model=model-5")
         ? stale
         : { ok: true, json: async () => routes(url) },
     );
-    await click(button("model-5"));
-    await click(button("Model"));
-    await act(async () => release());
-    await settle();
-    expect(button("stale-model")).toBeUndefined();
-    expect(button("model-5")).toBeDefined();
+    await page.click("model-5");
+    await page.click("Model");
+    await page.settle(release);
+    expect(page.button("stale-model")).toBeUndefined();
+    expect(page.button("model-5")).toBeDefined();
   });
 
-  it("loads older requests for the chosen model", async () => {
-    await act(async () => root.render(page()));
-    await settle();
-    await click(button("model-2"));
-    await click(button("Load older requests"));
-    const older = fetchMock.mock.calls.map(([u]) => u).find((u) => u.includes("page=2"));
+  it("loads older requests for the chosen model", async ({ page }) => {
+    await page.open();
+    await page.click("model-2");
+    await page.click("Load older requests");
+    const older = page.requestedUrls().find((url) => url.includes("page=2"));
     expect(older).toContain("model=model-2");
-    expect(container.querySelector('[data-req="r2-model-2"]')).not.toBeNull();
+    expect(page.container.querySelector('[data-req="r2-model-2"]')).not.toBeNull();
   });
 
-  it.each([
+  it.for([
     [999_999, "999,999"],
     [1_234_567, "1.2M"],
-  ])("shows %i requests as %s", async (requests, shown) => {
-    fetchMock.mockImplementation(async (url) => ({
+  ])("shows %i requests as %s", async ([requests, shown], { page }) => {
+    page.fetchMock.mockImplementation(async (url) => ({
       ok: true,
       json: async () =>
         url.startsWith("/api/usage/breakdown")
           ? { ...routes(url), totals: { requests } }
           : routes(url),
     }));
-    await act(async () => root.render(page()));
-    await settle();
-    const label = [...container.querySelectorAll("aside div")].find(
+    await page.open();
+    const label = [...page.container.querySelectorAll("aside div")].find(
       (el) => el.textContent === "Requests",
     );
     const value = label.nextElementSibling;
     expect((value.querySelector("[aria-live]") ?? value).textContent).toBe(shown);
   });
 
-  it("renders Anthropic-style token counts, cache savings, and credits in the live feed", async () => {
-    fetchMock.mockImplementation(async (url) => {
+  it("renders Anthropic-style token counts, cache savings, and credits in the live feed", async ({ page }) => {
+    page.fetchMock.mockImplementation(async (url) => {
       const u = new URL(url, "http://localhost");
       if (u.pathname === "/api/usage/request-details") {
         return {
@@ -194,9 +234,8 @@ describe("Usage page filters", () => {
       }
       return { ok: true, json: async () => routes(url) };
     });
-    await act(async () => root.render(page()));
-    await settle();
-    const row = container.querySelector('[data-req="r-anth"]');
+    await page.open();
+    const row = page.container.querySelector('[data-req="r-anth"]');
     expect(row).not.toBeNull();
     expect(row.textContent).toContain("claude-sonnet-5-5");
     expect(row.textContent).toContain("900 → 20");
@@ -204,9 +243,9 @@ describe("Usage page filters", () => {
     expect(row.textContent).toContain("5.1s");
   });
 
-  it("falls back to recent stats requests when logging is off, and shows empty when logging is on with no model matches", async () => {
+  it("falls back to recent stats requests when logging is off, and shows empty when logging is on with no model matches", async ({ page }) => {
     let anyLoggedDetails = [];
-    fetchMock.mockImplementation(async (url) => {
+    page.fetchMock.mockImplementation(async (url) => {
       const u = new URL(url, "http://localhost");
       if (u.pathname === "/api/usage/stats") {
         return {
@@ -230,16 +269,15 @@ describe("Usage page filters", () => {
       }
       return { ok: true, json: async () => routes(url) };
     });
-    await act(async () => root.render(page()));
-    await settle();
-    await click(button("model-1"));
-    const rows = [...container.querySelectorAll("[data-req]")];
+    await page.open();
+    await page.click("model-1");
+    const rows = [...page.container.querySelectorAll("[data-req]")];
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain("model-1");
     expect(rows[0].textContent).not.toContain("model-2");
 
     anyLoggedDetails = [detail("x", "other")];
-    await click(button("model-2"));
-    expect(container.querySelectorAll("[data-req]")).toHaveLength(0);
+    await page.click("model-2");
+    expect(page.container.querySelectorAll("[data-req]")).toHaveLength(0);
   });
 });

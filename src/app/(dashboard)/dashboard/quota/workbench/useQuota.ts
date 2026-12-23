@@ -41,9 +41,11 @@ export interface QuotaAccount {
   windows: QuotaWindow[];
   hidden: QuotaWindow[];
   loading: boolean;
+  unread: boolean;
   error?: string;
   worst: number | null;
   status: Status;
+  sortStatus: Status;
   nextReset: string | null;
   /** Claude reset grants left, when the account has the program. */
   resetsLeft?: number;
@@ -65,10 +67,23 @@ interface Entry {
   rows: Raw[];
   plan?: string;
   error?: string;
-  loading: boolean;
+  pendingReads: number;
+  everRead: boolean;
   fetchedAt: number;
   resetsLeft?: number;
 }
+
+type ListState = "waiting" | "fresh" | "failed";
+
+const neverRead = (conn: Raw): Entry => ({
+  conn,
+  rows: [],
+  pendingReads: 0,
+  everRead: false,
+  fetchedAt: 0,
+});
+
+const queueRead = (e: Entry): Entry => ({ ...e, pendingReads: e.pendingReads + 1 });
 
 /** One normalized quota row (from parseQuotaData) as a Quota-page window. Credit
  * balances carry their amount in `total` (DeepSeek, MiniMax), since `remaining`
@@ -86,7 +101,7 @@ export const toWindow = (q: Raw): QuotaWindow => ({
     : undefined,
 });
 
-function build(e: Entry, visibility: Raw): QuotaAccount {
+function build(e: Entry, visibility: Raw, list: ListState): QuotaAccount {
   const c = e.conn;
   // Claude/Kiro report soft failures as a single "error" row.
   const errorRow = e.rows.find((q) => q.name === "error");
@@ -103,9 +118,12 @@ function build(e: Entry, visibility: Raw): QuotaAccount {
       .filter((r): r is string => !!r && new Date(r).getTime() > now)
       .sort()[0] ?? null;
   const isActive = c.isActive ?? true;
+  const loading = list === "waiting" || e.pendingReads > 0;
+  const nothingToShow = !e.rows.length && !e.error;
+  const readThisVisit = e.fetchedAt > 0;
   let status: Status = "ok";
   if (!isActive) status = "paused";
-  else if (e.loading && !e.rows.length && !e.error) status = "pending";
+  else if (loading && nothingToShow) status = "pending";
   else if (error) status = "error";
   else if (worst == null) status = windows.length ? "ready" : "none";
   else if (worst <= EXHAUSTED) status = "error";
@@ -119,19 +137,24 @@ function build(e: Entry, visibility: Raw): QuotaAccount {
     plan: e.plan,
     windows,
     hidden,
-    loading: e.loading,
+    loading,
+    unread: !loading && !e.everRead,
     error,
     worst,
     status,
+    sortStatus: isActive && nothingToShow && !readThisVisit ? "pending" : status,
     nextReset,
     resetsLeft: e.resetsLeft,
   };
 }
 
+export const someRoutingUnread = (accounts: QuotaAccount[]) =>
+  accounts.some((a) => a.isActive && a.unread);
+
 export const sortAccounts = (list: QuotaAccount[]) =>
   [...list].sort(
     (a, b) =>
-      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      STATUS_ORDER[a.sortStatus] - STATUS_ORDER[b.sortStatus] ||
       (a.worst ?? 101) - (b.worst ?? 101) ||
       a.label.localeCompare(b.label),
   );
@@ -150,13 +173,12 @@ function readCache(): Record<string, Entry> {
     const entries: Record<string, Entry> = {};
     for (const [id, e] of Object.entries(c?.entries ?? {}) as [string, Raw][])
       entries[id] = {
-        conn: e.conn,
+        ...neverRead(e.conn),
         rows: e.rows ?? [],
         plan: e.plan,
         resetsLeft: e.resetsLeft,
         error: e.error,
-        loading: true,
-        fetchedAt: 0,
+        everRead: true,
       };
     return entries;
   } catch {
@@ -169,8 +191,7 @@ function seedFrom(initial: Raw[] | null, cached: Record<string, Entry>) {
   if (!initial) return { order: null, entries: cached };
   const entries: Record<string, Entry> = {};
   for (const c of initial) {
-    const hit = cached[c.id];
-    entries[c.id] = hit ? { ...hit, conn: c } : { conn: c, rows: [], loading: true, fetchedAt: 0 };
+    entries[c.id] = { ...(cached[c.id] ?? neverRead(c)), conn: c };
   }
   return { order: initial.map((c) => c.id), entries };
 }
@@ -180,7 +201,7 @@ function writeCache(order: string[], entries: Record<string, Entry>) {
     const out: Record<string, Raw> = {};
     for (const id of order) {
       const e = entries[id];
-      if (!e || e.fetchedAt === 0) continue;
+      if (!e?.everRead) continue;
       const conn: Raw = {};
       for (const k of CONN_FIELDS) if (e.conn[k] != null) conn[k] = e.conn[k];
       out[id] = { conn, rows: e.rows, plan: e.plan, resetsLeft: e.resetsLeft, error: e.error };
@@ -188,6 +209,17 @@ function writeCache(order: string[], entries: Record<string, Entry>) {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ entries: out }));
   } catch {
     // Storage full or blocked: the page still works, it just won't start warm.
+  }
+}
+
+async function fetchAccountList(): Promise<Raw[] | null> {
+  try {
+    const r = await fetch("/api/providers/client?page=1&pageSize=500&sort=provider", {
+      cache: "no-store",
+    });
+    return r.ok ? ((await r.json()).connections ?? []) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -217,18 +249,16 @@ export function useQuota(initial: Raw[] | null = null) {
   const [visibility, setVisibility] = useState<Raw>({});
   const [autoPing, setAutoPing] = useState<Record<string, Raw>>({ claude: {}, codex: {} });
   const [listing, setListing] = useState(true);
-  const [listFailed, setListFailed] = useState(false);
+  const [list, setList] = useState<ListState>("waiting");
+  const latestListing = useRef(0);
+  const latestSettledListing = useRef(0);
   const settingsLoaded = useRef(false);
   const entriesRef = useRef(entries);
   useEffect(() => {
     entriesRef.current = entries;
   }, [entries]);
 
-  const fetchOne = useCallback(async (conn: Raw, force: boolean) => {
-    setEntries((m) => ({
-      ...m,
-      [conn.id]: { ...(m[conn.id] ?? { rows: [], fetchedAt: 0 }), conn, loading: true },
-    }));
+  const readQueued = useCallback(async (conn: Raw, force: boolean) => {
     let next: Partial<Entry>;
     try {
       const r = await fetch(`/api/usage/${conn.id}${force ? "?force=1" : ""}`, {
@@ -254,9 +284,28 @@ export function useQuota(initial: Raw[] | null = null) {
     }
     setEntries((m) => ({
       ...m,
-      [conn.id]: { ...(m[conn.id] as Entry), conn, ...next, loading: false, fetchedAt: Date.now() },
+      [conn.id]: {
+        ...m[conn.id],
+        ...next,
+        pendingReads: m[conn.id].pendingReads - 1,
+        everRead: true,
+        fetchedAt: Date.now(),
+      },
     }));
   }, []);
+
+  const readAll = useCallback(
+    async (conns: Raw[], force: boolean) => {
+      setEntries((m) => {
+        const next = { ...m };
+        for (const c of conns) next[c.id] = queueRead(m[c.id] ?? neverRead(c));
+        return next;
+      });
+      for (let i = 0; i < conns.length; i += 4)
+        await Promise.all(conns.slice(i, i + 4).map((c) => readQueued(c, force)));
+    },
+    [readQueued],
+  );
 
   const loadSettings = useCallback(async () => {
     const r = await fetch("/api/settings", { cache: "no-store" }).catch(() => null);
@@ -271,31 +320,21 @@ export function useQuota(initial: Raw[] | null = null) {
   const load = useCallback(
     async (force = false) => {
       if (!settingsLoaded.current) void loadSettings();
-      let conns: Raw[];
+      const listingId = ++latestListing.current;
       setListing(true);
-      try {
-        const r = await fetch("/api/providers/client?page=1&pageSize=500&sort=provider", {
-          cache: "no-store",
-        });
-        if (!r.ok) throw new Error();
-        conns = (await r.json()).connections ?? [];
-        setListFailed(false);
-      } catch {
-        setListFailed(true);
+      const conns = await fetchAccountList();
+      if (listingId === latestListing.current) setListing(false);
+      const overtaken = conns
+        ? listingId < latestSettledListing.current
+        : listingId < latestListing.current;
+      if (overtaken) {
+        if (conns && force) await readAll(conns, force);
         return;
-      } finally {
-        setListing(false);
       }
+      latestSettledListing.current = listingId;
+      setList(conns ? "fresh" : "failed");
+      if (!conns) return;
       setOrder(conns.map((c) => c.id));
-      // Seed rows immediately so the list renders (with skeletons) before quota arrives.
-      setEntries((m) => {
-        const next = { ...m };
-        for (const c of conns)
-          next[c.id] = next[c.id]
-            ? { ...next[c.id], conn: c }
-            : { conn: c, rows: [], loading: true, fetchedAt: 0 };
-        return next;
-      });
       const now = Date.now();
       const due = conns.filter((c) => {
         const prev = entriesRef.current[c.id];
@@ -303,10 +342,14 @@ export function useQuota(initial: Raw[] | null = null) {
         const every = c.provider === "claude" ? CLAUDE_REFRESH_INTERVAL_MS : REFRESH_INTERVAL_MS;
         return now - prev.fetchedAt >= every - 1000;
       });
-      for (let i = 0; i < due.length; i += 4)
-        await Promise.all(due.slice(i, i + 4).map((c) => fetchOne(c, force)));
+      setEntries((m) => {
+        const next = { ...m };
+        for (const c of conns) next[c.id] = { ...(m[c.id] ?? neverRead(c)), conn: c };
+        return next;
+      });
+      await readAll(due, force);
     },
-    [fetchOne, loadSettings],
+    [readAll, loadSettings],
   );
 
   useEffect(() => {
@@ -325,14 +368,16 @@ export function useQuota(initial: Raw[] | null = null) {
   }, [order, entries]);
 
   const accounts =
-    order?.filter((id) => entries[id]).map((id) => build(entries[id], visibility)) ?? null;
+    order?.filter((id) => entries[id]).map((id) => build(entries[id], visibility, list)) ?? null;
 
   const refreshOne = useCallback(
     (id: string) => {
       const e = entriesRef.current[id];
-      if (e) void fetchOne(e.conn, true);
+      if (!e) return;
+      setEntries((m) => ({ ...m, [id]: queueRead(m[id]) }));
+      void readQueued(e.conn, true);
     },
-    [fetchOne],
+    [readQueued],
   );
 
   const setActive = useCallback(async (ids: string[], isActive: boolean) => {
@@ -426,7 +471,7 @@ export function useQuota(initial: Raw[] | null = null) {
   return {
     accounts,
     listing,
-    failed: !accounts && listFailed,
+    listFailed: list === "failed",
     refreshDue: () => load(),
     refreshAll: () => load(true),
     refreshOne,

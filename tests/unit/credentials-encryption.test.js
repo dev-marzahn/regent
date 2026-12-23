@@ -1,6 +1,7 @@
 // Provider credentials at rest: the AES-256-GCM envelope, the key (env / generated file,
 // fail closed), migration 006 with its required pinned backup, the downgrade heal, the
 // VACUUM, key rotation, and every repo's read/write path.
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,6 +30,62 @@ async function boot() {
   vi.resetModules();
   return (await import("@/lib/db/driver.js")).getAdapter();
 }
+
+function openFreshDataDir() {
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-creds-"));
+  process.env.DATA_DIR = tempDir;
+  delete process.env.CREDENTIALS_KEY;
+  delete process.env.CREDENTIALS_KEY_PREVIOUS;
+}
+
+function discardDataDir() {
+  try {
+    global._dbAdapter?.instance?.close?.();
+  } catch {}
+  delete global._dbAdapter;
+  delete global._credentialsKeyring;
+  delete process.env.CREDENTIALS_KEY;
+  delete process.env.CREDENTIALS_KEY_PREVIOUS;
+  try {
+    fs.chmodSync(pinnedDir(), 0o755);
+  } catch {}
+  fs.rmSync(tempDir, { recursive: true, force: true });
+}
+
+async function inFreshDataDir(steps) {
+  openFreshDataDir();
+  try {
+    return await steps();
+  } finally {
+    discardDataDir();
+  }
+}
+
+async function settledInFreshDataDir(steps) {
+  const outcome = inFreshDataDir(steps);
+  await Promise.allSettled([outcome]);
+  return function resultOrFailure() {
+    return outcome;
+  };
+}
+
+const runScript = (name, { args = [], env = {} } = {}) =>
+  execFileSync(process.execPath, [path.join(import.meta.dirname, "../../scripts", name), ...args], {
+    env: { ...process.env, ...env },
+  }).toString();
+
+async function loadEveryModuleOutsideTheTimeLimits() {
+  await Promise.all([
+    import("@/lib/db/index.js"),
+    import("@/lib/db/adapters/nodeSqliteAdapter.js"),
+    import("@/lib/db/adapters/sqljsAdapter.js"),
+    import("@/lib/billing/index.js"),
+    import("@/lib/budgets/index.js"),
+    import("@/lib/secretRedaction.js"),
+  ]);
+}
+await loadEveryModuleOutsideTheTimeLimits();
+const betterSqlite = await import("better-sqlite3").catch(() => null);
 
 const keyFile = () => path.join(tempDir, "credentials.key");
 const pinnedDir = () => path.join(tempDir, "db", "pinned-backups");
@@ -88,26 +145,8 @@ async function schema5WithPlaintext() {
   return db;
 }
 
-beforeEach(() => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-creds-"));
-  process.env.DATA_DIR = tempDir;
-  delete process.env.CREDENTIALS_KEY;
-  delete process.env.CREDENTIALS_KEY_PREVIOUS;
-});
-
-afterEach(() => {
-  try {
-    global._dbAdapter?.instance?.close?.();
-  } catch {}
-  delete global._dbAdapter;
-  delete global._credentialsKeyring;
-  delete process.env.CREDENTIALS_KEY;
-  delete process.env.CREDENTIALS_KEY_PREVIOUS;
-  try {
-    fs.chmodSync(pinnedDir(), 0o755);
-  } catch {}
-  fs.rmSync(tempDir, { recursive: true, force: true });
-});
+beforeEach(openFreshDataDir);
+afterEach(discardDataDir);
 
 describe("envelope", () => {
   async function ringOf(text) {
@@ -369,7 +408,7 @@ describe("credentials key", () => {
   });
 });
 
-describe("migration 006", () => {
+describe("migration 006", async () => {
   it("encrypts every stored credential after a pinned, verified plaintext backup, then vacuums", async () => {
     await schema5WithPlaintext();
     expect(plaintextHits()).toBe(Object.keys(SECRETS).length);
@@ -430,9 +469,8 @@ describe("migration 006", () => {
     fs.chmodSync(pinnedDir(), 0o755);
     // The key file may exist, but the rows are untouched and the migration is still pending.
     delete global._dbAdapter;
-    const raw = await import("better-sqlite3").catch(() => null);
-    if (raw) {
-      const d = new raw.default(dbFiles()[0], { readonly: true });
+    if (betterSqlite) {
+      const d = new betterSqlite.default(dbFiles()[0], { readonly: true });
       expect(d.prepare("SELECT value FROM _meta WHERE key = 'schemaVersion'").get().value).toBe(
         "5",
       );
@@ -480,6 +518,53 @@ describe("migration 006", () => {
   const secretsIn = (file) =>
     Object.values(SECRETS).filter((s) => fs.readFileSync(file).includes(s)).length;
   const ALL = Object.keys(SECRETS).length;
+
+  async function listThenPurgePinnedBackups() {
+    const { unpinned, pinned } = await olderBackups();
+    await boot();
+    const listing = runScript("purge-plaintext-backups.mjs");
+    const pinnedKeptByListing = fs.existsSync(pinned);
+    runScript("purge-plaintext-backups.mjs", { args: ["--yes"] });
+    return {
+      unpinned,
+      pinned,
+      listing,
+      pinnedKeptByListing,
+      pinnedLeftByPurge: list(pinnedDir()),
+      unpinnedLeftByPurge: unpinned.filter((d) => fs.existsSync(d)),
+      listingAfterPurge: runScript("purge-plaintext-backups.mjs"),
+    };
+  }
+
+  async function rotateKeyFileThenEnvKey() {
+    await schema5WithPlaintext();
+    await boot();
+    const readKey = (file) => fs.readFileSync(file, "utf8").trim();
+    const oldKey = readKey(keyFile());
+    runScript("rotate-credentials-key.mjs");
+    const db = await boot();
+    const envModeOutput = runScript("rotate-credentials-key.mjs", {
+      env: { CREDENTIALS_KEY: KEY_A },
+    });
+    const envModeFile = path.join(
+      tempDir,
+      list(tempDir).find((f) => f.startsWith("credentials.key.new-")),
+    );
+    return {
+      oldKey,
+      previousKey: readKey(path.join(tempDir, "credentials.key.previous")),
+      newKey: readKey(keyFile()),
+      storedKeyId: db.get("SELECT value FROM _meta WHERE key = 'credentialsKeyId'").value,
+      storedConnection: db.get("SELECT data FROM providerConnections WHERE id='c1'").data,
+      envModeOutput,
+      envModeFile,
+      envModeKey: readKey(envModeFile),
+      envModeFileMode: fs.statSync(envModeFile).mode & 0o777,
+    };
+  }
+
+  const purgeResultOrFailure = await settledInFreshDataDir(listThenPurgePinnedBackups);
+  const rotationResultOrFailure = await settledInFreshDataDir(rotateKeyFileThenEnvKey);
 
   it("seals unpinned backups in place, keeps every pinned restore point plaintext, all 0600", async () => {
     const { unpinned, pinned } = await olderBackups();
@@ -551,20 +636,14 @@ describe("migration 006", () => {
   });
 
   it("purge-plaintext-backups lists every pinned restore point with what it restores, deletes them only with --yes", async () => {
-    const { unpinned, pinned } = await olderBackups();
-    await boot();
-    const { execFileSync } = await import("node:child_process");
-    const script = path.join(import.meta.dirname, "../../scripts/purge-plaintext-backups.mjs");
-    const env = { ...process.env, DATA_DIR: tempDir };
-    const listing = execFileSync(process.execPath, [script], { env }).toString();
-    expect(listing).toContain(pinned);
-    expect(listing).toMatch(/restore point for v100\.7\.x/);
-    expect(listing).toMatch(/restore point for v101\.0\.x/);
-    expect(fs.existsSync(pinned)).toBe(true);
-    execFileSync(process.execPath, [script, "--yes"], { env });
-    expect(list(pinnedDir())).toEqual([]);
-    for (const d of unpinned) expect(fs.existsSync(d)).toBe(true);
-    expect(execFileSync(process.execPath, [script], { env }).toString()).toMatch(/No plaintext/);
+    const run = await purgeResultOrFailure();
+    expect(run.listing).toContain(run.pinned);
+    expect(run.listing).toMatch(/restore point for v100\.7\.x/);
+    expect(run.listing).toMatch(/restore point for v101\.0\.x/);
+    expect(run.pinnedKeptByListing).toBe(true);
+    expect(run.pinnedLeftByPurge).toEqual([]);
+    expect(run.unpinnedLeftByPurge).toEqual(run.unpinned);
+    expect(run.listingAfterPurge).toMatch(/No plaintext/);
   });
 
   it("heals plaintext written by an older version after a downgrade", async () => {
@@ -607,44 +686,18 @@ describe("migration 006", () => {
   });
 
   it("rotates with scripts/rotate-credentials-key.mjs (key file mode)", async () => {
-    await schema5WithPlaintext();
-    await boot();
-    const oldKey = fs.readFileSync(keyFile(), "utf8").trim();
-    const { execFileSync } = await import("node:child_process");
-    const env = { ...process.env, DATA_DIR: tempDir };
-    delete env.CREDENTIALS_KEY;
-    execFileSync(
-      process.execPath,
-      [path.join(import.meta.dirname, "../../scripts/rotate-credentials-key.mjs")],
-      { env },
-    );
-    expect(fs.readFileSync(path.join(tempDir, "credentials.key.previous"), "utf8").trim()).toBe(
-      oldKey,
-    );
-    const newKey = fs.readFileSync(keyFile(), "utf8").trim();
-    expect(newKey).not.toBe(oldKey);
-    const db = await boot();
+    const run = await rotationResultOrFailure();
+    expect(run.previousKey).toBe(run.oldKey);
+    expect(run.newKey).not.toBe(run.oldKey);
     const { keyIdOf, parseKey } = await import("@/lib/credentials/keyring.js");
-    expect(db.get("SELECT value FROM _meta WHERE key = 'credentialsKeyId'").value).toBe(
-      keyIdOf(parseKey(newKey, "t")),
-    );
-    expect(db.get("SELECT data FROM providerConnections WHERE id='c1'").data).toContain(
-      `enc:v1:${keyIdOf(parseKey(newKey, "t"))}:`,
-    );
-    const out = execFileSync(
-      process.execPath,
-      [path.join(import.meta.dirname, "../../scripts/rotate-credentials-key.mjs")],
-      {
-        env: { ...env, CREDENTIALS_KEY: KEY_A },
-      },
-    ).toString();
-    expect(out).toMatch(/CREDENTIALS_KEY_PREVIOUS/);
-    // Env mode never prints the key: it is in a 0600 file named in the output.
-    const newFile = out.match(/written to (\S+) \(mode 0600\)/)[1];
-    const written = fs.readFileSync(newFile, "utf8").trim();
-    expect(out).not.toContain(written);
-    expect(parseKey(written, "t")).toHaveLength(32);
-    if (process.platform !== "win32") expect(fs.statSync(newFile).mode & 0o777).toBe(0o600);
+    const newKeyId = keyIdOf(parseKey(run.newKey, "t"));
+    expect(run.storedKeyId).toBe(newKeyId);
+    expect(run.storedConnection).toContain(`enc:v1:${newKeyId}:`);
+    expect(run.envModeOutput).toMatch(/CREDENTIALS_KEY_PREVIOUS/);
+    expect(run.envModeOutput).toContain(`written to ${run.envModeFile} (mode 0600)`);
+    expect(run.envModeOutput).not.toContain(run.envModeKey);
+    expect(parseKey(run.envModeKey, "t")).toHaveLength(32);
+    if (process.platform !== "win32") expect(run.envModeFileMode).toBe(0o600);
   });
 
   it("applies on an empty DB", async () => {
@@ -655,9 +708,13 @@ describe("migration 006", () => {
 });
 
 describe.each([
-  ["sql.js", "sqljsAdapter.js", "createSqlJsAdapter"],
-  ["node:sqlite", "nodeSqliteAdapter.js", "createNodeSqliteAdapter"],
-])("migration 006 on %s", (driver, file, factory) => {
+  ["sql.js", () => import("@/lib/db/adapters/sqljsAdapter.js"), "createSqlJsAdapter"],
+  [
+    "node:sqlite",
+    () => import("@/lib/db/adapters/nodeSqliteAdapter.js"),
+    "createNodeSqliteAdapter",
+  ],
+])("migration 006 on %s", (driver, importAdapter, factory) => {
   it("encrypts, backs up (pinned) and leaves no plaintext in the file", async () => {
     await schema5WithPlaintext();
     global._dbAdapter.instance.close();
@@ -667,7 +724,7 @@ describe.each([
     const oldBackup = path.join(tempDir, "db", "backups", "schema-3-to-4-old");
     fs.mkdirSync(oldBackup, { recursive: true });
     fs.copyFileSync(path.join(tempDir, "db", "data.sqlite"), path.join(oldBackup, "data.sqlite"));
-    const mod = await import(`@/lib/db/adapters/${file}`);
+    const mod = await importAdapter();
     const adapter = await mod[factory](path.join(tempDir, "db", "data.sqlite"));
     expect(adapter.driver).toBe(driver);
     const { runMigrationOnce } = await import("@/lib/db/migrate.js");
