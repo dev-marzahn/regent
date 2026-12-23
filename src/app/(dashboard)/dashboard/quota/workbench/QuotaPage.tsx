@@ -9,7 +9,7 @@ import { useQuota } from "./useQuota";
 export function QuotaPage({ initial }: { initial: Record<string, unknown>[] | null }) {
   const q = useQuota(initial);
   const router = useRouter();
-  if (q.failed)
+  if (!q.accounts && q.listFailed)
     return (
       <LoadFailed
         title="Couldn't load your accounts"
@@ -40,6 +40,9 @@ export function QuotaPage({ initial }: { initial: Record<string, unknown>[] | nu
       loading={!q.accounts}
       actions={q}
       onRefreshAll={q.refreshAll}
+      listFailed={q.listFailed}
+      listing={q.listing}
+      onRetryList={() => void q.refreshDue()}
     />
   );
 }

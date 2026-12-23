@@ -40,7 +40,17 @@ const HARNESS = `
     "/dashboard/media-providers": <MediaWorkbench />,
     "/dashboard/request-pipelines": <PipelinesWorkbench />,
     "/dashboard/proxy-pools": <ProxyPoolsWorkbench />,
-    "/dashboard/quota": <QuotaWorkbench accounts={[]} loading actions={{}} onRefreshAll={never} />,
+    "/dashboard/quota": (
+      <QuotaWorkbench
+        accounts={[]}
+        loading
+        listFailed={false}
+        listing
+        onRetryList={never}
+        actions={{}}
+        onRefreshAll={never}
+      />
+    ),
   };
   window.showPage = (route) => {
     const [pathname, query] = route.split("?");

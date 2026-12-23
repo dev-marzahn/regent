@@ -7,7 +7,10 @@ import {
   IconButton,
   MenuItem,
   MenuSeparator,
+  Note,
+  Panel,
   Popover,
+  Skeleton,
   StatusLabel,
 } from "@/ui";
 import { cn } from "@/ui/cn";
@@ -46,6 +49,54 @@ const STATUS_WORD: Record<string, string> = {
 
 export const statusWord = (a: QuotaAccount) =>
   a.error && a.isActive ? "Can't read quota" : STATUS_WORD[a.status];
+
+export const LIMITS_NOT_READ = "Limits not read yet";
+
+export function ListFailedNote({
+  open,
+  retrying,
+  onRetry,
+  className,
+}: {
+  open: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+  className?: string;
+}) {
+  return (
+    <Note
+      tone="danger"
+      open={open}
+      className={className}
+      action={
+        <Button variant="ghost" loading={retrying} onClick={onRetry}>
+          Retry
+        </Button>
+      }
+    >
+      Couldn&apos;t refresh your limits. Any shown may be out of date.
+    </Note>
+  );
+}
+
+export function CapacitySkeleton() {
+  return (
+    <Panel className="space-y-4 p-4" aria-hidden>
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-[22px] rounded-md" />
+        <Skeleton className="h-4 w-28" />
+      </div>
+      <div className="space-y-3">
+        {[0, 1].map((i) => (
+          <div key={i} className="space-y-1">
+            <Skeleton className="h-3.5 w-1/2" />
+            <Skeleton className="h-2.5 rounded-[3px]" />
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
 
 export function AccountStatus({ a }: { a: QuotaAccount }) {
   return <StatusLabel status={a.status} label={statusWord(a)} />;

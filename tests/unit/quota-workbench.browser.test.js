@@ -31,8 +31,10 @@ const account = (provider, limits, label = `Demo ${provider}`) => {
     windows,
     hidden: [],
     loading: false,
+    unread: false,
     worst: Math.min(...windows.map((w) => w.remaining)),
     status: "ok",
+    sortStatus: "ok",
     nextReset: new Date(Date.now() + 9.5 * HOUR).toISOString(),
   };
 };
@@ -81,6 +83,9 @@ const openQuota = (shownAccounts, width) =>
           accounts: shownAccounts,
           actions: { autoPingFor: () => ({}) },
           onRefreshAll: async () => {},
+          listFailed: false,
+          listing: false,
+          onRetryList: () => {},
         }),
       ),
     ),
