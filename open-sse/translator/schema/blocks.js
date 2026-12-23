@@ -47,6 +47,7 @@ export const RESPONSES_ITEM = {
   INPUT_IMAGE: "input_image",
   INPUT_FILE: "input_file",
   SUMMARY_TEXT: "summary_text",
+  REASONING_TEXT: "reasoning_text",
 };
 
 // Valid OpenAI block types (used by filterToOpenAIFormat).
