@@ -6,6 +6,7 @@ import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { buildChunk } from "../concerns/chunk.js";
 import { buildUsage } from "../concerns/usage.js";
+import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
@@ -328,15 +329,6 @@ function isCustomTool(state, name) {
   return !!name && state.customToolNames?.has(name);
 }
 
-function extractCustomToolInput(argumentsText) {
-  if (typeof argumentsText !== "string") return "";
-  try {
-    const parsed = JSON.parse(argumentsText);
-    if (parsed && typeof parsed === "object" && typeof parsed.input === "string") return parsed.input;
-  } catch { /* incomplete or raw freeform input */ }
-  return argumentsText;
-}
-
 function emitToolCall(state, emit, tc) {
   const tcIdx = tc.index ?? 0;
   const newCallId = tc.id;
@@ -392,7 +384,7 @@ function closeToolCall(state, emit, idx) {
     const custom = isCustomTool(state, state.funcNames[idx]);
 
     if (custom) {
-      const input = extractCustomToolInput(args);
+      const input = customToolInput(args);
       emit("response.custom_tool_call_input.delta", {
         type: "response.custom_tool_call_input.delta",
         item_id: `ctc_${callId}`,
@@ -417,7 +409,7 @@ function closeToolCall(state, emit, idx) {
     const item = {
       id: `${custom ? "ctc" : "fc"}_${callId}`,
       type: custom ? RESPONSES_ITEM.CUSTOM_TOOL_CALL : RESPONSES_ITEM.FUNCTION_CALL,
-      ...(custom ? { input: extractCustomToolInput(args) } : { arguments: args }),
+      ...(custom ? { input: customToolInput(args) } : { arguments: args }),
       call_id: callId,
       name: state.funcNames[idx] || ""
     };

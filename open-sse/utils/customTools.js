@@ -1,0 +1,151 @@
+import { MAX_TOOL_NAME_LEN } from "../translator/formats/responsesApi.js";
+import { RESPONSES_EVENT, RESPONSES_ITEM } from "../translator/schema/index.js";
+import { recordRenamedToolNames } from "./opencodeFingerprint.js";
+
+const customToolNamesByRequest = new WeakMap();
+
+export function customToolFunction(tool) {
+  const format = [tool.format?.syntax, tool.format?.definition].filter(Boolean).join("\n");
+  return {
+    name: tool.name,
+    description: [String(tool.description || ""), format].filter(Boolean).join("\n\n"),
+    parameters: {
+      type: "object",
+      properties: {
+        input: { type: "string", description: "Raw freeform input for this custom tool" },
+      },
+      required: ["input"],
+      additionalProperties: false,
+    },
+  };
+}
+
+export function customToolArguments(input) {
+  return JSON.stringify({ input: typeof input === "string" ? input : JSON.stringify(input ?? "") });
+}
+
+export function customToolInput(args) {
+  const text = typeof args === "string" ? args : JSON.stringify(args ?? {});
+  try {
+    const input = JSON.parse(text)?.input;
+    return typeof input === "string" ? input : text;
+  } catch {
+    return text;
+  }
+}
+
+const isCustomTool = (tool) => tool?.type === "custom" && typeof tool.name === "string";
+
+const sentToolName = (name) => name.trim().slice(0, MAX_TOOL_NAME_LEN);
+
+const functionTool = (tool) =>
+  isCustomTool(tool)
+    ? { type: "function", ...customToolFunction(tool), name: sentToolName(tool.name) }
+    : tool;
+
+function functionChoice(choice) {
+  if (isCustomTool(choice)) return { type: "function", name: sentToolName(choice.name) };
+  if (Array.isArray(choice?.tools)) return { ...choice, tools: choice.tools.map(functionChoice) };
+  return choice;
+}
+
+const additionalTools = (item) =>
+  item?.type === RESPONSES_ITEM.ADDITIONAL_TOOLS && Array.isArray(item.tools) ? item.tools : [];
+
+function functionItem(item) {
+  if (additionalTools(item).length > 0) return { ...item, tools: item.tools.map(functionTool) };
+  if (item?.type === RESPONSES_ITEM.CUSTOM_TOOL_CALL) {
+    const { call_id, name, input } = item;
+    return {
+      type: RESPONSES_ITEM.FUNCTION_CALL,
+      call_id,
+      name,
+      arguments: customToolArguments(input),
+    };
+  }
+  if (item?.type === RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT) {
+    const { call_id, output } = item;
+    return { type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT, call_id, output };
+  }
+  return item;
+}
+
+export function sendCustomToolsAsFunctions(body, request) {
+  const tools = Array.isArray(body.tools) ? body.tools : [];
+  const input = Array.isArray(body.input) ? body.input : [];
+  const names = [...tools, ...input.flatMap(additionalTools)]
+    .filter(isCustomTool)
+    .map(({ name }) => name);
+  if (names.length > 0) {
+    customToolNamesByRequest.set(request, new Set(names));
+    const changed = names.filter((name) => sentToolName(name) !== name);
+    recordRenamedToolNames(request, new Map(changed.map((name) => [sentToolName(name), name])));
+  }
+  if (tools.length > 0) body.tools = tools.map(functionTool);
+  if (input.length > 0) body.input = input.map(functionItem);
+  if (body.tool_choice) body.tool_choice = functionChoice(body.tool_choice);
+}
+
+export function customToolsSentAsFunctions(request) {
+  return customToolNamesByRequest.get(request);
+}
+
+function restoreCustomToolCall(item, customToolNames) {
+  if (item?.type !== RESPONSES_ITEM.FUNCTION_CALL || !customToolNames?.has(item.name)) return item;
+  const { arguments: args, ...call } = item;
+  return {
+    ...call,
+    id: `ctc_${item.call_id || ""}`,
+    type: RESPONSES_ITEM.CUSTOM_TOOL_CALL,
+    input: customToolInput(args ?? ""),
+  };
+}
+
+export function restoreCustomToolCalls(response, customToolNames) {
+  if (!customToolNames?.size || !Array.isArray(response?.output)) return response;
+  return {
+    ...response,
+    output: response.output.map((item) => restoreCustomToolCall(item, customToolNames)),
+  };
+}
+
+export function customToolEventRestorer(customToolNames) {
+  const openCalls = new Map();
+
+  return (event) => {
+    if (event.response) {
+      return [{ ...event, response: restoreCustomToolCalls(event.response, customToolNames) }];
+    }
+    if (event.item) {
+      const item = restoreCustomToolCall(event.item, customToolNames);
+      if (item !== event.item && event.type === RESPONSES_EVENT.OUTPUT_ITEM_ADDED) {
+        openCalls.set(event.item.id, { itemId: item.id, lastDelta: null });
+      }
+      if (event.type === RESPONSES_EVENT.OUTPUT_ITEM_DONE) openCalls.delete(event.item.id);
+      return [{ ...event, item }];
+    }
+    const call = openCalls.get(event.item_id);
+    if (call && event.type === RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DELTA) {
+      call.lastDelta = event;
+      return [];
+    }
+    if (call && event.type === RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DONE) {
+      const { arguments: args, sequence_number, output_index } = event;
+      const input = customToolInput(args);
+      const about = { item_id: call.itemId, output_index };
+      const type = RESPONSES_EVENT.CUSTOM_TOOL_CALL_INPUT_DONE;
+      const done = { type, sequence_number, ...about, input };
+      if (!call.lastDelta) return [done];
+      return [
+        {
+          type: RESPONSES_EVENT.CUSTOM_TOOL_CALL_INPUT_DELTA,
+          sequence_number: call.lastDelta.sequence_number,
+          ...about,
+          delta: input,
+        },
+        done,
+      ];
+    }
+    return [event];
+  };
+}

@@ -8,6 +8,7 @@ import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage,
 import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { splitToolNameMap } from "./claudeToolNames.js";
+import { customToolEventRestorer } from "./customTools.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
 import { clientRequestedStreamUsage, placeOpenAIStreamUsage } from "../translator/concerns/streamUsage.js";
@@ -104,6 +105,7 @@ export function createSSEStream(options = {}) {
   const { claudeToolNames, otherToolNames } = splitToolNameMap(provider, toolNameMap);
   const restoreClientToolNames = (chunk) =>
     claudeToolNames ? restoreClaudeToolNameInChunk(chunk, claudeToolNames) : restoreToolNames(chunk, otherToolNames);
+  const restoreCustomToolEvent = customToolEventRestorer(customToolNames);
 
   const state = mode === STREAM_MODE.TRANSLATE
     ? { ...initState(sourceFormat), provider, customToolNames, model, sessionId: credentials?._clientSessionId || null,
@@ -124,6 +126,7 @@ export function createSSEStream(options = {}) {
   const eventTypeCounts = {};
 
   // Track Responses API event framing for same-format passthrough (codex)
+  const keepsOpenAIResponsesFormat = targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.OPENAI_RESPONSES;
   let currentOpenAIResponsesEvent = null;
   let openAIResponsesTerminalSeen = false;
   let openAIResponsesDoneSent = false;
@@ -251,6 +254,24 @@ export function createSSEStream(options = {}) {
     reqLogger?.appendConvertedChunk?.(output);
     controller.enqueue(sharedEncoder.encode(output));
     sseEmittedCount++;
+  };
+
+  const trackOpenAIResponsesEvent = (parsed) => {
+    if (targetFormat !== FORMATS.OPENAI_RESPONSES) return null;
+    const eventName = getOpenAIResponsesEventName(currentOpenAIResponsesEvent, parsed);
+    if (isOpenAIResponsesTerminalEvent(eventName, parsed)) openAIResponsesTerminalSeen = true;
+    return eventName;
+  };
+
+  const emitOpenAIResponsesEvent = (parsed, eventName, controller) => {
+    for (const data of restoreCustomToolEvent(restoreClientToolNames(parsed))) {
+      const output = formatSSE({ event: data.type || eventName, data: stripClientUsage(data) }, sourceFormat);
+      reqLogger?.appendConvertedChunk?.(output);
+      controller.enqueue(sharedEncoder.encode(output));
+      sseEmittedCount++;
+    }
+    currentOpenAIResponsesEvent = null;
+    if (openAIResponsesTerminalSeen) finalizeStream();
   };
 
   const emitHeldTail = (controller) => {
@@ -533,15 +554,7 @@ export function createSSEStream(options = {}) {
         if (!parsed) continue;
 
         // Responses API same-format passthrough: preserve event framing + track terminal state
-        const isOpenAIResponsesStream = targetFormat === FORMATS.OPENAI_RESPONSES;
-        const keepsOpenAIResponsesFormat = isOpenAIResponsesStream && sourceFormat === FORMATS.OPENAI_RESPONSES;
-        const openAIResponsesEventName = isOpenAIResponsesStream
-          ? getOpenAIResponsesEventName(currentOpenAIResponsesEvent, parsed)
-          : null;
-
-        if (isOpenAIResponsesStream && isOpenAIResponsesTerminalEvent(openAIResponsesEventName, parsed)) {
-          openAIResponsesTerminalSeen = true;
-        }
+        const openAIResponsesEventName = trackOpenAIResponsesEvent(parsed);
         if (parsed.done || parsed.type === CLAUDE_MESSAGE_STOP || openAIResponsesTerminalSeen) onTerminal?.();
 
         // For Ollama: done=true is the final chunk with finish_reason/usage, must translate
@@ -622,13 +635,7 @@ export function createSSEStream(options = {}) {
 
         // Responses same-format passthrough: re-emit with original event framing
         if (keepsOpenAIResponsesFormat && openAIResponsesEventName) {
-          const output = formatSSE({ event: openAIResponsesEventName, data: stripClientUsage(parsed) }, sourceFormat);
-          reqLogger?.appendConvertedChunk?.(output);
-          controller.enqueue(sharedEncoder.encode(output));
-          currentOpenAIResponsesEvent = null;
-          sseEmittedCount++;
-          // Responses clients (codex) close on response.completed instead of [DONE]
-          if (openAIResponsesTerminalSeen) finalizeStream();
+          emitOpenAIResponsesEvent(parsed, openAIResponsesEventName, controller);
           continue;
         }
 
@@ -757,20 +764,25 @@ export function createSSEStream(options = {}) {
             const extracted = extractUsage(parsed);
             if (extracted) recordExtractedUsage(extracted);
 
-            const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
+            const openAIResponsesEventName = trackOpenAIResponsesEvent(parsed);
+            if (keepsOpenAIResponsesFormat && openAIResponsesEventName) {
+              emitOpenAIResponsesEvent(parsed, openAIResponsesEventName, controller);
+            } else {
+              const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
 
-            if (translated?._openaiIntermediate) {
-              for (const item of translated._openaiIntermediate) {
-                const openaiOutput = formatSSE(item, FORMATS.OPENAI);
-                reqLogger?.appendOpenAIChunk?.(openaiOutput);
+              if (translated?._openaiIntermediate) {
+                for (const item of translated._openaiIntermediate) {
+                  const openaiOutput = formatSSE(item, FORMATS.OPENAI);
+                  reqLogger?.appendOpenAIChunk?.(openaiOutput);
+                }
               }
-            }
 
-            if (translated?.length > 0) {
-              for (const item of translated) {
-                if (item === null || item === undefined) continue;
-                if (heldTail) { heldTail.push(item); continue; }
-                emitTranslated(item, controller);
+              if (translated?.length > 0) {
+                for (const item of translated) {
+                  if (item === null || item === undefined) continue;
+                  if (heldTail) { heldTail.push(item); continue; }
+                  emitTranslated(item, controller);
+                }
               }
             }
           }
@@ -794,7 +806,6 @@ export function createSSEStream(options = {}) {
         }
 
         // Synthesize response.failed if a Responses passthrough stream never reached a terminal event
-        const keepsOpenAIResponsesFormat = targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.OPENAI_RESPONSES;
         if (keepsOpenAIResponsesFormat && !openAIResponsesTerminalSeen) {
           const failedOutput = formatIncompleteOpenAIResponsesStreamFailure();
           reqLogger?.appendConvertedChunk?.(failedOutput);

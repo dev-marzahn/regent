@@ -45,6 +45,7 @@ export const RESPONSES_ITEM = {
   REFUSAL: "refusal",
   INPUT_TEXT: "input_text",
   INPUT_IMAGE: "input_image",
+  INPUT_FILE: "input_file",
   SUMMARY_TEXT: "summary_text",
 };
 

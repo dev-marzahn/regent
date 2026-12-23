@@ -114,7 +114,7 @@ describe("opencodeFingerprint — request side", () => {
   it("records the rename map against the body for the response side", () => {
     const body = { tools: flat(["read"]) };
     const map = applyFingerprintTools(body, true);
-    expect(takeRenamedToolNames(body)).toBe(map);
+    expect(takeRenamedToolNames(body)).toEqual(map);
   });
 
   it("aliases a declared tool name containing \"terminal\" (free-tier gate, #5319)", () => {
