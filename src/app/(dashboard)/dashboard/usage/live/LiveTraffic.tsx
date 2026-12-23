@@ -29,8 +29,8 @@ import {
   NO_SCOPE,
   PERIODS,
   cacheRate,
+  fmtCompact,
   fmtCost,
-  fmtTokens,
   isFailed,
   timeAgo,
   useNow,
@@ -434,7 +434,7 @@ function Feed({
           items={[
             {
               label: "Requests",
-              value: u.totals.requests >= 1e6 ? fmtTokens(u.totals.requests) : u.totals.requests,
+              value: u.totals.requests >= 1e6 ? fmtCompact(u.totals.requests) : u.totals.requests,
             },
             {
               label: "Est. cost",
@@ -443,13 +443,13 @@ function Feed({
                 ? `${fmtCost(u.totals.cost / u.totals.requests)} / req`
                 : undefined,
             },
-            { label: "Input", value: fmtTokens(u.totals.promptTokens), sub: "tokens" },
+            { label: "Input", value: fmtCompact(u.totals.promptTokens), sub: "tokens" },
             {
               label: "Cached",
-              value: fmtTokens(u.totals.cachedTokens),
+              value: fmtCompact(u.totals.cachedTokens),
               sub: `${cacheRate(u.totals)}% of input`,
             },
-            { label: "Output", value: fmtTokens(u.totals.completionTokens), sub: "tokens" },
+            { label: "Output", value: fmtCompact(u.totals.completionTokens), sub: "tokens" },
             {
               label: "Credits",
               value: u.totals.credits ? u.totals.credits.toFixed(1) : "—",
@@ -642,11 +642,15 @@ function FeedRow({
           </span>
         </span>
         <span className="text-right text-xs tabular-nums text-text-muted">
-          {fmtTokens(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
-          {fmtTokens(r.outTokens)}
+          {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
+          {fmtCompact(r.outTokens)}
         </span>
         <span className="text-right text-xs tabular-nums text-text-muted">
-          {r.cachedTokens ? fmtTokens(r.cachedTokens) : <span className="text-text-subtle">—</span>}
+          {r.cachedTokens ? (
+            fmtCompact(r.cachedTokens)
+          ) : (
+            <span className="text-text-subtle">—</span>
+          )}
         </span>
         <span className="text-right text-xs tabular-nums">
           {failed ? (
@@ -704,10 +708,10 @@ function MobileFeedRow({ r, now, failed }: { r: FeedItem; now: number; failed: b
         </span>
         <span className={cn("flex flex-wrap gap-x-3", sub)}>
           <span>
-            {fmtTokens(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
-            {fmtTokens(r.outTokens)}
+            {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
+            {fmtCompact(r.outTokens)}
           </span>
-          {r.cachedTokens ? <span>{fmtTokens(r.cachedTokens)} cached</span> : null}
+          {r.cachedTokens ? <span>{fmtCompact(r.cachedTokens)} cached</span> : null}
           <span>{r.total != null ? `${(r.total / 1000).toFixed(1)}s` : "—"}</span>
         </span>
       </span>
@@ -785,7 +789,9 @@ export function ByModel({
                 {r.model}
               </span>
               <span className="text-right tabular-nums">{r.requests.toLocaleString()}</span>
-              <span className="text-right tabular-nums text-text-muted">{fmtTokens(r.tokens)}</span>
+              <span className="text-right tabular-nums text-text-muted">
+                {fmtCompact(r.tokens)}
+              </span>
               <span className="text-right tabular-nums text-text-muted">
                 {r.credits ? `${r.credits.toFixed(1)} cr` : fmtCost(r.cost)}
               </span>

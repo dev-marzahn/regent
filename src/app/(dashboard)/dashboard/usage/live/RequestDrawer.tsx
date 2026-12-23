@@ -21,7 +21,7 @@ import {
 } from "@/ui";
 import { isTopOverlay } from "@/ui/useOverlay";
 import { RouteTrace } from "./RouteTrace";
-import { fmtCost, fmtTokens, isFailed, type FeedItem } from "./useUsage";
+import { fmtCompact, fmtCost, isFailed, type FeedItem } from "./useUsage";
 
 type Raw = Record<string, any>;
 
@@ -191,9 +191,9 @@ function RequestContent({
 
   const failed = isFailed(item.status);
   const stats = [
-    { label: "Input", value: fmtTokens(item.inTokens) },
-    { label: "Cached", value: item.cachedTokens ? fmtTokens(item.cachedTokens) : "—" },
-    { label: "Output", value: fmtTokens(item.outTokens) },
+    { label: "Input", value: fmtCompact(item.inTokens) },
+    { label: "Cached", value: item.cachedTokens ? fmtCompact(item.cachedTokens) : "—" },
+    { label: "Output", value: fmtCompact(item.outTokens) },
     { label: "Credits", value: item.credits ? item.credits.toFixed(2) : "—" },
     { label: "Cost", value: item.cost ? fmtCost(item.cost) : "—" },
     { label: "First token", value: item.ttft != null ? `${(item.ttft / 1000).toFixed(2)}s` : "—" },
@@ -281,7 +281,7 @@ function Section({
       meta={
         !empty && (
           <span className="ml-auto text-[11px] font-normal tabular-nums text-text-subtle">
-            {fmtTokens(text.length)} chars
+            {fmtCompact(text.length)} chars
           </span>
         )
       }
