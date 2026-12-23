@@ -3,6 +3,7 @@ import { FORMATS } from "../formats.js";
 import { ROLE, CLAUDE_BLOCK, MODEL_FALLBACK } from "../schema/index.js";
 import { fromOpenAIFinish } from "../concerns/finishReason.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
+import { leftOutImagesText } from "../concerns/streamedImages.js";
 import { mergeOpenAIUsageAsClaude } from "../concerns/usage.js";
 import { extractTextContent } from "../formats/gemini.js";
 
@@ -131,7 +132,7 @@ export function openaiToClaudeResponse(chunk, state) {
   }
 
   // Handle regular content
-  const textContent = extractTextContent(delta?.content);
+  const textContent = extractTextContent(delta?.content) + leftOutImagesText(delta?.images);
   if (textContent) {
     stopThinkingBlock(state, results);
 
