@@ -61,6 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   fs.rmSync(home, { recursive: true, force: true });
 });
@@ -85,6 +86,13 @@ function createAgentDb() {
   insert.run("anthropic", '{"apiKey":"user-key"}');
   insert.run("9router", JSON.stringify({ apiKey: OLD_KEY }));
   db.close();
+}
+
+function skipSqliteBusyWaits() {
+  const exec = DatabaseSync.prototype.exec;
+  vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (sql) {
+    return exec.call(this, sql.replace(/busy_timeout = \d+/, "busy_timeout = 0"));
+  });
 }
 
 function storedProviders() {
@@ -139,6 +147,7 @@ describe("Oh My Pi settings", () => {
   });
 
   it("disconnect reports the old key while another program keeps it in agent.db", async () => {
+    skipSqliteBusyWaits();
     createAgentDb();
     const reader = new DatabaseSync(agentDb);
     reader.exec("PRAGMA journal_mode = WAL");

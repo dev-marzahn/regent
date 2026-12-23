@@ -39,7 +39,7 @@ const HAPPY_DOM_TARGET_FILES = [
 ];
 const HAPPY_DOM_PROBE_FILE = "tests/unit/helpers/domGlobalsHappyDomProbe.js";
 
-const NESTED_VITEST_TIMEOUT_MS = 120_000;
+const NESTED_VITEST_OPTIONS = { tags: ["kind/slow", "feature/ui"], timeout: 120_000 };
 
 async function runFilesWithProbe(targetFiles, probeSetupFile, environment) {
   const { BaseSequencer, startVitest } = await import("vite-plus/test/node");
@@ -194,19 +194,19 @@ describe("DOM global isolation across unit test files", () => {
 
   it(
     "restores Node globals after each Node unit test file finishes in the same worker",
+    NESTED_VITEST_OPTIONS,
     async () => {
       for (const group of Object.values(NODE_TARGET_GROUPS)) {
         await runFilesWithProbe(group, NODE_PROBE_FILE, "node");
       }
     },
-    NESTED_VITEST_TIMEOUT_MS,
   );
 
   it(
     "restores manual globals and stubs after each happy-dom unit test file finishes in the same worker",
+    NESTED_VITEST_OPTIONS,
     async () => {
       await runFilesWithProbe(HAPPY_DOM_TARGET_FILES, HAPPY_DOM_PROBE_FILE, "happy-dom");
     },
-    NESTED_VITEST_TIMEOUT_MS,
   );
 });

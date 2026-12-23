@@ -29,7 +29,14 @@ Needs the JDK named in [From source](../README.md#other-ways-to-run), found thro
 bun run kotlin:build
 ```
 
-The output goes to `kotlin/providers/build/dist/js/productionLibrary/`. While the output and the files under `kotlin/` are the same as at the last build, the command does nothing and needs no JDK. Changes in `commonTest/`, `jsTest/`, Markdown files and the folders Gradle and the IDE write (`build/`, `.gradle/`, `.kotlin/`, `.idea/`) don't count; a change in `jvmTest/` does. Which commands run it for you: [Commands](../CLAUDE.md#commands).
+The output goes to `kotlin/providers/build/dist/js/productionLibrary/`. While the output, the files under `kotlin/` and `scripts/build-kotlin.mjs` are the same as at the last build, the command does nothing. Otherwise it looks for a library that any checkout on this machine built from the same files and copies it. Neither case needs a JDK. Changes in `commonTest/`, `jsTest/`, Markdown files and the folders Gradle and the IDE write (`build/`, `.gradle/`, `.kotlin/`, `.idea/`) don't count; a change in `jvmTest/` does. Which commands run it for you: [Commands](../CLAUDE.md#commands).
+
+The shared libraries are in `~/.cache/regent/kotlin-library/`, one folder per set of sources; the 20 used last are kept. A damaged library is never copied, and the folder is ignored if another user owns it or can write to it. To clear them and force a build, from the repo root:
+
+```bash
+rm -rf ~/.cache/regent/kotlin-library kotlin/providers/build
+bun run kotlin:build
+```
 
 ## Test
 

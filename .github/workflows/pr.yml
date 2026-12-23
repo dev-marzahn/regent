@@ -6,6 +6,7 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [master]
+  merge_group:
 
 permissions:
   contents: read
@@ -54,7 +55,7 @@ jobs:
 
       - name: Lint changed files
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           # On push to master `before` can be all zeros (new branch); lint the last commit then.
           if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then BASE_REF=HEAD~1; fi
