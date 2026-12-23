@@ -58,6 +58,7 @@ const labelIs = (b, text) => {
 };
 const button = (text, scope = "") => all(`${scope} button`).find((b) => labelIs(b, text));
 const byLabel = (label) => document.body.querySelector(`[aria-label="${label}"]`);
+const openAlert = () => container.querySelector("[role=alert][data-open=true]");
 const fieldInput = (label) =>
   all("label").find((l) => l.textContent.startsWith(label))?.querySelector("input");
 
@@ -355,6 +356,50 @@ describe("KeyCard price plan", () => {
     });
   });
 
+  it("says why a key couldn't change plan, and shows the plan it still has", async () => {
+    const onPlanAssign = vi.fn().mockRejectedValueOnce(new Error("Couldn't change the key's plan"));
+    await render(h(KeyCard, props({ onPlanAssign })));
+    const picker = byLabel("Price plan for Acme");
+    await select(picker, "default");
+    expect(openAlert().textContent).toContain("Couldn't change the key's plan");
+    expect(picker.textContent).toBe("Pro");
+    await select(picker, "default");
+    expect(onPlanAssign).toHaveBeenCalledTimes(2);
+    expect(openAlert()).toBeNull();
+  });
+
+  it("takes no other plan change until the one under way has settled", async () => {
+    const first = Promise.withResolvers();
+    const onPlanAssign = vi.fn().mockReturnValueOnce(first.promise);
+    await render(h(KeyCard, props({ onPlanAssign })));
+    const picker = byLabel("Price plan for Acme");
+    picker.focus();
+    await select(picker, "default");
+    await click(picker);
+    expect(document.querySelector("[role=listbox]")).toBeNull();
+    expect(picker.getAttribute("aria-busy")).toBe("true");
+    expect(picker.disabled).toBe(false);
+    expect(document.activeElement).toBe(picker);
+    expect(button("Edit plan").disabled).toBe(true);
+    await act(async () => first.reject(new Error("Couldn't change the key's plan")));
+    expect(openAlert().textContent).toContain("Couldn't change the key's plan");
+    expect(button("Edit plan").disabled).toBe(false);
+    await select(picker, "default");
+    expect(onPlanAssign).toHaveBeenCalledTimes(2);
+  });
+
+  it("creates a new plan once when the key can't move to it, and says so on the card", async () => {
+    const p = props({ onPlanAssign: vi.fn().mockRejectedValue(new Error("Key not found")) });
+    await render(h(KeyCard, p));
+    await select(byLabel("Price plan for Acme"), "__new");
+    await type(fieldInput("Name"), "Acme special");
+    await click(button("Save plan"));
+    await wait(() => expect(document.querySelector("[role=dialog]")).toBeNull());
+    expect(openAlert().textContent).toContain("Key not found");
+    expect(byLabel("Price plan for Acme").textContent).toBe("Pro");
+    expect(p.onPlanSave).toHaveBeenCalledTimes(1);
+  });
+
   it("edits the default plan under its fixed name, and waits while plans load", async () => {
     await render(h(KeyCard, props({ planId: "default" })));
     await click(button("Edit plan"));
@@ -410,6 +455,26 @@ describe("Settings → Customer pricing", () => {
     expect(calls.some(([u, m]) => u === "/api/pricing/plans/plan_pro" && m === "DELETE")).toBe(
       true,
     );
+  });
+
+  it("keeps a plan that couldn't be deleted, and says why beside it", async () => {
+    const deleteReply = vi
+      .fn(() => Response.json({}))
+      .mockReturnValueOnce(new Response(null, { status: 500 }));
+    vi.stubGlobal("fetch", async (_url, init) =>
+      init?.method === "DELETE" ? deleteReply() : Response.json(list),
+    );
+    await render(h(PricePlans));
+    await wait(() => expect(button("Delete")).toBeDefined());
+    await click(button("Delete"));
+    await click(button("Delete plan", "[role=alertdialog]"));
+    await wait(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
+    expect(openAlert().textContent).toContain("Couldn't delete the plan");
+    expect(openAlert().parentElement.textContent).toContain("Pro");
+    expect(toast.success).not.toHaveBeenCalled();
+    await click(button("Delete"));
+    await click(button("Delete plan", "[role=alertdialog]"));
+    expect(openAlert()).toBeNull();
   });
 
   it("says when there are no named plans", async () => {

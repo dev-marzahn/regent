@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button, CopyButton, IconButton, Panel, Select, Switch, Tag } from "@/ui";
+import { Button, CopyButton, IconButton, Panel, ResultNote, Select, Switch, Tag } from "@/ui";
 import { cn } from "@/ui/cn";
+import { useEditorRequests } from "@/ui/EditorFooter";
 import { ModelSelectModal } from "@/shared/components";
 import { BudgetDialog, BudgetMeter, type Budget, type BudgetEntry } from "@/ui/budget/Budget";
 import { DEFAULT_PLAN_ID, PlanDialog, planSummary, type PricePlan } from "@/ui/pricing/PricePlan";
@@ -52,6 +53,8 @@ export function KeyCard({
   const [show, setShow] = useState(false);
   const [editBudget, setEditBudget] = useState(false);
   const [editPlan, setEditPlan] = useState<null | "current" | "new">(null);
+  const { busy: assigning, error: assignError, run } = useEditorRequests();
+  const assignPlan = (id: string) => run("save", () => onPlanAssign(id));
   const plan = plans?.[planId] ?? plans?.[DEFAULT_PLAN_ID] ?? null;
   const [picker, setPicker] = useState<null | {
     providers: unknown[];
@@ -162,7 +165,12 @@ export function KeyCard({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-[12px]">
           <span className="text-text-muted">Price plan</span>
-          <Button variant="ghost" size="sm" disabled={!plan} onClick={() => setEditPlan("current")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!plan || !!assigning}
+            onClick={() => setEditPlan("current")}
+          >
             Edit plan
           </Button>
         </div>
@@ -170,8 +178,9 @@ export function KeyCard({
           aria-label={`Price plan for ${k.name}`}
           value={plans ? planId : ""}
           loading={!plans}
+          busy={!!assigning}
           onChange={(e) =>
-            e.target.value === "__new" ? setEditPlan("new") : void onPlanAssign(e.target.value)
+            e.target.value === "__new" ? setEditPlan("new") : void assignPlan(e.target.value)
           }
         >
           {Object.entries(plans ?? {}).map(([id, p]) => (
@@ -181,6 +190,7 @@ export function KeyCard({
           ))}
           <option value="__new">New plan…</option>
         </Select>
+        <ResultNote result={assignError ? { tone: "danger", text: assignError } : null} />
         {plan && <div className="text-[11px] text-text-subtle">{planSummary(plan)}</div>}
       </div>
 
@@ -249,7 +259,7 @@ export function KeyCard({
           fixedName={editPlan === "current" && planId === DEFAULT_PLAN_ID ? "Default" : undefined}
           onClose={() => setEditPlan(null)}
           onSave={async (p) => {
-            if (editPlan === "new") await onPlanAssign(await onPlanSave(null, p));
+            if (editPlan === "new") await assignPlan(await onPlanSave(null, p));
             else await onPlanSave(planId, p);
           }}
         />

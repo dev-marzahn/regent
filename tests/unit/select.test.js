@@ -206,6 +206,7 @@ describe("Select", () => {
   it.each([
     ["Loading options", { loading: true }],
     ["Nothing to choose yet", { children: [] }],
+    ["Europe", { busy: true }],
   ])("says %j and stays closed", async (text, props) => {
     await render(h(Workbench, null, h(Region, props)));
     expect(field().textContent).toBe(text);
