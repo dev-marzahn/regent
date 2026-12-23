@@ -1,11 +1,22 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
-type OpenOverlay = { surface: HTMLElement; returnTo: Element | null };
+type TabBehaviour = "stays inside" | "closes and moves on" | "leaves it open";
+
+type OpenOverlay = {
+  surface: HTMLElement;
+  returnTo: Element | null;
+  tab: TabBehaviour;
+  close: () => void;
+};
 
 const openOverlays: OpenOverlay[] = [];
 
 export const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+export const TEXT_ENTRY =
+  "input:not([type=hidden],[type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=range],[type=color],[type=file],[disabled],[readonly]),textarea:not([disabled],[readonly]),[contenteditable]:not([contenteditable=false])";
 
 const isTabbable = (el: HTMLElement) =>
   el.tabIndex >= 0 &&
@@ -25,6 +36,19 @@ function keepTabInside(surface: HTMLElement, e: KeyboardEvent) {
   (e.shiftKey ? items.at(-1) : items[0])?.focus();
 }
 
+function handleTab(overlay: OpenOverlay, e: KeyboardEvent) {
+  if (overlay.tab === "stays inside") keepTabInside(overlay.surface, e);
+  if (overlay.tab !== "closes and moves on") return;
+  const below = openOverlays[openOverlays.indexOf(overlay) - 1];
+  flushSync(overlay.close);
+  if (below) handleTab(below, e);
+}
+
+function needsFocus({ surface, tab }: OpenOverlay) {
+  const current = document.activeElement;
+  return tab === "leaves it open" ? current === document.body : !surface.contains(current);
+}
+
 function removeOverlay(overlay: OpenOverlay) {
   const index = openOverlays.indexOf(overlay);
   openOverlays.splice(index, 1);
@@ -34,35 +58,37 @@ function removeOverlay(overlay: OpenOverlay) {
     return;
   }
   if (overlay.returnTo instanceof HTMLElement) overlay.returnTo.focus();
-  const below = openOverlays.at(-1)?.surface;
-  if (below && !below.contains(document.activeElement)) below.focus();
+  const below = openOverlays.at(-1);
+  if (below && needsFocus(below)) below.surface.focus();
 }
 
 export function useOverlay(
   surfaceRef: RefObject<HTMLElement | null>,
-  onEscape: () => void,
+  onClose: () => void,
   triggerRef?: RefObject<HTMLElement | null>,
+  tab: TabBehaviour = "stays inside",
 ) {
-  const escape = useEffectEvent(onEscape);
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
-    const overlay = { surface, returnTo: triggerRef?.current ?? document.activeElement };
+    const returnTo = triggerRef?.current ?? document.activeElement;
+    const overlay = { surface, returnTo, tab, close: () => close() };
     openOverlays.push(overlay);
     const onKey = (e: KeyboardEvent) => {
       if (!isTopOverlay(surface)) return;
-      if (e.key === "Tab") keepTabInside(surface, e);
+      if (e.key === "Tab") handleTab(overlay, e);
       if (e.key !== "Escape") return;
       if (e.target instanceof Element && e.target.closest("[data-owns-escape]")) return;
       e.stopImmediatePropagation();
-      escape();
+      close();
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
       removeOverlay(overlay);
     };
-  }, [surfaceRef, triggerRef]);
+  }, [surfaceRef, triggerRef, tab]);
 }
 
 export function keepFocusInOverlay(press: Pick<MouseEvent, "target" | "preventDefault">) {
@@ -84,6 +110,10 @@ function consumePress(press: MouseEvent) {
     window.addEventListener(end, () => setTimeout(() => ended.abort()), nextOnly);
 }
 
+const isOnLabelOf = (trigger: HTMLElement | null, target: Element) =>
+  trigger instanceof HTMLButtonElement &&
+  [...trigger.labels].some((label) => label.contains(target));
+
 export function usePressOutside(
   surfaceRef: RefObject<HTMLElement | null>,
   onPressOutside: () => void,
@@ -94,7 +124,9 @@ export function usePressOutside(
     const onDown = (e: MouseEvent) => {
       const surface = surfaceRef.current;
       if (!(e.target instanceof Element) || !isTopOverlay(surface)) return;
-      if (surface?.contains(e.target) || triggerRef.current?.contains(e.target)) return;
+      const trigger = triggerRef.current;
+      if (surface?.contains(e.target) || trigger?.contains(e.target)) return;
+      if (isOnLabelOf(trigger, e.target)) return e.preventDefault();
       if (e.target.closest("[data-snackbars]")) return;
       if (openOverlays.length > 1) consumePress(e);
       else if (!e.target.closest(FOCUSABLE)) e.preventDefault();

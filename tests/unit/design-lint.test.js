@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -183,6 +183,131 @@ describe("design-lint raw-duration", () => {
       ".d { animation: none; }",
     ].join("\n");
     expect(lintFile("src/app/motion.css", css)).toEqual([]);
+  });
+});
+
+describe("design-lint component-copy", () => {
+  const copiesIn = (rel, src) =>
+    lintFile(rel, src)
+      .filter((h) => h.rule === "component-copy")
+      .map((h) => h.msg.replace("hand-made copy of a shared component: use ", ""));
+  const copiesInPage = (jsx) =>
+    copiesIn("src/app/Page.tsx", `export const Page = ({ active, open }) => <>${jsx}</>;`);
+
+  it.each([
+    ["Dialog", '<div role="dialog" />'],
+    ["Dialog", '<div className="absolute inset-0 bg-scrim" />'],
+    ["Dialog", '<div className="fixed inset-0 z-50 flex bg-black/50" />'],
+    ["Dialog", '<div className="fixed inset-x-0 bottom-0 rounded-t-xl bg-surface" />'],
+    ["Popover", '<ul role="menu" />'],
+    ["Popover", '<div className="z-[90] rounded-xl border bg-surface shadow-elev" />'],
+    ["Popover", '<div className={cn("absolute top-full border", open && "bg-(--surface)")} />'],
+    ["Popover", '<Panel className="absolute right-0 z-20" />'],
+    ["Select", '<div role="listbox" />'],
+    ["Tooltip", '<span role="tooltip" />'],
+    ["toast", '<div className="fixed bottom-4 bg-inverse text-inverse-fg" />'],
+    ["toast", '<div className="rounded-lg bg-danger-soft shadow-lg" />'],
+    ["ListRow", '<button className={cn("flex", active && "bg-accent-soft")} />'],
+    ["ListRow", '<div onClick={pick} className={active ? "bg-accent-soft" : "bg-surface"} />'],
+    ["ListRow", '<Link href="/" className="aria-[current=page]:bg-accent-soft" />'],
+    ["ListRow", '<button className={{ on: "bg-accent-soft", off: "" }[state]} />'],
+    ["Popover", '<div className={cn("bg-surface", open ? "shadow-elev" : "shadow-none")} />'],
+  ])("names %s for %s", (component, jsx) => {
+    expect(copiesInPage(jsx)).toEqual([expect.stringContaining(component)]);
+  });
+
+  it("reads the older .js pages too", () => {
+    expect(copiesIn("src/app/Page.js", 'const P = () => <p role="menu" />;')).toEqual([
+      expect.stringContaining("Popover"),
+    ]);
+  });
+
+  it.each([
+    ["Dialog", ".x { background: var(--scrim); }"],
+    ["Dialog", ".x { position: fixed; inset: 0; }"],
+    ["Popover", ".x { background: var(--surface); box-shadow: var(--shadow-elev); }"],
+    ["Popover", ".x { background: var(--surface); @media (width > 1px) { position: fixed; } }"],
+    ["Popover", ".x { @apply absolute z-10 rounded-lg bg-surface; }"],
+    ["toast", ".x { position: fixed; background-color: var(--color-inverse); }"],
+    ["ListRow", ".x { &[aria-current] { background: var(--accent-soft); } }"],
+    ["ListRow", ".x.selected { @apply bg-accent-soft; }"],
+    ["ListRow", '.x:hover, .x[aria-selected="true"] { background: var(--accent-soft); }'],
+    ["ListRow", '.x[aria-selected="true"]:not(:disabled) { background: var(--accent-soft); }'],
+    ["ListRow", '.x[data-state="active"] { background: var(--accent-soft); }'],
+    ["Popover", ".x, .x:focus { background: var(--surface); box-shadow: var(--shadow-elev); }"],
+    ["Popover", ".x { background: var(--bg); box-shadow: var(--cover), var(--shadow-elev); }"],
+    ["Popover", ".x { @apply absolute border bg-surface; top: 100%; }"],
+    ["Popover", ".x { @apply absolute border bg-surface; bottom: 100%; }"],
+  ])("names %s for the CSS %s", (component, css) => {
+    expect(copiesIn("src/app/page.css", css)).toEqual([expect.stringContaining(component)]);
+  });
+
+  it("allows shared components, passing uses of a token and the components themselves", () => {
+    const page = [
+      '<Popover open={open} className="w-80"><MenuItem checked={active}>a</MenuItem></Popover>',
+      '<Dialog open={open} className="md:max-w-xl" />',
+      '<ListRow active={active} className="mt-2" />',
+      '<Panel className={cn("p-4", active && "shadow-elev")} />',
+      '<p className="rounded-lg bg-accent-soft text-accent-text">note</p>',
+      '<p className="data-[tone=info]:bg-accent-soft">note</p>',
+      '<div className={active ? "rounded-full bg-accent-soft text-accent" : "bg-surface-2"} />',
+      '<span className="absolute -right-1 rounded-full bg-inverse text-inverse-fg">2</span>',
+      '<div className="absolute inset-0 z-10 rounded-xl bg-surface/80">Loading</div>',
+      '<header className="sticky top-0 z-10 border-b bg-surface" />',
+      '<a className="rounded-lg bg-surface hover:bg-accent-soft hover:shadow-elev" />',
+    ].join("");
+    expect(copiesInPage(page)).toEqual([]);
+    expect(copiesIn("src/ui/Menu.tsx", 'const M = () => <div role="menu" />;')).toEqual([]);
+    expect(copiesIn("src/ui/menu.css", ".x { background: var(--scrim); }")).toEqual([]);
+  });
+
+  it.each([
+    ".x { background: var(--accent-soft); } .x:hover { box-shadow: var(--shadow-elev); }",
+    '.x[data-tone="info"] { background: var(--accent-soft); }',
+    '.x[aria-selected="false"], .x[data-state="closed"] { background: var(--accent-soft); }',
+    '.x:not([aria-selected="true"]) { background: var(--accent-soft); }',
+    ".x { position: fixed; inset: 0 0 auto 0; }",
+    ".x { position: fixed; inset: 0; pointer-events: none; }",
+    ".x { @apply absolute border bg-surface; z-index: auto; }",
+  ])("allows the CSS %s", (css) => {
+    expect(copiesIn("src/app/page.css", css)).toEqual([]);
+  });
+
+  it.each([
+    '<div className={open ? "bg-surface" : "shadow-elev"} />',
+    '<div className={(open && "bg-surface") || "shadow-elev"} />',
+    '<div className={{ flat: "bg-surface", raised: "shadow-elev" }[tone]} />',
+  ])("keeps apart class names that never meet on one element: %s", (jsx) => {
+    expect(copiesInPage(jsx)).toEqual([]);
+  });
+
+  it("finds a copy among dozens of independent conditions without trying every mix", () => {
+    const conditions = Array.from(
+      { length: 40 },
+      (_, i) => `a${i} ? "p-${i} border-${i} z-${i}" : "m-${i} bg-surface-${i}"`,
+    );
+    const page = (last) => `<div className={cn(${[...conditions, last].join(", ")})} />`;
+    expect(copiesInPage(page('open && "rounded"'))).toEqual([]);
+    expect(copiesInPage(page('open && "shadow-elev"'))).toEqual([
+      expect.stringContaining("Popover"),
+    ]);
+  });
+
+  it("records today's copies in the baseline and refuses one more in the same file", () => {
+    const root = makeTempDir();
+    const baselinePath = join(root, "baseline.txt");
+    const page = join(root, "src/app/page.js");
+    const writePage = (jsx) => writeFileSync(page, `const Page = () => <>${jsx}</>;\n`);
+    mkdirSync(join(root, "src/app"), { recursive: true });
+    writePage('<div role="menu" />');
+    runDesignLint({ root, baselinePath, updateBaseline: true });
+    expect(readFileSync(baselinePath, "utf8")).toContain("component-copy :: src/app/page.js :: 1");
+    expect(runDesignLint({ root, baselinePath }).exitCode).toBe(0);
+
+    writePage('<div role="menu" /><div className="bg-scrim" />');
+    expect(runDesignLint({ root, baselinePath }).violations).toMatchObject([
+      { rule: "component-copy", file: "src/app/page.js", allowed: 1 },
+    ]);
   });
 });
 

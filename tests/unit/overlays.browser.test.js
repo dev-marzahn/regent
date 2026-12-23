@@ -184,17 +184,11 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await expect.poll(() => page.getByText("Some words").count()).toBe(0);
   });
 
-  it("shows a dialog's popover on top, reachable by Tab, and Escape closes only it", async () => {
+  it("shows a dialog's popover on top, and Escape closes only it", async () => {
     const page = await openDialog();
     await openMenu(page);
     await page.getByRole("menuitem", { name: "Copy" }).click({ trial: true });
     expect(await focused(page)).toBe("Rename");
-    await page.keyboard.press("Tab");
-    expect(await focused(page)).toBe("Copy");
-    await page.keyboard.press("Tab");
-    expect(await focused(page)).toBe("Rename");
-    await page.keyboard.press("Shift+Tab");
-    expect(await focused(page)).toBe("Copy");
     await page.keyboard.press("Escape");
     await expect.poll(() => page.getByText("Rename").count()).toBe(0);
     expect(await focused(page)).toBe("Menu");
@@ -253,7 +247,6 @@ describe("Overlays in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
 
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Pick" }).waitFor();
-    await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     await tooltip.waitFor();
     expect(await focused(page)).toBe("Rail menu");

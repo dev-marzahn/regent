@@ -27,6 +27,7 @@ import {
   MenuItem,
   MenuSeparator,
   ModelPicker,
+  Note,
   Panel,
   Popover,
   ProviderLogo,
@@ -91,7 +92,7 @@ export function ComboDetail({
       ? settings.stickAfterFallback
       : strategy === "per-chat";
   const [picker, setPicker] = useState<null | "steps" | "judge">(null);
-  const routerGroups = useRouterModels(strategy === "smart");
+  const routers = useRouterModels(strategy === "smart");
   const policy: SmartPolicy = settings.smartPolicy ?? "smart";
   const threshold = String(
     THRESHOLDS.find((t) => Number(t) === settings.confidenceThreshold) ?? "0.8",
@@ -232,7 +233,7 @@ export function ComboDetail({
         )}
         {strategy === "smart" && (
           <>
-            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
               <div className="min-w-0 sm:max-w-sm">
                 <div className="text-[13px] font-medium">Router model</div>
                 {settings.routerModel ? (
@@ -274,14 +275,30 @@ export function ComboDetail({
                 )}
                 <ModelPicker
                   className="max-w-56"
-                  groups={routerGroups ?? []}
-                  disabled={!routerGroups}
+                  groups={routers.groups ?? []}
+                  disabled={!routers.groups}
                   value={settings.routerModel ?? null}
-                  placeholder={routerGroups?.length === 0 ? "No System One account" : "Choose"}
+                  placeholder={
+                    routers.groups?.length === 0 && !routers.failed
+                      ? "No System One account"
+                      : "Choose"
+                  }
                   title="Router model"
                   onChange={(id) => void api.setSettings(combo.name, { routerModel: id })}
                 />
               </span>
+              <Note
+                tone="danger"
+                open={routers.failed}
+                className="sm:col-span-2"
+                action={
+                  <Button variant="ghost" loading={routers.loading} onClick={routers.retry}>
+                    Retry
+                  </Button>
+                }
+              >
+                Couldn&rsquo;t load your accounts, so only the free routers are listed.
+              </Note>
             </div>
             <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 sm:max-w-sm">

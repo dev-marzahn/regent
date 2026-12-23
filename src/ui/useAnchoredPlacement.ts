@@ -20,6 +20,9 @@ function belowOrAbove(anchor: DOMRect, height: number, viewport: number) {
   return !fits(below, height, viewport) && moreRoomAbove ? above : below;
 }
 
+const roomBeside = (anchor: DOMRect, top: number, viewport: number) =>
+  (top < anchor.top ? anchor.top - SPACE_4 : viewport - top) - SPACE_8;
+
 const PLACEMENTS = {
   "bottom-start": (anchor, { width, height }, viewport) => ({
     left: fits(anchor.left, width, viewport.width) ? anchor.left : anchor.right - width,
@@ -44,9 +47,15 @@ export type Placement = keyof typeof PLACEMENTS;
 
 function placeBeside(anchorElement: HTMLElement, surface: HTMLElement, placement: Placement) {
   const anchor = anchorElement.getBoundingClientRect();
+  surface.style.setProperty("--anchor-width", `${anchor.width}px`);
   const size = { width: surface.offsetWidth, height: surface.offsetHeight };
   const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight };
   const wanted = PLACEMENTS[placement](anchor, size, viewport);
+  surface.style.setProperty(
+    "--anchor-room",
+    `${roomBeside(anchor, wanted.top, viewport.height)}px`,
+  );
+  size.height = surface.offsetHeight;
   const left = insideViewport(wanted.left, size.width, viewport.width);
   const top = insideViewport(wanted.top, size.height, viewport.height);
   const nearestX = clamp(anchor.left + anchor.width / 2 - left, 0, size.width);

@@ -3,11 +3,14 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
+import { childNodes } from "./ast-children.mjs";
+import { cssCopyHits, jsxCopyHits } from "./component-copies.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const BASELINE = join(import.meta.dirname, "design-lint-baseline.txt");
 const SCOPES = ["src/ui", "src/app"];
 const TOKEN_FILES = new Set(["src/app/globals.css", "src/app/elizabeth.css"]);
+const RULES_FOR_EVERY_PAGE = new Set(["font-smoothing", "component-copy"]);
 const RAW_CONTROLS = new Set(["button", "input", "select", "textarea"]);
 const CSS_GLOBAL_KEYWORDS = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
 const FONT_SIZE_KEYWORDS = new Set([
@@ -283,12 +286,7 @@ function hasMotionEffect(root) {
         return;
       }
     }
-    for (const key of Object.keys(node)) {
-      if (key === "loc" || key === "leadingComments" || key === "trailingComments") continue;
-      const v = node[key];
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === "object") walk(v);
-    }
+    childNodes(node).forEach(walk);
   })(root);
   return found;
 }
@@ -448,6 +446,7 @@ export function lintFile(rel, src) {
     colorHits(clean, 1, push);
     cssPropertyHits(clean, 1, push);
     cssApplyHits(clean, 1, push);
+    if (isPageFile(rel)) cssCopyHits(clean, push);
     hits.sort((a, b) => a.line - b.line);
     return hits;
   }
@@ -477,6 +476,7 @@ export function lintFile(rel, src) {
         );
       }
       checkMotionJsxProps(node, push);
+      if (isPageFile(rel)) jsxCopyHits(node, push);
     }
     if (node.type === "ObjectProperty") {
       const name = propKeyName(node);
@@ -521,12 +521,7 @@ export function lintFile(rel, src) {
     if (node.type === "StringLiteral") scanText(node.value, node.loc.start.line, push);
     if (node.type === "TemplateElement") scanText(node.value.raw, node.loc.start.line, push);
     if (node.type === "JSXText") scanText(node.value, node.loc.start.line, push);
-    for (const key of Object.keys(node)) {
-      if (key === "loc" || key === "leadingComments" || key === "trailingComments") continue;
-      const v = node[key];
-      if (Array.isArray(v)) v.forEach((child) => visit(child, nextMotionFn));
-      else if (v && typeof v === "object") visit(v, nextMotionFn);
-    }
+    for (const child of childNodes(node)) visit(child, nextMotionFn);
   })(ast.program, false);
   hits.sort((a, b) => a.line - b.line);
   return hits;
@@ -540,6 +535,10 @@ function isScopedDesignFile(rel) {
   );
 }
 
+function isPageFile(rel) {
+  return rel.startsWith("src/app/") && !rel.startsWith("src/app/api/") && !TOKEN_FILES.has(rel);
+}
+
 function scanWorkspace(root = ROOT) {
   const results = new Map();
   const record = (rel, hit) => {
@@ -551,9 +550,9 @@ function scanWorkspace(root = ROOT) {
     const rel = relative(root, abs).split("\\").join("/");
     const scoped = isScopedDesignFile(rel);
     const src = readFileSync(abs, "utf8");
-    if (!scoped && !FONT_SMOOTHING_HINT_RE.test(src)) continue;
+    if (!scoped && !isPageFile(rel) && !FONT_SMOOTHING_HINT_RE.test(src)) continue;
     for (const hit of lintFile(rel, src)) {
-      if (scoped || hit.rule === "font-smoothing") record(rel, hit);
+      if (scoped || RULES_FOR_EVERY_PAGE.has(hit.rule)) record(rel, hit);
     }
   }
   return results;

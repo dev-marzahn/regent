@@ -41,21 +41,26 @@
     color: var(--text-subtle);
   }
 
-  select.ui-field-slot {
+  .ui-select-trigger {
     padding-block: var(--field-edge, calc((var(--field-target) - var(--field-line-height)) / 2));
+    cursor: inherit;
   }
 
-  .ui-field-slot:is([data-waiting], :has(> option[hidden]:checked)) {
+  .ui-select-trigger::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .ui-select-trigger:is([data-waiting], [data-unset]) {
     color: var(--text-subtle);
-    opacity: 1;
   }
 
-  .ui-field-slot:has(> option[hidden]:checked) {
-    white-space: normal;
-  }
-
-  select.ui-field-slot > :is(option, optgroup) {
-    color: var(--text);
+  .ui-select-native {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(50%);
+    pointer-events: none;
   }
 
   textarea.ui-field-slot {
@@ -169,13 +174,14 @@
   padding-top: var(--field-label-room);
 }
 
-.ui-field-control:not(:focus-within) .ui-field-slot:has(> option[hidden]:checked) {
+.ui-field-control:not(:focus-within) .ui-select-trigger[data-unset] {
+  overflow: hidden;
   color: transparent;
   white-space: nowrap;
 }
 
-.ui-field-control:has(.ui-field-box) select.ui-field-slot,
-.ui-field-control > :is(input, textarea, select).ui-field-box {
+.ui-field-control:has(.ui-field-box) .ui-select-trigger,
+.ui-field-control > :is(input, textarea).ui-field-box {
   padding-top: calc(var(--field-label-room) + var(--field-edge));
 }
 
@@ -209,11 +215,7 @@
   color: var(--danger-text);
 }
 
-.ui-field:has(
-  :is(input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]):not(
-    [data-waiting]
-  )
-) {
+.ui-field:has(:is(input:disabled, textarea:disabled, [aria-disabled="true"]):not([data-waiting])) {
   & .ui-field-label {
     color: var(--text);
   }
@@ -257,7 +259,7 @@
 .ui-field-control:is(
     :focus-within,
     :has(:is(input, textarea):not(:placeholder-shown)),
-    :has(select):not(:has(option[hidden]:checked)),
+    :has(.ui-select-trigger:not([data-unset])),
     :has(textarea.ui-field-box)
   )
   > .ui-field-label {
@@ -281,7 +283,7 @@
   .ui-field-control:is(
       :focus-within,
       :has(:is(input, textarea):not(:placeholder-shown)),
-      :has(select):not(:has(option[hidden]:checked)),
+      :has(.ui-select-trigger:not([data-unset])),
       :has(textarea.ui-field-box)
     )
     > .ui-field-label {

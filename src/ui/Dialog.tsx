@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
 import { useClosingMotion } from "./useClosingMotion";
-import { FOCUSABLE, useOverlay } from "./useOverlay";
+import { FOCUSABLE, TEXT_ENTRY, useOverlay } from "./useOverlay";
+import { useSheetHeightMotion } from "./useSheetHeightMotion";
 
 const SHEET_WIDTH = "w-full max-w-[calc(var(--space-32)*20)]";
 const SIZES = {
@@ -16,10 +17,6 @@ const SIZES = {
 };
 const GREATEST_HEIGHT =
   "max-h-[calc(100dvh-var(--space-32)-env(safe-area-inset-top))] md:max-h-[calc(100dvh-var(--space-32))]";
-
-/** Controls that open the on-screen keyboard when focused. */
-const TEXT_ENTRY =
-  "input:not([type=hidden],[type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=range],[type=color],[type=file],[disabled],[readonly]),textarea:not([disabled],[readonly]),[contenteditable]:not([contenteditable=false])";
 
 /**
  * Whether opening a dialog may focus its first field: only with a mouse/trackpad
@@ -53,7 +50,7 @@ export function initialFocus(panel: HTMLElement, fields: boolean): HTMLElement {
   );
 }
 
-type DialogProps = {
+type SurfaceProps = {
   open: boolean;
   identity?: string;
   onClose: () => void;
@@ -67,22 +64,22 @@ type DialogProps = {
   children?: ReactNode;
 };
 
-type ModalProps = DialogProps & { role: "dialog" | "alertdialog"; headerAction?: ReactNode };
+type DialogProps = SurfaceProps & { headerControls?: ReactNode; showClose?: boolean };
+type ModalProps = SurfaceProps & { role: "dialog" | "alertdialog"; headerAction?: ReactNode };
 
-export function Dialog(props: DialogProps) {
+export function Dialog({ headerControls, showClose = true, ...props }: DialogProps) {
   const { onClose, dismissible = true } = props;
   return (
     <Modal
       {...props}
       role="dialog"
       headerAction={
-        <IconButton
-          icon="close"
-          label="Close"
-          onClick={onClose}
-          disabled={!dismissible}
-          className="-my-2 -me-2"
-        />
+        <div className="-my-2 -me-2 flex shrink-0 items-center empty:hidden">
+          {headerControls}
+          {showClose && (
+            <IconButton icon="close" label="Close" onClick={onClose} disabled={!dismissible} />
+          )}
+        </div>
       }
     />
   );
@@ -118,6 +115,7 @@ function ModalSurface({
     if (dismissible) onClose();
   };
   useClosingMotion(rootRef, identity);
+  useSheetHeightMotion(panelRef);
   useOverlay(panelRef, dismiss);
   useEffect(() => {
     if (panelRef.current) initialFocus(panelRef.current, fieldAutofocus()).focus();
@@ -155,7 +153,7 @@ function ModalSurface({
           aria-hidden="true"
           className="mt-4 h-1 w-8 shrink-0 self-center rounded-pill bg-text-subtle md:hidden"
         />
-        <div className="flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6">
+        <div data-sheet-part className="flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6">
           <h2 id={titleId} className="text-headline-small min-w-0 flex-1 wrap-anywhere">
             {title}
           </h2>
@@ -163,23 +161,29 @@ function ModalSurface({
         </div>
         <div
           data-dialog-body
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-3 last:pb-6"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-3"
         >
-          {description && (
-            <p
-              id={descId}
-              className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
-            >
-              {description}
-            </p>
-          )}
-          {children}
-        </div>
-        {footer && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-6 pb-6 pt-2">
-            {footer}
+          <div data-sheet-part className={footer ? "pb-3" : "pb-6"}>
+            {description && (
+              <p
+                id={descId}
+                className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
+              >
+                {description}
+              </p>
+            )}
+            {children}
           </div>
-        )}
+        </div>
+        <div
+          data-sheet-part
+          className={cn(
+            "flex shrink-0 flex-wrap items-center justify-end gap-2 px-6 pb-6 pt-2",
+            !footer && "hidden",
+          )}
+        >
+          {footer}
+        </div>
       </div>
     </div>
   );

@@ -1,15 +1,12 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { ICON_FOOTPRINT_CSS, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
 const { Button, IconButton } = await import("@/ui/Button");
 const { CodeBlock } = await import("@/ui/CodeBlock");
 const { CopyButton } = await import("@/ui/CopyButton");
-
-const ICON_STUB =
-  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
 
 let ui;
 
@@ -23,7 +20,7 @@ afterAll(async () => {
 
 function openMarkup(markup, options = {}) {
   return ui.openPage(markup, {
-    extraCss: ICON_STUB,
+    extraCss: ICON_FOOTPRINT_CSS,
     contextOptions: {
       viewport: options.viewport ?? { width: 375, height: 812 },
       reducedMotion: options.reducedMotion ?? "no-preference",

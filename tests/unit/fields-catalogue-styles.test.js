@@ -3,13 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import CustomConfigCard from "@/app/(dashboard)/dashboard/providers/[id]/CustomConfigCard";
 import { Button } from "@/ui/Button";
-import { Field, Input, inputClass, SearchInput, Select, Textarea } from "@/ui/Field";
+import { Field, Input, inputClass, SearchInput, Textarea } from "@/ui/Field";
+import { Select } from "@/ui/Select";
 import { mountHappyDom } from "./helpers/happyDom.js";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { ICON_FOOTPRINT_CSS, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
-const ICON_STUB =
-  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
 const PHONE = { width: 375, height: 812 };
 const TABLET = { width: 800, height: 900 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -33,7 +32,7 @@ async function openFields(children, { viewport = PHONE, reducedMotion = "reduce"
   );
   return ui.openPage(markup, {
     rootClass: "fonts-loaded",
-    extraCss: ICON_STUB,
+    extraCss: ICON_FOOTPRINT_CSS,
     contextOptions: { viewport, reducedMotion },
   });
 }
@@ -179,7 +178,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
       expect(await computed(page, box(id), "pointer-events"), id).toBe("none");
     }
     for (const faded of [
-      "#select + .material-symbols-outlined",
+      "#select ~ .material-symbols-outlined",
       `${box("search")} kbd`,
       label("input"),
       ".ui-field-support",
@@ -204,12 +203,12 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
       ["loading", "Loading options"],
       ["empty", "Nothing to choose yet"],
     ]) {
-      expect(await page.locator(`#${id} option:checked`).textContent()).toBe(text);
+      expect(await page.locator(`#${id}`).textContent()).toBe(text);
       expect(await computed(page, box(id), "background-color"), id).toBe(
         await color(page, "--surface-3"),
       );
       expect(await computed(page, `#${id}`, "color"), id).toBe(subtle);
-      for (const part of [`#${id}`, `#${id} + *`, label(id)]) {
+      for (const part of [`#${id}`, `${box(id)} > :last-child`, label(id)]) {
         expect(await computed(page, part, "opacity"), part).toBe("1");
       }
     }
@@ -225,7 +224,16 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
           { key: "region", label: "Region" },
           h(
             Select,
-            { id: "region", placeholder: "Choose a region", defaultValue: "" },
+            { id: "region", placeholder: "Choose a region", value: "" },
+            h("option", { value: "eu" }, "Europe"),
+          ),
+        ),
+        h(
+          Field,
+          { key: "chosen", label: "Region" },
+          h(
+            Select,
+            { id: "chosen", placeholder: "Choose a region", value: "eu" },
             h("option", { value: "eu" }, "Europe"),
           ),
         ),
@@ -244,11 +252,9 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     expect(await computed(page, "#region", "color")).toBe(await color(page, "--text-subtle"));
     expect(await height("region")).toBe(oneLine + (await px(page, "#region", "line-height")));
 
-    await page.selectOption("#region", "eu");
-    expect(await height("region")).toBe(oneLine);
-    await page.evaluate(() => document.activeElement.blur());
-    expect(await top("region")).toBeLessThan(resting);
-    expect(await computed(page, "#region", "color")).toBe(await color(page, "--text"));
+    expect(await height("chosen")).toBe(oneLine);
+    expect(await top("chosen")).toBeLessThan(resting);
+    expect(await computed(page, "#chosen", "color")).toBe(await color(page, "--text"));
     await page.context().close();
   });
 
@@ -319,7 +325,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
         { reducedMotion },
       );
       const names = [
-        await computed(page, "#select + *", "animation-name"),
+        await computed(page, `${box("select")} > :last-child`, "animation-name"),
         await computed(page, "#button .ui-busy-indicator > *", "animation-name"),
       ];
       await page.context().close();
@@ -424,7 +430,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
           { key: "region", label: "Region" },
           h(
             Select,
-            { id: "region", defaultValue: "" },
+            { id: "region", value: "" },
             h("option", { value: "" }, "Auto-detect"),
             h("option", { value: "ap", disabled: true }, "APAC"),
           ),

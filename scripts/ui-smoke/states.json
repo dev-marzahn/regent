@@ -23,8 +23,14 @@
   {
     "name": "endpoint-price-plan-new",
     "route": "/dashboard/endpoint",
-    "steps": [{ "select": ["select[aria-label^='Price plan for']", "__new"] }],
+    "steps": [{ "select": ["button[aria-label^='Price plan for']", "__new"] }],
     "selector": "[role=dialog]"
+  },
+  {
+    "name": "endpoint-price-plan-menu",
+    "route": "/dashboard/endpoint",
+    "steps": [{ "click": "button[aria-label^='Price plan for']" }],
+    "selector": "[role=listbox]"
   },
   {
     "name": "endpoint-price-plan-edit",

@@ -43,11 +43,11 @@ describe("PiModelCaps", () => {
     // Values outside the presets stay as options, sorted in.
     expect(html).toContain("1.5M ctx");
     expect(html).toContain("20k out");
-    const bOut = html.slice(html.indexOf('aria-label="Max output tokens for cc/b"'));
+    const bOut = html.slice(html.indexOf('<select aria-label="Max output tokens for cc/b"'));
     expect(bOut.indexOf("16k out")).toBeLessThan(bOut.indexOf("20k out"));
     expect(bOut.indexOf("20k out")).toBeLessThan(bOut.indexOf("32k out"));
     // Model without stored caps shows exactly the presets once.
-    expect(html.match(/1\.5M ctx/g)).toHaveLength(1);
+    expect(html.match(/1\.5M ctx<\/option>/g)).toHaveLength(1);
   });
 
   it("writes a changed context window for that model only, starting from the defaults", () => {

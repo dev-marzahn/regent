@@ -2,14 +2,14 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { CopyButton } from "@/ui/CopyButton";
-import { Select } from "@/ui/Field";
 import { EmptyState, ExpandablePanel, LinkedPanel, NoMatches, Panel } from "@/ui/Panel";
 import { ProviderLogo } from "@/ui/ProviderLogo";
+import { Select } from "@/ui/Select";
 import { Note, SettingRow, SettingRowSkeleton } from "@/ui/SettingRow";
 import { ListSkeleton } from "@/ui/Skeleton";
 import { InlineStat, StatGrid } from "@/ui/Stat";
 import { RunningLine, StatusLabel } from "@/ui/StatusDot";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { ICON_FOOTPRINT_CSS, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
 
@@ -25,6 +25,7 @@ afterAll(async () => {
 
 const open = (width, reducedMotion, ...children) =>
   ui.openPage(renderToStaticMarkup(h("main", null, ...children)), {
+    extraCss: ICON_FOOTPRINT_CSS,
     contextOptions: { viewport: { width, height: 800 }, reducedMotion },
   });
 
@@ -136,7 +137,7 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
         const row = document.querySelector("main > div > div").firstElementChild;
         return {
           text: box(row.querySelector(".text-body-medium")),
-          control: box(document.querySelector("[role=switch] > span, select")),
+          control: box(document.querySelector("[role=switch] > span, [role=combobox]")),
           frame: box(row),
         };
       });

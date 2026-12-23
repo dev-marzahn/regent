@@ -40,6 +40,9 @@ export function embeddedFont(family, file) {
   return `@font-face { font-family: "${family}"; src: url("data:font/woff2;base64,${data}"); }`;
 }
 
+export const ICON_FOOTPRINT_CSS =
+  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
+
 export const finishMotions = (page) =>
   page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 

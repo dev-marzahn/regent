@@ -70,14 +70,11 @@ async function type(input, value) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function select(el, value) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
-  await act(async () => {
-    setter.call(el, value);
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-}
 const click = (el) => act(async () => el.click());
+async function select(el, value) {
+  await click(el);
+  await click(document.querySelector(`[role=option][data-value="${value}"]`));
+}
 
 const PRO = {
   name: "Pro",
@@ -258,7 +255,9 @@ describe("KeyCard price plan", () => {
     await click(button("Edit plan"));
     expect(document.body.textContent).toContain("Applies to every key without a plan");
     await render(h(KeyCard, props({ plans: null })));
-    expect(byLabel("Price plan for Acme").disabled).toBe(true);
+    await click(byLabel("Price plan for Acme"));
+    expect(document.querySelector("[role=listbox]")).toBeNull();
+    expect(byLabel("Price plan for Acme").textContent).toBe("Loading options");
   });
 });
 

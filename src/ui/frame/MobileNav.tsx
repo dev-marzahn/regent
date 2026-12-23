@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/shared/hooks/useTheme";
+import { FROM_MD } from "../breakpoints";
 import { IconButton } from "../Button";
 import { cn } from "../cn";
 import { Icon } from "../Icon";
@@ -31,7 +32,7 @@ export function MobileNav({ open, ...drawer }: DrawerProps & { open: boolean }) 
 function useCloseOnceRailShows(onClose: () => void) {
   const close = useEffectEvent(onClose);
   useEffect(() => {
-    const railShows = window.matchMedia("(min-width: 48rem)");
+    const railShows = window.matchMedia(FROM_MD);
     const onChange = () => close();
     railShows.addEventListener("change", onChange);
     return () => railShows.removeEventListener("change", onChange);

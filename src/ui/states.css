@@ -69,6 +69,14 @@
   content: none;
 }
 
+.ui-control.ui-listbox-option::before {
+  transition: none;
+}
+
+.ui-control.ui-listbox-option:not([data-hover], [data-focus], :active)::after {
+  opacity: 0;
+}
+
 .ui-press-shape {
   border-radius: var(--ui-rest-radius, var(--radius-medium));
 }

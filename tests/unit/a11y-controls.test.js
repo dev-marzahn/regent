@@ -65,7 +65,7 @@ describe("legacy Input / Select", () => {
       ]),
     );
     expect(labelOf(container.querySelector("input"))).toBe("Priority");
-    expect(labelOf(container.querySelector("select"))).toBe("Proxy Pool");
+    expect(labelOf(container.querySelector("[role=combobox]"))).toBe("Proxy Pool");
   });
 
   it("keeps a caller-supplied id", () => {
@@ -137,7 +137,7 @@ describe("provider add-key dialog", () => {
         onClose: () => {},
       }),
     );
-    const fields = document.querySelectorAll("[role=dialog] input, [role=dialog] select");
+    const fields = document.querySelectorAll("[role=dialog] :is(input, [role=combobox])");
     expect(fields.length).toBeGreaterThanOrEqual(4);
     for (const f of fields) expect(labelOf(f), f.outerHTML).not.toBe("");
   });

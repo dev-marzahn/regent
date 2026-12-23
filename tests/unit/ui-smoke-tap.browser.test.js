@@ -2,16 +2,13 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { runPageChecks } from "../../scripts/ui-smoke/page-checks.mjs";
-import { launchUiBrowser } from "./helpers/uiBrowser.js";
+import { ICON_FOOTPRINT_CSS, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const h = React.createElement;
 const { Button, IconButton } = await import("@/ui/Button");
 const { Switch } = await import("@/ui/Switch");
 const { Checkbox } = await import("@/ui/Checkbox");
 const { FilterChip } = await import("@/ui/Filter");
-
-const ICON_STUB =
-  ".material-symbols-outlined{display:inline-block;width:1em;height:1em;overflow:hidden}";
 
 let ui;
 
@@ -25,7 +22,7 @@ afterAll(async () => {
 
 function openMobile(markup) {
   return ui.openPage(markup, {
-    extraCss: ICON_STUB,
+    extraCss: ICON_FOOTPRINT_CSS,
     contextOptions: {
       viewport: { width: 375, height: 812 },
       hasTouch: true,

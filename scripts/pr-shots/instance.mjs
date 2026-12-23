@@ -241,15 +241,18 @@ export async function settle(page) {
  */
 export async function runStep(page, step, vpName) {
   const t = { timeout: 15_000 };
-  if (step.click && vpName === "mobile") {
-    const el = page.locator(step.click).first();
-    await el.tap(t).catch(() => el.click(t));
-  } else if (step.click) await page.locator(step.click).first().click(t);
+  const press = async (selector) => {
+    const el = page.locator(selector).first();
+    if (vpName === "mobile") await el.tap(t).catch(() => el.click(t));
+    else await el.click(t);
+  };
+  if (step.click) await press(step.click);
   else if (step.hover) await page.locator(step.hover).first().hover(t);
   else if (step.fill) await page.locator(step.fill[0]).first().fill(String(step.fill[1]), t);
-  else if (step.select)
-    await page.locator(step.select[0]).first().selectOption(String(step.select[1]), t);
-  else if (step.press) await page.keyboard.press(step.press);
+  else if (step.select) {
+    await press(step.select[0]);
+    await press(`[role=option][data-value="${step.select[1]}"]`);
+  } else if (step.press) await page.keyboard.press(step.press);
   else if (step.waitFor) await page.locator(step.waitFor).first().waitFor(t);
   else if (step.wait) await page.waitForTimeout(Number(step.wait));
   else throw new Error("unknown step");
