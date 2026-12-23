@@ -112,6 +112,29 @@ async function openConfirmAndConfirm() {
   await click(buttonByText(confirmDialog, "Rotate key"));
 }
 
+describe("CustomerView summary line", () => {
+  it.each([
+    [
+      "this month",
+      SAMPLE_USAGE.period,
+      "This month (UTC): $12.34 across 42 requests and 50,000 tokens.",
+      "$12.34",
+    ],
+    [
+      "today with one request",
+      { ...SAMPLE_USAGE.period, period: "day", spend: 0.12, requests: 1, tokens: 1500 },
+      "Today (UTC): $0.12 across 1 request and 1,500 tokens.",
+      "$0.12",
+    ],
+  ])("reads as one sentence with the spend in bold: %s", async (_, period, sentence, spend) => {
+    await signInWithKey(vi.fn(async () => jsonResponse({ ...SAMPLE_USAGE, period })));
+
+    const line = container.querySelector("h1 + p");
+    expect(line.textContent).toBe(sentence);
+    expect([...line.querySelectorAll("strong")].map((part) => part.textContent)).toEqual([spend]);
+  });
+});
+
 describe("CustomerView key rotation", () => {
   it("rotates the key, shows it once with copy, updates sessionStorage, and refreshes with the new key", async () => {
     const consoleCalls = [];

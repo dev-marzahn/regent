@@ -14,6 +14,7 @@ import {
   Eyebrow,
   Panel,
   Segmented,
+  Sentence,
   StatGrid,
   StatusDot,
   Tag,
@@ -30,6 +31,11 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "enabled", label: "Enabled" },
   { value: "disabled", label: "Disabled" },
 ];
+
+const SUMMARY =
+  "<b>{active} active {active|proxy|proxies}</b> of {total}, used by <b>{connections} {connections|connection|connections}</b>. Assign a pool to a connection on its provider page.";
+const SUMMARY_WITH_UNREACHABLE =
+  "<b>{active} active {active|proxy|proxies}</b> of {total}, used by <b>{connections} {connections|connection|connections}</b> · {unreachable} unreachable. Assign a pool to a connection on its provider page.";
 
 /** Summary, stats, and the bulk table (select → activate / deactivate / test / delete). */
 export function Overview({
@@ -88,14 +94,11 @@ export function Overview({
         <h1 className="font-display text-3xl tracking-tight">Proxy Pools</h1>
         <p className="mt-1 max-w-2xl text-[13px] text-text-muted">
           {api.pools ? (
-            <>
-              <b className="font-medium text-text">
-                {active} active {active === 1 ? "proxy" : "proxies"}
-              </b>{" "}
-              of {list.length}, used by <b className="font-medium text-text">{bound} connections</b>
-              {failing ? ` · ${failing} unreachable` : ""}. Assign a pool to a connection on its
-              provider page.
-            </>
+            <Sentence
+              text={failing ? SUMMARY_WITH_UNREACHABLE : SUMMARY}
+              values={{ active, total: list.length, connections: bound, unreachable: failing }}
+              marks={{ b: (text) => <b className="font-medium text-text">{text}</b> }}
+            />
           ) : (
             "Loading proxy pools…"
           )}

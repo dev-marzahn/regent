@@ -339,6 +339,7 @@
   "!/tests/unit/overlays.browser.test.js",
   "!/tests/unit/toasts.test.js",
   "!/tests/unit/toasts.browser.test.js",
+  "!/tests/unit/translated-sentences.test.js",
   "!/tests/unit/fields-catalogue.test.js",
   "!/tests/unit/fields-catalogue-styles.test.js",
   "!/tests/unit/google-ai-plan-*.js",
