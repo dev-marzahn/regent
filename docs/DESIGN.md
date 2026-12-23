@@ -30,7 +30,7 @@ To add a class for a slot, define its utility in `type.css` and list its name in
 
 The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant and size names:
 
-- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). `size` is `sm` (XS; the default), `md` (S) or `lg` (M). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
+- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). `size` is `sm` (XS; the default), `md` (S) or `lg` (M). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
 - **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle.
 - **`CopyButton`**: `value` to copy, `label` for its name, `size` as on `Button`.
 - **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`. For an on/off setting in a `SettingRow`, use a [switch row](#settings-rows).
@@ -183,9 +183,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 - **TopBar**: title from `pageMeta.ts` (or breadcrumbs). Pages add to it with portals:
   ```jsx
   <TopBarContent><InlineStat value={10} label="live" /></TopBarContent>
-  <TopBarActions><Button icon="monitor_heart">Health check</Button></TopBarActions>
+  <TopBarActions><Button icon="monitor_heart" phoneIcon>Health check</Button></TopBarActions>
   ```
-  The header search (`useHeaderSearchStore`) renders before the actions.
+  The header search (`useHeaderSearchStore`) renders before the actions. Give a button here [`phoneIcon`](#controls) when its label would cut the page's name below `sm`. Check every state of the page, including buttons that appear only with unsaved changes or a selection.
 - **Content**: padded & centered by default. Workbench pages that own their panes are listed in `isFullBleed` (`nav.ts`).
 - New nav entries go in `nav.ts`; new page titles in `pageMeta.ts`.
 - **Page change:** the frame moves the page, so add no entrance of your own. A page further down the rail comes from below, one further up from above, and Settings counts as last. To or from a page outside the rail, the page only fades in, and within one rail entry the page itself doesn't move. The top bar title fades whenever it changes. Under `prefers-reduced-motion: reduce`, the page, title, pill, drawer and workbench detail change instantly.

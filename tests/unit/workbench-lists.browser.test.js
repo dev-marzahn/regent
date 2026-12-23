@@ -25,7 +25,9 @@ const HARNESS = `
   const never = () => new Promise(() => {});
   let cookie = "";
   Object.defineProperty(document, "cookie", { get: () => cookie });
-  window.fetch = never;
+  window.replyWith = (replies) => {
+    window.fetch = async (url) => (url in replies ? Response.json(replies[url]) : never());
+  };
   window.translatePage = (locale, literals) => {
     cookie = "locale=" + locale;
     window.fetch = async (url) =>
@@ -40,16 +42,18 @@ const HARNESS = `
     "/dashboard/proxy-pools": <ProxyPoolsWorkbench />,
     "/dashboard/quota": <QuotaWorkbench accounts={[]} loading actions={{}} onRefreshAll={never} />,
   };
-  window.showPage = (pathname) =>
+  window.showPage = (route) => {
+    const [pathname, query] = route.split("?");
     createRoot(document.getElementById("root")).render(
       <AppRouterContext.Provider value={{ push() {}, replace() {} }}>
         <PathnameContext.Provider value={pathname}>
-          <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <SearchParamsContext.Provider value={new URLSearchParams(query)}>
             <AppFrame>{PAGES[pathname]}</AppFrame>
           </SearchParamsContext.Provider>
         </PathnameContext.Provider>
       </AppRouterContext.Provider>,
     );
+  };
 `;
 
 const APP_FONTS = `
@@ -58,6 +62,7 @@ const APP_FONTS = `
   :root {
     --type-body-medium-family: "Embedded Inter";
     --type-title-large-family: "Embedded Literata";
+    --elizabeth-font-display: "Embedded Literata";
   }
 `;
 
@@ -81,12 +86,13 @@ afterAll(async () => {
 
 const topBarTitle = () => page.getByRole("banner").locator("h1");
 
-async function openPage(pathname, width) {
+async function openPage(pathname, width, replies = {}) {
   page = await ui.openPage('<div id="root"></div>', {
     extraCss: `${APP_FONTS}${ICON_FOOTPRINT_CSS}`,
     contextOptions: { viewport: { width, height: 800 }, reducedMotion: "reduce" },
   });
   await page.addScriptTag({ content: harness });
+  await page.evaluate((known) => window.replyWith(known), replies);
   await page.evaluate((to) => window.showPage(to), pathname);
   await topBarTitle().waitFor();
   const fonts = await page.evaluate(async () => {
@@ -131,6 +137,48 @@ describe("Workbench text on a phone in Chromium", { tags: ["kind/ui", "feature/u
     expect(await refresh.getAttribute("aria-busy")).toBe("true");
     expect(await label.isVisible()).toBe(labelled);
     expect(await cutTexts(topBarTitle())).toEqual([]);
+  });
+
+  it.each([
+    [375, false],
+    [640, true],
+  ])(
+    "at %i, unsaved pipelines leave the title whole, labels shown: %s",
+    async (width, labelled) => {
+      await openPage("/dashboard/request-pipelines", width, {
+        "/api/settings": {},
+        "/api/keys": {},
+        "/api/combos": {},
+      });
+      await page.getByRole("button", { name: "Add pipeline", exact: true }).click();
+      const topBar = page.getByRole("banner");
+      await topBar.getByRole("button", { name: "Save", exact: true }).waitFor();
+      const label = (name) =>
+        topBar.getByRole("button", { name, exact: true }).getByText(name, { exact: true });
+      expect(await label("Discard").isVisible()).toBe(labelled);
+      expect(await label("Save").isVisible()).toBe(labelled);
+      expect(await topBar.getByText("undo", { exact: true }).isVisible()).toBe(!labelled);
+      expect(await topBar.getByText("check", { exact: true }).isVisible()).toBe(true);
+      expect(await cutTexts(topBarTitle())).toEqual([]);
+
+      await page.evaluate((literals) => window.translatePage("zh-CN", literals), {
+        Discard: "放弃",
+        Save: "保存",
+      });
+      expect(await topBar.getByRole("button", { name: "放弃", exact: true }).count()).toBe(1);
+      expect(await topBar.getByRole("button", { name: "保存", exact: true }).count()).toBe(1);
+    },
+  );
+
+  it("shows a provider's name whole beside its routing switch", async () => {
+    const account = { id: "demo", provider: "ollama", authType: "apikey", isActive: true };
+    await openPage("/dashboard/providers?p=ollama", 375, {
+      "/api/providers": { connections: [{ ...account, testStatus: "active" }] },
+      "/api/provider-nodes": { nodes: [] },
+    });
+    await page.getByRole("switch", { name: "Pause Ollama Cloud" }).waitFor();
+    const name = page.getByRole("heading", { name: "Ollama Cloud", level: 1 });
+    expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 
   it.each([

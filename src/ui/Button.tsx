@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useId,
   useImperativeHandle,
   useRef,
   type ButtonHTMLAttributes,
@@ -22,12 +23,27 @@ const SHIFT_IDLE =
   "ltr:translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)] rtl:-translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)]";
 
 export const BUTTON_SIZES = {
-  sm: { cls: "ui-button-sm px-3", chip: "size-6", pad: "pe-1", icon: 20, iconOnly: 20 },
-  md: { cls: "ui-button-md px-4", chip: "size-7", pad: "pe-1.5", icon: 20, iconOnly: 24 },
+  sm: {
+    cls: "ui-button-sm px-3",
+    chip: "size-6",
+    pad: "pe-1",
+    phonePad: "max-sm:ps-1",
+    icon: 20,
+    iconOnly: 20,
+  },
+  md: {
+    cls: "ui-button-md px-4",
+    chip: "size-7",
+    pad: "pe-1.5",
+    phonePad: "max-sm:ps-1.5",
+    icon: 20,
+    iconOnly: 24,
+  },
   lg: {
     cls: "ui-button-lg px-6 text-title-medium",
     chip: "size-10",
     pad: "pe-2",
+    phonePad: "max-sm:ps-2",
     icon: 24,
     iconOnly: 24,
   },
@@ -84,6 +100,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   shape?: "round" | "square";
   icon?: string;
   trailingIcon?: string;
+  phoneIcon?: true | string;
   loading?: boolean;
   iconOnly?: boolean;
   children?: ReactNode;
@@ -122,10 +139,27 @@ function BusySlot({
   );
 }
 
+function SlotIcon({ name, phoneName, size }: { name?: string; phoneName?: string; size: number }) {
+  if (!phoneName || phoneName === name) return name && <Icon name={name} size={size} />;
+  return (
+    <>
+      <span className="flex sm:hidden">
+        <Icon name={phoneName} size={size} />
+      </span>
+      {name && (
+        <span className="hidden sm:flex">
+          <Icon name={name} size={size} />
+        </span>
+      )}
+    </>
+  );
+}
+
 function resolveSlot({
   hasLabel,
   hasChip,
   name,
+  phoneName,
   iconSize,
   chipClass,
   disabled,
@@ -134,6 +168,7 @@ function resolveSlot({
   hasLabel: boolean;
   hasChip: boolean;
   name?: string;
+  phoneName?: string;
   iconSize: number;
   chipClass: string;
   disabled?: boolean;
@@ -155,20 +190,17 @@ function resolveSlot({
     return {
       kind: "chip" as const,
       className: cn("rounded-pill", chipClass, !disabled && "bg-accent-chip"),
-      content: <Icon name={name ?? "arrow_forward"} size={iconSize - 4} />,
+      content: (
+        <SlotIcon name={name ?? "arrow_forward"} phoneName={phoneName} size={iconSize - 4} />
+      ),
     };
   }
-  if (name) {
-    return {
-      kind: "icon" as const,
-      className: undefined,
-      content: <Icon name={name} size={iconSize} />,
-    };
-  }
+  const content = <SlotIcon name={name} phoneName={phoneName} size={iconSize} />;
+  if (name) return { kind: "icon" as const, className: undefined, content };
   return {
     kind: "empty" as const,
-    className: "size-[var(--icon-inline)]",
-    content: null,
+    className: phoneName ? "sm:size-[var(--icon-inline)]" : "size-[var(--icon-inline)]",
+    content,
   };
 }
 
@@ -180,6 +212,7 @@ function ButtonBase({
   shape = "round",
   icon,
   trailingIcon,
+  phoneIcon,
   loading,
   iconOnly,
   disabled,
@@ -188,25 +221,33 @@ function ButtonBase({
   type = "button",
   ...rest
 }: ButtonProps & { iconPosition: "start" | "end"; iconSize?: number }) {
+  const labelId = useId();
   const spec = BUTTON_SIZES[size];
   const hasLabel = !iconOnly && !!children;
   const hasChip = hasLabel && variant === "primary";
-  const busy = Boolean(loading);
   const name = icon ?? trailingIcon;
+  const ownOrNamedPhoneIcon = phoneIcon === true ? name : phoneIcon;
+  const phoneName = hasLabel ? ownOrNamedPhoneIcon : undefined;
+  const busy = Boolean(loading);
   const slot = resolveSlot({
     hasLabel,
     hasChip,
     name,
+    phoneName,
     iconSize,
     chipClass: spec.chip,
     disabled,
     children,
   });
   const square = shape === "square" && "ui-button-square";
-  const sCls = cn(BASE, VARIANTS[variant], spec.cls, square, hasChip && spec.pad);
+  const chipPad = hasChip && cn(spec.pad, phoneName && spec.phonePad);
+  const sCls = cn(BASE, VARIANTS[variant], spec.cls, square, chipPad);
+  const centred = slot.kind === "empty" && cn(CENTER_IDLE, !busy && SHIFT_IDLE);
   const label =
-    slot.kind === "empty" ? (
-      <span className={cn(CENTER_IDLE, !busy && SHIFT_IDLE)}>{children}</span>
+    centred || phoneName ? (
+      <span id={phoneName && labelId} className={cn(centred, phoneName && "max-sm:hidden")}>
+        {children}
+      </span>
     ) : (
       hasLabel && children
     );
@@ -220,6 +261,7 @@ function ButtonBase({
       type={type}
       disabled={disabled}
       className={cn(sCls, className)}
+      aria-labelledby={phoneName && labelId}
       {...rest}
       aria-busy={busy || undefined}
       aria-disabled={busy && !disabled ? true : rest["aria-disabled"]}
@@ -242,7 +284,10 @@ export function Button(props: ButtonProps) {
   return <ButtonBase {...props} iconPosition="end" />;
 }
 
-type IconBase = Omit<ButtonProps, "children" | "icon" | "iconOnly" | "variant" | "title"> & {
+type IconBase = Omit<
+  ButtonProps,
+  "children" | "icon" | "phoneIcon" | "iconOnly" | "variant" | "title"
+> & {
   icon: string;
   label: string;
   width?: "uniform" | "narrow" | "wide";

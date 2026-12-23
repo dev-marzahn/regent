@@ -75,13 +75,20 @@ export function PipelinesWorkbench() {
       {api.dirty && (
         <TopBarActions>
           <span className="hidden text-[12px] text-text-muted sm:inline">Unsaved changes</span>
-          <Button size="sm" variant="ghost" onClick={api.discard} disabled={api.saving}>
+          <Button
+            size="sm"
+            variant="ghost"
+            phoneIcon="undo"
+            onClick={api.discard}
+            disabled={api.saving}
+          >
             Discard
           </Button>
           <Button
             size="sm"
             variant="primary"
             icon="check"
+            phoneIcon
             loading={api.saving}
             disabled={api.incomplete}
             title={api.incomplete ? "Fill in every “Keep the latest” field to save" : undefined}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useRef, type RefObject } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
@@ -56,27 +56,24 @@ export function TopBar({
       <div ref={titleRef} className="min-w-0">
         {meta.crumbs.length ? (
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
-            {meta.crumbs.map((c, i) => (
-              <Fragment key={`${c.label}-${i}`}>
-                {i > 0 && <Icon name="chevron_right" size={16} className="text-text-subtle" />}
-                {c.href ? (
+            {meta.crumbs.map((c) =>
+              c.href ? (
+                <span key={c.href} className="hidden shrink-0 items-center gap-1.5 sm:flex">
                   <Link
                     href={c.href}
-                    className={cn(
-                      TITLE_LINK,
-                      "text-title-medium hidden shrink-0 text-text-muted sm:flex",
-                    )}
+                    className={cn(TITLE_LINK, "text-title-medium text-text-muted")}
                   >
                     {translate(c.label)}
                   </Link>
-                ) : (
-                  <span aria-current="page" className="flex min-w-0 items-center gap-2">
-                    {c.image && <ProviderLogo src={c.image} name={c.label} size={20} />}
-                    <h1 className="text-title-large truncate">{translate(c.label)}</h1>
-                  </span>
-                )}
-              </Fragment>
-            ))}
+                  <Icon name="chevron_right" size={16} className="text-text-subtle" />
+                </span>
+              ) : (
+                <span key={c.label} aria-current="page" className="flex min-w-0 items-center gap-2">
+                  {c.image && <ProviderLogo src={c.image} name={c.label} size={20} />}
+                  <h1 className="text-title-large truncate">{translate(c.label)}</h1>
+                </span>
+              ),
+            )}
           </nav>
         ) : (
           <h1 className="text-title-large flex">

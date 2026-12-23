@@ -122,9 +122,10 @@ export function ProxyPoolsWorkbench() {
           size="sm"
           variant="secondary"
           icon="rocket_launch"
+          phoneIcon
           onClick={() => setRelayMenu(true)}
         >
-          <span className="max-sm:sr-only">Deploy relay</span>
+          Deploy relay
         </Button>
         <Popover
           open={relayMenu}
@@ -150,9 +151,10 @@ export function ProxyPoolsWorkbench() {
           size="sm"
           variant="secondary"
           icon="upload"
+          phoneIcon
           onClick={() => setOpen({ kind: "import" })}
         >
-          <span className="max-sm:sr-only">Batch import</span>
+          Batch import
         </Button>
       </TopBarActions>
 

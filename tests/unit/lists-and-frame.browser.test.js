@@ -285,6 +285,18 @@ describe("Lists, workbench and frame in Chromium", { tags: ["kind/ui", "feature/
     expect(await crumbs.locator("[aria-current=page]").textContent()).toBe("claude");
   });
 
+  it.each([
+    [375, false],
+    [640, true],
+  ])("at %i, shows the parent crumb and its chevron: %s", async (width, shown) => {
+    await openFrame({ width, at: "/dashboard/cli-tools/claude" });
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    const parent = crumbs.locator("a", { hasText: "CLI Tools" });
+    expect(await parent.isVisible()).toBe(shown);
+    expect(await crumbs.getByText("chevron_right").isVisible()).toBe(shown);
+    expect(await crumbs.getByRole("heading", { name: "claude" }).isVisible()).toBe(true);
+  });
+
   it("fades the old title out before the new one", async () => {
     await openFrame({ motion: "no-preference" });
     await go("/dashboard/combos");
