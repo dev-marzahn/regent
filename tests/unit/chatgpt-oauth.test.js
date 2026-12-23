@@ -1,8 +1,10 @@
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
-import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { refreshChatgptToken } from "../../open-sse/services/tokenRefresh/providers.js";
+import * as route from "../../src/app/api/oauth/[provider]/[action]/route.js";
+import * as db from "../../src/lib/db/index.js";
+import * as providers from "../../src/lib/oauth/providers.js";
+import * as signIn from "../../src/lib/oauth/utils/chatgptSignIn.js";
 
 vi.mock("next/server", () => ({
   NextResponse: {
@@ -26,28 +28,18 @@ const CLIENT_ID = "oaiapp_issued1";
 const VERIFIER = "v".repeat(43);
 const NONCE = "n".repeat(43);
 
-let tempDir;
-let privateKey;
-const originalDataDir = process.env.DATA_DIR;
-
-beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-chatgpt-"));
-  process.env.DATA_DIR = tempDir;
-  const pair = await (await import("jose")).generateKeyPair("RS256");
-  privateKey = pair.privateKey;
+async function createIssuerKeyOutsideTheTimeLimits() {
+  const pair = await jose.actual.generateKeyPair("RS256");
   const publicJwk = { ...(await jose.actual.exportJWK(pair.publicKey)), kid: "k1", alg: "RS256" };
   jose.verify = jose.actual.createLocalJWKSet({ keys: [publicJwk] });
-});
+  return pair.privateKey;
+}
+const privateKey = await createIssuerKeyOutsideTheTimeLimits();
+await db.initDb();
 
-afterAll(() => {
-  if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
-  if (originalDataDir === undefined) delete process.env.DATA_DIR;
-  else process.env.DATA_DIR = originalDataDir;
-});
-
-let modules;
 let tokenCalls;
-let tokenGate;
+let tokenRequested;
+let tokenGate = null;
 
 async function signedIdToken({ aud = CLIENT_ID, nonce = NONCE, sub = "user-1", email = "demo@example.com" } = {}) {
   return new jose.actual.SignJWT({ nonce, email })
@@ -62,11 +54,14 @@ async function signedIdToken({ aud = CLIENT_ID, nonce = NONCE, sub = "user-1", e
 
 function stubTokenEndpoint({ scope = `openid email ${PLAN_SCOPE}`, idToken, status = 200 } = {}) {
   tokenCalls = [];
+  const { promise, resolve } = Promise.withResolvers();
+  tokenRequested = promise;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url, init) => {
       const form = new URLSearchParams(String(init.body));
       tokenCalls.push({ url: String(url), init, form });
+      resolve();
       if (tokenGate) await tokenGate;
       if (status !== 200) return new Response(JSON.stringify({ error: "invalid_request" }), { status });
       const id_token = idToken === undefined ? await signedIdToken({ aud: form.get("client_id") }) : idToken;
@@ -84,21 +79,11 @@ function stubTokenEndpoint({ scope = `openid email ${PLAN_SCOPE}`, idToken, stat
   );
 }
 
-beforeEach(async () => {
-  vi.resetModules();
-  tokenGate = null;
-  const db = await import("@/lib/db/index.js");
-  await db.initDb();
-  modules = {
-    db,
-    signIn: await import("../../src/lib/oauth/utils/chatgptSignIn.js"),
-    providers: await import("../../src/lib/oauth/providers/index.js"),
-    route: await import("../../src/app/api/oauth/[provider]/[action]/route.js"),
-  };
-});
-
 afterEach(() => {
-  modules.signIn.stopChatGptProxy();
+  signIn.stopChatGptProxy();
+  signIn.clearChatGptSession(STATE_A);
+  signIn.clearChatGptSession(STATE_B);
+  tokenGate = null;
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -119,13 +104,13 @@ function callback(port, query, headers = {}) {
 }
 
 async function startProxy() {
-  const proxy = await modules.signIn.startChatGptProxy({ port: 0 });
+  const proxy = await signIn.startChatGptProxy({ port: 0 });
   expect(proxy.success).toBe(true);
   return proxy;
 }
 
 function register(proxy, state, extra = {}) {
-  return modules.signIn.registerChatGptSession({
+  return signIn.registerChatGptSession({
     state,
     codeVerifier: VERIFIER,
     redirectUri: proxy.callbackUrl,
@@ -139,9 +124,9 @@ const STATE_B = "state-b-0123456789abcdef";
 
 const params = (provider, action) => ({ params: Promise.resolve({ provider, action }) });
 const get = (provider, action, query = "") =>
-  modules.route.GET(new Request(`http://localhost/api/oauth/${provider}/${action}${query}`), params(provider, action));
+  route.GET(new Request(`http://localhost/api/oauth/${provider}/${action}${query}`), params(provider, action));
 const post = (provider, action, body) =>
-  modules.route.POST(
+  route.POST(
     new Request(`http://localhost/api/oauth/${provider}/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -152,7 +137,7 @@ const post = (provider, action, body) =>
 
 describe("ChatGPT identity and scope verification", () => {
   const exchange = (meta = {}) =>
-    modules.providers.exchangeTokens("chatgpt", "code-1", "http://127.0.0.1:1456/auth/callback", VERIFIER, STATE_A, {
+    providers.exchangeTokens("chatgpt", "code-1", "http://127.0.0.1:1456/auth/callback", VERIFIER, STATE_A, {
       clientId: CLIENT_ID,
       nonce: NONCE,
       ...meta,
@@ -236,7 +221,7 @@ describe("ChatGPT callback sessions", () => {
 
   it("registers nothing while no listener runs", () => {
     expect(
-      modules.signIn.registerChatGptSession({
+      signIn.registerChatGptSession({
         state: STATE_A,
         codeVerifier: VERIFIER,
         redirectUri: "http://127.0.0.1:1456/auth/callback",
@@ -256,20 +241,22 @@ describe("ChatGPT callback sessions", () => {
 
   it("does not remember a client id from a callback with an unknown state", async () => {
     stubTokenEndpoint();
+    const remembered = signIn.getChatGptClientId();
     const proxy = await startProxy();
     const res = await callback(proxy.port, { code: "c", state: "unknown-state-0123456789", client_id: "oaiapp_evil" });
     expect(res.status).toBe(400);
-    expect(modules.signIn.getChatGptClientId()).toBe("");
+    expect(signIn.getChatGptClientId()).toBe(remembered);
     expect(tokenCalls).toHaveLength(0);
   });
 
   it("does not remember a client id whose identity failed verification", async () => {
+    const remembered = signIn.getChatGptClientId();
     const proxy = await startProxy();
     register(proxy, STATE_A);
-    stubTokenEndpoint({ idToken: await signedIdToken({ nonce: "z".repeat(43) }) });
-    await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
-    expect(modules.signIn.getChatGptClientId()).toBe("");
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A).status).toBe("error");
+    stubTokenEndpoint({ idToken: await signedIdToken({ aud: "oaiapp_unverified", nonce: "z".repeat(43) }) });
+    await callback(proxy.port, { code: "c", state: STATE_A, client_id: "oaiapp_unverified" });
+    expect(signIn.getChatGptClientId()).toBe(remembered);
+    expect(signIn.getChatGptSessionStatus(STATE_A).status).toBe("error");
   });
 
   it("rejects a cross-origin callback before touching the session", async () => {
@@ -279,27 +266,28 @@ describe("ChatGPT callback sessions", () => {
     const res = await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID }, { Origin: "https://evil.example" });
     expect(res.status).toBe(403);
     expect(tokenCalls).toHaveLength(0);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A).status).toBe("pending");
+    expect(signIn.getChatGptSessionStatus(STATE_A).status).toBe("pending");
   });
 
   it("persists a verified sign-in and remembers the issued client id", async () => {
+    const clientId = "oaiapp_from_callback";
     const proxy = await startProxy();
     register(proxy, STATE_A);
     stubTokenEndpoint();
-    const res = await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
+    const res = await callback(proxy.port, { code: "c", state: STATE_A, client_id: clientId });
     expect(res.status).toBe(200);
-    const session = modules.signIn.getChatGptSessionStatus(STATE_A);
+    const session = signIn.getChatGptSessionStatus(STATE_A);
     expect(session.status).toBe("done");
-    const saved = await modules.db.getProviderConnectionById(session.connectionId);
+    const saved = await db.getProviderConnectionById(session.connectionId);
     expect(saved).toMatchObject({
       provider: "chatgpt",
       authType: "oauth",
       email: "demo@example.com",
       accessToken: "access-1",
       testStatus: "active",
-      providerSpecificData: { clientId: CLIENT_ID, subject: "user-1" },
+      providerSpecificData: { clientId, subject: "user-1" },
     });
-    expect(modules.signIn.getChatGptClientId()).toBe(CLIENT_ID);
+    expect(signIn.getChatGptClientId()).toBe(clientId);
   });
 
   it("stores a denied plan scope as unavailable", async () => {
@@ -307,8 +295,8 @@ describe("ChatGPT callback sessions", () => {
     register(proxy, STATE_A);
     stubTokenEndpoint({ scope: "openid email" });
     await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
-    const session = modules.signIn.getChatGptSessionStatus(STATE_A);
-    const saved = await modules.db.getProviderConnectionById(session.connectionId);
+    const session = signIn.getChatGptSessionStatus(STATE_A);
+    const saved = await db.getProviderConnectionById(session.connectionId);
     expect(saved.testStatus).toBe("unavailable");
     expect(saved.isActive).toBe(false);
   });
@@ -321,7 +309,7 @@ describe("ChatGPT callback sessions", () => {
     expect((await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID })).status).toBe(200);
     const second = await callback(proxy.port, { code: "c", state: STATE_B, client_id: CLIENT_ID });
     expect(second.status).toBe(200);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_B).status).toBe("done");
+    expect(signIn.getChatGptSessionStatus(STATE_B).status).toBe("done");
   });
 
   it("stops listening once no sign-in is pending", async () => {
@@ -341,7 +329,7 @@ describe("ChatGPT callback sessions", () => {
     const res = await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
     expect(res.status).toBe(400);
     expect(tokenCalls).toHaveLength(0);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A)).toBeNull();
+    expect(signIn.getChatGptSessionStatus(STATE_A)).toBeNull();
   });
 
   it("lets only one of two racing claims spend the code", async () => {
@@ -352,9 +340,10 @@ describe("ChatGPT callback sessions", () => {
     tokenGate = new Promise((resolve) => (release = resolve));
 
     const viaCallback = callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
-    await vi.waitFor(() => expect(tokenCalls).toHaveLength(1));
+    await tokenRequested;
+    expect(tokenCalls).toHaveLength(1);
     await expect(
-      modules.signIn.completeChatGptSignIn(STATE_A, { code: "c", clientId: CLIENT_ID }),
+      signIn.completeChatGptSignIn(STATE_A, { code: "c", clientId: CLIENT_ID }),
     ).rejects.toMatchObject({ name: "ChatGptSessionError" });
     release();
     expect((await viaCallback).status).toBe(200);
@@ -374,16 +363,16 @@ describe("ChatGPT callback sessions", () => {
     const target = new URL(res.location);
     expect(target.searchParams.get("state")).toBe(STATE_A);
     expect(target.searchParams.get("client_id")).toBe(CLIENT_ID);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A).status).toBe("pending");
+    expect(signIn.getChatGptSessionStatus(STATE_A).status).toBe("pending");
     const second = await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
     expect(second.status).toBe(200);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A).status).toBe("error");
+    expect(signIn.getChatGptSessionStatus(STATE_A).status).toBe("error");
   });
 });
 
 describe("ChatGPT reconnect", () => {
   async function seed(provider, extra = {}) {
-    return modules.db.createProviderConnection({
+    return db.createProviderConnection({
       provider,
       authType: "oauth",
       name: "seeded",
@@ -400,17 +389,17 @@ describe("ChatGPT reconnect", () => {
     register(proxy, STATE_A, { reconnectConnectionId: target });
     stubTokenEndpoint();
     await callback(proxy.port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
-    return modules.signIn.getChatGptSessionStatus(STATE_A);
+    return signIn.getChatGptSessionStatus(STATE_A);
   }
 
   it("refreshes the existing connection in place", async () => {
     const old = await seed("chatgpt");
-    const before = (await modules.db.getProviderConnections({ provider: "chatgpt" })).length;
+    const before = (await db.getProviderConnections({ provider: "chatgpt" })).length;
     const session = await reconnect(old.id);
     expect(session.status).toBe("done");
     expect(session.connectionId).toBe(old.id);
-    expect(await modules.db.getProviderConnections({ provider: "chatgpt" })).toHaveLength(before);
-    expect(await modules.db.getProviderConnectionById(old.id)).toMatchObject({
+    expect(await db.getProviderConnections({ provider: "chatgpt" })).toHaveLength(before);
+    expect(await db.getProviderConnectionById(old.id)).toMatchObject({
       name: "seeded",
       priority: 4,
       accessToken: "access-1",
@@ -420,23 +409,23 @@ describe("ChatGPT reconnect", () => {
 
   it("does not re-enable a connection the owner disabled", async () => {
     const old = await seed("chatgpt");
-    await modules.db.updateProviderConnection(old.id, { isActive: false });
+    await db.updateProviderConnection(old.id, { isActive: false });
     await reconnect(old.id);
-    expect((await modules.db.getProviderConnectionById(old.id)).isActive).toBe(false);
+    expect((await db.getProviderConnectionById(old.id)).isActive).toBe(false);
   });
 
   it("rejects a missing target instead of creating a new account", async () => {
-    const before = (await modules.db.getProviderConnections({ provider: "chatgpt" })).length;
+    const before = (await db.getProviderConnections({ provider: "chatgpt" })).length;
     const session = await reconnect("no-such-connection");
     expect(session.status).toBe("error");
-    expect(await modules.db.getProviderConnections({ provider: "chatgpt" })).toHaveLength(before);
+    expect(await db.getProviderConnections({ provider: "chatgpt" })).toHaveLength(before);
   });
 
   it("rejects a target that belongs to another provider", async () => {
     const other = await seed("claude");
     const session = await reconnect(other.id);
     expect(session.status).toBe("error");
-    expect((await modules.db.getProviderConnectionById(other.id)).accessToken).toBe("old-access");
+    expect((await db.getProviderConnectionById(other.id)).accessToken).toBe("old-access");
   });
 });
 
@@ -453,7 +442,7 @@ describe("ChatGPT sign-in routes", () => {
     const res = await get("chatgpt", "start-proxy", query);
     expect(res.body.success).toBe(true);
     expect(JSON.stringify(res.body)).not.toContain(VERIFIER);
-    expect(modules.signIn.getChatGptSessionStatus(STATE_A)).toBeNull();
+    expect(signIn.getChatGptSessionStatus(STATE_A)).toBeNull();
   });
 
   it("registers a session from the request body only", async () => {
@@ -482,10 +471,11 @@ describe("ChatGPT sign-in routes", () => {
       nonce: NONCE,
       redirectUri: started.body.callbackUrl,
     });
+    const remembered = signIn.getChatGptClientId();
     stubTokenEndpoint({ idToken: await signedIdToken({ nonce: "z".repeat(43) }) });
     const failed = await post("chatgpt", "exchange", { code: "c", state: STATE_A, meta: { clientId: "oaiapp_evil" } });
     expect(failed.status).not.toBe(200);
-    expect(modules.signIn.getChatGptClientId()).toBe("");
+    expect(signIn.getChatGptClientId()).toBe(remembered);
   });
 
   it("claims the session so a second pasted code cannot reuse it", async () => {
@@ -496,12 +486,13 @@ describe("ChatGPT sign-in routes", () => {
       nonce: NONCE,
       redirectUri: started.body.callbackUrl,
     });
+    const clientId = "oaiapp_from_pasted_code";
     stubTokenEndpoint();
-    const first = await post("chatgpt", "exchange", { code: "c", state: STATE_A, meta: { clientId: CLIENT_ID } });
+    const first = await post("chatgpt", "exchange", { code: "c", state: STATE_A, meta: { clientId } });
     expect(first.status).toBe(200);
     expect(first.body.connection.email).toBe("demo@example.com");
-    expect(modules.signIn.getChatGptClientId()).toBe(CLIENT_ID);
-    const again = await post("chatgpt", "exchange", { code: "c", state: STATE_A, meta: { clientId: CLIENT_ID } });
+    expect(signIn.getChatGptClientId()).toBe(clientId);
+    const again = await post("chatgpt", "exchange", { code: "c", state: STATE_A, meta: { clientId } });
     expect(again.body.success).toBe(true);
     expect(tokenCalls).toHaveLength(1);
   });
@@ -526,7 +517,8 @@ describe("ChatGPT sign-in routes", () => {
     tokenGate = new Promise((resolve) => (release = resolve));
     const port = new URL(started.body.callbackUrl).port;
     const viaCallback = callback(port, { code: "c", state: STATE_A, client_id: CLIENT_ID });
-    await vi.waitFor(() => expect(tokenCalls).toHaveLength(1));
+    await tokenRequested;
+    expect(tokenCalls).toHaveLength(1);
     const manual = await post("chatgpt", "exchange", { code: "c", state: STATE_A });
     expect(manual.status).toBe(409);
     release();
@@ -543,21 +535,17 @@ describe("ChatGPT token refresh", () => {
     providerSpecificData: { clientId: CLIENT_ID },
     ...overrides,
   });
-  const refresh = async (creds) => {
-    const { refreshChatgptToken } = await import("../../open-sse/services/tokenRefresh/providers.js");
-    return refreshChatgptToken(creds);
-  };
 
   it("refuses to refresh without the issued client id", async () => {
     stubTokenEndpoint();
-    const result = await refresh(credentials({ providerSpecificData: { clientId: "dynamic_agent_client" } }));
+    const result = await refreshChatgptToken(credentials({ providerSpecificData: { clientId: "dynamic_agent_client" } }));
     expect(result).toMatchObject({ error: "unrecoverable_refresh_error", code: "invalid_client" });
     expect(tokenCalls).toHaveLength(0);
   });
 
   it("posts the refresh grant to the token endpoint without following redirects", async () => {
     stubTokenEndpoint();
-    const result = await refresh(credentials());
+    const result = await refreshChatgptToken(credentials());
     expect(tokenCalls).toHaveLength(1);
     expect(tokenCalls[0].init.redirect).toBe("error");
     expect(Object.fromEntries(tokenCalls[0].form)).toMatchObject({
@@ -571,7 +559,7 @@ describe("ChatGPT token refresh", () => {
 
   it("keeps the current token while the server asks to wait", async () => {
     stubTokenEndpoint();
-    const result = await refresh(
+    const result = await refreshChatgptToken(
       credentials({
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         providerSpecificData: { clientId: CLIENT_ID, earliestRefreshAt: Date.now() / 1000 + 600 },
@@ -586,7 +574,7 @@ describe("ChatGPT token refresh", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ error: "refresh_token_reused" }), { status: 400 })),
     );
-    expect(await refresh(credentials())).toMatchObject({
+    expect(await refreshChatgptToken(credentials())).toMatchObject({
       error: "unrecoverable_refresh_error",
       code: "refresh_token_reused",
     });
