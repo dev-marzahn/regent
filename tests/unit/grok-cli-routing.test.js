@@ -234,8 +234,9 @@ describe("GrokCliExecutor", () => {
     expect(out.input.some((item) => item.call_id === "call-function")).toBe(false);
     expect(out.tools[0].parameters).toEqual({
       type: "object",
-      properties: { input: { type: "string" } },
+      properties: { input: { type: "string", description: expect.any(String) } },
       required: ["input"],
+      additionalProperties: false,
     });
   });
 

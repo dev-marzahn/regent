@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { DEFAULT_THINKING_AG_SIGNATURE, DEFAULT_THINKING_GEMINI_CLI_SIGNATURE } from "../../config/defaultThinkingSignature.js";
@@ -24,17 +25,23 @@ import { isGemini4Model } from "../../providers/capabilities.js";
 
 // Sanitize function names for Gemini API.
 // Gemini requires: starts with [a-zA-Z_], followed by [a-zA-Z0-9_.:\-], max 64 chars.
-// Replace any invalid character with '_' and truncate to 64.
+const GEMINI_FUNCTION_NAME = /^[a-zA-Z_][a-zA-Z0-9_.:-]{0,63}$/;
+
 function sanitizeGeminiFunctionName(name) {
   if (!name) return "_unknown";
-  // Replace any char not in [a-zA-Z0-9_.:\-] with '_'
-  let sanitized = name.replace(/[^a-zA-Z0-9_.:\-]/g, "_");
-  // First char must be letter or underscore
-  if (!/^[a-zA-Z_]/.test(sanitized)) {
-    sanitized = "_" + sanitized;
-  }
-  // Truncate to 64 chars
-  return sanitized.substring(0, 64);
+  if (GEMINI_FUNCTION_NAME.test(name)) return name;
+  const readable = name.replace(/[^a-zA-Z0-9_.:-]/g, "_").replace(/^(?![a-zA-Z_])/, "_");
+  const nameHash = createHash("sha256").update(name).digest("hex").slice(0, 8);
+  return `${readable.slice(0, 55)}_${nameHash}`;
+}
+
+function withClientToolNames(request, tools) {
+  const names = (Array.isArray(tools) ? tools : []).map((tool) => tool?.function?.name ?? tool?.name);
+  const renamed = names
+    .filter((name) => name && !GEMINI_FUNCTION_NAME.test(name))
+    .map((name) => [sanitizeGeminiFunctionName(name), name]);
+  if (renamed.length > 0) request._toolNameMap = new Map(renamed);
+  return request;
 }
 
 /**
@@ -312,7 +319,8 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
 
 // OpenAI -> Gemini (standard API)
 export function openaiToGeminiRequest(model, body, stream, credentials = null) {
-  return openaiToGeminiBase(model, body, stream, DEFAULT_THINKING_AG_SIGNATURE, credentials?._clientSessionId);
+  const gemini = openaiToGeminiBase(model, body, stream, DEFAULT_THINKING_AG_SIGNATURE, credentials?._clientSessionId);
+  return withClientToolNames(gemini, body.tools);
 }
 
 // OpenAI -> Gemini CLI (Cloud Code Assist)
@@ -518,14 +526,19 @@ function isClaudeModel(model) {
 export function openaiToAntigravityRequest(model, body, stream, credentials = null) {
   if (isClaudeModel(model)) {
     const claudeRequest = openaiToClaudeRequestForAntigravity(model, body, stream);
-    return wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials);
+    return withClientToolNames(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials), body.tools);
   }
 
   const geminiCLI = openaiToGeminiCLIRequest(model, body, stream);
-  return wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true);
+  return withClientToolNames(wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true), body.tools);
+}
+
+function openaiToGeminiCLIEnvelope(model, body, stream, credentials) {
+  const envelope = wrapInCloudCodeEnvelope(model, openaiToGeminiCLIRequest(model, body, stream), credentials);
+  return withClientToolNames(envelope, body.tools);
 }
 
 // Register
 register(FORMATS.OPENAI, FORMATS.GEMINI, openaiToGeminiRequest, null);
-register(FORMATS.OPENAI, FORMATS.GEMINI_CLI, (model, body, stream, credentials) => wrapInCloudCodeEnvelope(model, openaiToGeminiCLIRequest(model, body, stream), credentials), null);
+register(FORMATS.OPENAI, FORMATS.GEMINI_CLI, openaiToGeminiCLIEnvelope, null);
 register(FORMATS.OPENAI, FORMATS.ANTIGRAVITY, openaiToAntigravityRequest, null);

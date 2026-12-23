@@ -439,6 +439,15 @@ export function takeRenamedToolNames(body) {
 
 // Response side -------------------------------------------------------------
 
+function restoreGeminiCallNames(candidate, map) {
+  if (!Array.isArray(candidate?.content?.parts)) return candidate;
+  const parts = candidate.content.parts.map((part) => {
+    const call = part?.functionCall;
+    return map.has(call?.name) ? { ...part, functionCall: { ...call, name: map.get(call.name) } } : part;
+  });
+  return { ...candidate, content: { ...candidate.content, parts } };
+}
+
 /** Restore caller tool spellings in supported response/event shapes. */
 export function restoreToolNames(payload, map) {
   if (!map?.size || !payload) return payload;
@@ -450,6 +459,10 @@ export function restoreToolNames(payload, map) {
     if (out === payload) out = { ...payload };
     out[key] = value;
   };
+
+  if (Array.isArray(payload.candidates)) {
+    put("candidates", payload.candidates.map((candidate) => restoreGeminiCallNames(candidate, map)));
+  }
 
   // Claude streaming content_block_start event.
   if (payload.type === "content_block_start") {

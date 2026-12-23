@@ -375,6 +375,7 @@
   "!/tests/unit/custom-provider-icon.test.js",
   "!/tests/unit/claude-account-identity.test.js",
   "!/tests/unit/claude-reply-tool-names.test.js",
+  "!/tests/unit/client-tool-names.test.js",
   "!/tests/unit/claude-thinking-pipeline.test.js",
   "!/tests/unit/claude-redacted-thinking.test.js",
   "!/tests/unit/claude-tls-cert-fallback.test.js",

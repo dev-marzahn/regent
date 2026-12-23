@@ -116,11 +116,12 @@ function ensureClientToolsScript() {
 // devin only discovers MCP tools whose name carries the `mcp_` prefix, so we
 // add it here and strip it back when bridging the call to the client.
 const MCP_TOOL_PREFIX = "mcp_";
+const CLIENT_TOOL_TITLE = new RegExp(`^Calling ${MCP_TOOL_PREFIX}(.+) from clientTools\\b`);
 function toMcpToolName(name) {
-  return name.startsWith(MCP_TOOL_PREFIX) ? name : MCP_TOOL_PREFIX + name;
+  return MCP_TOOL_PREFIX + name;
 }
-function fromMcpToolName(name) {
-  return name.startsWith(MCP_TOOL_PREFIX) ? name.slice(MCP_TOOL_PREFIX.length) : name;
+function clientToolCalledIn(title) {
+  return CLIENT_TOOL_TITLE.exec(title)?.[1];
 }
 
 function buildClientToolsMcp(tools, resultMap) {
@@ -263,7 +264,7 @@ function buildPromptText(messages) {
         if (!p || typeof p !== "object") continue;
         if (p.type === "text") text += String(p.text || "");
         else if (p.type === "tool_use") {
-          text += `\n[Tool call ${p.name} id=${p.id}]\n${JSON.stringify(p.input ?? {})}\n`;
+          text += `\n[Tool call ${toMcpToolName(p.name)} id=${p.id}]\n${JSON.stringify(p.input ?? {})}\n`;
         } else if (p.type === "tool_result") {
           const c =
             typeof p.content === "string" ? p.content : JSON.stringify(p.content ?? "");
@@ -274,7 +275,7 @@ function buildPromptText(messages) {
     // OpenAI tool_calls on assistant messages
     if (role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
       const parts = m.tool_calls.map((tc) => {
-        const name = tc.function?.name || tc.name || "tool";
+        const name = toMcpToolName(tc.function?.name || tc.name || "tool");
         const args = tc.function?.arguments ?? tc.arguments ?? {};
         const argStr = typeof args === "string" ? args : JSON.stringify(args);
         return `[Tool call ${name} id=${tc.id}]\n${argStr}`;
@@ -731,12 +732,8 @@ export class DevinCliExecutor extends BaseExecutor {
                 (type === "tool_call" || type === "tool_call_update")
               ) {
                 const tcId = update.toolCallId;
-                if (typeof update.title === "string" && update.title.startsWith("Calling mcp_") && /from clientTools\b/.test(update.title)) {
-                  const nameMatch = update.title.match(/^Calling (mcp_\S+)\b/);
-                  const mcpName = nameMatch ? nameMatch[1] : "";
-                  const origName = fromMcpToolName(mcpName);
-                  if (tcId && origName) pendingClientTools.set(tcId, origName);
-                }
+                const calledTool = clientToolCalledIn(update.title);
+                if (tcId && calledTool) pendingClientTools.set(tcId, calledTool);
                 const origName = tcId ? pendingClientTools.get(tcId) : null;
                 if (origName && update.rawInput) {
                   toolUseEmitted = true;

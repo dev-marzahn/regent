@@ -10,9 +10,13 @@ export function fallbackToolCallId(index) {
   return index === undefined ? `call_${Date.now()}` : `call_${index}_${Date.now()}`;
 }
 
+export function toolNameForCallId(toolName) {
+  return String(toolName || "call").replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
 // Generate deterministic tool call ID from position + tool name (cache-friendly)
 export function generateToolCallId(msgIndex = 0, tcIndex = 0, toolName = "") {
-  const name = toolName ? `_${toolName.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
+  const name = toolName ? `_${toolNameForCallId(toolName)}` : "";
   return `call_msg${msgIndex}_tc${tcIndex}${name}`;
 }
 

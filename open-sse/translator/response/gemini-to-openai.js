@@ -6,6 +6,7 @@ import { toOpenAIUsage } from "../concerns/usage.js";
 import { reasoningDelta } from "../concerns/reasoning.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { toOpenAIFinish } from "../concerns/finishReason.js";
+import { toolNameForCallId } from "../concerns/toolCall.js";
 import { storeGeminiThoughtSignature } from "../../services/thoughtSignatureStore.js";
 
 // Build chunk meta for current gemini state
@@ -20,7 +21,7 @@ function emitFunctionCall(functionCall, state, signature = null) {
   const fcName = state.toolNameMap?.get(rawName) || rawName;
   const fcArgs = functionCall.args || {};
   const toolCallIndex = state.functionIndex++;
-  const callId = functionCall.id || `${fcName}-${Date.now()}-${toolCallIndex}`;
+  const callId = functionCall.id || `${toolNameForCallId(fcName)}-${Date.now()}-${toolCallIndex}`;
   if (signature) {
     storeGeminiThoughtSignature(callId, signature, state.sessionId, state.model);
   }
