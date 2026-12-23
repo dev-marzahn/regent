@@ -309,6 +309,7 @@
   "!/tests/unit/slow-tests.test.js",
   "!/tests/unit/check-changed.test.js",
   "!/tests/unit/build-version.test.js",
+  "!/tests/unit/ui-smoke-frame.test.js",
   "!/tests/unit/ui-smoke-tap.test.js",
   "!/tests/unit/ui-smoke-tap.browser.test.js",
   "!/tests/unit/buttons-browser.test.js",
