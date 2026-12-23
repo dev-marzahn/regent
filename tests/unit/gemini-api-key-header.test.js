@@ -3,7 +3,8 @@
 // handleChat with 401 "Missing API key", while Bearer worked. The key must now be
 // read the same way everywhere and get exactly the same checks as Bearer:
 // validity, per-key access and the per-key budget, plus usage attribution.
-import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterAll, describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const fx = vi.hoisted(() => ({ keys: {}, overBudget: new Set() }));
 const mocks = vi.hoisted(() => ({
@@ -58,6 +59,8 @@ function gemini(headers = {}, query = "") {
     { params: Promise.resolve({ path: ["openai", "model-a:generateContent"] }) },
   );
 }
+
+afterAll(settleRequestBackgroundWork);
 
 beforeEach(() => {
   vi.clearAllMocks();

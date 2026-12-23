@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { proxyAwareFetchMock } = vi.hoisted(() => ({ proxyAwareFetchMock: vi.fn() }));
 
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: proxyAwareFetchMock,
 }));

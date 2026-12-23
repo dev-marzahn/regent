@@ -2,7 +2,8 @@
 // handleComboChat): a conversation's sticky step is scoped to the API key, so two keys
 // that send the same x-session-id never share a routing decision. chatCore and the
 // System One call are mocked; nothing goes upstream.
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 vi.mock("open-sse/index.js", () => ({}));
 vi.mock("@/lib/localDb", () => ({ getSettings: vi.fn() }));
@@ -63,6 +64,8 @@ const chat = (key, session) =>
     body: JSON.stringify({ model: "smarty", messages: [{ role: "user", content: "refactor this module" }] }),
   }));
 const servedModels = () => handleChatCore.mock.calls.map((c) => c[0].body.model);
+
+afterAll(settleRequestBackgroundWork);
 
 beforeEach(() => {
   vi.clearAllMocks();

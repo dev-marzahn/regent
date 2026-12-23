@@ -2,7 +2,8 @@
 // expansion + fallback order (real handleComboChat), the multi-account loop
 // (429/5xx/auth fallback, cooldown passthrough, all-rate-limited), and the
 // callbacks handed to chatCore. handleChatCore is mocked; no upstream calls.
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 vi.mock("open-sse/index.js", () => ({}));
 vi.mock("@/lib/localDb", () => ({ getSettings: vi.fn() }));
@@ -75,6 +76,8 @@ const acct = (id, extra = {}) => ({ connectionId: id, connectionName: id, apiKey
 function accounts(list) {
   getProviderCredentials.mockImplementation(async (_p, excluded) => list.find((a) => !excluded.has(a.connectionId)) || null);
 }
+
+afterAll(settleRequestBackgroundWork);
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -381,6 +381,7 @@
   "!/tests/unit/helpers/domGlobalsNodeProbe.js",
   "!/tests/unit/helpers/domGlobalsHappyDomProbe.js",
   "!/tests/unit/helpers/pxpipeImportGraph.js",
+  "!/tests/unit/helpers/requestBackgroundWork.js",
   "!/tests/unit/helpers/executorPruneKiroFrames.js",
   "!/tests/unit/helpers/libSharedDb.js",
   "!/tests/unit/helpers/uiBrowser.js",

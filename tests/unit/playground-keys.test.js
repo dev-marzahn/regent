@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 vi.mock("open-sse/index.js", () => ({}));
 vi.mock("open-sse/translator/index.js", () => ({
@@ -81,7 +82,8 @@ beforeAll(async () => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
+  await settleRequestBackgroundWork();
   try {
     global._dbAdapter?.instance?.close?.();
   } catch {}
