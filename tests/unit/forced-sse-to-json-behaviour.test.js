@@ -14,7 +14,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } =
   await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
-const { handleNonStreamingResponse, translateNonStreamingResponse } =
+const { handleNonStreamingResponse, chatReplyForClient } =
   await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
 
 function context(raw, sourceFormat, targetFormat, extra = {}) {
@@ -436,17 +436,16 @@ describe("handleForcedSSEToJson across client formats", () => {
   });
 });
 
-describe("translateNonStreamingResponse", () => {
+describe("chatReplyForClient", () => {
   it("converts ordinary non-streaming Chat responses to Claude messages", () => {
-    const json = translateNonStreamingResponse(
+    const json = chatReplyForClient(
       {
         id: "chatcmpl_test",
         model: "test-model",
         choices: [{ message: { content: "unchanged" }, finish_reason: "stop" }],
         usage: { prompt_tokens: 3, completion_tokens: 1 },
       },
-      FORMATS.OPENAI,
-      FORMATS.CLAUDE,
+      { sourceFormat: FORMATS.CLAUDE },
     );
     expect(json.content).toEqual([{ type: "text", text: "unchanged" }]);
     expect(json.stop_reason).toBe("end_turn");

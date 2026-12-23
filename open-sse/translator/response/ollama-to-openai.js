@@ -118,7 +118,7 @@ export function ollamaBodyToOpenAI(body) {
   if (!message.content && !message.tool_calls) message.content = "";
 
   let finishReason = toOpenAIFinish(body.done_reason, "ollama");
-  if (toolCalls.length > 0) finishReason = OPENAI_FINISH.TOOL_CALLS;
+  if (toolCalls.length > 0 && finishReason === OPENAI_FINISH.STOP) finishReason = OPENAI_FINISH.TOOL_CALLS;
 
   return {
     id: `chatcmpl-${Date.now()}`,
