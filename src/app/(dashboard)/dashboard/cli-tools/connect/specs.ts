@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { hasProviderPrefix, stripProviderPrefix } from "@/shared/constants/brand.js";
 import { CLI_TOOLS } from "@/shared/constants/cliTools.js";
 import { ClaudeExtras, CodexProfiles, CoworkPlugins, HermesExtras } from "./extras";
 import { PiModelCaps, initPiExtra, piBody } from "./piCaps";
@@ -108,8 +109,9 @@ const GROK_SUBAGENTS: Slot[] = [
   { id: "plan", label: "Plan subagent", hint: "Architecture and implementation planning" },
 ];
 
-type Agent = { id: string; name: string | null; configurable?: boolean; currentModel?: string | null };
+type Agent = { id: string; name: string | null; model: string | null; configurable: boolean };
 const openclawAgents = (s: ToolStatus) => ((s.agents as Agent[] | undefined) ?? []).filter((a) => a.configurable);
+const ownRegentModel = ({ model }: Agent): string => (hasProviderPrefix(model) ? stripProviderPrefix(model) : "");
 
 export const SPECS: Record<string, ToolSpec> = {
   claude: {
@@ -192,7 +194,7 @@ export const SPECS: Record<string, ToolSpec> = {
     file: "~/.openclaw/openclaw.json (+ each agent's models.json)",
     slotsTitle: "Per-agent models",
     slots: (s) => openclawAgents(s).map((a) => ({ id: a.id, label: `Agent ${a.name || a.id}`, hint: "Empty uses the default model." })),
-    readSlots: (s) => Object.fromEntries(openclawAgents(s).map((a) => [a.id, str(a.currentModel)])),
+    readSlots: (s) => Object.fromEntries(openclawAgents(s).map((a) => [a.id, ownRegentModel(a)])),
     body: ({ baseUrl, apiKey, models, slots }) => ({ baseUrl, apiKey, model: models[0], agentModels: pick(slots) }),
   },
   "grok-build": {

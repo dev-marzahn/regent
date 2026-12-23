@@ -1,3 +1,4 @@
+import { connectionEntries } from "@/app/api/cli-tools/openclaw-settings/openclawModels.js";
 import { CLI_TOOLS } from "@/shared/constants/cliTools.js";
 import { DISPLAY_NAME, PROVIDER_KEY, prefixModel } from "@/shared/constants/brand.js";
 import type { Values } from "./specs";
@@ -90,15 +91,18 @@ default_subagent_model = "${v.slots.subagent?.trim() || first(v)}"
       }),
     },
   ],
-  openclaw: (v, key) => [
-    {
-      file: "~/.openclaw/openclaw.json",
-      content: json({
-        agents: { defaults: { model: { primary: prefixModel(first(v)) } } },
-        models: { providers: { [PROVIDER_KEY]: { baseUrl: v.baseUrl, apiKey: key, api: "openai-completions", models: [{ id: first(v), name: first(v).split("/").pop() }] } } },
-      }),
-    },
-  ],
+  openclaw: (v, key) => {
+    const { allowedModels, provider } = connectionEntries({ baseUrl: v.baseUrl, apiKey: key, model: first(v), agentModels: v.slots });
+    return [
+      {
+        file: "~/.openclaw/openclaw.json",
+        content: json({
+          agents: { defaults: { model: { primary: prefixModel(first(v)) }, models: allowedModels } },
+          models: { providers: { [PROVIDER_KEY]: provider } },
+        }),
+      },
+    ];
+  },
   "grok-build": (v, key) => {
     const block = (slot: string, model: string, name: string) =>
       `[model.${slot}]\nmodel = "${model}"\nbase_url = "${v.baseUrl}"\nname = "${name}"\ndescription = "Routed via ${DISPLAY_NAME} gateway"\napi_backend = "chat_completions"\napi_key = "${key}"\ncontext_window = 200000`;

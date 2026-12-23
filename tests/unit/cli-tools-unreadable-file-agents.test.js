@@ -184,10 +184,14 @@ describe("OpenClaw with an agent of its own", () => {
       write(AGENT_FILE, OWN_JSON);
       await connectAndBreak(OPENCLAW, AGENT_FILE, breakText);
       await expectNothingChanges(OPENCLAW, AGENT_FILE);
-      expect((await status(OPENCLAW)).agents.map(({ currentModel }) => currentModel)).toEqual([
-        "a/m",
-        null,
-      ]);
+      expect(await status(OPENCLAW)).toMatchObject({
+        installed: true,
+        hasRegent: true,
+        agents: [
+          { id: "main", model: null, configurable: true },
+          { id: "writer", model: null, configurable: true },
+        ],
+      });
     },
   );
 
