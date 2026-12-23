@@ -16,7 +16,7 @@ import { liftReasoningAliases } from "../../open-sse/translator/concerns/reasoni
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
-import { parseSSEToOpenAIResponse } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
+import { parseSSEEvents, parseSSEToOpenAIResponse } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
 import { openaiToAntigravityResponse } from "../../open-sse/translator/response/openai-to-antigravity.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 
@@ -182,13 +182,13 @@ describe("OpenCode free reasoning aliases reach OpenAI-shaped clients", () => {
 
   it("aggregates alias reasoning for forced-stream JSON clients", () => {
     const raw = `data: ${JSON.stringify(aliasDelta)}\n\ndata: ${JSON.stringify(answerDelta)}\n\n`;
-    const parsed = parseSSEToOpenAIResponse(raw, MODEL);
+    const parsed = parseSSEToOpenAIResponse(parseSSEEvents(raw), MODEL);
     expect(parsed.choices[0].message.reasoning_content).toBe("17*23 = 391");
     expect(parsed.choices[0].message.content).toBe("391");
 
     // Reasoning-only output (token cap hit before the answer) survives as well —
     // handleForcedSSEToJson strips reasoning_content only when content is non-empty.
-    const reasoningOnly = parseSSEToOpenAIResponse(`data: ${JSON.stringify(aliasDelta)}\n\n`, MODEL);
+    const reasoningOnly = parseSSEToOpenAIResponse([aliasDelta], MODEL);
     expect(reasoningOnly.choices[0].message.content).toBe("");
     expect(reasoningOnly.choices[0].message.reasoning_content).toBe("17*23 = 391");
   });
