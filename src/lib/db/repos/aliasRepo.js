@@ -1,3 +1,4 @@
+import { aliasesOfProvider } from "@/shared/utils/providerAliases.js";
 import { modelsChanged } from "../modelChanges.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
@@ -56,7 +57,7 @@ export async function addCustomModel({ providerAlias, id, type = "llm", name, ca
       `INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
       [k, stringifyJson(model)]
     );
-    if (type === "tts") enableModelsInTransaction(db, providerAlias, [id]);
+    if (type === "tts") aliasesOfProvider(providerAlias).forEach((alias) => enableModelsInTransaction(db, alias, [id]));
     return { added: !row, model };
   });
   await modelsChanged();
@@ -83,7 +84,13 @@ export async function updateCustomModel({ providerAlias, id, type = "llm", name,
 }
 
 export async function deleteCustomModel({ providerAlias, id, type = "llm" }) {
-  await customKv.remove(customKey(providerAlias, id, type));
+  const storedUnder = type === "tts" ? aliasesOfProvider(providerAlias) : [providerAlias];
+  const db = await getAdapter();
+  db.transaction(() => {
+    for (const alias of storedUnder) {
+      db.run(`DELETE FROM kv WHERE scope = 'customModels' AND key = ?`, [customKey(alias, id, type)]);
+    }
+  });
   await modelsChanged();
 }
 

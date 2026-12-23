@@ -49,7 +49,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 const { POST: postSpeech } = await import("@/app/api/v1/audio/speech/route.js");
 const { GET: getModelsOfKind } = await import("@/app/api/v1/models/[...model]/route.js");
-const { builtInSpeechModels } = await import("open-sse/handlers/ttsProviders/speechModels.js");
+const { builtInSpeechModels } = await import("open-sse/config/builtInSpeechModels.js");
 
 const ELDRIN = "6WwXjDDEMyNmFG95zycZ";
 const ELEVENLABS_VOICE = "abcdefghij0123456789";

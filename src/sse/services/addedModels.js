@@ -1,6 +1,6 @@
 import { getCustomModels, getProviderConnections } from "@/lib/localDb";
-import { PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
-import { getProviderAlias } from "@/shared/constants/providers";
+import { getModelKind } from "@/shared/constants/models";
+import { aliasesOfProvider } from "@/shared/utils/providerAliases";
 import * as log from "../utils/logger.js";
 
 export const MODEL_TEST_HEADER = "x-regent-model-test";
@@ -12,9 +12,7 @@ export async function getAddedModelIds(provider, kind) {
       getProviderConnections({ provider, isActive: true }),
     ]);
     const listedUnder = [
-      provider,
-      PROVIDER_ID_TO_ALIAS[provider],
-      getProviderAlias(provider),
+      ...aliasesOfProvider(provider),
       ...connections.map((c) => c.providerSpecificData?.prefix?.trim()),
     ].filter(Boolean);
 

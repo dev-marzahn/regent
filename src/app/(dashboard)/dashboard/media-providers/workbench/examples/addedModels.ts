@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
-import { getProviderAlias } from "@/shared/constants/providers";
+import { getModelKind } from "@/shared/constants/models";
+import { aliasesOfProvider } from "@/shared/utils/providerAliases";
 
 interface AddedModel {
   id: string;
@@ -40,10 +40,6 @@ export function useAddedModels(providerId: string, kind: "stt" | "tts"): AddedMo
     };
   }, []);
 
-  const storedUnder = [
-    providerId,
-    getProviderAlias(providerId),
-    (PROVIDER_ID_TO_ALIAS as Record<string, string>)[providerId],
-  ];
+  const storedUnder = aliasesOfProvider(providerId);
   return models.filter((m) => getModelKind(m) === kind && storedUnder.includes(m.providerAlias));
 }

@@ -138,6 +138,36 @@ describe("/api/models/custom", () => {
     expect(await savedModels()).toEqual([named]);
   });
 
+  describe("removing an id stored under a provider's alias and its id", () => {
+    const remove = (providerAlias, type) => {
+      const params = new URLSearchParams({ providerAlias, id: "x", type });
+      return DELETE(new Request(`http://localhost/api/models/custom?${params}`));
+    };
+    const store = async (type, aliases) => {
+      for (const providerAlias of aliases) await POST(req({ providerAlias, id: "x", type }));
+    };
+
+    it.each([
+      ["el", "elevenlabs"],
+      ["fish", "fish-audio"],
+      ["mimo", "xiaomi-mimo"],
+    ])("removes the speech model under %s and %s, whichever is named", async (alias, id) => {
+      for (const named of [alias, id]) {
+        await store("tts", [alias, id, "openai"]);
+        await store("stt", [alias]);
+        expect((await remove(named, "tts")).status).toBe(200);
+        const left = (await savedModels()).map((m) => `${m.providerAlias}/${m.type}`);
+        expect(left.sort()).toEqual([`${alias}/stt`, "openai/tts"].sort());
+      }
+    });
+
+    it("removes only the named record of another kind", async () => {
+      await store("stt", ["el", "elevenlabs"]);
+      await remove("el", "stt");
+      expect((await savedModels()).map((m) => m.providerAlias)).toEqual(["elevenlabs"]);
+    });
+  });
+
   describe("with a disabled list", () => {
     beforeEach(() => storeRow("disabledModels", "el", ["a", "b", "c"]));
 
@@ -149,6 +179,11 @@ describe("/api/models/custom", () => {
         added: true,
         model: { providerAlias: "el", id: "b", type: "tts", name: "b" },
       });
+      expect(await disabledIds("el")).toEqual(["a", "c"]);
+    });
+
+    it("adding a speech model under the provider's id restores it too", async () => {
+      await POST(req({ providerAlias: "elevenlabs", id: "b", type: "tts" }));
       expect(await disabledIds("el")).toEqual(["a", "c"]);
     });
 
