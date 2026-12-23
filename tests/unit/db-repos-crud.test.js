@@ -148,8 +148,8 @@ describe("kv-backed repos", () => {
     expect((await db.getModelAliases()).fast).toBeUndefined();
 
     const repo = await import("@/lib/db/repos/aliasRepo.js");
-    expect(await repo.addCustomModel({ providerAlias: "oc", id: "m1" })).toBe(true);
-    expect(await repo.addCustomModel({ providerAlias: "oc", id: "m1", name: "Model 1" })).toBe(false);
+    expect(await repo.addCustomModel({ providerAlias: "oc", id: "m1" })).toMatchObject({ added: true });
+    expect(await repo.addCustomModel({ providerAlias: "oc", id: "m1", name: "Model 1" })).toMatchObject({ added: false });
     expect((await repo.getCustomModels()).find((m) => m.id === "m1")).toMatchObject({ name: "Model 1", type: "llm" });
     expect(await repo.updateCustomModel({ providerAlias: "oc", id: "m1", name: "" })).toMatchObject({ name: "m1" });
     expect(await repo.updateCustomModel({ providerAlias: "oc", id: "nope" })).toBeNull();

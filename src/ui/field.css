@@ -49,6 +49,7 @@
   .ui-select-trigger::before {
     content: "";
     position: absolute;
+    z-index: 1;
     inset: 0;
   }
 
@@ -124,7 +125,9 @@
   --field-ink: var(--text);
 }
 
-.ui-control.ui-field-box:has(> .ui-field-slot:is(:disabled, [aria-disabled="true"])) {
+.ui-control.ui-field-box:not([data-busy]):has(
+    > .ui-field-slot:is(:disabled, [aria-disabled="true"])
+  ) {
   opacity: 1;
   pointer-events: none;
 

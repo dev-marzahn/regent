@@ -49,7 +49,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 const { POST: postSpeech } = await import("@/app/api/v1/audio/speech/route.js");
 const { GET: getModelsOfKind } = await import("@/app/api/v1/models/[...model]/route.js");
-const { builtInSpeechModels } = await import("open-sse/handlers/ttsProviders/speechModels.js");
+const { builtInSpeechModels } = await import("open-sse/config/builtInSpeechModels.js");
 
 const ELDRIN = "6WwXjDDEMyNmFG95zycZ";
 const ELEVENLABS_VOICE = "abcdefghij0123456789";
@@ -85,7 +85,7 @@ const MODEL_AND_VOICE_PROVIDERS = {
   },
   gemini: {
     sent: ({ url, body }) => [
-      url.pathname.match(/\/models\/(.+):generateContent$/)[1],
+      decodeURIComponent(url.pathname.match(/\/models\/([^/]+):generateContent$/)[1]),
       body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
     ],
     defaultVoice: "Kore",
@@ -153,7 +153,7 @@ const AUDIO_IN_EVERY_SHAPE = JSON.stringify({
   data: { audio: "00ff" },
   candidates: [{ content: { parts: [{ inlineData: { data: "aGk=" } }] } }],
   choices: [{ message: { audio: { data: "aGk=" } } }],
-  padding: "x".repeat(2048),
+  notReadableAsText: "\u007f".repeat(2048),
 });
 
 const TOKEN_PAGES = {

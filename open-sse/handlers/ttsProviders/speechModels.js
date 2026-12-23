@@ -1,6 +1,5 @@
-import { getModelsByProviderId } from "../../config/providerModels.js";
+import { builtInSpeechModels } from "../../config/builtInSpeechModels.js";
 import { TTS_MODELS_CONFIG } from "../../config/ttsModels.js";
-import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { matchLongestKnownModel } from "./_base.js";
 
 const VOICE_ID_FORMS = {
@@ -12,14 +11,6 @@ const VOICE_ID_FORMS = {
 
 export function findVoiceId(provider, model) {
   return VOICE_ID_FORMS[provider]?.exec(model)?.[0];
-}
-
-export function builtInSpeechModels(provider) {
-  return [
-    ...getModelsByProviderId(provider).filter((m) => (m.kind || m.type) === "tts"),
-    ...(PROVIDER_MEDIA[provider]?.ttsConfig?.models || []),
-    ...(TTS_MODELS_CONFIG[provider]?.models || []),
-  ];
 }
 
 function isBuiltInVoice(provider, id) {

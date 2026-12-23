@@ -206,6 +206,7 @@ describe("Select", () => {
   it.each([
     ["Loading options", { loading: true }],
     ["Nothing to choose yet", { children: [] }],
+    ["Europe", { busy: true }],
   ])("says %j and stays closed", async (text, props) => {
     await render(h(Workbench, null, h(Region, props)));
     expect(field().textContent).toBe(text);
@@ -214,6 +215,18 @@ describe("Select", () => {
     await press("ArrowDown", "Enter", "j");
     expect(menu()).toBeNull();
     expect(document.querySelector("output").textContent).toBe("one");
+  });
+
+  it.each([
+    ["saving a pick", { busy: true }, true],
+    ["disabled while saving", { busy: true, disabled: true }, false],
+    ["empty while saving", { busy: true, children: [] }, false],
+    ["loading while saving", { busy: true, loading: true }, false],
+    ["loading", { loading: true }, false],
+    ["idle", {}, false],
+  ])("when %s, %j, its box takes the busy look: %s", async (_state, props, looksBusy) => {
+    await render(h(Region, props));
+    expect(field().parentElement.matches(".ui-control[data-busy]")).toBe(looksBusy);
   });
 
   it("sends its value with a form and hands its select to a ref", async () => {

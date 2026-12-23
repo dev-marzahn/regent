@@ -1,5 +1,5 @@
 // ElevenLabs TTS — voice id with optional model_id prefix
-import { Buffer } from "node:buffer";
+import { readAudioAsBase64 } from "./_base.js";
 
 const VOICES_TTL = 24 * 60 * 60 * 1000;
 const _voicesCache = new Map(); // by API key
@@ -108,8 +108,6 @@ export default {
       const requestAtFault = PLAN_REFUSAL_CODES.has(err?.detail?.code);
       throw Object.assign(new Error(err?.detail?.message || `ElevenLabs TTS failed: ${res.status}`), { status, requestAtFault });
     }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 1024) throw new Error("ElevenLabs TTS returned empty audio");
-    return { base64: Buffer.from(buf).toString("base64"), format: out.format };
+    return { base64: await readAudioAsBase64(res, { minBytes: 1024 }), format: out.format };
   },
 };

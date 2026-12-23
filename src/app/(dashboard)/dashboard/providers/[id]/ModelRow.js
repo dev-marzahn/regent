@@ -26,7 +26,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           <CapacityBadges caps={caps} colorOverride="text-text-subtle" size={12} />
         </div>
       </div>
-      <div className="-my-1 ml-auto flex shrink-0 items-center justify-end gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+      <div className="-my-1 ml-auto flex shrink-0 items-center justify-end gap-0.5 max-md:my-0 max-md:gap-2 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
         {onTest && (
           <IconButton
             icon={isTesting ? "progress_activity" : "science"}

@@ -12,6 +12,7 @@ async function hyperbolic({ baseUrl, apiKey, text }) {
   });
   if (!res.ok) await throwUpstreamError(res);
   const data = await res.json();
+  if (!data.audio) throw new Error("Hyperbolic TTS returned no audio");
   return { base64: data.audio, format: "mp3" };
 }
 
