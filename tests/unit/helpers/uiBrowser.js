@@ -9,14 +9,15 @@ const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 let compiledAppCssPromise;
 
+async function compileCss(utilities) {
+  const globalsPath = path.join(ROOT, "src/app/globals.css");
+  const source = `${fs.readFileSync(globalsPath, "utf8")}\n@source inline("${utilities}");`;
+  const result = await postcss([tailwindcss()]).process(source, { from: globalsPath });
+  return result.css;
+}
+
 export function compileAppCss() {
-  if (!compiledAppCssPromise) {
-    const globalsPath = path.join(ROOT, "src/app/globals.css");
-    const source = fs.readFileSync(globalsPath, "utf8");
-    compiledAppCssPromise = postcss([tailwindcss()])
-      .process(source, { from: globalsPath })
-      .then((result) => result.css);
-  }
+  compiledAppCssPromise ??= compileCss("");
   return compiledAppCssPromise;
 }
 
@@ -46,8 +47,11 @@ export const ICON_FOOTPRINT_CSS =
 export const finishMotions = (page) =>
   page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 
-export async function launchUiBrowser() {
-  const [browser, css] = await Promise.all([chromium.launch(), compileAppCss()]);
+export async function launchUiBrowser({ utilities } = {}) {
+  const [browser, css] = await Promise.all([
+    chromium.launch(),
+    utilities ? compileCss(utilities) : compileAppCss(),
+  ]);
 
   return {
     async openPage(

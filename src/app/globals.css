@@ -20,7 +20,16 @@
 :root:not(.fonts-loaded) .material-symbols-outlined { opacity: 0; }
 @layer base {
   .material-symbols-outlined { transition: opacity .12s ease-out; }
+  code, pre, kbd, .font-mono, .text-code { direction: ltr; unicode-bidi: isolate; }
+  [dir="rtl"] [data-left-to-right-text], [dir="rtl"] ::placeholder { unicode-bidi: plaintext; }
+  [dir="rtl"] :is(code, kbd, .font-mono, .text-code, [data-left-to-right-text]:not(button, caption, th)),
+  [dir="rtl"] ::placeholder { text-align: -webkit-match-parent; text-align: match-parent; }
 }
+@layer components {
+  [dir="rtl"] :is(pre, textarea:is(.font-mono, .text-code)) { text-align: start; }
+}
+@utility text-start { &:where(:dir(rtl)) { text-align: right; } }
+@utility text-end { &:where(:dir(rtl)) { text-align: left; } }
 
 :root, .dark {
   --color-brand-50: #fbf0f3;

@@ -3,17 +3,9 @@
 
 import { useState, useEffect } from "react";
 import { Dialog } from "@/ui/Dialog";
-import { LOCALES, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
+import { LOCALES } from "@/i18n/config";
+import { getPreferredLocale } from "@/i18n/preference";
 import { reloadTranslations } from "@/i18n/runtime";
-
-function getLocaleFromCookie() {
-  if (typeof document === "undefined") return "en";
-  const cookie = document.cookie
-    .split(";")
-    .find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : "en";
-  return normalizeLocale(value);
-}
 
 // Locale display names and flags - will be translated by runtime i18n
 const getLocaleInfo = (locale) => {
@@ -73,7 +65,7 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
   };
 
   useEffect(() => {
-    setLocale(getLocaleFromCookie());
+    setLocale(getPreferredLocale());
   }, []);
 
   const handleSetLocale = async (nextLocale) => {

@@ -35,6 +35,7 @@ export const LOCALES = [
   "no",
   "fa",
 ];
+export const RIGHT_TO_LEFT_LOCALES = ["ar", "he", "fa", "ur"];
 export const DEFAULT_LOCALE = "en";
 export const LOCALE_COOKIE = "locale";
 
