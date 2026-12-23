@@ -11,6 +11,8 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleComboChat } = await import("../../open-sse/services/combo.js");
+const { geminiChatReply } = await import("../../open-sse/translator/concerns/geminiReply.js");
 
 const TEXT = "The gates open.";
 const THINKING = "Count the gates.";
@@ -123,6 +125,14 @@ const VERTEX_PROVIDER = { provider: "vertex", model: "gemini-2.5-flash" };
 const ALWAYS_STREAMING_PROVIDER = { provider: "api-airforce", model: "m" };
 const RESPONSES_PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
 
+const OPENAI_PROVIDER = { provider: "openai-compatible-chat-invented", model: "m" };
+
+const openAIBody = (message, finishReason = "stop") => ({
+  id: "chatcmpl-1",
+  model: "m",
+  choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: finishReason }],
+});
+
 const GEMINI_REASONING_USAGE = { output_tokens_details: { reasoning_tokens: 5 } };
 
 async function send(client, upstream, reply, { stream }) {
@@ -144,6 +154,17 @@ async function send(client, upstream, reply, { stream }) {
 
 async function ask(client, upstream, reply) {
   return (await send(client, upstream, reply, { stream: false })).json();
+}
+
+async function askCombo(...replies) {
+  const response = await handleComboChat({
+    body: CHAT.request,
+    models: replies.map((_, index) => String(index)),
+    handleSingleModel: (_body, index) => send(CHAT, ...replies[index], { stream: false }),
+    log: { info() {}, warn() {}, error() {}, debug() {} },
+    comboStrategy: "fallback",
+  });
+  return response.json();
 }
 
 async function askForStream(client, upstream, reply) {
@@ -233,6 +254,18 @@ describe.each([
       incomplete_details: { reason: "max_output_tokens" },
     });
     expect(await ask(CLAUDE, upstream, cutOff)).toMatchObject({ stop_reason: "max_tokens" });
+    expect(await ask(CHAT, upstream, cutOff)).toMatchObject({
+      choices: [{ finish_reason: "length" }],
+    });
+  });
+
+  it.each([
+    ["text", [], "stop"],
+    ["tool calls", CALLS, "tool_calls"],
+  ])("tells a chat client that its %s finished", async (_, calls, finishReason) => {
+    expect(await ask(CHAT, upstream, bodyWith({ calls }))).toMatchObject({
+      choices: [{ finish_reason: finishReason }],
+    });
   });
 
   it.each([
@@ -250,11 +283,11 @@ it.each([
     "Gemini's",
     GEMINI_PROVIDER,
     geminiBody({ cutOff: true }),
-    "max_tokens",
     {
-      prompt_tokens: 105,
-      completion_tokens: 7,
+      prompt_tokens: 100,
+      completion_tokens: 12,
       total_tokens: 112,
+      prompt_tokens_details: { cached_tokens: 40 },
       completion_tokens_details: { reasoning_tokens: 5 },
     },
   ],
@@ -262,7 +295,6 @@ it.each([
     "Ollama's",
     OLLAMA_PROVIDER,
     ollamaBody({ cutOff: true }),
-    "length",
     {
       prompt_tokens: 100,
       completion_tokens: 12,
@@ -271,8 +303,8 @@ it.each([
     },
   ],
 ])(
-  "a chat client keeps getting %s whole replies as before",
-  async (_, upstream, body, finishReason, usage) => {
+  "a chat client gets %s cut-off whole reply as a chat completion, with OpenAI's token counts",
+  async (_, upstream, body, usage) => {
     const reply = await ask(CHAT, upstream, body);
 
     expect(reply).toMatchObject({
@@ -281,13 +313,34 @@ it.each([
         {
           index: 0,
           message: { role: "assistant", content: TEXT },
-          finish_reason: finishReason,
+          finish_reason: "length",
         },
       ],
     });
     expect(reply.usage).toEqual(usage);
   },
 );
+
+it("a whole Gemini reply counts a chat client's tokens as the same reply streamed does", async () => {
+  const { usage } = await ask(CHAT, GEMINI_PROVIDER, geminiBody());
+  const chunks = await askForStream(CHAT, GEMINI_PROVIDER, eventStream([geminiBody()]));
+
+  expect(chunks.findLast((chunk) => chunk.usage).usage).toEqual(usage);
+});
+
+it.each([
+  ["cut off", "MAX_TOKENS"],
+  ["blocked", "SAFETY"],
+  ["finished", "STOP"],
+])("a native Gemini client gets its own words and counts back: %s", async (_, finishReason) => {
+  const body = geminiBody({ finishReason });
+  const reply = geminiChatReply(await ask(CHAT, GEMINI_PROVIDER, body));
+
+  expect(reply).toMatchObject({
+    candidates: [{ finishReason }],
+    usageMetadata: body.usageMetadata,
+  });
+});
 
 it.each([
   ["whole", geminiBody({ finishReason: "SAFETY" })],
@@ -304,6 +357,9 @@ it.each([
       incomplete_details: { reason: "content_filter" },
     });
     expect(await ask(CLAUDE, GEMINI_PROVIDER, stopped)).toMatchObject({ stop_reason: "refusal" });
+    expect(await ask(CHAT, GEMINI_PROVIDER, stopped)).toMatchObject({
+      choices: [{ finish_reason: "content_filter" }],
+    });
   },
 );
 
@@ -422,11 +478,70 @@ it.each([
   },
 );
 
-it("a Gemini error sent as a success passes through to a Claude client", async () => {
+it.each([
+  ["Claude", CLAUDE],
+  ["chat", CHAT],
+])("a Gemini error sent as a success passes through to a %s client", async (_, client) => {
   const error = { code: 500, message: "Overloaded" };
 
-  expect(await ask(CLAUDE, GEMINI_PROVIDER, { error })).toMatchObject({ error });
+  expect(await ask(client, GEMINI_PROVIDER, { error })).toMatchObject({ error });
 });
+
+it.each([
+  [
+    "Gemini aborted",
+    GEMINI_PROVIDER,
+    { candidates: [{ finishReason: "MALFORMED_FUNCTION_CALL" }] },
+  ],
+  ["Gemini cut off", GEMINI_PROVIDER, { candidates: [{ finishReason: "MAX_TOKENS" }] }],
+  ["Claude cut off", CLAUDE_PROVIDER, { content: null, stop_reason: "max_tokens" }],
+  ["an OpenAI provider finished", OPENAI_PROVIDER, openAIBody({ content: "" })],
+])("a combo moves on from an empty whole reply that %s", async (_, upstream, emptyReply) => {
+  const { choices } = await askCombo([upstream, emptyReply], [OLLAMA_PROVIDER, ollamaBody()]);
+
+  expect(choices[0].message.content).toBe(TEXT);
+});
+
+it.each([
+  ["an image", { images: [{ type: "image_url", image_url: { url: IMAGE_URL } }] }],
+  ["audio", { audio: { id: "audio-1", data: "YXVkaW8=" } }],
+  ["a refusal", { refusal: "I can't help with that." }],
+  ["thinking", { reasoning: THINKING }],
+])("a combo keeps a whole reply without text that holds %s", async (_, output) => {
+  const { choices } = await askCombo(
+    [OPENAI_PROVIDER, openAIBody({ content: null, ...output })],
+    [OLLAMA_PROVIDER, ollamaBody()],
+  );
+
+  expect(choices[0].message).toMatchObject(output);
+});
+
+it("a combo keeps a whole reply that holds its text beside the message", async () => {
+  const { choices } = await askCombo(
+    [OPENAI_PROVIDER, { choices: [{ index: 0, text: TEXT, finish_reason: "stop" }] }],
+    [OLLAMA_PROVIDER, ollamaBody()],
+  );
+
+  expect(choices[0].text).toBe(TEXT);
+});
+
+it.each([
+  ["length", 500],
+  ["length", 400],
+  ["stop", 429],
+  ["stop", 400],
+])(
+  "a combo returns the empty whole reply ending in %s when the next model fails with %i",
+  async (finishReason, status) => {
+    const emptyReply = openAIBody({ content: "" }, finishReason);
+    const failure = Response.json({ error: { message: "down" } }, { status });
+
+    const reply = await askCombo([OPENAI_PROVIDER, emptyReply], [OLLAMA_PROVIDER, failure]);
+
+    expect(reply).not.toHaveProperty("error");
+    expect(reply.choices).toMatchObject(emptyReply.choices);
+  },
+);
 
 describe("a whole reply from a provider set to the Responses format", () => {
   const CALL_ITEMS = CALLS.map(({ name, args }) => ({
@@ -606,23 +721,49 @@ describe("a provider set to another format", () => {
     });
   });
 
-  it("that is Claude's tells a Responses client its reply was cut off", async () => {
-    const message = {
-      id: "msg_1",
-      type: "message",
-      role: "assistant",
-      model: "m",
-      content: [{ type: "text", text: TEXT }],
-      stop_reason: "max_tokens",
-      usage: { input_tokens: 3, cache_read_input_tokens: 2, output_tokens: 4 },
-    };
+  const claudeMessage = (stopReason, blocks = []) => ({
+    id: "msg_1",
+    type: "message",
+    role: "assistant",
+    model: "m",
+    content: [{ type: "text", text: TEXT }, ...blocks],
+    stop_reason: stopReason,
+    usage: { input_tokens: 3, cache_read_input_tokens: 2, output_tokens: 4 },
+  });
 
-    expect(await ask(RESPONSES, CLAUDE_PROVIDER, message)).toMatchObject({
+  it("that is Claude's tells a Responses client its reply was cut off", async () => {
+    expect(await ask(RESPONSES, CLAUDE_PROVIDER, claudeMessage("max_tokens"))).toMatchObject({
       status: "incomplete",
       incomplete_details: { reason: "max_output_tokens" },
       usage: { input_tokens: 5, output_tokens: 4 },
     });
   });
+
+  const claudeCall = { type: "tool_use", id: "toolu_1", name: "search", input: {} };
+
+  it.each([
+    ["max_tokens", [], "length"],
+    ["max_tokens", [claudeCall], "length"],
+    ["refusal", [], "content_filter"],
+    ["end_turn", [], "stop"],
+    ["stop_sequence", [], "stop"],
+    ["tool_use", [claudeCall], "tool_calls"],
+  ])(
+    "that is Claude's tells a chat client how its reply ended: %s with calls %j",
+    async (stopReason, calls, finishReason) => {
+      const reply = await ask(CHAT, CLAUDE_PROVIDER, claudeMessage(stopReason, calls));
+
+      expect(reply.choices).toMatchObject([
+        { message: { content: TEXT }, finish_reason: finishReason },
+      ]);
+      expect(reply.usage).toEqual({
+        prompt_tokens: 5,
+        completion_tokens: 4,
+        total_tokens: 9,
+        prompt_tokens_details: { cached_tokens: 2 },
+      });
+    },
+  );
 
   it("that is Claude's and streams unasked still gives a Responses client the answer under its own tool names", async () => {
     const call = { type: "tool_use", id: "toolu_1", name: "search_ide", input: {} };
