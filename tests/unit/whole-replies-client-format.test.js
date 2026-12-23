@@ -605,6 +605,148 @@ it.each([
   expect(choices[0].message).toMatchObject(output);
 });
 
+const REFUSAL = "I can't help with that.";
+const LINKED_IMAGE_URL = "https://images.example/gate(1).png?size=large";
+const chatImage = (url) => ({ type: "image_url", image_url: { url } });
+const IMAGE_MARKDOWN = `\n![image](${IMAGE_URL})\n`;
+const LINKED_IMAGE_MARKDOWN = "\n[image](https://images.example/gate%281%29.png?size=large)\n";
+const BACKSLASH_IMAGE_MARKDOWN =
+  "\n[image](https://images.example/gate?name=a%5C.png&folder=b%5C)\n";
+
+const claudeText = (text) => ({ type: "text", text });
+const responsesText = (text) => ({ type: "output_text", text, annotations: [] });
+const responsesRefusal = { type: "refusal", refusal: REFUSAL };
+
+const chatStreamOf = ({ tool_calls: calls, refusal, ...message }, finishReason = "stop") => {
+  const refusalPieces = typeof refusal === "string" ? refusal.split(/(?<= )/) : [refusal];
+  const deltas = [
+    message,
+    ...refusalPieces.map((piece) => ({ refusal: piece })),
+    { tool_calls: calls?.map((call, index) => ({ index, ...call })) },
+  ];
+  return eventStream([
+    ...deltas.map((delta) => ({ id: "chatcmpl-1", model: "m", choices: [{ index: 0, delta }] })),
+    { id: "chatcmpl-1", choices: [{ index: 0, delta: {}, finish_reason: finishReason }] },
+  ]);
+};
+
+describe.each([
+  ["answered with JSON", OPENAI_PROVIDER, openAIBody],
+  ["streamed unasked", OPENAI_PROVIDER, chatStreamOf],
+  ["collected from an always-streaming provider", ALWAYS_STREAMING_PROVIDER, chatStreamOf],
+])("a whole chat reply %s", (_, upstream, replyWith) => {
+  it.each([
+    ["a refusal", { refusal: REFUSAL }, [claudeText(REFUSAL)], [responsesRefusal]],
+    [
+      "an image",
+      { images: [chatImage(IMAGE_URL)] },
+      [claudeText(IMAGE_MARKDOWN)],
+      [responsesText(IMAGE_MARKDOWN)],
+    ],
+    [
+      "a linked image",
+      { images: [chatImage(LINKED_IMAGE_URL)] },
+      [claudeText(LINKED_IMAGE_MARKDOWN)],
+      [responsesText(LINKED_IMAGE_MARKDOWN)],
+    ],
+    [
+      "a linked image whose address holds backslashes",
+      { images: [chatImage("https://images.example/gate?name=a\\.png&folder=b\\")] },
+      [claudeText(BACKSLASH_IMAGE_MARKDOWN)],
+      [responsesText(BACKSLASH_IMAGE_MARKDOWN)],
+    ],
+  ])(
+    "holding only %s reaches Claude and Responses clients, and their combo keeps it",
+    async (_, output, claudeContent, responsesContent) => {
+      const kept = [upstream, replyWith({ content: null, ...output })];
+      const next = [OLLAMA_PROVIDER, ollamaBody()];
+
+      expect((await askCombo(CLAUDE, kept, next)).content).toEqual(claudeContent);
+      expect((await askCombo(RESPONSES, kept, next)).output).toEqual([
+        responsesMessage(...responsesContent),
+      ]);
+      expect(providerFetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps its thinking, text, refusal, images and tool calls, in that order", async () => {
+    const call = {
+      id: "call-search",
+      function: { name: "search", arguments: '{"query":"gates"}' },
+    };
+    const reply = replyWith(
+      {
+        reasoning_content: THINKING,
+        content: TEXT,
+        refusal: REFUSAL,
+        images: [chatImage(IMAGE_URL), chatImage(LINKED_IMAGE_URL)],
+        tool_calls: [call],
+      },
+      "tool_calls",
+    );
+    const imagesText = IMAGE_MARKDOWN + LINKED_IMAGE_MARKDOWN;
+
+    expect(await ask(CLAUDE, upstream, reply)).toMatchObject({
+      content: [
+        { type: "thinking", thinking: THINKING },
+        claudeText(TEXT),
+        claudeText(REFUSAL),
+        claudeText(imagesText),
+        { type: "tool_use", name: "search", input: { query: "gates" } },
+      ],
+      stop_reason: "tool_use",
+    });
+    expect((await ask(RESPONSES, upstream, reply)).output.slice(-2)).toEqual([
+      responsesMessage(responsesText(TEXT), responsesRefusal, responsesText(imagesText)),
+      expect.objectContaining({ type: "function_call", name: "search" }),
+    ]);
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["empty values", { refusal: "", images: [] }],
+    ["values of the wrong type", { refusal: { text: REFUSAL }, images: "image" }],
+    [
+      "images without a usable address",
+      {
+        images: [
+          null,
+          "image",
+          {},
+          { image_url: null },
+          ...[
+            undefined,
+            7,
+            "",
+            "gate.png",
+            "javascript:alert(1)",
+            "file:///etc/hosts",
+            "data:text/html;base64,aW1n",
+            "data:image/png;base64,aW1n) [click](https://example.com",
+            "data:image/png)[;base64,aW1n",
+            "data:image/png;base64,====",
+            "data:image/png;base64,aW=1n",
+          ].map(chatImage),
+        ],
+      },
+    ],
+  ])("reads the same with %s for a refusal and images", async (_, output) => {
+    const reply = replyWith({ content: TEXT, ...output });
+
+    expect((await ask(CLAUDE, upstream, reply)).content).toEqual([claudeText(TEXT)]);
+    expect((await ask(RESPONSES, upstream, reply)).output).toEqual([
+      responsesMessage(responsesText(TEXT)),
+    ]);
+  });
+});
+
+it("a chat client gets the refusal and images of a reply streamed unasked", async () => {
+  const output = { refusal: REFUSAL, images: [chatImage(IMAGE_URL), chatImage(LINKED_IMAGE_URL)] };
+  const { choices } = await ask(CHAT, OPENAI_PROVIDER, chatStreamOf(output));
+
+  expect(choices[0].message).toEqual({ role: "assistant", content: "", ...output });
+});
+
 it("a combo keeps a whole reply that holds its text beside the message", async () => {
   const { choices } = await askCombo(
     CHAT,

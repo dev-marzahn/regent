@@ -1,3 +1,4 @@
+import { imagesMarkdown } from "../../translator/concerns/imageMarkdown.js";
 import { FORMATS } from "../../translator/formats.js";
 import {
   OPENAI_FINISH,
@@ -34,6 +35,17 @@ function toolCallItem(toolCall, customToolNames) {
   };
 }
 
+const outputText = (text) => ({ type: RESPONSES_ITEM.OUTPUT_TEXT, text, annotations: [] });
+const refusalPart = (refusal) => ({ type: RESPONSES_ITEM.REFUSAL, refusal });
+
+function messageParts({ content, refusal, images }) {
+  return [
+    [content, outputText],
+    [refusal, refusalPart],
+    [imagesMarkdown(images), outputText],
+  ].flatMap(([text, toPart]) => (typeof text === "string" && text ? [toPart(text)] : []));
+}
+
 function outputItems(message, customToolNames) {
   const output = [];
   const reasoning = message.reasoning_content || message.reasoning;
@@ -43,12 +55,9 @@ function outputItems(message, customToolNames) {
       summary: [{ type: RESPONSES_ITEM.SUMMARY_TEXT, text: reasoning }],
     });
   }
-  if (typeof message.content === "string" && message.content) {
-    output.push({
-      type: RESPONSES_ITEM.MESSAGE,
-      role: ROLE.ASSISTANT,
-      content: [{ type: RESPONSES_ITEM.OUTPUT_TEXT, text: message.content, annotations: [] }],
-    });
+  const content = messageParts(message);
+  if (content.length > 0) {
+    output.push({ type: RESPONSES_ITEM.MESSAGE, role: ROLE.ASSISTANT, content });
   }
   for (const call of message.tool_calls || []) output.push(toolCallItem(call, customToolNames));
   return output;

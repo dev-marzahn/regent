@@ -55,6 +55,8 @@ export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat =
   const contentParts = [];
   const reasoningParts = [];
   let reasoningSignature = ""; // Kiro: needed to echo the thinking block back in history
+  let refusal = "";
+  const images = [];
   const toolCallMap = new Map(); // index -> { id, type, function: { name, arguments } }
   let finishReason = "stop";
   let usage = null;
@@ -69,6 +71,8 @@ export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat =
     const reasoningText = extractReasoningText(delta);
     if (reasoningText.length > 0) reasoningParts.push(reasoningText);
     if (typeof delta.reasoning_signature === "string" && delta.reasoning_signature) reasoningSignature = delta.reasoning_signature;
+    if (typeof delta.refusal === "string") refusal += delta.refusal;
+    if (Array.isArray(delta.images)) images.push(...delta.images);
     if (choice?.finish_reason) finishReason = choice.finish_reason;
     if (chunk?.usage && typeof chunk.usage === "object") usage = chunk.usage;
 
@@ -90,6 +94,8 @@ export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat =
   const message = { role: "assistant", content: contentParts.join("") || (toolCallMap.size > 0 ? null : "") };
   if (reasoningParts.length > 0 || reasoningSignature) message.reasoning_content = reasoningParts.join("");
   if (reasoningSignature) message.reasoning_signature = reasoningSignature;
+  if (refusal) message.refusal = refusal;
+  if (images.length > 0) message.images = images;
   if (toolCallMap.size > 0) {
     message.tool_calls = [...toolCallMap.entries()].sort((a, b) => a[0] - b[0]).map(([, tc]) => tc);
   }
