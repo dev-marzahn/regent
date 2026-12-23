@@ -478,6 +478,94 @@ it.each([
   },
 );
 
+const claudeStreamEnding = (stopReason) =>
+  eventStream([
+    { type: "message_start", message: { id: "msg_1", model: "m", usage: { input_tokens: 100 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: TEXT } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 12 } },
+    { type: "message_stop" },
+  ]);
+
+const chatStreamWithLateUsage = (finishReason) =>
+  eventStream([
+    { id: "chatcmpl-1", choices: [{ index: 0, delta: { content: TEXT } }] },
+    { id: "chatcmpl-1", choices: [{ index: 0, delta: {}, finish_reason: finishReason }] },
+    { id: "chatcmpl-1", choices: [], usage: { prompt_tokens: 100, completion_tokens: 12 } },
+  ]);
+
+const ollamaStreamWithCall = (doneReason) => {
+  const call = { function: { name: "search", arguments: { query: "gates" } } };
+  const lines = [
+    { message: { role: "assistant", content: TEXT }, done: false },
+    { message: { role: "assistant", content: "", tool_calls: [call] }, done: false },
+    { done: true, done_reason: doneReason, prompt_eval_count: 100, eval_count: 12 },
+  ];
+  return new Response(lines.map((line) => `${JSON.stringify(line)}\n`).join(""), {
+    headers: { "content-type": "application/x-ndjson" },
+  });
+};
+
+const TEXT_ITEM = { type: "message", content: [{ text: TEXT }] };
+const TEXT_AND_CALL = [TEXT_ITEM, { type: "function_call", name: "search" }];
+const FINISHED = { type: "response.completed", status: "completed", output: [TEXT_ITEM] };
+const CUT_OFF = {
+  type: "response.incomplete",
+  status: "incomplete",
+  incomplete_details: { reason: "max_output_tokens" },
+  output: [TEXT_ITEM],
+};
+
+it.each([
+  ["model_context_window_exceeded", CLAUDE_PROVIDER, claudeStreamEnding, CUT_OFF],
+  ["max_tokens", CLAUDE_PROVIDER, claudeStreamEnding, CUT_OFF],
+  ["end_turn", CLAUDE_PROVIDER, claudeStreamEnding, FINISHED],
+  ["tool_use", CLAUDE_PROVIDER, claudeStreamEnding, FINISHED],
+  ["stop_sequence", CLAUDE_PROVIDER, claudeStreamEnding, FINISHED],
+  ["refusal", CLAUDE_PROVIDER, claudeStreamEnding, FINISHED],
+  ["a reason Regent doesn't know", CLAUDE_PROVIDER, claudeStreamEnding, FINISHED],
+  ["length", OPENAI_PROVIDER, chatStreamWithLateUsage, CUT_OFF],
+  ["stop", OPENAI_PROVIDER, chatStreamWithLateUsage, FINISHED],
+  ["content_filter", OPENAI_PROVIDER, chatStreamWithLateUsage, FINISHED],
+  ["length", OLLAMA_PROVIDER, ollamaStreamWithCall, { ...CUT_OFF, output: TEXT_AND_CALL }],
+  ["stop", OLLAMA_PROVIDER, ollamaStreamWithCall, { ...FINISHED, output: TEXT_AND_CALL }],
+])(
+  "a live stream ending in %s from %j tells a Responses client how it ended, once",
+  async (reason, upstream, streamEnding, { type, ...ending }) => {
+    const events = await askForStream(RESPONSES, upstream, streamEnding(reason));
+
+    const endings = events.filter((event) => /^response\.(completed|incomplete)$/.test(event.type));
+    expect(endings).toEqual([events.at(-1)]);
+    expect(endings[0]).toMatchObject({
+      type,
+      response: {
+        ...ending,
+        usage: { input_tokens: 100, output_tokens: 12 },
+      },
+    });
+    expect("incomplete_details" in endings[0].response).toBe("incomplete_details" in ending);
+    expect(saveRequestDetail.mock.lastCall[0].tokens).toMatchObject({
+      prompt_tokens: 100,
+      completion_tokens: 12,
+    });
+  },
+);
+
+it.each([
+  ["length", "length"],
+  ["stop", "tool_calls"],
+])(
+  "an Ollama stream with a tool call ending in %s tells a chat client %s",
+  async (doneReason, finishReason) => {
+    const chunks = await askForStream(CHAT, OLLAMA_PROVIDER, ollamaStreamWithCall(doneReason));
+
+    expect(chunks.map((chunk) => chunk.choices[0]?.finish_reason).filter(Boolean)).toEqual([
+      finishReason,
+    ]);
+  },
+);
+
 it.each([
   ["Claude", CLAUDE],
   ["chat", CHAT],
@@ -900,22 +988,27 @@ describe("a provider set to another format", () => {
     usage: { input_tokens: 3, cache_read_input_tokens: 2, output_tokens: 4 },
   });
 
-  it("that is Claude's tells a Responses client its reply was cut off", async () => {
-    expect(await ask(RESPONSES, CLAUDE_PROVIDER, claudeMessage("max_tokens"))).toMatchObject({
-      status: "incomplete",
-      incomplete_details: { reason: "max_output_tokens" },
-      usage: { input_tokens: 5, output_tokens: 4 },
-    });
-  });
+  it.each(["max_tokens", "model_context_window_exceeded"])(
+    "that is Claude's tells a Responses client its reply was cut off: %s",
+    async (stopReason) => {
+      expect(await ask(RESPONSES, CLAUDE_PROVIDER, claudeMessage(stopReason))).toMatchObject({
+        status: "incomplete",
+        incomplete_details: { reason: "max_output_tokens" },
+        usage: { input_tokens: 5, output_tokens: 4 },
+      });
+    },
+  );
 
   const claudeCall = { type: "tool_use", id: "toolu_1", name: "search", input: {} };
 
   it.each([
     ["max_tokens", [], "length"],
     ["max_tokens", [claudeCall], "length"],
+    ["model_context_window_exceeded", [], "length"],
     ["refusal", [], "content_filter"],
     ["end_turn", [], "stop"],
     ["stop_sequence", [], "stop"],
+    ["a reason Regent doesn't know", [], "stop"],
     ["tool_use", [claudeCall], "tool_calls"],
   ])(
     "that is Claude's tells a chat client how its reply ended: %s with calls %j",

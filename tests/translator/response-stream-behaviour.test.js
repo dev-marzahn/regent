@@ -82,6 +82,22 @@ describe("response stream translation to OpenAI", () => {
     expect(endTurn.find((c) => c.choices?.[0]?.finish_reason === "stop")).toBeDefined();
   });
 
+  it.each([
+    ["model_context_window_exceeded", "length"],
+    ["max_tokens", "length"],
+    ["stop_sequence", "stop"],
+    ["refusal", "content_filter"],
+    ["a reason Regent doesn't know", "stop"],
+  ])("tells a chat client how a Claude stream ended: %s", (stopReason, finishReason) => {
+    const chunks = collectStream(FORMATS.CLAUDE, FORMATS.OPENAI, [
+      { type: "message_start", message: { id: "msg_1", model: "m" } },
+      { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 2 } },
+      { type: "message_stop" },
+    ]);
+
+    expect(chunks.map((c) => c.choices[0].finish_reason).filter(Boolean)).toEqual([finishReason]);
+  });
+
   it("translates Gemini thoughts, text, functionCall, usageMetadata and inlineData images", () => {
     const chunks = collectStream(FORMATS.GEMINI, FORMATS.OPENAI, [
       {

@@ -34,13 +34,7 @@ export function ollamaToOpenAIResponse(chunk, state) {
   // Final chunk with done=true
   if (chunk.done) {
     const usage = extractUsage(chunk);
-    
-    // Determine finish_reason: map upstream done_reason, override to tool_calls if tools used
-    let finishReason = toOpenAIFinish(chunk.done_reason, "ollama");
-    if (chunk.done_reason === OPENAI_FINISH.TOOL_CALLS || state.hadToolCalls) {
-      finishReason = OPENAI_FINISH.TOOL_CALLS;
-    }
-
+    const finishReason = finishReasonOf(chunk.done_reason, state.hadToolCalls);
     const doneChunk = buildChunk({ id, created, model }, {}, finishReason);
     doneChunk.usage = usage;
     return doneChunk;
@@ -85,6 +79,11 @@ function extractUsage(ollamaChunk) {
   return toOpenAIUsage(ollamaChunk, "ollama");
 }
 
+function finishReasonOf(doneReason, hasToolCalls) {
+  const finishReason = toOpenAIFinish(doneReason, "ollama");
+  return hasToolCalls && finishReason === OPENAI_FINISH.STOP ? OPENAI_FINISH.TOOL_CALLS : finishReason;
+}
+
 /**
  * Convert tool_calls from Ollama format to OpenAI format
  */
@@ -117,8 +116,7 @@ export function ollamaBodyToOpenAI(body) {
   if (toolCalls.length > 0) message.tool_calls = convertToolCalls(toolCalls);
   if (!message.content && !message.tool_calls) message.content = "";
 
-  let finishReason = toOpenAIFinish(body.done_reason, "ollama");
-  if (toolCalls.length > 0 && finishReason === OPENAI_FINISH.STOP) finishReason = OPENAI_FINISH.TOOL_CALLS;
+  const finishReason = finishReasonOf(body.done_reason, toolCalls.length > 0);
 
   return {
     id: `chatcmpl-${Date.now()}`,
