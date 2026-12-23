@@ -1,5 +1,6 @@
 import { convertResponsesStreamToJson } from "../../transformer/streamToJsonConverter.js";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
+import { customToolInput, restoreCustomToolCalls } from "../../utils/customTools.js";
 import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { ResponsesJsonIdleTimeoutError } from "../../utils/responsesJsonIdleTimeout.js";
@@ -24,15 +25,6 @@ import { stripAnsweredReasoning } from "./reasoning.js";
  * Inlined here (not imported from nonStreamingHandler.js) to avoid a circular
  * import. Mirrors openAICompletionToResponses in nonStreamingHandler.js.
  */
-function extractCustomToolInput(argumentsValue) {
-  const argumentsText = typeof argumentsValue === "string" ? argumentsValue : JSON.stringify(argumentsValue || {});
-  try {
-    const parsed = JSON.parse(argumentsText);
-    if (parsed && typeof parsed === "object" && typeof parsed.input === "string") return parsed.input;
-  } catch { /* raw freeform input */ }
-  return argumentsText;
-}
-
 function chatCompletionToResponses(responseBody, customToolNames = null) {
   const choice = responseBody?.choices?.[0];
   if (!choice) return responseBody;
@@ -66,7 +58,7 @@ function chatCompletionToResponses(responseBody, customToolNames = null) {
       call_id: tc.id || "",
       name: fn.name || "",
       ...(custom
-        ? { input: extractCustomToolInput(fn.arguments) }
+        ? { input: customToolInput(fn.arguments) }
         : { arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments || {}) }),
     });
   }
@@ -255,7 +247,8 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
         };
       }
 
-      return { success: true, response: new Response(JSON.stringify(restoreToolNames(finalResp, toolNameMap)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
+      const reply = restoreCustomToolCalls(restoreToolNames(finalResp, toolNameMap), customToolNames);
+      return { success: true, response: new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
     } catch (err) {
       console.error("[ChatCore] Responses API SSE→JSON failed:", err);
       if (err instanceof ResponsesJsonIdleTimeoutError) {

@@ -7,6 +7,7 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { SessionStore } from "../utils/sessionStore.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
 import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
+import { sendCustomToolsAsFunctions } from "../utils/customTools.js";
 import { opencodeTlsFetch, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
@@ -14,6 +15,7 @@ import {
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
+  MAX_TOOL_NAME_LEN,
 } from "../translator/formats/responsesApi.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
@@ -22,7 +24,6 @@ import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/s
 const OPENCODE_UA = "opencode/latest/2.0.26/cli";
 const OPENCODE_CLIENT = "cli";
 const MAX_SESSION_LENGTH = 256;
-const MAX_TOOL_NAME_LEN = 128;
 const SESSION_HEADER = "x-opencode-session";
 const SESSION_FIELD = "_opencodeSession";
 export const OPENCODE_SESSION_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
@@ -401,6 +402,7 @@ export class OpenCodeExecutor extends BaseExecutor {
       normalizeOpencodeReasoning(model, body);
       body.stream = true;
       body.store = false;
+      sendCustomToolsAsFunctions(body, body);
       normalizeResponsesTools(body);
       sanitizeResponsesItems(body);
       // Free-tier fingerprint tools are required even when an agent client

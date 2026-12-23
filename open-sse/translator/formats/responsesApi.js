@@ -25,6 +25,7 @@ export function normalizeResponsesInput(input) {
 
 // Strict Responses upstreams reject overlong call_ids with InputValidationError (#393).
 export const MAX_RESPONSES_CALL_ID_LEN = 64;
+export const MAX_TOOL_NAME_LEN = 128;
 
 // Fallback ids share one Date.now() when a batch of items is sanitized in a tight
 // loop — a per-process sequence keeps same-millisecond ids unique so
@@ -56,9 +57,15 @@ export function coerceResponsesArguments(value) {
   }
 }
 
-// function_call_output.output must be a string — never null/object.
+const RESPONSES_OUTPUT_PARTS = new Set([
+  RESPONSES_ITEM.INPUT_TEXT, RESPONSES_ITEM.INPUT_IMAGE, RESPONSES_ITEM.INPUT_FILE,
+]);
+
+const isResponsesOutputParts = (value) =>
+  Array.isArray(value) && value.length > 0 && value.every((part) => RESPONSES_OUTPUT_PARTS.has(part?.type));
+
 export function coerceResponsesOutput(value) {
-  if (typeof value === "string") return value;
+  if (typeof value === "string" || isResponsesOutputParts(value)) return value;
   if (value === undefined || value === null) return "";
   if (Array.isArray(value)) {
     return value.map((c) => {
