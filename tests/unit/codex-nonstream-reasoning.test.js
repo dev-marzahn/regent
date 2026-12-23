@@ -169,14 +169,17 @@ it("emits no thinking for an empty summary", async () => {
   expect(json.content).toEqual([{ type: "text", text: "Six solutions." }]);
 });
 
-it("keeps forced SSE as chat without reasoning for OpenAI clients", async () => {
-  const json = await reply("forced SSE", { sourceFormat: FORMATS.OPENAI });
-  expect(json.object).toBe("chat.completion");
-  expect(json.choices[0].message).toEqual({ role: "assistant", content: "Six solutions." });
-  expect(saveRequestDetail).toHaveBeenLastCalledWith(
-    expect.objectContaining({ response: expect.objectContaining({ thinking: null }) }),
-  );
-});
+it.each(["forced SSE", "direct JSON"])(
+  "OpenAI clients get a chat completion without reasoning via %s",
+  async (transport) => {
+    const json = await reply(transport, { sourceFormat: FORMATS.OPENAI });
+    expect(json.object).toBe("chat.completion");
+    expect(json.choices[0].message).toEqual({ role: "assistant", content: "Six solutions." });
+    expect(saveRequestDetail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ response: expect.objectContaining({ thinking: null }) }),
+    );
+  },
+);
 
 it("records the completion finish reason separately from the upstream status", async () => {
   const response = {
@@ -190,10 +193,4 @@ it("records the completion finish reason separately from the upstream status", a
     providerResponse: { status: "incomplete" },
     response: { finish_reason: "length" },
   });
-});
-
-it("passes direct Responses JSON through to OpenAI clients", async () => {
-  const json = await reply("direct JSON", { sourceFormat: FORMATS.OPENAI });
-  expect(json).toMatchObject({ object: "response", output: upstream.output });
-  expect(json).not.toHaveProperty("choices");
 });

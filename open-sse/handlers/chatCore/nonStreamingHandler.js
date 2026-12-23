@@ -34,9 +34,12 @@ export function chatReplyForClient(chatReply, { sourceFormat, customToolNames, p
 /**
  * Translate non-streaming response body from provider format → OpenAI format.
  */
-function readAsChatCompletion(responseBody, targetFormat, sourceFormat, clientBody) {
-  if (targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.CLAUDE && Array.isArray(responseBody?.output)) {
-    return responsesBodyToOpenAICompletion(responseBody, { sourceFormat, clientBody });
+function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, clientBody, model }) {
+  if (targetFormat === FORMATS.OPENAI_RESPONSES) {
+    const isForClaude = sourceFormat === FORMATS.CLAUDE;
+    const isReply = Array.isArray(responseBody?.output) && (isForClaude || !responseBody.error);
+    const fallbackModel = isForClaude ? undefined : model;
+    return isReply ? responsesBodyToOpenAICompletion(responseBody, { sourceFormat, clientBody, fallbackModel }) : responseBody;
   }
 
   // Gemini / Antigravity
@@ -233,7 +236,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, sourceFormat, clientBody);
+  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(responseBody, customToolNames)
     : chatReplyForClient(chatReply, { sourceFormat, customToolNames, providerReply: responseBody, providerFormat: bodyFormat });

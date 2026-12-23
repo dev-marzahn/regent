@@ -121,6 +121,7 @@ const GEMINI_CLI_PROVIDER = { provider: "gemini-cli", model: "gemini-3.1-pro-pre
 const ANTIGRAVITY_PROVIDER = { provider: "antigravity", model: "gemini-4-carbon-low" };
 const VERTEX_PROVIDER = { provider: "vertex", model: "gemini-2.5-flash" };
 const ALWAYS_STREAMING_PROVIDER = { provider: "api-airforce", model: "m" };
+const RESPONSES_PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
 
 const GEMINI_REASONING_USAGE = { output_tokens_details: { reasoning_tokens: 5 } };
 
@@ -425,6 +426,148 @@ it("a Gemini error sent as a success passes through to a Claude client", async (
   const error = { code: 500, message: "Overloaded" };
 
   expect(await ask(CLAUDE, GEMINI_PROVIDER, { error })).toMatchObject({ error });
+});
+
+describe("a whole reply from a provider set to the Responses format", () => {
+  const CALL_ITEMS = CALLS.map(({ name, args }) => ({
+    type: "function_call",
+    call_id: `call-${name}`,
+    name,
+    arguments: JSON.stringify(args),
+  }));
+  const responsesBody = ({ calls = [], ...ending } = {}) => ({
+    id: "resp_1",
+    object: "response",
+    created_at: 1700000000,
+    model: "m",
+    status: "completed",
+    error: null,
+    output: [
+      { type: "message", role: "assistant", content: [{ type: "output_text", text: TEXT }] },
+      ...calls,
+    ],
+    usage: {
+      input_tokens: 100,
+      output_tokens: 12,
+      total_tokens: 112,
+      input_tokens_details: { cached_tokens: 40 },
+      output_tokens_details: { reasoning_tokens: 5 },
+    },
+    ...ending,
+  });
+
+  it("reaches a chat client as a chat completion, with its text, tool calls and usage", async () => {
+    const reply = await ask(CHAT, RESPONSES_PROVIDER, responsesBody({ calls: CALL_ITEMS }));
+
+    expect(reply).toMatchObject({
+      object: "chat.completion",
+      model: "m",
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: TEXT,
+            tool_calls: CALLS.map(({ name, args }) => ({
+              id: `call-${name}`,
+              type: "function",
+              function: { name, arguments: JSON.stringify(args) },
+            })),
+          },
+          finish_reason: "tool_calls",
+        },
+      ],
+    });
+    expect(reply).not.toHaveProperty("output");
+    expect(reply.usage).toEqual({
+      prompt_tokens: 100,
+      completion_tokens: 12,
+      total_tokens: 112,
+      prompt_tokens_details: { cached_tokens: 40 },
+      completion_tokens_details: { reasoning_tokens: 5 },
+    });
+  });
+
+  const customCall = {
+    type: "custom_tool_call",
+    call_id: "call-exec",
+    name: "exec",
+    input: PROGRAM,
+  };
+  const customCallStream = [
+    { type: "response.output_item.done", output_index: 0, item: customCall },
+    { type: "response.completed", response: { status: "completed" } },
+  ].map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+
+  const customCallReplies = [
+    ["plain JSON", responsesBody({ output: [customCall] })],
+    [
+      "a stream",
+      new Response(customCallStream.join(""), { headers: { "content-type": "text/event-stream" } }),
+    ],
+  ];
+
+  it.each(customCallReplies)(
+    "a Claude client gets no emptied custom tool call from %s",
+    async (_, upstreamReply) => {
+      const { content, stop_reason } = await ask(CLAUDE, RESPONSES_PROVIDER, upstreamReply);
+
+      expect(content.filter(({ type }) => type === "tool_use")).toEqual([]);
+      expect(stop_reason).toBe("end_turn");
+    },
+  );
+
+  it.each(customCallReplies)(
+    "a chat client gets the call to its custom tool from %s",
+    async (_, upstreamReply) => {
+      const tools = [{ type: "custom", custom: { name: "exec" } }];
+      const client = { ...CHAT, request: { ...CHAT.request, tools } };
+      const { choices } = await ask(client, RESPONSES_PROVIDER, upstreamReply);
+
+      expect(choices).toMatchObject([
+        {
+          message: {
+            tool_calls: [
+              { id: "call-exec", type: "function", function: { name: "exec", arguments: PROGRAM } },
+            ],
+          },
+          finish_reason: "tool_calls",
+        },
+      ]);
+    },
+  );
+
+  it("names the requested model to a chat client when the provider names none", async () => {
+    const reply = await ask(CHAT, RESPONSES_PROVIDER, responsesBody({ model: undefined }));
+
+    expect(reply.model).toBe(RESPONSES_PROVIDER.model);
+  });
+
+  it.each([
+    ["finished", "stop", {}],
+    [
+      "was cut off",
+      "length",
+      { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } },
+    ],
+  ])("tells a chat client that it %s", async (_, finishReason, ending) => {
+    const { choices } = await ask(CHAT, RESPONSES_PROVIDER, responsesBody(ending));
+
+    expect(choices).toMatchObject([{ message: { content: TEXT }, finish_reason: finishReason }]);
+  });
+
+  it.each([
+    ["without a response around it", { error: { message: "Overloaded" } }],
+    [
+      "in a failed response",
+      responsesBody({ status: "failed", output: [], error: { message: "Overloaded" } }),
+    ],
+  ])("passes an error on to a chat client: %s", async (_, body) => {
+    const reply = await ask(CHAT, RESPONSES_PROVIDER, body);
+
+    expect(reply.error).toEqual({ message: "Overloaded" });
+    expect(reply).not.toHaveProperty("choices");
+  });
 });
 
 describe("a provider set to another format", () => {
