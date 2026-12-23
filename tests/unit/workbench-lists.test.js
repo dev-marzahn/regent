@@ -8,17 +8,12 @@ import {
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const DASHBOARD = "@/app/(dashboard)/dashboard";
-const { MediaWorkbench } = await import(`${DASHBOARD}/media-providers/workbench/MediaWorkbench`);
-const { PipelinesWorkbench } = await import(
-  `${DASHBOARD}/request-pipelines/workbench/PipelinesWorkbench`
-);
-const { ProvidersWorkbench } = await import(`${DASHBOARD}/providers/workbench/ProvidersWorkbench`);
-const { ProxyPoolsWorkbench } = await import(
-  `${DASHBOARD}/proxy-pools/workbench/ProxyPoolsWorkbench`
-);
-const { QuotaPage } = await import(`${DASHBOARD}/quota/workbench/QuotaPage`);
-const { FrameSlotsProvider } = await import("@/ui/frame/slots");
+import { MediaWorkbench } from "@/app/(dashboard)/dashboard/media-providers/workbench/MediaWorkbench";
+import { ProvidersWorkbench } from "@/app/(dashboard)/dashboard/providers/workbench/ProvidersWorkbench";
+import { ProxyPoolsWorkbench } from "@/app/(dashboard)/dashboard/proxy-pools/workbench/ProxyPoolsWorkbench";
+import { QuotaPage } from "@/app/(dashboard)/dashboard/quota/workbench/QuotaPage";
+import { PipelinesWorkbench } from "@/app/(dashboard)/dashboard/request-pipelines/workbench/PipelinesWorkbench";
+import { FrameSlotsProvider } from "@/ui/frame/slots";
 
 const REPLIES = {
   "/api/combos": { combos: [{ id: "c1", name: "demo-search", kind: "webSearch", models: [] }] },
