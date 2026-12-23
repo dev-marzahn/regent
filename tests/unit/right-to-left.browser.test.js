@@ -85,9 +85,17 @@ const CUSTOMER_VIEW = `
   createRoot(document.getElementById("root")).render(<CustomerView />);
 `;
 const TRANSLATE_PAGE = `
-  import { initRuntimeI18n } from "${ROOT}/src/i18n/runtime.js";
-  Object.defineProperty(document, "cookie", { get: () => "locale=ar" });
-  window.fetch = async () => Response.json({ Active: "نشط" });
+  import { initRuntimeI18n, reloadTranslations } from "${ROOT}/src/i18n/runtime.js";
+  let locale = "ar";
+  Object.defineProperty(document, "cookie", { get: () => "locale=" + locale });
+  window.fetch = async () => {
+    document.body.getBoundingClientRect();
+    return Response.json({ Active: "نشط" });
+  };
+  window.switchLocale = (chosen) => {
+    locale = chosen;
+    return reloadTranslations();
+  };
   window.translated = initRuntimeI18n();
 `;
 const DASHBOARD = `${ROOT}/src/app/(dashboard)/dashboard`;
@@ -180,6 +188,22 @@ const characterEdges = (page, selector) =>
       return range.getBoundingClientRect().left;
     };
     return { first: edge(0), last: edge(text.length - 1) };
+  });
+
+const asShown = (page, selector) =>
+  page.locator(selector).evaluate((label) => {
+    const text = label.firstChild;
+    const left = (at) => {
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      return range.getBoundingClientRect().left;
+    };
+    return [...text.data]
+      .map((character, at) => ({ character, left: left(at) }))
+      .sort((one, other) => one.left - other.left)
+      .map(({ character }) => character)
+      .join("");
   });
 
 const gapsTo = (sibling, locator) =>
@@ -275,6 +299,41 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(edges.number).toBeLessThan(edges.words);
     expect(edges.words).toBeLessThan(edges.stop);
     expect(edges.stop).toBeCloseTo(edges.end, 0);
+  });
+
+  it("orders a label that ends in signs on first load and after each language switch", async () => {
+    const page = await openInArabic("<button>Markup (%)</button>");
+    expect(await asShown(page, "button")).toBe("Markup (%)");
+    for (const locale of ["en", "ar"]) {
+      await page.evaluate((chosen) => window.switchLocale(chosen), locale);
+      expect(await page.evaluate(() => document.documentElement.lang)).toBe(locale);
+      expect(await asShown(page, "button")).toBe("Markup (%)");
+    }
+  });
+
+  it.each(['<div id="label">Warn at (%)</div>', '<div><b id="label">Warn at (%)</b></div>'])(
+    "orders a label laid out before it is known to be untranslated, and keeps its selection: %s",
+    async (label) => {
+      const page = await openInArabic("<main>Some words</main>");
+      await page.locator("main").evaluate((main, html) => {
+        main.insertAdjacentHTML("beforeend", html);
+        const text = main.querySelector("#label").firstChild;
+        getSelection().setBaseAndExtent(text, 5, text, 7);
+        main.getBoundingClientRect();
+      }, label);
+      expect(await asShown(page, "#label")).toBe("Warn at (%)");
+      expect(await page.evaluate(() => getSelection().toString())).toBe("at");
+    },
+  );
+
+  it("orders a label whose translated text becomes untranslated", async () => {
+    const page = await openInArabic("<main>Some words<p>Active</p></main>");
+    expect(await page.locator("p").textContent()).toBe("نشط");
+    await page.locator("p").evaluate((label) => {
+      label.firstChild.nodeValue = "Markup (%)";
+      label.getBoundingClientRect();
+    });
+    expect(await asShown(page, "p")).toBe("Markup (%)");
   });
 
   it.each([

@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE } from "./config";
+
 const MARK = "data-left-to-right-text";
 const RIGHT_TO_LEFT_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
 const LATIN_WORDS = /\p{Script=Latin}.*(\s|[.!?…:)]$)|\s.*\p{Script=Latin}/su;
@@ -87,6 +89,25 @@ function arrange(paragraph, { translationOf, staysUntranslated }) {
   return { paragraph, wording, leftToRight: followsThePage && !mixed && sentence.trim() !== "" };
 }
 
+function reorderLaidOutTextByChangingLanguageBriefly(paragraphs) {
+  const ownLanguages = paragraphs.map((paragraph) => paragraph.getAttribute("lang"));
+  for (const paragraph of paragraphs) paragraph.setAttribute("lang", DEFAULT_LOCALE);
+  for (const paragraph of paragraphs) void getComputedStyle(paragraph).unicodeBidi;
+  paragraphs.forEach((paragraph, index) => {
+    const ownLanguage = ownLanguages[index];
+    if (ownLanguage === null) paragraph.removeAttribute("lang");
+    else paragraph.setAttribute("lang", ownLanguage);
+  });
+}
+
+function updateMarks(arranged) {
+  const newlyMarked = arranged
+    .filter(({ paragraph, leftToRight }) => leftToRight && !paragraph.hasAttribute(MARK))
+    .map(({ paragraph }) => paragraph);
+  for (const { paragraph, leftToRight } of arranged) paragraph.toggleAttribute(MARK, leftToRight);
+  reorderLaidOutTextByChangingLanguageBriefly(newlyMarked);
+}
+
 export function wordingInReadingOrder(texts, changedNodes, translation) {
   if (!pageIsRightToLeft()) return texts.map((text) => [text, translation.translationOf(text)]);
 
@@ -94,7 +115,7 @@ export function wordingInReadingOrder(texts, changedNodes, translation) {
   const arranged = [...paragraphs]
     .filter((paragraph) => paragraph && !paragraph.matches("script, style"))
     .map((paragraph) => arrange(paragraph, translation));
-  for (const { paragraph, leftToRight } of arranged) paragraph.toggleAttribute(MARK, leftToRight);
+  updateMarks(arranged);
   return arranged.flatMap(({ wording }) => [...wording]);
 }
 

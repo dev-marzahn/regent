@@ -17,6 +17,8 @@ const ENGLISH_PAGE =
   '<p id="secret"><a>Active</a> · <i data-i18n-skip="">my secret key</i></p>' +
   '<p id="endsInValue"><a>Active</a> · <b>8</b> accounts use <i data-i18n-skip="">my key</i></p>' +
   '<p id="startsInValue"><a>Active</a> · <i data-i18n-skip="">my key</i> is used<b>.</b></p>' +
+  '<div id="tagged">Demo voice <p>Active</p></div>' +
+  '<p id="ownLanguage" lang="fr">Demo voice</p>' +
   '<p id="command">Run <code>npx regent start</code> first. <a>Retry</a></p>';
 
 const paragraph = (id) => document.getElementById(id);
@@ -54,6 +56,19 @@ it("reads untranslated text from the left and leaves translated sentences alone"
   expect(text("counted")).toBe("8 accounts counted.");
   expect(isMarked("translated")).toBe(false);
   expect(text("translated")).toBe("gpt-4o هو النموذج");
+});
+
+it("leaves a translated tag inside an untranslated label in the page's language", () => {
+  expect(isMarked("tagged")).toBe(true);
+  const tag = paragraph("tagged").querySelector("p");
+  expect(tag.textContent).toBe("نشط");
+  expect(tag.closest("[lang]")).toBe(document.documentElement);
+  expect(document.documentElement.lang).toBe("ar");
+});
+
+it("keeps the language an untranslated text already names", () => {
+  expect(isMarked("ownLanguage")).toBe(true);
+  expect(paragraph("ownLanguage").lang).toBe("fr");
 });
 
 it("keeps an untranslated sentence together beside translated words", () => {
