@@ -255,6 +255,7 @@
   "/open-sse/services/*",
   "!/open-sse/services/claudeThinkingCapture.js",
   "!/open-sse/services/comboResponseModel.js",
+  "!/open-sse/services/emptyWholeReply.js",
   "!/open-sse/utils/claudeBeta.js",
   "!/open-sse/utils/oauthErrorCode.js",
   "!/open-sse/utils/claudeCodeDetection.js",

@@ -87,6 +87,14 @@ describe("handleComboChat stickiness", () => {
     expect(await send(stay)).toBe("b/two");
   });
 
+  it("doesn't stay on a last step that answered empty", async () => {
+    const stay = { comboStrategy: "fallback", affinityKey: "conv", stickAfterFallback: true };
+    const onlyAnEmptyLastReply = async (_body, model) =>
+      model === STEPS.at(-1) ? Response.json({ choices: [] }) : fail();
+    await send({ ...stay, handleSingleModel: onlyAnEmptyLastReply });
+    expect(await send(stay)).toBe(STEPS[0]);
+  });
+
   it("forgets after an hour idle", () => {
     rememberStep("c1", "k", "b/two", 0);
     expect(rememberedStep("c1", "k", STICKY_TTL_MS - 1)).toBe("b/two");
