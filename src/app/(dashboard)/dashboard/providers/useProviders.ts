@@ -25,6 +25,7 @@ export function useProviders() {
   const [nodes, setNodes] = useState<ProviderNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(true);
+  const [lastLoadFailed, setLastLoadFailed] = useState(false);
   // Bumps on every successful refresh; embedded views re-fetch their own data on change.
   const [dataVersion, setDataVersion] = useState(0);
   const [live, setLive] = useState(false);
@@ -45,13 +46,14 @@ export function useProviders() {
           fetch("/api/providers"),
           fetch("/api/provider-nodes"),
         ]);
-        if (!cRes.ok || !nRes.ok) return;
+        if (!cRes.ok || !nRes.ok) throw new Error(`HTTP ${cRes.status}, ${nRes.status}`);
         const [cBody, nBody] = await Promise.all([cRes.json(), nRes.json()]);
         setConnections((cBody.connections ?? []) as Connection[]);
         setNodes((nBody.nodes ?? []) as ProviderNode[]);
         setDataVersion((v) => v + 1);
+        setLastLoadFailed(false);
       } catch {
-        // keep last good data; the stream will trigger another try
+        setLastLoadFailed(true);
       } finally {
         setLoading(false);
       }
@@ -170,7 +172,8 @@ export function useProviders() {
     nodes,
     loading,
     refreshing,
-    failed: !loading && dataVersion === 0,
+    failed: lastLoadFailed && dataVersion === 0,
+    lastLoadFailed,
     dataVersion,
     live,
     testing,

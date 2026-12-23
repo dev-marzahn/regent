@@ -15,14 +15,13 @@ vi.mock("@/lib/quotaConnections", () => ({ listQuotaConnections }));
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
 
-const DASHBOARD = "@/app/(dashboard)/dashboard";
-const { CombosWorkbench } = await import(`${DASHBOARD}/combos/workbench/CombosWorkbench`);
-const { ProxyPoolsWorkbench } = await import(
-  `${DASHBOARD}/proxy-pools/workbench/ProxyPoolsWorkbench`
-);
-const { QuotaPage } = await import(`${DASHBOARD}/quota/workbench/QuotaPage`);
-const { LiveTraffic } = await import(`${DASHBOARD}/usage/live/LiveTraffic`);
-const { default: QuotaRoute } = await import(`${DASHBOARD}/quota/page`);
+const { CombosWorkbench } =
+  await import("@/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench");
+const { ProxyPoolsWorkbench } =
+  await import("@/app/(dashboard)/dashboard/proxy-pools/workbench/ProxyPoolsWorkbench");
+const { QuotaPage } = await import("@/app/(dashboard)/dashboard/quota/workbench/QuotaPage");
+const { LiveTraffic } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
+const { default: QuotaRoute } = await import("@/app/(dashboard)/dashboard/quota/page");
 const { FrameSlotsProvider } = await import("@/ui/frame/slots");
 const { useNotificationStore } = await import("@/store/notificationStore");
 

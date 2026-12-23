@@ -61,19 +61,29 @@ type Selection = {
 function useMediaCombos() {
   const [combos, setCombos] = useState<MediaCombo[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [lastLoadFailed, setLastLoadFailed] = useState(false);
+  const newestSent = useRef(0);
+  const newestAnswered = useRef(0);
   const load = useCallback(async () => {
+    const thisLoad = ++newestSent.current;
+    const overtaken = () => thisLoad < newestAnswered.current;
+    const answered = ({ failed }: { failed: boolean }) => {
+      newestAnswered.current = thisLoad;
+      setLastLoadFailed(failed);
+      setLoading(thisLoad < newestSent.current);
+    };
     setLoading(true);
     try {
       const res = await fetch("/api/combos", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setCombos(((await res.json()).combos ?? []) as MediaCombo[]);
-      setLoadFailed(false);
+      const body = await res.json();
+      if (overtaken()) return;
+      setCombos((body.combos ?? []) as MediaCombo[]);
+      answered({ failed: false });
     } catch (e) {
-      setLoadFailed(true);
+      if (overtaken()) return;
+      answered({ failed: true });
       throw e;
-    } finally {
-      setLoading(false);
     }
   }, []);
   const loadQuietly = useCallback(() => load().catch(() => {}), [load]);
@@ -86,7 +96,8 @@ function useMediaCombos() {
   return {
     combos,
     loading,
-    failed: combos === null && loadFailed,
+    failed: combos === null && lastLoadFailed,
+    lastLoadFailed,
     retry: loadQuietly,
     refresh,
   };
@@ -126,7 +137,7 @@ function Workbench({
   kind,
   selCombo,
   providersApi,
-  combosApi: { combos, refresh: refreshCombos },
+  combosApi,
   combosMissing,
 }: {
   kind: MediaKind;
@@ -135,6 +146,7 @@ function Workbench({
   combosApi: ReturnType<typeof useMediaCombos>;
   combosMissing: boolean;
 }) {
+  const { combos, refresh: refreshCombos } = combosApi;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -231,6 +243,19 @@ function Workbench({
   const current = providers.find((p) => p.id === selProvider) ?? null;
   const selId = selCombo ? `c:${selCombo}` : selProvider ? `p:${selProvider}` : null;
   const hasSelection = selId !== null;
+  const source = selCombo
+    ? {
+        title: "Couldn't load your combos",
+        lastLoadFailed: combosApi.lastLoadFailed,
+        loading: combosApi.loading,
+        retry: combosApi.retry,
+      }
+    : {
+        title: "Couldn't load your providers",
+        lastLoadFailed: providersApi.lastLoadFailed,
+        loading: providersApi.refreshing,
+        retry: refresh,
+      };
   const listLoading = loading || combosMissing;
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
   const overview = !hasSelection && params.get("view") === "overview";
@@ -269,9 +294,12 @@ function Workbench({
   return (
     <>
       <TopBarContent>
-        <InlineStat value={liveCount} label={`${kind.short.toLowerCase()} providers live`} />
         <InlineStat
-          value={failing.length}
+          value={loading ? null : liveCount}
+          label={`${kind.short.toLowerCase()} providers live`}
+        />
+        <InlineStat
+          value={loading ? null : failing.length}
           label="failing"
           tone="danger"
           onClick={() => failing[0] && navigate({ provider: failing[0].id, combo: null })}
@@ -408,7 +436,14 @@ function Workbench({
                 if (deleted) selectItem(null);
               }}
             />
-          ) : listLoading ? null : hasSelection ? (
+          ) : listLoading ? null : hasSelection && source.lastLoadFailed ? (
+            <LoadFailed
+              title={source.title}
+              loading={source.loading}
+              onRetry={() => void source.retry()}
+              className="p-8"
+            />
+          ) : hasSelection ? (
             <EmptyState
               variant="empty"
               title={

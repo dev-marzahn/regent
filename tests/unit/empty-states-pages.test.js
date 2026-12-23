@@ -85,6 +85,8 @@ afterEach(async () => {
 });
 
 const render = (el) => act(async () => root.render(h(FrameSlotsProvider, null, el)));
+const topBar = () => host.querySelector("header");
+const TopBar = () => h("header", { ref: useFrameSlots().setCenter });
 const settle = (check) =>
   vi.waitFor(async () => {
     await act(() => new Promise((resolve) => setTimeout(resolve)));
@@ -117,8 +119,6 @@ const serve = (routes) =>
 describe("Console Log", () => {
   const send = (message) => act(async () => stream.onmessage({ data: JSON.stringify(message) }));
   const log = () => host.querySelector("[role=log]");
-  const topBar = () => host.querySelector("header");
-  const TopBar = () => h("header", { ref: useFrameSlots().setCenter });
 
   beforeEach(() => render(h(React.Fragment, null, h(TopBar), h(ConsoleLog))));
 
@@ -193,6 +193,55 @@ describe("Providers", () => {
   });
 });
 
+describe("a first load that is still running", () => {
+  const account = {
+    id: "c1",
+    provider: "openai",
+    name: "Work",
+    authType: "apikey",
+    isActive: true,
+    testStatus: "active",
+  };
+
+  it.each([
+    [
+      "Providers",
+      ProvidersWorkbench,
+      ["live", "accounts healthy", "failing", "free, no-auth"],
+      ["1live", "1of 1 accounts healthy", "0failing", "0free, no-auth"],
+    ],
+    [
+      "Media Providers",
+      MediaWorkbench,
+      ["embeddings providers live", "failing"],
+      ["1embeddings providers live", "0failing"],
+    ],
+  ])("on %s counts nothing until it ends", async (_, Page, unknown, known) => {
+    let answer;
+    const answered = new Promise((resolve) => {
+      answer = resolve;
+    });
+    serve({ "GET /api/providers": () => answered.then(() => ({ connections: [account] })) });
+    location.search = "kind=embedding";
+    await render(h(React.Fragment, null, h(TopBar), h(Page)));
+    const counts = () => {
+      const spoken = topBar().cloneNode(true);
+      for (const hidden of spoken.querySelectorAll("[aria-hidden=true]")) hidden.remove();
+      return spoken.textContent;
+    };
+    const scopes = () =>
+      [...host.querySelectorAll("[role=radio]")].map((el) => el.textContent).join();
+    await settle(() =>
+      expect(counts()).toBe(`${unknown.map((u) => `Not available${u}`).join("")} Reconnecting`),
+    );
+    expect(scopes()).not.toMatch(/\d/);
+
+    answer();
+    await settle(() => expect(counts()).toBe(`${known.join("")} Reconnecting`));
+    if (Page === ProvidersWorkbench) expect(scopes()).toMatch(/In use · 1,All · \d+/);
+  });
+});
+
 describe("a first load that fails", () => {
   const PROVIDERS = "Couldn't load your providers";
   const COMBOS = "Couldn't load your combos";
@@ -263,7 +312,7 @@ describe("a first load that fails", () => {
     expect(toasts()).toEqual([]);
   });
 
-  it("keeps the combos on screen and raises a toast when a later refresh fails", async () => {
+  it("opens a new combo once the list loads, and never calls it gone before", async () => {
     const routes = { ...working(), "POST /api/combos": { id: "k2" } };
     serve(routes);
     location.search = "kind=webSearch";
@@ -272,10 +321,106 @@ describe("a first load that fails", () => {
 
     routes["GET /api/combos"] = 500;
     await click(button("New"));
-    await settle(() => expect(location.search).toContain("combo=k2"));
+    await settle(() => expect(emptyState(COMBOS)).toBeTruthy());
+    expect(location.search).toContain("combo=k2");
     expect(host.querySelector('[data-id="c:k1"]')).not.toBeNull();
-    expect(emptyState(COMBOS)).toBeUndefined();
+    expect(host.textContent).not.toMatch(CLAIMS_NOTHING_IS_THERE);
     expect(toasts()).toEqual(["Couldn't load combos: HTTP 500"]);
+
+    const { combos } = working()["GET /api/combos"];
+    const created = { id: "k2", name: "search-combo", kind: "webSearch", models: [] };
+    routes["GET /api/combos"] = { combos: [...combos, created] };
+    await click(button("Retry"));
+    await settle(() => expect(host.querySelector("h1")?.textContent).toBe("search-combo"));
+    expect(emptyState(COMBOS)).toBeUndefined();
+  });
+
+  it("opens a new combo while the first load never answers", async () => {
+    const created = { id: "k2", name: "search-combo", kind: "webSearch", models: [] };
+    const routes = {
+      ...working(),
+      "GET /api/combos": () => new Promise(() => {}),
+      "POST /api/combos": () => {
+        routes["GET /api/combos"] = { combos: [created] };
+        return { id: "k2" };
+      },
+    };
+    serve(routes);
+    location.search = "kind=webSearch";
+    await render(h(MediaWorkbench));
+    await settle(() => expect(host.querySelector(".ui-list-group .skeleton")).not.toBeNull());
+
+    await click(button("New"));
+    await settle(() => expect(host.querySelector("h1")?.textContent).toBe("search-combo"));
+  });
+
+  it("opens a new combo from its own reload while a later one is still running", async () => {
+    const routes = { ...working(), "POST /api/combos": { id: "k2" } };
+    serve(routes);
+    location.search = "kind=webSearch";
+    await render(h(MediaWorkbench));
+    await settle(() => expect(host.querySelector('[data-id="c:k1"]')).not.toBeNull());
+
+    const answers = [];
+    routes["GET /api/combos"] = () => new Promise((resolve) => answers.push(resolve));
+    await click(button("New"));
+    await settle(() => expect(answers).toHaveLength(1));
+    await click(button("New"));
+    await settle(() => expect(answers).toHaveLength(2));
+
+    const created = { id: "k2", name: "search-combo", kind: "webSearch", models: [] };
+    await act(async () => answers[0]({ combos: [created] }));
+    await settle(() => expect(location.search).toContain("combo=k2"));
+    expect(host.querySelector("h1")?.textContent).toBe("search-combo");
+    expect(host.textContent).not.toMatch(CLAIMS_NOTHING_IS_THERE);
+  });
+
+  it("ignores the older answer of a slow Retry that left before a new combo", async () => {
+    const routes = { ...working(), "POST /api/combos": { id: "k2" }, "GET /api/combos": 500 };
+    serve({ ...routes, ...working() });
+    location.search = "kind=webSearch";
+    await render(h(MediaWorkbench));
+    await settle(() => expect(host.querySelector('[data-id="c:k1"]')).not.toBeNull());
+    serve(routes);
+    await click(button("New"));
+    await settle(() => expect(emptyState(COMBOS)).toBeTruthy());
+
+    const olderList = working()["GET /api/combos"];
+    let answerRetry;
+    routes["GET /api/combos"] = () => new Promise((resolve) => (answerRetry = resolve));
+    routes["POST /api/combos"] = { id: "k3" };
+    await click(button("Retry"));
+    await settle(() => expect(answerRetry).toBeTruthy());
+    routes["GET /api/combos"] = 500;
+    await click(button("New"));
+    await settle(() => expect(location.search).toContain("combo=k3"));
+    await act(async () => answerRetry(olderList));
+    await settle(() => expect(emptyState(COMBOS)).toBeTruthy());
+    expect(host.textContent).not.toMatch(CLAIMS_NOTHING_IS_THERE);
+  });
+
+  it("opens a new custom embedding once the providers load, and never calls it missing before", async () => {
+    const node = { id: "voyage-1", type: "custom-embedding", name: "Voyage", prefix: "voyage" };
+    const routes = { ...working(), "POST /api/provider-nodes": { node } };
+    serve(routes);
+    location.search = "kind=embedding";
+    await render(h(MediaWorkbench));
+    await settle(() => expect(button("Add custom embedding")).toBeTruthy());
+
+    await click(button("Add custom embedding"));
+    await type(document.querySelector("input[placeholder='Voyage AI']"), node.name);
+    await type(document.querySelector("input[placeholder='voyage']"), node.prefix);
+    routes["GET /api/provider-nodes"] = 500;
+    await click(button("Create"));
+    await settle(() => expect(emptyState(PROVIDERS)).toBeTruthy());
+    expect(location.search).toContain("provider=voyage-1");
+    expect(host.querySelector('[data-id="p:openai"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("No Embedding provider");
+
+    routes["GET /api/provider-nodes"] = { nodes: [node] };
+    await click(button("Retry"));
+    await settle(() => expect(host.querySelector("h1")?.textContent).toBe("Voyage"));
+    expect(emptyState(PROVIDERS)).toBeUndefined();
   });
 
   it("keeps the providers on screen when a later refresh fails", async () => {
