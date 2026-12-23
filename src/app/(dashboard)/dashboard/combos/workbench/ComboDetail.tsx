@@ -10,6 +10,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import { restrictToParentElement } from "@dnd-kit/modifiers";
 import {
   SortableContext,
   arrayMove,
@@ -51,6 +52,7 @@ import {
   type Strategy,
 } from "./useCombos";
 import { FREE_ROUTER_NOTE, isFreeThirdPartyRouter, useRouterModels } from "./routerModels";
+import { useEdgeScroll } from "./useEdgeScroll";
 
 const HOW: Record<Strategy, string> = {
   fallback:
@@ -112,6 +114,7 @@ export function ComboDetail({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const ids = models.map((m, i) => `${i}:${m}`);
+  const edgeScroll = useEdgeScroll(ids);
   const onDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return;
     setModels(arrayMove(models, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))));
@@ -390,7 +393,14 @@ export function ComboDetail({
             Add the models this combo should use.
           </EmptyState>
         ) : (
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToParentElement]}
+            autoScroll={edgeScroll.autoScroll}
+            onDragOver={edgeScroll.onDragOver}
+            onDragEnd={onDragEnd}
+          >
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>
               <ol className="space-y-2">
                 {models.map((m, i) => (
