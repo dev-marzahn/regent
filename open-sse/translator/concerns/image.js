@@ -7,12 +7,12 @@ export function encodeDataUri(mimeType, base64) {
 // [\s\S] tolerates newlines inside the base64 payload.
 // Image mimes are corrected from the magic bytes: clients (e.g. Tavo) label WebP
 // as image/jpeg, and Bedrock-backed upstreams reject the mismatch with a 400.
-const DATA_URI_RE = /^data:([^;]+);base64,([\s\S]+)$/;
+const DATA_URI_RE = /^data:([^;,]+)(?:;[^;,]+)*;base64,([\s\S]+)$/i;
 export function parseDataUri(url) {
   if (typeof url !== "string") return null;
   const m = url.match(DATA_URI_RE);
   if (!m) return null;
-  let mimeType = m[1];
+  let mimeType = m[1].toLowerCase();
   if (mimeType.startsWith("image/")) {
     const head = Buffer.from(m[2].slice(0, 32).replace(/\s/g, ""), "base64");
     mimeType = detectImageMime(head) || mimeType;

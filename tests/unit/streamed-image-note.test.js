@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
 
-const NOTE = "\n[Image left out: this client can't receive images in a streamed reply.]\n";
+const NOTE = "\n[Image left out: it can't be passed on in this streamed reply.]\n";
 const IMAGE_DATA = "aW52ZW50ZWQtaW1hZ2U=";
 const IMAGE = { inlineData: { mimeType: "image/png", data: IMAGE_DATA } };
 const SIGNED_IMAGE = { ...IMAGE, thoughtSignature: "image-signature" };

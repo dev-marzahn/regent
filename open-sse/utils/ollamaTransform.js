@@ -1,5 +1,7 @@
 // Transform an OpenAI chat completion (SSE stream or JSON body) to Ollama's /api/chat format.
 
+import { splitStreamedImages } from "../translator/concerns/streamedImages.js";
+
 const DONE_REASON = { stop: "stop", length: "length", tool_calls: "stop", content_filter: "stop" };
 
 function parseArgs(args) {
@@ -116,9 +118,11 @@ export async function transformToOllama(response, model) {
       if (tc.function?.arguments) pendingToolCalls[idx].function.arguments += tc.function.arguments;
     }
     const thinking = delta.reasoning_content || delta.reasoning;
-    const message = { role: "assistant", content: delta.content || "" };
+    const { inlineImages, leftOutText } = splitStreamedImages(delta.images);
+    const message = { role: "assistant", content: (delta.content || "") + leftOutText };
     if (typeof thinking === "string" && thinking) message.thinking = thinking;
-    if (message.content || message.thinking) {
+    if (inlineImages.length) message.images = inlineImages.map(({ data }) => data);
+    if (message.content || message.thinking || message.images) {
       controller.enqueue(line({ model, created_at: new Date().toISOString(), message, done: false }));
     }
     if (choice.finish_reason) finishReason = choice.finish_reason;

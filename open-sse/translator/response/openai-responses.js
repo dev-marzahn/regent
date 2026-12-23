@@ -10,7 +10,7 @@ import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
-import { leftOutImagesText } from "../concerns/streamedImages.js";
+import { leftOutImagesText } from "../concerns/leftOutImages.cjs";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT } from "../schema/index.js";
 
 /**
