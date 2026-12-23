@@ -110,7 +110,7 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 | report an outcome that must stay on the page | [`ResultNote` or `Note`](#notes-and-empty-states) |
 | name an icon-only button | `IconButton`, which shows its `label` as a tooltip |
 
-The overlay opened last is on top. Escape closes only that one, and a press outside a menu opened from a dialog closes only the menu. Closing a dialog or menu returns focus to the control that opened it; a [standing panel](#standing-panel) follows its own rule. Under `prefers-reduced-motion: reduce`, overlays open and close instantly.
+The overlay opened last is on top. Escape closes only that one, and a press outside a menu opened from a dialog closes only the menu. Closing a dialog or menu returns focus to the control that opened it; a [standing panel](#standing-panel) follows its own rule. When a delete removes that control with the open item, focus goes to the workbench list only if the page follows [After a delete](#workbench-list--detail). Under `prefers-reduced-motion: reduce`, overlays open and close instantly.
 
 ### Dialogs
 
@@ -121,7 +121,7 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 - **Lock:** pass `dismissible={false}` while a request runs. Escape and the scrim then do nothing and the × is disabled. Disable your own footer buttons yourself.
 - **Mounted only while open:** if you render `{editing && <Dialog open … />}`, also pass a fixed `identity`, such as `"combo-name"`, that no other dialog uses. A dialog reopened while it is closing then continues from where it is.
 - **First focus:** with a mouse, focus goes to the first text field in the body, or to the first control there if it has no text field. If the body has no controls, focus goes to the dialog itself, not to the × or a footer button. On touch it goes to the dialog itself, so the keyboard stays closed. Mark another control with `data-autofocus` to change this; on touch, a marked text field is ignored. Don't use `autoFocus`.
-- **`ConfirmDialog`**: pass `title`, `message`, `onConfirm` and `onClose`. `confirmText` and `confirmIcon` set the commit button, and `variant` is `danger` (the default) or `primary`. It has no ×, and focus starts on Cancel. Confirming doesn't close it: set `loading` while the request runs, which locks it, then clear `open`. It takes no `identity`, so keep it mounted and switch `open`; otherwise a reopen starts the opening motion from the beginning.
+- **`ConfirmDialog`**: pass `title`, `message`, `onConfirm` and `onClose`. `confirmText` and `confirmIcon` set the commit button, and `variant` is `danger` (the default) or `primary`. It has no ×, and focus starts on Cancel. Confirming doesn't close it: set `loading` while the request runs, which locks it, then clear `open`. When it deletes the open item of a workbench, clear `open` before `selected` or in the same update, and follow [After a delete](#workbench-list--detail), so that focus goes to the list. It takes no `identity`, so keep it mounted and switch `open`; otherwise a reopen starts the opening motion from the beginning.
 
 ### Standing panel
 
@@ -215,9 +215,10 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 - **Single-pane pages** use the padded frame with a title and one-sentence introduction. Keep settings forms at `max-w-3xl` and dashboards and tools at the frame's `max-w-7xl`.
 
 ### Workbench (list → detail)
-- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#workbenchlist-workbenchdetail). Put “Needs attention” first in the list.
+- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#workbenchlist-workbenchdetail). Pass the page's title to `WorkbenchList` as `label`, which is required and names the list for screen readers. Put “Needs attention” first in the list.
 - **Rows:** give each selectable `ListRow` an `id` and set `active` on the selected one. Pass the same id to `WorkbenchList` as `selected`: the list scrolls to that row, and the detail moves in row order. `disabled` fades a row and blocks it. `tone="danger"` on a `ListGroup` colours its heading. A group without rows shows nothing.
 - **Creating items:** pair a secondary “New” beside search with a `ListAddRow`, an M `AddButton`. Put it after the last `ListGroup` of what it adds, never inside the group. Show it on an empty list and hide it during a search. Disable both when creation is unavailable. Omit both for read-only lists.
+- **After a delete:** take the row out of the list and set `selected` to `null` in the same update. To get both at once, look the selected item up in the list and pass `selected={current?.id ?? null}`, as `ProxyPoolsWorkbench.tsx` does. When focus is lost with the detail, `WorkbenchList` moves it to the first enabled row with an `id`, or to the list itself when there is none. If either change renders before the other, focus is lost. When the list can't reload, clear `selected` anyway: focus goes to the row that is still there. Focus the reader has moved elsewhere on the page stays there.
 - **Loading:** name the page's loading condition once. Pass it to `WorkbenchList` as `loading`, which is required, and show a `ListSkeleton` while it is true. Render `WorkbenchOverviewRow` outside that condition, so the rows don't drop when the list loads.
 - **Overview on mobile:** open the [overview](#overview) from `WorkbenchOverviewRow` at `?view=overview`. In Providers, pass `detailOpen={!!sel || overview}` to both panes and `selected={sel}` to the list. Selecting a provider or tapping Back clears `view`. In Quota, keep `view=overview` across provider and account selections. Back from the overview clears `view`.
 
