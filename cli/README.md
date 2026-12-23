@@ -123,6 +123,34 @@ The dashboard's **CLI Tools** page configures more tools than `connect`; the ful
 
 ---
 
+## For maintainers: the Mac tray icon
+
+On Apple Silicon, the CLI downloads a native tray binary from the [`tray-binaries` release](https://github.com/dev-marzahn/regent/releases/tag/tray-binaries) and installs it only if its checksum matches `ARM64_TRAY_SHA256` in [`hooks/trayRuntime.js`](hooks/trayRuntime.js). Otherwise it keeps the Intel binary, which needs Rosetta 2.
+
+A new binary is needed only when the tray library changes. Build it on a Mac with Go, Git and Xcode's command line tools:
+
+1. Set `UPSTREAM_COMMIT` in `scripts/buildTrayArm64.js` to the library commit to build, then run the build in `cli/`:
+   ```bash
+   npm run build:tray-arm64
+   ```
+   The binary goes to `cli/.tray-build/tray_darwin_arm64`. The checksum depends on the Go and macOS versions, and the script doesn't check either: to reproduce the current binary, use the versions in the script's `PINNED_BUILD`.
+2. The script prints the checksum and exits with an error if it differs from `ARM64_TRAY_SHA256`. For a new binary, set `ARM64_TRAY_SHA256` to the printed checksum, and `PINNED_BUILD` and `comment_tray_arm64` (in `package.json`) to your Go and macOS versions. Merge this into `master` with the new `UPSTREAM_COMMIT` before you upload anything.
+3. The upload replaces the file at the one address every CLI version downloads from:
+   - A CLI version with the old checksum rejects the new file. If it hasn't installed the native binary yet, it stays on the Intel one.
+   - An Apple Silicon Mac that already has a native binary keeps it, even after a CLI update.
+
+   On the merged `master`, run the build again on the same Mac. Once the checksum matches, upload the binary from `cli/`:
+   ```bash
+   gh release upload tray-binaries .tray-build/tray_darwin_arm64 --clobber -R dev-marzahn/regent
+   ```
+   The script prints this command without `-R`. Keep `-R`: clients download from that repo, and `gh` can pick another one in a clone with several remotes.
+4. Compare the public file's checksum with `ARM64_TRAY_SHA256`. Right after an upload, the download can fail or return the old file, so try again after a few seconds if they differ:
+   ```bash
+   curl -fsSL https://github.com/dev-marzahn/regent/releases/download/tray-binaries/tray_darwin_arm64 | shasum -a 256
+   ```
+
+---
+
 ## 🙏 Acknowledgments
 
 - **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)** - Original Go implementation
