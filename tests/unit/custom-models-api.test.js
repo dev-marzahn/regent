@@ -10,6 +10,7 @@ let GET;
 let POST;
 let PATCH;
 let DELETE;
+let disabledRoute;
 
 const req = (body, method = "POST") =>
   new Request("http://localhost/api/models/custom", { method, body: JSON.stringify(body) });
@@ -31,13 +32,27 @@ async function clearModels() {
   }
 }
 
+async function disabledIds(providerAlias) {
+  const url = `http://localhost/api/models/disabled?providerAlias=${providerAlias}`;
+  return (await (await disabledRoute.GET(new Request(url))).json()).ids;
+}
+
+function storeRow(scope, key, value) {
+  global._dbAdapter.instance.run("INSERT OR REPLACE INTO kv(scope, key, value) VALUES(?, ?, ?)", [
+    scope,
+    key,
+    JSON.stringify(value),
+  ]);
+}
+
 describe("/api/models/custom", () => {
   beforeAll(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-custom-models-"));
     process.env.DATA_DIR = tempDir;
     delete global._dbAdapter;
     vi.resetModules();
-    ({ GET, POST, PATCH, DELETE } = await import("../../src/app/api/models/custom/route.js"));
+    ({ GET, POST, PATCH, DELETE } = await import("@/app/api/models/custom/route.js"));
+    disabledRoute = await import("@/app/api/models/disabled/route.js");
   });
 
   afterAll(() => {
@@ -100,5 +115,74 @@ describe("/api/models/custom", () => {
     const res2 = await PATCH(req({ providerAlias: "kr", id: "m", name: 42 }, "PATCH"));
     expect(res2.status).toBe(200);
     expect((await savedModels())[0].name).toBe("Nice");
+  });
+
+  it("adding a stored model again without a name answers and keeps the stored record", async () => {
+    const stored = { providerAlias: "el", id: "eleven_v4", type: "tts", name: "My voice" };
+    storeRow("customModels", "el|eleven_v4|tts", stored);
+
+    const res = await POST(req({ providerAlias: "el", id: "eleven_v4", type: "tts", name: "" }));
+
+    expect(await res.json()).toEqual({ success: true, added: false, model: stored });
+    expect(await savedModels()).toEqual([stored]);
+  });
+
+  it("adding a stored nameless model again without a name names it after its id", async () => {
+    const nameless = { providerAlias: "el", id: "eleven_v4", type: "tts" };
+    storeRow("customModels", "el|eleven_v4|tts", nameless);
+
+    const res = await POST(req({ ...nameless, name: "" }));
+
+    const named = { ...nameless, name: "eleven_v4" };
+    expect(await res.json()).toEqual({ success: true, added: false, model: named });
+    expect(await savedModels()).toEqual([named]);
+  });
+
+  describe("with a disabled list", () => {
+    beforeEach(() => storeRow("disabledModels", "el", ["a", "b", "c"]));
+
+    it("adding a disabled speech model restores only that id", async () => {
+      const res = await POST(req({ providerAlias: "el", id: "b", type: "tts" }));
+
+      expect(await res.json()).toEqual({
+        success: true,
+        added: true,
+        model: { providerAlias: "el", id: "b", type: "tts", name: "b" },
+      });
+      expect(await disabledIds("el")).toEqual(["a", "c"]);
+    });
+
+    it.each(["llm", "stt", undefined])("adding a %s model leaves the list alone", async (type) => {
+      expect((await POST(req({ providerAlias: "el", id: "b", type }))).status).toBe(200);
+      expect(await disabledIds("el")).toEqual(["a", "b", "c"]);
+    });
+
+    it.each([
+      ["model", "customModels", "INSERT"],
+      ["restore", "disabledModels", "UPDATE"],
+    ])("stores neither when the %s write fails", async (_label, scope, operation) => {
+      const { raw } = global._dbAdapter.instance;
+      raw.exec(
+        `CREATE TRIGGER refuse_write BEFORE ${operation} ON kv WHEN NEW.scope = '${scope}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+      );
+      try {
+        const res = await POST(req({ providerAlias: "el", id: "b", type: "tts" }));
+        expect(res.status).toBe(500);
+      } finally {
+        raw.exec("DROP TRIGGER refuse_write");
+      }
+      expect(await savedModels()).toEqual([]);
+      expect(await disabledIds("el")).toEqual(["a", "b", "c"]);
+    });
+
+    it.each([
+      ["every id named", "&id=a&id=c", ["b"]],
+      ["one id", "&id=a", ["b", "c"]],
+      ["the whole list without an id", "", []],
+    ])("restores %s", async (_label, query, remaining) => {
+      const url = `http://localhost/api/models/disabled?providerAlias=el${query}`;
+      expect((await disabledRoute.DELETE(new Request(url, { method: "DELETE" }))).status).toBe(200);
+      expect(await disabledIds("el")).toEqual(remaining);
+    });
   });
 });

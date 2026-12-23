@@ -2,6 +2,7 @@ import { modelsChanged } from "../modelChanges.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { makeKv } from "../helpers/kvStore.js";
+import { enableModelsInTransaction } from "./disabledModelsRepo.js";
 
 const aliasKv = makeKv("modelAliases");
 const customKv = makeKv("customModels");
@@ -38,35 +39,28 @@ export async function addCustomModel({ providerAlias, id, type = "llm", name, ca
   const cleanUpstream = typeof upstreamModelId === "string" && upstreamModelId.trim()
     ? upstreamModelId.trim()
     : null;
-  let added = false;
-  db.transaction(() => {
+  const result = db.transaction(() => {
     const row = db.get(`SELECT value FROM kv WHERE scope = 'customModels' AND key = ?`, [k]);
-    if (row) {
-      const prev = parseJson(row.value) || {};
-      const next = {
-        ...prev,
-        ...(name ? { name } : {}),
-        ...(caps ? { caps } : {}),
-        ...(transport ? { transport } : {}),
-        ...(cleanUpstream ? { upstreamModelId: cleanUpstream } : {}),
-      };
-      db.run(`UPDATE kv SET value = ? WHERE scope = 'customModels' AND key = ?`, [stringifyJson(next), k]);
-      return;
-    }
-    const value = stringifyJson({
+    const model = {
       providerAlias,
       id,
       type,
-      name: name || id,
+      name: id,
+      ...(row ? parseJson(row.value) : {}),
+      ...(name ? { name } : {}),
       ...(caps ? { caps } : {}),
       ...(transport ? { transport } : {}),
       ...(cleanUpstream ? { upstreamModelId: cleanUpstream } : {}),
-    });
-    db.run(`INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?)`, [k, value]);
-    added = true;
+    };
+    db.run(
+      `INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
+      [k, stringifyJson(model)]
+    );
+    if (type === "tts") enableModelsInTransaction(db, providerAlias, [id]);
+    return { added: !row, model };
   });
   await modelsChanged();
-  return added;
+  return result;
 }
 
 // Edit an existing custom model in place. Unlike the addCustomModel upsert this
