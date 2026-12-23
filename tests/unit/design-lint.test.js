@@ -311,6 +311,144 @@ describe("design-lint component-copy", () => {
   });
 });
 
+describe("design-lint fixed-side", () => {
+  const sidesIn = (rel, src) =>
+    lintFile(rel, src)
+      .filter((h) => h.rule === "fixed-side")
+      .map((h) => /use `(.+)`$/.exec(h.msg)[1]);
+  const sidesInPage = (jsx) =>
+    sidesIn("src/app/Page.tsx", `export const Page = ({ open, x, n }) => <>${jsx}</>;`);
+
+  it.each([
+    ['<p className="ml-2 mr-auto" />', ["ms-", "me-"]],
+    ['<p className="md:hover:-ml-px !pr-4 pl-3!" />', ["ms-", "pe-", "ps-"]],
+    ['<p className="pl-[length:var(--space-4)] pr-(--space-4)" />', ["ps-", "pe-"]],
+    ['<p className="absolute left-0 right-[3px]" />', ["start-", "end-"]],
+    ['<p className="left-1/2" />', ["start-"]],
+    ['<p className="border-l border-r-2 border-l-accent" />', ["border-s", "border-e", "border-s"]],
+    ['<p className="rounded-l-lg rounded-tr" />', ["rounded-s", "rounded-se"]],
+    ['<p className="rounded-bl-md rounded-br" />', ["rounded-es", "rounded-ee"]],
+    ['<p className="text-left sm:text-right" />', ["text-start", "text-end"]],
+    ['<p className="[margin-left:4px]" />', ["margin-inline-start"]],
+    ['<p className={cn("flex", open && "ml-2")} />', ["ms-"]],
+    ["<p className={`flex ${x} pl-${n}`} />", ["ps-"]],
+    ["<p style={{ left: x, marginRight: 4 }} />", ["insetInlineStart", "marginInlineEnd"]],
+    ["<p style={{ paddingLeft: `${n}px` }} />", ["paddingInlineStart"]],
+    ["<p style={{ borderTopLeftRadius: 4 }} />", ["borderStartStartRadius"]],
+    ['<p style={{ textAlign: open ? "right" : "center" }} />', ["textAlign: end"]],
+    ["<Tip wrapperStyle={open ? { right: 0 } : undefined} />", ["insetInlineEnd"]],
+    [
+      '<p style={{ left: "50%", top: "50%", transform: "translateY(-50%)" }} />',
+      ["insetInlineStart"],
+    ],
+    ['<p className="left-1/2"><b className="-translate-x-1/2" /></p>', ["start-"]],
+    ['<p className="left-1/2" icon={<b className="-translate-x-1/2" />} />', ["start-"]],
+    ['<p className="data-[dir=up]:ml-2 group-data-[dir=rtl]:left-0" />', ["ms-", "start-"]],
+    ['<p className="[&:is([dir=rtl],.b)]:ml-2" />', ["ms-"]],
+    [
+      '<p className="p-[0_4px_0_8px] inset-[0_auto_0_0] [margin:0_4px_0_8px]" />',
+      ["padding-inline", "inset-inline", "margin-inline"],
+    ],
+    ['<p style={{ margin: "0 4px 0 8px" }} />', ["marginInline"]],
+  ])("names the replacement in %s", (jsx, replacements) => {
+    expect(sidesInPage(jsx)).toEqual(replacements);
+  });
+
+  it("reads style constants and the older .js pages, and gives the line in a long class list", () => {
+    expect(
+      sidesIn("src/ui/stack.ts", "const STACK: CSSProperties = { position: 'fixed', left: 0 };"),
+    ).toEqual(["insetInlineStart"]);
+    expect(sidesIn("src/ui/stack.ts", 'const STACK = { position: "fixed", left: 4 };')).toEqual([
+      "insetInlineStart",
+    ]);
+    expect(sidesIn("src/ui/use.ts", "useState<CSSProperties>({ left: 0 });")).toEqual([
+      "insetInlineStart",
+    ]);
+    expect(
+      sidesIn("src/ui/place.ts", "function place(): CSSProperties { return { left: 0 }; }"),
+    ).toEqual(["insetInlineStart"]);
+    const page = "const P = () => <p className={`flex\n  ml-2`} />;";
+    expect(lintFile("src/app/page.js", page)).toMatchObject([{ rule: "fixed-side", line: 2 }]);
+  });
+
+  it.each([
+    "const s: { bar: CSSProperties } = { bar: { left: 0 } };",
+    "const s: Record<string, { bar: CSSProperties }> = { a: { bar: { left: 0 } } };",
+    "const [s] = useState<{ bar: CSSProperties }>({ bar: { left: 0 } });",
+    "function place(): CSSProperties { const s = { left: 0 }; return s; }",
+  ])("reports the side in %s", (code) => {
+    expect(sidesIn("src/ui/code.ts", code)).toEqual(["insetInlineStart"]);
+  });
+
+  it.each([
+    [".x { margin-left: 4px; right: 0; }", ["margin-inline-start", "inset-inline-end"]],
+    [".x { border-right-width: 1px; }", ["border-inline-end-width"]],
+    [".x { border-bottom-right-radius: 4px; }", ["border-end-end-radius"]],
+    [".x { text-align: left; }", ["text-align: start"]],
+    [".x { @apply flex pl-2; }", ["ps-"]],
+    ['.x, .x[dir="rtl"] { left: 0; }', ["inset-inline-start"]],
+    ['.x:is([dir="rtl"], .b) { left: 0; }', ["inset-inline-start"]],
+    ['[data-dir="left"] .x { left: 0; }', ["inset-inline-start"]],
+    [".x { left: 50%; top: 50%; transform: translateY(-50%); }", ["inset-inline-start"]],
+    [".x { margin: 0 4px 0 8px; inset: 0 auto 0 0; }", ["margin-inline", "inset-inline"]],
+    [".x { border-width: 0 0 0 3px; }", ["border-inline-width"]],
+  ])("names the replacement in the CSS %s", (css, replacements) => {
+    expect(sidesIn("src/ui/x.css", css)).toEqual(replacements);
+  });
+
+  it.each([
+    '<p className="absolute left-1/2 -translate-x-1/2" />',
+    "<p className={`left-1/2 ${x} -translate-x-1/2`} />",
+    '<p style={{ left: "50%", transform: "translateX(-50%)" }} />',
+    '<p className={cn("left-1/2", "-translate-x-1/2")} />',
+    '<p className={cn("left-1/2", open && "translate-x-[-50%]")} />',
+    '<p className={`${open ? "left-1/2" : ""} -translate-x-1/2`} />',
+    '<p className="-translate-x-1/2" style={{ left: "50%" }} />',
+    '<p style={{ inset: "50% auto auto 50%", transform: "translate(-50%, -50%)" }} />',
+    '<p style={{ margin: "0 4px 8px", padding: "1px 4px 2px 4px" }} />',
+    '<p className="ltr:ml-2 md:rtl:left-0 rtl:text-right [[dir=rtl]_&]:border-l" />',
+    '<p className="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]" />',
+    '<p style={{ paddingLeft: "env(safe-area-inset-left)" }} />',
+    '<p className="ms-2 pe-4 start-0 text-start border-s rounded-se mx-2 inset-x-0 border-line" />',
+    '<p style={{ insetInlineStart: x, textAlign: open ? "start" : "center" }} />',
+    "<Chart margin={{ left: 0, right: 8 }} />",
+    '<p title="Pick one on the left, then right-click">left-to-right</p>',
+    '<p lang="pl-PL" onClick={() => box.scrollTo({ left: 0 })} />',
+    '<p onClick={() => chart.draw({ position: "top", left: 0 })} />',
+  ])("allows %s", (jsx) => {
+    expect(sidesInPage(jsx)).toEqual([]);
+  });
+
+  it.each([
+    'const CENTRED = cn("left-1/2", "-translate-x-1/2");',
+    "const C: FC<{ style: CSSProperties }> = () => { box.scrollTo({ left: 0 }); return null; };",
+    "const C: React.FC<{ style: CSSProperties }> = () => { const at = { left: 0 }; return at; };",
+    "forwardRef<Box, { style: CSSProperties }>(() => { const at = { left: 0 }; return at; });",
+    "function place(): CSSProperties { box.scrollTo({ left: 0 }); return { top: 0 }; }",
+    "function place(): CSSProperties { const at = measure({ left: 0 }); return { top: at }; }",
+  ])("allows the code %s", (code) => {
+    expect(sidesIn("src/ui/code.ts", code)).toEqual([]);
+  });
+
+  it.each([
+    ".x { left: 50%; transform: translate(-50%, 0); }",
+    ".x { left: 50%; translate: -50% 0; }",
+    ".x:dir(rtl) { left: 0; }",
+    '.x:is([dir="rtl"], :dir(rtl)) { left: 0; }',
+    '[dir="rtl"] { .x { text-align: right; } }',
+    ".x { @variant rtl { margin-left: 4px; } }",
+    ".x { padding-left: env(safe-area-inset-left); }",
+    ".x { margin-inline-start: 4px; text-align: start; }",
+  ])("allows the CSS %s", (css) => {
+    expect(sidesIn("src/ui/x.css", css)).toEqual([]);
+  });
+
+  it("leaves files outside src/ui and the pages alone", () => {
+    const component = 'const C = () => <p className="antialiased ml-2" />;';
+    expect(sidesIn("src/shared/components/C.js", component)).toEqual([]);
+  });
+});
+
 describe("design-lint workspace and baseline", () => {
   it("exempts globals.css and elizabeth.css while failing on other CSS files", () => {
     const root = makeTempDir();

@@ -3,14 +3,15 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
-import { childNodes } from "./ast-children.mjs";
+import { childNodes, propKeyName, unwrapExpr } from "./ast-children.mjs";
 import { cssCopyHits, jsxCopyHits } from "./component-copies.mjs";
+import { cssSideHits, sourceSideHits } from "./fixed-sides.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const BASELINE = join(import.meta.dirname, "design-lint-baseline.txt");
 const SCOPES = ["src/ui", "src/app"];
 const TOKEN_FILES = new Set(["src/app/globals.css", "src/app/elizabeth.css"]);
-const RULES_FOR_EVERY_PAGE = new Set(["font-smoothing", "component-copy"]);
+const RULES_FOR_EVERY_PAGE = new Set(["font-smoothing", "component-copy", "fixed-side"]);
 const RAW_CONTROLS = new Set(["button", "input", "select", "textarea"]);
 const CSS_GLOBAL_KEYWORDS = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
 const FONT_SIZE_KEYWORDS = new Set([
@@ -43,13 +44,6 @@ const MOTION_JSX_PROPS = new Set([
 ]);
 const MOTION_OPTION_PROPS = new Set(["duration", "durationMs", "delay", "delayMs"]);
 const MOTION_CALL_DURATION_ARG = new Map([["useFlashOnChange", 1]]);
-const WRAPPER_TYPES = new Set([
-  "TSAsExpression",
-  "TSSatisfiesExpression",
-  "TSTypeAssertion",
-  "TSNonNullExpression",
-  "ParenthesizedExpression",
-]);
 const DOM_MOTION_PROPS = new Set(["classList", "style", "animate", "getAnimations"]);
 const DOM_MOTION_CALLS = new Set(["requestAnimationFrame"]);
 const FONT_SMOOTHING_STYLE_PROPS = new Set([
@@ -241,19 +235,6 @@ function scanText(text, startLine, push) {
   cssPropertyHits(text, startLine, push);
 }
 
-function unwrapExpr(node) {
-  let cur = node;
-  while (cur && WRAPPER_TYPES.has(cur.type)) cur = cur.expression;
-  return cur;
-}
-
-function propKeyName(node) {
-  if (node.computed) return null;
-  if (node.key.type === "Identifier") return node.key.name;
-  if (node.key.type === "StringLiteral") return node.key.value;
-  return null;
-}
-
 function calleeName(callee) {
   if (callee.type === "Identifier") return callee.name;
   if (
@@ -441,12 +422,15 @@ function parserPlugins(rel) {
 export function lintFile(rel, src) {
   const hits = [];
   const push = (rule, line, msg) => hits.push({ rule, line, msg });
+  const inUi = rel.startsWith("src/ui/");
+  const drawsScreen = inUi || isPageFile(rel);
   if (rel.endsWith(".css")) {
     const clean = stripCssComments(src);
     colorHits(clean, 1, push);
     cssPropertyHits(clean, 1, push);
     cssApplyHits(clean, 1, push);
     if (isPageFile(rel)) cssCopyHits(clean, push);
+    if (drawsScreen) cssSideHits(clean, push);
     hits.sort((a, b) => a.line - b.line);
     return hits;
   }
@@ -455,7 +439,7 @@ export function lintFile(rel, src) {
     plugins: parserPlugins(rel),
     errorRecovery: true,
   });
-  const inUi = rel.startsWith("src/ui/");
+  if (drawsScreen) sourceSideHits(ast.program, src, push);
   (function visit(node, inMotionFn) {
     if (!node || typeof node.type !== "string") return;
     let nextMotionFn = inMotionFn;
