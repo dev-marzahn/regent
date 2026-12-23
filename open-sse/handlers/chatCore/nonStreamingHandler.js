@@ -1,6 +1,7 @@
 import { FORMATS } from "../../translator/formats.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
+import { toolNameForCallId } from "../../translator/concerns/toolCall.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
 import { ollamaBodyToOpenAI } from "../../translator/response/ollama-to-openai.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
@@ -59,7 +60,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
         else if (part.text !== undefined) textContent += part.text;
         if (part.functionCall) {
           toolCalls.push({
-            id: `call_${part.functionCall.name}_${Date.now()}_${toolCalls.length}`,
+            id: `call_${toolNameForCallId(part.functionCall.name)}_${Date.now()}_${toolCalls.length}`,
             type: "function",
             function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) }
           });

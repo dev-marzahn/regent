@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { MAX_TOOL_NAME_LEN } from "../translator/formats/responsesApi.js";
 import { RESPONSES_EVENT, RESPONSES_ITEM } from "../translator/schema/index.js";
 import { recordRenamedToolNames } from "./opencodeFingerprint.js";
@@ -36,7 +37,17 @@ export function customToolInput(args) {
 
 const isCustomTool = (tool) => tool?.type === "custom" && typeof tool.name === "string";
 
-const sentToolName = (name) => name.trim().slice(0, MAX_TOOL_NAME_LEN);
+export function sentToolName(name) {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (trimmed.length <= MAX_TOOL_NAME_LEN) return trimmed;
+  const nameHash = createHash("sha256").update(trimmed).digest("hex").slice(0, 8);
+  return `${trimmed.slice(0, MAX_TOOL_NAME_LEN - nameHash.length - 1)}_${nameHash}`;
+}
+
+export function recordSentToolNames(request, names) {
+  const changed = names.filter((name) => sentToolName(name) !== name);
+  recordRenamedToolNames(request, new Map(changed.map((name) => [sentToolName(name), name])));
+}
 
 const functionTool = (tool) =>
   isCustomTool(tool)
@@ -59,7 +70,7 @@ function functionItem(item) {
     return {
       type: RESPONSES_ITEM.FUNCTION_CALL,
       call_id,
-      name,
+      name: sentToolName(name),
       arguments: customToolArguments(input),
     };
   }
@@ -78,8 +89,7 @@ export function sendCustomToolsAsFunctions(body, request) {
     .map(({ name }) => name);
   if (names.length > 0) {
     customToolNamesByRequest.set(request, new Set(names));
-    const changed = names.filter((name) => sentToolName(name) !== name);
-    recordRenamedToolNames(request, new Map(changed.map((name) => [sentToolName(name), name])));
+    recordSentToolNames(request, names);
   }
   if (tools.length > 0) body.tools = tools.map(functionTool);
   if (input.length > 0) body.input = input.map(functionItem);

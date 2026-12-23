@@ -28,6 +28,7 @@ import {
   resolveZedModels,
   zedLlmFetch,
 } from "../shared/zedAuth.js";
+import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 
 // Wire values for the `provider` field of POST /completions. These are NOT
 // display names: cloud.zed.dev matches them exactly, and an unrecognized value
@@ -245,7 +246,8 @@ class ZedExecutor extends BaseExecutor {
 
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
     const { provider } = await this.resolveModel(model, credentials, signal, log);
-    const providerRequest = buildProviderRequest(provider, model, body, stream, credentials);
+    const { _toolNameMap, ...providerRequest } = buildProviderRequest(provider, model, body, stream, credentials);
+    recordRenamedToolNames(body, _toolNameMap);
     const bodyRecord = body || {};
     const payload = {
       thread_id: bodyRecord.thread_id || credentials?._clientSessionId,

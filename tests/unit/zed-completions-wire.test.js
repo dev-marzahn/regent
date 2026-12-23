@@ -19,6 +19,7 @@ import {
   zedLlmFetch,
 } from "open-sse/shared/zedAuth.js";
 import ZedExecutor from "open-sse/executors/zed.js";
+import { takeRenamedToolNames } from "open-sse/utils/opencodeFingerprint.js";
 
 function catalogFor(entries) {
   const rawById = new Map(entries);
@@ -117,6 +118,26 @@ describe("completion payload shaping", () => {
     expect(openaiToGeminiRequest("gemini-x", { ...CHAT_BODY }, true)).toHaveProperty(
       "safetySettings",
     );
+  });
+
+  it("sends no rename bookkeeping, and hands on the names it changed for Gemini", async () => {
+    resolveZedModels.mockImplementation(async () => catalogFor([
+      ["gemini-x", { provider: "google" }],
+      ["claude-x", { provider: "anthropic" }],
+    ]));
+    const captured = {};
+    mockCatalogFetch(captured);
+    const tools = [{ type: "function", function: { name: "my tool" } }];
+    const body = { ...CHAT_BODY, tools };
+
+    await makeExecutor().execute({ model: "gemini-x", body, stream: false, credentials: {} });
+    const { provider_request: sent } = captured.body;
+    const [{ name: sentName }] = sent.tools[0].functionDeclarations;
+    expect(sent).not.toHaveProperty("_toolNameMap");
+    expect(takeRenamedToolNames(body).get(sentName)).toBe("my tool");
+
+    await makeExecutor().execute({ model: "claude-x", body: { ...body }, stream: false, credentials: {} });
+    expect(captured.body.provider_request).not.toHaveProperty("_toolNameMap");
   });
 
   it("always includes is_error on Anthropic tool_result blocks (Zed serde requires it)", async () => {
