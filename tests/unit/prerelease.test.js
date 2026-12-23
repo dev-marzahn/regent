@@ -8,15 +8,25 @@ import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
 
 isolateGitEnv();
 
-function jobs(workflow) {
-  return parseYAML(readFileSync(`.github/workflows/${workflow}.yml`, "utf8")).jobs;
+function workflowFile(name) {
+  return parseYAML(readFileSync(`.github/workflows/${name}.yml`, "utf8"));
 }
 
-const canary = jobs("canary");
-const nightly = jobs("nightly");
+const { jobs: canary, concurrency: canaryLine } = workflowFile("canary");
+const { jobs: nightly, concurrency: nightlyLine } = workflowFile("nightly");
+const { concurrency: releaseLine } = workflowFile("docker-publish");
+
+it("only the newest canary and nightly wait, while every release does", () => {
+  for (const line of [canaryLine, nightlyLine]) {
+    expect(line.queue ?? "single").toBe("single");
+    expect(line["cancel-in-progress"] ?? false).toBe(false);
+  }
+  expect(releaseLine).toMatchObject({ queue: "max", "cancel-in-progress": false });
+  expect(new Set([canaryLine.group, nightlyLine.group, releaseLine.group]).size).toBe(3);
+});
 
 for (const [channel, workflow, image] of [
-  ["canary", canary, jobs("docker-image").publish],
+  ["canary", canary, workflowFile("docker-image").jobs.publish],
   ["nightly", nightly, nightly.image],
 ]) {
   const { steps } = image;
