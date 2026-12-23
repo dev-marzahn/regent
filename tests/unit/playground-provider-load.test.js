@@ -9,6 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const LOAD_FAILED = "Couldn't load your providers.";
 const NONE_CONNECTED = "No providers connected yet.";
+const NO_MODELS = "Providers connected but no models available.";
 const CONNECT_ONE = "Connect a provider to chat with its models.";
 const SAVED_CHAT = {
   id: "s1",
@@ -40,14 +41,20 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const noAnswer = () => {
   throw new TypeError("Failed to fetch");
 };
-const alert = () => host.querySelector("[role=alert]");
+const detailPane = () => host.querySelector("[data-detail-pane]");
+const chatList = () => detailPane().previousElementSibling;
+const messageIn = (pane) => pane.querySelector("[role=alert] p")?.textContent;
 
 async function openPlayground(routes) {
   vi.stubGlobal("fetch", async (url) => routes[url]?.() ?? json({}));
   await act(async () => root.render(React.createElement(ChatWorkbench)));
 }
 
-const waitForAlert = (text) => vi.waitFor(() => expect(alert()?.textContent).toContain(text));
+const waitForMessage = (text) =>
+  vi.waitFor(() => {
+    expect(messageIn(detailPane())).toBe(text);
+    expect(messageIn(chatList())).toBe(text);
+  });
 
 describe("the Playground's provider list", () => {
   describe.each([
@@ -61,8 +68,7 @@ describe("the Playground's provider list", () => {
   ])("after %s", (_, answer) => {
     it("says the load failed and doesn't ask to connect a provider", async () => {
       await openPlayground({ "/api/providers": answer });
-      await waitForAlert(LOAD_FAILED);
-      expect(host.textContent).not.toContain(NONE_CONNECTED);
+      await waitForMessage(LOAD_FAILED);
       expect(host.textContent).not.toContain(CONNECT_ONE);
     });
 
@@ -70,18 +76,43 @@ describe("the Playground's provider list", () => {
       localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify([SAVED_CHAT]));
       localStorage.setItem(STORAGE_KEYS.activeSessionId, SAVED_CHAT.id);
       await openPlayground({ "/api/providers": answer });
-      await waitForAlert(LOAD_FAILED);
-      expect(host.textContent).toContain("Draft the release notes");
-      expect(host.textContent).not.toContain(NONE_CONNECTED);
+      await waitForMessage(LOAD_FAILED);
+      expect(detailPane().textContent).toContain("Draft the release notes");
       expect(host.querySelector("[data-model-picker]").disabled).toBe(true);
     });
   });
 
   it("asks to connect a provider when the list is empty", async () => {
     await openPlayground({ "/api/providers": () => json({ connections: [] }) });
-    await waitForAlert(NONE_CONNECTED);
-    expect(host.textContent).toContain(CONNECT_ONE);
-    expect(host.textContent).not.toContain(LOAD_FAILED);
+    await waitForMessage(NONE_CONNECTED);
+    expect(detailPane().textContent).toContain(CONNECT_ONE);
+  });
+
+  it("doesn't ask to connect a provider when the connected ones have no models", async () => {
+    const connections = [{ id: "c1", provider: "openai-compatible-bare" }];
+    await openPlayground({
+      "/api/providers": () => json({ connections }),
+      "/api/providers/c1/models": () => json({ models: [] }),
+    });
+    await waitForMessage(NO_MODELS);
+    expect(host.textContent).not.toContain(CONNECT_ONE);
+  });
+
+  it("keeps a failed send's message out of the chat list", async () => {
+    localStorage.setItem(STORAGE_KEYS.draft, "Hello");
+    const connections = [{ id: "c1", provider: "openai-compatible-working" }];
+    await openPlayground({
+      "/api/providers": () => json({ connections }),
+      "/api/providers/c1/models": () => json({ models: [{ id: "demo", name: "Demo Model" }] }),
+      "/api/dashboard/chat/keys": () => json({ keys: [] }),
+      "/api/dashboard/chat/completions": () => json({ error: "Upstream is down" }, 502),
+    });
+    const sendButton = () =>
+      [...detailPane().querySelectorAll("button")].find((b) => b.textContent.includes("Send"));
+    await vi.waitFor(() => expect(sendButton()?.disabled).toBe(false));
+    await act(async () => sendButton().click());
+    await vi.waitFor(() => expect(messageIn(detailPane())).toBe("Upstream is down"));
+    expect(messageIn(chatList())).toBeUndefined();
   });
 
   it.each([
@@ -100,6 +131,6 @@ describe("the Playground's provider list", () => {
     await vi.waitFor(() =>
       expect(host.querySelector("[data-model-picker]")?.textContent).toContain("Demo Model"),
     );
-    expect(alert()).toBeNull();
+    expect(host.querySelector("[role=alert]")).toBeNull();
   });
 });

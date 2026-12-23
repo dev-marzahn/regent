@@ -46,11 +46,20 @@ async function fetchConnections(): Promise<Connection[]> {
   return connections;
 }
 
+type ProviderLoad = "loading" | "ready" | "failed" | "empty" | "modelless";
+
+const PROVIDER_MESSAGES: Partial<Record<ProviderLoad, string>> = {
+  failed: "Couldn't load your providers.",
+  empty: "No providers connected yet.",
+  modelless: "Providers connected but no models available.",
+};
+
 /** State and actions of the Basic Chat page (sessions live in localStorage). */
 export function useChat() {
   const [providerGroups, setProviderGroups] = useState<ProviderGroup[]>([]);
-  const [providerLoad, setProviderLoad] = useState<"loading" | "loaded" | "failed">("loading");
-  const [loadError, setLoadError] = useState("");
+  const [providerLoad, setProviderLoad] = useState<ProviderLoad>("loading");
+  const providerMessage = PROVIDER_MESSAGES[providerLoad];
+  const [sendError, setSendError] = useState("");
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     const saved = safeParse<unknown>(readStorage(STORAGE_KEYS.sessions) || null, []);
     return Array.isArray(saved)
@@ -105,10 +114,7 @@ export function useChat() {
         );
 
         if (connections.length === 0) {
-          if (!cancelled) {
-            setProviderLoad("loaded");
-            setLoadError("No providers connected yet.");
-          }
+          if (!cancelled) setProviderLoad("empty");
           return;
         }
 
@@ -160,16 +166,12 @@ export function useChat() {
           .sort((a, b) => a.providerName.localeCompare(b.providerName));
 
         if (!cancelled) {
-          setProviderLoad("loaded");
+          setProviderLoad(normalized.length === 0 ? "modelless" : "ready");
           setProviderGroups(normalized);
           initialize(normalized);
-          if (normalized.length === 0) setLoadError("Providers connected but no models available.");
         }
       } catch {
-        if (!cancelled) {
-          setProviderLoad("failed");
-          setLoadError("Couldn't load your providers.");
-        }
+        if (!cancelled) setProviderLoad("failed");
       }
     }
 
@@ -492,7 +494,7 @@ export function useChat() {
           content: m.content || `Error: ${errorText}`,
           status: "error",
         }));
-        setLoadError(errorText || "Failed to send message.");
+        setSendError(errorText || "Failed to send message.");
       }
     } finally {
       setIsSending(false);
@@ -507,8 +509,9 @@ export function useChat() {
     providerGroups: groups,
     keys,
     loadingData: providerLoad === "loading",
-    providersFailed: providerLoad === "failed",
-    loadError,
+    providerLoad,
+    providerMessage,
+    error: providerMessage ?? sendError,
     sessions: sessionItems,
     currentSession,
     activeSessionId,
