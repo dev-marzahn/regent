@@ -390,6 +390,16 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(stop).toBeLessThan(active);
   });
 
+  it("reads a menu path from the right, also between two untranslated words", async () => {
+    const page = await openInArabic(
+      "<p><b>Active</b> → <b>Applications</b> → <b>Tokens</b> → <b>Create a token</b></p>",
+    );
+    const steps = await page
+      .locator("b")
+      .evaluateAll((all) => all.map((step) => step.getBoundingClientRect().left));
+    expect(steps).toEqual(steps.toSorted((one, other) => other - one));
+  });
+
   it("moves untranslated text to the side its classes choose at each width", async () => {
     const page = await openInArabic(
       '<p id="end" class="md:text-end">Two words.</p>' +

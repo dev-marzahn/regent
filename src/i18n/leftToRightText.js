@@ -3,8 +3,12 @@ import { DEFAULT_LOCALE } from "./config";
 const MARK = "data-left-to-right-text";
 const RIGHT_TO_LEFT_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
 const LATIN_WORDS = /\p{Script=Latin}.*(\s|[.!?…:)]$)|\s.*\p{Script=Latin}/su;
-const FIRST_WORD = /[^\s·•|,;:–—]/u;
-const TRAILING_SEPARATORS = /[\s·•|–—]+$/u;
+const FIRST_WORD = /[^\s·•|,;:–—←\u200f]/u;
+const TRAILING_SEPARATORS = /[\s·•|–—←\u200f]+$/u;
+const LEFT_ARROW = "\u200f←";
+const STARTS_WITH_ARROW = /^\s*[→←]/u;
+const ENDS_WITH_ARROW = /[→←]\s*$/u;
+const RIGHT_ARROW_AT_AN_END = /(?<=^\s*)→|→(?=\s*$)/gu;
 const ISOLATE = { opening: "\u2066", closing: "\u2069" };
 const LEFT_TO_RIGHT_MARKS = { opening: "\u200e", closing: "\u200e" };
 
@@ -39,11 +43,40 @@ function textsAndBreaksIn(paragraph) {
   return nodes;
 }
 
+function textsJoinedByArrows(texts, wording) {
+  const paths = [];
+  let previous = "";
+  for (const text of texts) {
+    const words = wording.get(text);
+    if (!words.trim()) continue;
+    if (previous && (ENDS_WITH_ARROW.test(previous) || STARTS_WITH_ARROW.test(words)))
+      paths.at(-1).push(text);
+    else paths.push([text]);
+    previous = words;
+  }
+  return paths;
+}
+
+function turnArrowsOfTranslatedPaths(texts, wording, staysUntranslated) {
+  for (const path of textsJoinedByArrows(texts, wording)) {
+    if (!path.some((text) => RIGHT_TO_LEFT_LETTER.test(wording.get(text)))) continue;
+    for (const text of path)
+      if (!staysUntranslated(text))
+        wording.set(text, wording.get(text).replace(RIGHT_ARROW_AT_AN_END, LEFT_ARROW));
+  }
+}
+
 function leftToRightRuns(nodes, wording) {
   const runs = [[]];
   for (const node of nodes) {
-    if (!wording.has(node) || RIGHT_TO_LEFT_LETTER.test(wording.get(node))) runs.push([]);
-    else runs.at(-1).push(node);
+    const words = wording.get(node);
+    if (words === undefined || RIGHT_TO_LEFT_LETTER.test(words)) {
+      runs.push([]);
+      continue;
+    }
+    if (words.trimStart().startsWith(LEFT_ARROW)) runs.push([]);
+    runs.at(-1).push(node);
+    if (words.trimEnd().endsWith(LEFT_ARROW)) runs.push([]);
   }
   return runs;
 }
@@ -84,8 +117,10 @@ function arrange(paragraph, { translationOf, staysUntranslated }) {
   const sentence = [...wording.values()].join("");
   const followsThePage = getComputedStyle(paragraph).direction === "rtl";
   const mixed = RIGHT_TO_LEFT_LETTER.test(sentence);
-  if (followsThePage && mixed)
+  if (followsThePage && mixed) {
+    turnArrowsOfTranslatedPaths(texts, wording, staysUntranslated);
     for (const run of leftToRightRuns(nodes, wording)) keepInOrder(run, wording, staysUntranslated);
+  }
   return { paragraph, wording, leftToRight: followsThePage && !mixed && sentence.trim() !== "" };
 }
 

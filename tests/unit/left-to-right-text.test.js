@@ -19,7 +19,10 @@ const ENGLISH_PAGE =
   '<p id="startsInValue"><a>Active</a> · <i data-i18n-skip="">my key</i> is used<b>.</b></p>' +
   '<div id="tagged">Demo voice <p>Active</p></div>' +
   '<p id="ownLanguage" lang="fr">Demo voice</p>' +
-  '<p id="command">Run <code>npx regent start</code> first. <a>Retry</a></p>';
+  '<p id="command">Run <code>npx regent start</code> first. <a>Retry</a></p>' +
+  '<p id="menuPath">Open the menu → <b>Active</b> → <b>Reset the password</b>.</p>' +
+  '<p id="untranslatedPath"><a>Retry</a> <b>User Settings</b> → <b>Applications</b></p>' +
+  '<p id="tokens"><a>Active</a> · <b>1.2k</b> <i>→</i> <b>340</b></p>';
 
 const paragraph = (id) => document.getElementById(id);
 const text = (id) => paragraph(id).textContent;
@@ -91,6 +94,17 @@ it("adds nothing to a value or command that would be copied with it", () => {
 it("keeps the number and full stop of a sentence that starts or ends in a value", () => {
   expect(text("endsInValue")).toBe("نشط · \u200e8 accounts use my key");
   expect(text("startsInValue")).toBe("نشط · my key is used.\u200e");
+});
+
+it("turns every arrow of a menu path that has a translated word", () => {
+  expect(text("menuPath")).toBe(
+    "\u2066Open the menu\u2069 \u200f← نشط \u200f← \u2066Reset the password.\u2069",
+  );
+});
+
+it("keeps the arrows of an untranslated path and between values beside translated words", () => {
+  expect(text("untranslatedPath")).toBe("أعد المحاولة \u2066User Settings → Applications\u2069");
+  expect(text("tokens")).toBe("نشط · \u20661.2k → 340\u2069");
 });
 
 it("follows a text that changes after the page has loaded", async () => {
