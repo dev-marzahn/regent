@@ -7,14 +7,18 @@ import { Tag } from "./Tag";
 export type BuildKind = "canary" | "nightly" | "stable";
 type TaggedBuildKind = Exclude<BuildKind, "stable">;
 
-const BuildKindContext = createContext<BuildKind>("stable");
+export type BuildInfo = { version: string; buildKind: BuildKind };
 
-export function BuildKindProvider({ value, children }: { value: BuildKind; children: ReactNode }) {
-  return <BuildKindContext.Provider value={value}>{children}</BuildKindContext.Provider>;
+const BuildInfoContext = createContext<BuildInfo | null>(null);
+
+export function BuildInfoProvider({ value, children }: { value: BuildInfo; children: ReactNode }) {
+  return <BuildInfoContext.Provider value={value}>{children}</BuildInfoContext.Provider>;
 }
 
-export function useBuildKind(): BuildKind {
-  return useContext(BuildKindContext);
+function useBuildInfo(): BuildInfo {
+  const buildInfo = useContext(BuildInfoContext);
+  if (!buildInfo) throw new Error("useBuildInfo must be used inside <BuildInfoProvider>");
+  return buildInfo;
 }
 
 const BUILD_TAGS = {
@@ -22,7 +26,7 @@ const BUILD_TAGS = {
   nightly: { tone: "info", label: "Nightly" },
 } as const satisfies Record<TaggedBuildKind, { tone: string; label: string }>;
 
-export function hasBuildTag(kind: BuildKind | undefined): kind is TaggedBuildKind {
+export function hasBuildTag(kind: BuildKind): kind is TaggedBuildKind {
   return kind === "canary" || kind === "nightly";
 }
 
@@ -35,18 +39,9 @@ export function BuildTag({ kind, className }: { kind: TaggedBuildKind; className
   );
 }
 
-export function VersionWithTag({
-  version,
-  kind,
-  versionClassName,
-}: {
-  version: string;
-  kind?: BuildKind;
-  versionClassName?: string;
-}) {
-  const contextKind = useBuildKind();
-  const resolvedKind = kind ?? contextKind;
-  if (!hasBuildTag(resolvedKind)) {
+export function VersionWithTag({ versionClassName }: { versionClassName?: string }) {
+  const { version, buildKind } = useBuildInfo();
+  if (!hasBuildTag(buildKind)) {
     return versionClassName ? (
       <span className={versionClassName}>v{version}</span>
     ) : (
@@ -58,7 +53,7 @@ export function VersionWithTag({
       <span className={cn(versionClassName, "break-all")}>v{version.slice(0, -1)}</span>
       <span className="whitespace-nowrap">
         <span className={versionClassName}>{version.slice(-1)}</span>
-        <BuildTag kind={resolvedKind} className="ms-1.5 align-middle" />
+        <BuildTag kind={buildKind} className="ms-1.5 align-middle" />
       </span>
     </bdi>
   );

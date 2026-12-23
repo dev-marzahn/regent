@@ -1,6 +1,4 @@
-import pkg from "../../package.json" with { type: "json" };
-
-const APP_VERSION = pkg.version || "0.0.0";
+import { getAppVersion } from "../../src/lib/appVersion.js";
 
 export function getClineAccessToken(token) {
   if (typeof token !== "string") return "";
@@ -23,15 +21,16 @@ export function getClineAuthorizationHeader(token) {
 
 export function buildClineHeaders(token, extraHeaders = {}) {
   const authorization = getClineAuthorizationHeader(token);
+  const appVersion = getAppVersion();
   const headers = {
     "HTTP-Referer": "https://cline.bot",
     "X-Title": "Cline",
-    "User-Agent": `Regent/${APP_VERSION}`,
+    "User-Agent": `Regent/${appVersion}`,
     "X-PLATFORM": process.platform || "unknown",
     "X-PLATFORM-VERSION": process.version || "unknown",
     "X-CLIENT-TYPE": "regent",
-    "X-CLIENT-VERSION": APP_VERSION,
-    "X-CORE-VERSION": APP_VERSION,
+    "X-CLIENT-VERSION": appVersion,
+    "X-CORE-VERSION": appVersion,
     "X-IS-MULTIROOT": "false",
     ...extraHeaders,
   };

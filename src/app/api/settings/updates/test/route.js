@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/db/index.js";
-import { currentVersion } from "@/lib/updates/releases.js";
+import { getAppVersion } from "@/lib/appVersion.js";
 import { sendWebhook } from "@/lib/updates/webhook.js";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export async function POST() {
   const settings = await getSettings();
   if (!settings.updateWebhookUrl)
     return NextResponse.json({ error: "No deploy hook saved" }, { status: 400 });
-  const current = currentVersion();
+  const current = getAppVersion();
   const result = await sendWebhook(
     settings.updateWebhookUrl,
     {

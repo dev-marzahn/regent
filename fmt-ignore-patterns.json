@@ -82,6 +82,7 @@
   "!/src/lib/auth",
   "/src/lib/auth/*",
   "!/src/lib/auth/sameOrigin.js",
+  "!/src/lib/appVersion.js",
   "!/src/lib/buildVersion.js",
   "!/src/lib/liveEvents.js",
   "!/src/lib/connectionCredentials.js",

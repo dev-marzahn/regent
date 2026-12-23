@@ -621,7 +621,7 @@ export function About() {
         title="Elizabeth's Proxy"
         hint={
           <>
-            <VersionWithTag version={APP_CONFIG.version} />
+            <VersionWithTag />
             {base ? ` · based on 9router ${base.version}` : ""}
             {update && (
               <>

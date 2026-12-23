@@ -55,7 +55,7 @@ function requiredStepBackup(adapter, steps, opts) {
     throw new BackupRequired(msg);
   }
 }
-import { getAppVersion } from "./version.js";
+import { getAppVersion } from "../appVersion.js";
 import { stringifyJson } from "./helpers/jsonCol.js";
 import { backfillUsageKeyRefs, hasRawUsageKeys, needsUsageScrub, scrubUsageKeys } from "./helpers/usageKeyRef.js";
 

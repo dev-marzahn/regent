@@ -205,19 +205,27 @@ describe("release lines and metadata", () => {
     const { backupMeta, describeBackup } = await import("@/lib/db/pinnedBackups.js");
     const heal = backupMeta({ labels: "pre-usage-key-heal", schemaVersion: 6, appVersion: "102.0.0" });
     expect(heal).toMatchObject({ heal: true, restoresTo: expect.stringMatching(/^v102\.x .*after a downgrade/) });
-    expect(backupMeta({ labels: "pre-usage-key-scrub", schemaVersion: 6 }).heal).toBe(true);
-    expect(backupMeta({ labels: "pre-encrypt-credentials", schemaVersion: 6, heal: true }).heal).toBe(true);
+    expect(backupMeta({ labels: "pre-usage-key-scrub", schemaVersion: 6, appVersion: "102.0.0" }).heal).toBe(true);
+    expect(
+      backupMeta({ labels: "pre-encrypt-credentials", schemaVersion: 6, appVersion: "102.0.0", heal: true }).heal,
+    ).toBe(true);
     // A straight upgrade from a future schema 6 is not a downgrade.
-    const upgrade = backupMeta({ labels: "pre-encrypt-credentials", schemaVersion: 6 });
+    const upgrade = backupMeta({ labels: "pre-encrypt-credentials", schemaVersion: 6, appVersion: "102.0.0" });
     expect(upgrade).toMatchObject({ heal: false, restoresTo: "v102.x (e.g. v102.0.0)" });
     expect(describeBackup("/x/pre-usage-key-heal-schema6-1").heal).toBe(true);
   });
 
-  it("writes createdBy: null when the app version is unknown", async () => {
-    const { backupMeta } = await import("@/lib/db/pinnedBackups.js");
-    expect(backupMeta({ labels: "pre-usage-key-refs", schemaVersion: 4, appVersion: "0.0.0" }).createdBy).toBeNull();
-    expect(backupMeta({ labels: "pre-usage-key-refs", schemaVersion: 4 }).createdBy).toBeNull();
-    expect(backupMeta({ labels: "pre-usage-key-refs", schemaVersion: 4, appVersion: "102.0.0" }).createdBy).toBe("102.0.0");
+  it("records a released image's version over the one that last ran the database", async () => {
+    const older = await olderDb(5);
+    older.run("UPDATE _meta SET value = '102.11.0' WHERE key = 'appVersion'");
+    vi.stubEnv("REGENT_RELEASE_VERSION", "102.12.0");
+    try {
+      const db = await boot();
+      expect(db.get("SELECT value FROM _meta WHERE key = 'appVersion'").value).toBe("102.12.0");
+      expect(list(pinnedDir()).map((dir) => readMeta(dir).createdBy)).toEqual(["102.12.0"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("the heal's encrypt backup at boot is flagged heal in backup.json", async () => {

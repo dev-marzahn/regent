@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/db/index.js";
-import {
-  currentVersion,
-  findUpdate,
-  getReleases,
-  updateCheckEnabled,
-} from "@/lib/updates/releases.js";
+import { getAppVersion } from "@/lib/appVersion.js";
+import { findUpdate, getReleases, updateCheckEnabled } from "@/lib/updates/releases.js";
 import { CHANNELS } from "@/lib/updates/version.js";
 import { validateWebhookUrl, webhookHost } from "@/lib/updates/webhook.js";
 
@@ -25,7 +21,7 @@ function hookState(s) {
 
 /** Update notice + redeploy-hook state. The hook URL itself is never returned. */
 export async function GET() {
-  const current = currentVersion();
+  const current = getAppVersion();
   const enabled = updateCheckEnabled();
   const releases = enabled ? await getReleases() : null;
   const settings = await getSettings();

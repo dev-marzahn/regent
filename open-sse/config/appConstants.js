@@ -1,7 +1,7 @@
 import { platform, arch, hostname } from "os";
 import { PROVIDERS, PROVIDER_OAUTH } from "./providers.js";
 import { ANTIGRAVITY_IDE_USER_AGENT } from "../providers/shared.js";
-import { createRequire } from "module";
+import { getAppVersion } from "../../src/lib/appVersion.js";
 
 // Nous Portal requires attribution for some API-key models. Use a neutral
 // router identity rather than exposing a credential or claiming another client.
@@ -196,18 +196,6 @@ export const OAUTH_ENDPOINTS = {
   github:    { token: PROVIDER_OAUTH["github"]?.tokenUrl, auth: PROVIDER_OAUTH["github"]?.authorizeUrl, deviceCode: PROVIDER_OAUTH["github"]?.deviceCodeUrl },
 };
 
-let _appVersion;
-function getAppPackageVersion() {
-  if (_appVersion) return _appVersion;
-  try {
-    const require = createRequire(import.meta.url);
-    _appVersion = require("../../package.json").version || "0.0.0";
-  } catch {
-    _appVersion = process.env.npm_package_version || "0.0.0";
-  }
-  return _appVersion;
-}
-
 // Kimi Code OAuth / API headers (CLIProxyAPI internal/auth/kimi commonHeaders parity).
 // deviceId must stay stable per connection for the whole OAuth session.
 export function buildKimiHeaders(deviceId) {
@@ -231,7 +219,7 @@ export function buildKimiHeaders(deviceId) {
 
   return {
     "X-Msh-Platform": "regent",
-    "X-Msh-Version": getAppPackageVersion(),
+    "X-Msh-Version": getAppVersion(),
     "X-Msh-Device-Name": deviceName,
     "X-Msh-Device-Model": deviceModel,
     "X-Msh-Device-Id": resolvedId,
