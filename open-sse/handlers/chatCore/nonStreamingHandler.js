@@ -1,5 +1,7 @@
 import { FORMATS } from "../../translator/formats.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
+import { encodeDataUri } from "../../translator/concerns/image.js";
+import { embeddedImageMarkdown } from "../../translator/concerns/imageMarkdown.js";
 import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { toolNameForCallId } from "../../translator/concerns/toolCall.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
@@ -69,7 +71,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
         const inlineData = part.inlineData || part.inline_data;
         if (inlineData?.data) {
           const mimeType = inlineData.mimeType || inlineData.mime_type || "image/png";
-          textContent += `\n![image](data:${mimeType};base64,${inlineData.data})\n`;
+          textContent += embeddedImageMarkdown(encodeDataUri(mimeType, inlineData.data));
         }
       }
     }

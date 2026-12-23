@@ -1,3 +1,4 @@
+import { embeddedImageMarkdown } from "../../translator/concerns/imageMarkdown.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
 import { FORMATS } from "../../translator/formats.js";
 import { initState, translateResponse } from "../../translator/index.js";
@@ -24,7 +25,7 @@ function withImagesAsMarkdown(chunk) {
   const [choice] = chunk.choices;
   if (!choice.delta.images) return chunk;
   const content = choice.delta.images
-    .map(({ image_url: { url } }) => `\n![image](${url})\n`)
+    .map(({ image_url: { url } }) => embeddedImageMarkdown(url))
     .join("");
   return { ...chunk, choices: [{ ...choice, delta: { content } }] };
 }

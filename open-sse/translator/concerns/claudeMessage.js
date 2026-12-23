@@ -1,5 +1,6 @@
 import { FORMATS } from "../formats.js";
 import { fromOpenAIFinish } from "./finishReason.js";
+import { imagesMarkdown } from "./imageMarkdown.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 import { CLAUDE_BLOCK, MODEL_FALLBACK, RESPONSES_ITEM, ROLE } from "../schema/index.js";
 
@@ -30,8 +31,8 @@ export function openAICompletionToClaudeMessage(responseBody) {
       ...(message.reasoning_signature ? { signature: message.reasoning_signature } : {}),
     });
   }
-  if (typeof message.content === "string" && message.content.length > 0) {
-    content.push({ type: CLAUDE_BLOCK.TEXT, text: message.content });
+  for (const text of [message.content, message.refusal, imagesMarkdown(message.images)]) {
+    if (typeof text === "string" && text) content.push({ type: CLAUDE_BLOCK.TEXT, text });
   }
   for (const toolCall of message.tool_calls || []) {
     const fn = toolCall.function || {};
