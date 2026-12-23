@@ -143,7 +143,7 @@ From `md`, `StandingPanel` stands at the end edge below the top bar, whose heigh
 
 ### Menus
 
-- **`Popover`**: pass `open`, `onClose` and `anchorRef`, a ref to the button that toggles it. It names the menu after that button and sets the button's `aria-haspopup` and `aria-expanded`. `side` is `bottom-end` (the default), `bottom-start` or `right`; a bottom menu opens above when it fits better there. Set a width with `className`. Screen readers hear a menu, so put forms in a `Dialog`.
+- **`Popover`**: pass `open`, `onClose` and `anchorRef`, a ref to the button that toggles it. It names the menu after that button and sets the button's `aria-haspopup` and `aria-expanded`. `side` is `bottom-end` (the default), `bottom-start` or `end`; a bottom menu opens above when it fits better there. Set a width with `className`. Screen readers hear a menu, so put forms in a `Dialog`.
 - **`MenuItem`**: `icon`, the label as `children`, and `onClick` or `href` (with `external` for a new tab). `detail` adds a line below, `danger` colours the item as destructive, and `disabled` blocks it but leaves it in the arrow-key order. Pass `checked` as `true` or `false` for an item that can be ticked.
 - **Keys:** `Popover` adds these to the trigger and the menu. ↓ on the trigger opens the menu on its first item and ↑ on its last, by clicking the trigger, so open the menu in its `onClick`. Keep `Popover` mounted and switch `open`: while it is unmounted, the arrows do nothing. Tab closes the menu and moves on from the trigger, inside the dialog if the menu was opened from one.
 - **Closing:** picking an item doesn't close the menu. Close it in the item's `onClick`, before you open a dialog from there.
@@ -164,7 +164,7 @@ An overlay is a modal, a menu or a standing panel. For a standing panel, use [`S
 3. Handle presses outside and the page's keys:
    - **Modal:** set `aria-modal="true"` on the surface, which stops the page scrolling and pauses the workbench keys. Draw a scrim behind the surface with an `onClick` that closes the overlay unless it is locked, and make the `onClose` you pass to `useOverlay` respect the lock too. In `Dialog.tsx`, `ModalSurface` checks the lock for both and `OverlaySurface` draws the scrim.
    - **Menu:** call `usePressOutside(surfaceRef, onClose, triggerRef)`. The press also acts on what it hits, unless the menu was opened over a modal. Give the surface an `onKeyDown` that calls `e.stopPropagation()`, as `Popover` does. Otherwise the [workbench keys](#workbench-list--detail) also act behind it: j, k and the arrow keys move the selection, `/` focuses the search and Enter calls `onEnter` for the selected row.
-4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`. To size the surface, use the variables it sets on it: `--anchor-width`, the control's width, and, with a `bottom-*` placement, `--anchor-room`, the height free on the surface's side of the control.
+4. To place it beside a control, call `useAnchoredPlacement(surfaceRef, anchorRef, placement)`. `placement` is `bottom-start`, `bottom-end`, `bottom-center`, `end` or `end-center`. To size the surface, use the variables it sets on it: `--anchor-width`, the control's width, and, with a `bottom-*` placement, `--anchor-room`, the height free on the surface's side of the control.
 5. Call `useClosingMotion(rootRef, identity)`, with a string or the trigger's ref as `identity`. It keeps the closed overlay on the page, inert, until its motion ends. Put `data-overlay-part` on each element that moves.
 6. Animate `opacity`, `scale`, `translate` or `transform` with `--motion-*` tokens, in a stylesheet that `globals.css` imports after `overlay.css`. Put the opening animation under `prefers-reduced-motion: no-preference` and the closing one under `[data-closing]`. Without a closing animation, the parts fade out.
 7. Export it from `src/ui/index.ts` and add its [smoke state](../REVIEW.md#4-tests-and-ci).
@@ -182,6 +182,18 @@ Then list `pending` (checking, or work in flight), `ok` (working), `ready` (work
 - **`RunningLine`** draws the `pending` dot with a `verb` in the accent colour and the rest of the sentence as `children`.
 
 See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
+
+## Right-to-left languages
+
+In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is mirrored: start is the right side and end the left.
+
+- **Sides:** write start and end instead of left and right: `ms-`, `pe-`, `start-`, `text-end`, `border-s` or `rounded-e`, and `insetInlineStart` or `paddingInlineEnd` in inline styles. Use `ltr:` and `rtl:` only where no such class exists.
+- **Icons:** `Icon` mirrors the arrows and chevrons listed in `ALONG_READING_DIRECTION` (`Icon.tsx`). Other icons, and a `material-symbols-outlined` span without `Icon`, stay as they are.
+- **Arrows in text:** a typed `→` doesn't mirror. In the `ar`, `he`, `fa` and `ur` files in `public/i18n/literals/`, write `←` in a translated text where the arrow points onward. A chain with any translated word has `←` throughout; one of only values or untranslated words keeps `→`. A label that names the parts of a left-to-right value, such as `In → out` above `1.2k → 340`, also keeps `→`, even when its words are translated.
+- **Code:** `code`, `pre`, `kbd`, `font-mono` and `text-code` read from left to right by themselves. Put `font-mono` on the text, not on a row with buttons, or the row doesn't mirror. Give a multi-line field for code, keys or URLs `mono` or `dir="ltr"`.
+- **Values outside mono text:** wrap a model name, key, URL or number with its sign or unit in `<bdi dir="ltr">`. On an element with `dir="ltr"` or a mono class, `ms-` and `start-` count from the left, so put them on its parent.
+- **Text people or models write:** `running-text` gives each paragraph the direction of its own language.
+- **Direction in code:** to compute a position or read ← and →, call `isRightToLeft(element)` from `@/ui/direction`. To render by direction on a dashboard page, use `useRightToLeft()` from `src/app/(dashboard)/dashboard/useRightToLeft.ts`, which follows a language change. Don't derive a side from the locale.
 
 ## App frame (`src/ui/frame/`)
 
