@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
 
-const { buildPickerSections, filterModelGroups, moveActive, optionKeys, pushRecent } =
+const { buildPickerSections, filterModelGroups, moveActive, pushRecent } =
   await import("@/ui/modelPickerLogic");
 const { ModelPicker } = await import("@/ui/ModelPicker");
 const {
@@ -74,6 +74,16 @@ describe("filterModelGroups", () => {
     expect(filterModelGroups(GROUPS, "anthropic")[0].models).toHaveLength(2);
     expect(filterModelGroups(GROUPS, "nothing-like-this")).toEqual([]);
   });
+
+  it("does not match a provider's internal id", () => {
+    const custom = {
+      providerId: "openai-compatible-7f3a",
+      providerName: "Team gateway",
+      models: [{ id: "team/large", name: "Large" }],
+    };
+    expect(filterModelGroups([custom], "gateway")).toHaveLength(1);
+    expect(filterModelGroups([custom], "compatible-7f3a")).toEqual([]);
+  });
 });
 
 describe("buildPickerSections", () => {
@@ -112,7 +122,9 @@ describe("buildPickerSections", () => {
   });
 
   it("gives each option a unique key even when a model is listed twice", () => {
-    const keys = optionKeys(buildPickerSections(GROUPS, "", ["claude/opus"]));
+    const keys = buildPickerSections(GROUPS, "", ["claude/opus"]).flatMap((section) =>
+      section.models.map((option) => option.key),
+    );
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys[0]).toBe("__recent::claude/opus");
   });
@@ -142,7 +154,6 @@ describe("Playground helpers", () => {
       {
         providerId: "p",
         providerName: "P",
-        providerType: "p",
         connections: [],
         models: [{ id: "p/m", requestModel: "p/m", name: "M", providerId: "p", providerName: "P" }],
       },
@@ -295,16 +306,16 @@ describe("<ModelPicker>", () => {
     const headers = [...document.querySelectorAll("[role=group]")].map(
       (g) => g.firstElementChild.textContent,
     );
-    expect(headers).toEqual(["historyRecent1", "Anthropic2", "OpenAI2"]);
+    expect(headers).toEqual(["historyRecent 1", "Anthropic 2", "OpenAI 2"]);
     // starts on the current model
     expect(document.querySelector('[role=option][aria-selected="true"]').textContent).toContain(
       "Claude Haiku",
     );
 
     type("gpt");
-    expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
-      "GPT-5",
-      "GPT-5 mini",
+    expect([...document.querySelectorAll("[role=option]")].map((o) => o.dataset.value)).toEqual([
+      "openai::openai/gpt-5",
+      "openai::openai/gpt-5-mini",
     ]);
     key("ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe(
@@ -313,6 +324,71 @@ describe("<ModelPicker>", () => {
     key("Enter");
     expect(onChange).toHaveBeenCalledWith("openai/gpt-5-mini");
     expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("highlights the current model in Recent, then the first match, and returns when the search empties", () => {
+    render({ value: "openai/gpt-5", onChange: vi.fn(), recent: ["openai/gpt-5"] });
+    void act(() => host.querySelector("[data-model-picker]").click());
+    const highlighted = () =>
+      document.getElementById(input().getAttribute("aria-activedescendant")).dataset.value;
+
+    expect(highlighted()).toBe("__recent::openai/gpt-5");
+    key("End");
+    expect(highlighted()).toBe("openai::openai/gpt-5-mini");
+    type("claude");
+    expect(highlighted()).toBe("anthropic::claude/opus");
+    key("ArrowDown");
+    type("claude/");
+    expect(highlighted()).toBe("anthropic::claude/opus");
+    type("");
+    expect(highlighted()).toBe("__recent::openai/gpt-5");
+  });
+
+  it("highlights the row the pointer moves onto, and Enter picks it", () => {
+    const onChange = vi.fn();
+    render({ value: "claude/opus", onChange });
+    void act(() => host.querySelector("[data-model-picker]").click());
+    const [current, , hovered] = document.querySelectorAll("[role=option]");
+    const movePointer = (clientX, clientY) =>
+      void act(() =>
+        hovered.firstElementChild.dispatchEvent(
+          new PointerEvent("pointermove", { clientX, clientY, bubbles: true }),
+        ),
+      );
+
+    movePointer(10, 10);
+    expect(input().getAttribute("aria-activedescendant")).toBe(current.id);
+    movePointer(10, 14);
+    expect(input().getAttribute("aria-activedescendant")).toBe(hovered.id);
+    key("Enter");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("openai/gpt-5");
+  });
+
+  it.each([
+    [
+      "Cancel",
+      () => [...document.querySelectorAll("[role=dialog] button")].at(-1).click(),
+    ],
+    [
+      "Escape",
+      () => input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    ],
+  ])("keeps the choice when %s closes it on another row", (_name, dismiss) => {
+    const onChange = vi.fn();
+    render({ value: "claude/haiku", onChange });
+    void act(() => host.querySelector("[data-model-picker]").click());
+    key("ArrowDown");
+    void act(() => dismiss());
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("says when there are no models", () => {
+    render({ groups: [], value: null, onChange: vi.fn() });
+    void act(() => host.querySelector("[data-model-picker]").click());
+    expect(document.querySelector("[role=dialog] [role=status]").textContent).toBe(
+      "No models available.",
+    );
   });
 
   it("focuses the search with a fine pointer but not on touch", () => {
@@ -348,7 +424,9 @@ describe("<ModelPicker>", () => {
     expect(host.querySelector("[data-model-picker]").textContent).toContain("Select model");
     void act(() => host.querySelector("[data-model-picker]").click());
     type("zzz");
-    expect(document.querySelector("[role=dialog]").textContent).toContain("No models match.");
+    expect(document.querySelector("[role=dialog] [role=status]").textContent).toBe(
+      "Nothing matches “zzz”.",
+    );
     key("Enter");
     expect(onChange).not.toHaveBeenCalled();
     type("");

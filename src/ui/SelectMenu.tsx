@@ -5,11 +5,16 @@ import {
   useId,
   useRef,
   type AriaAttributes,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { cn } from "./cn";
+import {
+  highlightLook,
+  useHighlightInView,
+  usePointerMoved,
+  type Highlight,
+} from "./listboxHighlight";
 import { ListboxOption } from "./OptionRow";
 import { MenuLabel, menuSurfaceClass } from "./Popover";
 import { inGroups, type SelectOption } from "./selectOptions";
@@ -17,21 +22,10 @@ import { useAnchoredPlacement } from "./useAnchoredPlacement";
 import { useClosingMotion } from "./useClosingMotion";
 import { useOverlay, usePressOutside } from "./useOverlay";
 
-export type Highlight = { value?: string; by: "key" | "press" | "pointer" };
-
 export const optionId = (menuId: string, options: SelectOption[], value?: string) => {
   const index = options.findIndex((option) => option.value === value);
   return index < 0 ? undefined : `${menuId}-${index}`;
 };
-
-function usePointerMoved() {
-  const last = useRef<string>(null);
-  return ({ clientX, clientY }: PointerEvent) => {
-    const before = last.current;
-    last.current = `${clientX},${clientY}`;
-    return before !== null && before !== last.current;
-  };
-}
 
 export function SelectMenu({
   id,
@@ -62,12 +56,7 @@ export function SelectMenu({
   useOverlay(menuRef, onClose, triggerRef, "closes and moves on");
   usePressOutside(menuRef, onClose, triggerRef);
   useEffect(() => triggerRef.current?.focus({ preventScroll: true }), [triggerRef]);
-  useEffect(() => {
-    if (highlight.by === "pointer") return;
-    menuRef.current
-      ?.querySelector(":is([data-focus], [data-hover])")
-      ?.scrollIntoView({ block: "nearest" });
-  }, [highlight]);
+  useHighlightInView(menuRef, highlight);
 
   return (
     <div
@@ -87,13 +76,12 @@ export function SelectMenu({
         <OptionGroup key={group.options[0].value} label={group.label}>
           {group.options.map(({ value, content, disabled }) => {
             const highlighted = value === highlight.value;
-            const look = highlight.by === "key" ? "focus" : "hover";
             return (
               <ListboxOption
                 key={value}
                 id={optionId(id, options, value)}
                 checked={value === chosen}
-                highlight={highlighted ? look : undefined}
+                highlight={highlighted ? highlightLook(highlight) : undefined}
                 aria-disabled={disabled || undefined}
                 data-value={value}
                 onPointerMove={(event) => {
