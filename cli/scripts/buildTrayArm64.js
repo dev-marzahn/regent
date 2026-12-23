@@ -2,13 +2,6 @@
 
 // Rebuilds tray_darwin_arm64, the native Apple Silicon menubar binary that
 // hooks/trayRuntime.js overlays on top of systray2's x86_64-only build.
-//
-// Must run on macOS: getlantern/systray is cgo against AppKit, so the arm64
-// slice needs a real macOS SDK. Requires Go on PATH (`mise use -g go@latest`).
-//
-// Output is NOT reproducible across Go versions even with -s -w, so after a
-// rebuild you must re-upload the asset and update ARM64_TRAY_SHA256 in
-// hooks/trayRuntime.js — this script prints both and fails if they diverge.
 
 const { execFileSync, spawnSync } = require("child_process");
 const crypto = require("crypto");
@@ -19,6 +12,7 @@ const path = require("path");
 const UPSTREAM_REPO = "https://github.com/felixhao28/systray-portable.git";
 // master as of 2021-09-15, the commit systray2@2.1.4's own binary was built from.
 const UPSTREAM_COMMIT = "6eddc917bf39fcc0d95b57a0741d0c065fbd1e23";
+const PINNED_BUILD = { go: "1.27.1", macos: "15" };
 
 const outDir = path.join(__dirname, "..", ".tray-build");
 const outFile = path.join(outDir, "tray_darwin_arm64");
@@ -38,7 +32,7 @@ if (process.platform !== "darwin") fail("must be run on macOS (cgo needs the App
 
 const go = spawnSync("go", ["version"], { encoding: "utf8" });
 if (go.status !== 0) {
-  fail("Go toolchain not found on PATH. Install it with: mise use -g go@latest");
+  fail(`Go toolchain not found on PATH. Install the pinned build's version with: mise use -g go@${PINNED_BUILD.go}`);
 }
 console.log(`Go: ${go.stdout.trim()}`);
 
@@ -97,12 +91,15 @@ console.log(`   sha256:   ${sha256}`);
 const pinMatch = fs.readFileSync(trayRuntimePath, "utf8").match(/ARM64_TRAY_SHA256\s*=\s*"([0-9a-f]{64})"/);
 if (!pinMatch) fail(`could not find ARM64_TRAY_SHA256 in ${trayRuntimePath}`);
 const pinned = pinMatch[1];
-if (pinned === sha256) {
-  console.log(`\n   Matches ARM64_TRAY_SHA256 in hooks/trayRuntime.js — no code change needed.`);
-} else {
-  console.log(`\n⚠️  Differs from ARM64_TRAY_SHA256 in hooks/trayRuntime.js (${pinned}).`);
-  console.log(`   Re-upload the release asset, then update that constant to the sha256 above.`);
+if (pinned !== sha256) {
+  fail(`The sha256 above differs from ARM64_TRAY_SHA256 in hooks/trayRuntime.js (${pinned}).
+   The pinned build used Go ${PINNED_BUILD.go} on macOS ${PINNED_BUILD.macos}. Another version of either changes the sha256.
+   To release this build, land one change that sets ARM64_TRAY_SHA256 to the sha256 above and
+   updates the Go and macOS versions in PINNED_BUILD (scripts/buildTrayArm64.js) and
+   comment_tray_arm64 (package.json) to the ones you built with.
+   Then run this script again for the upload command.`);
 }
 
+console.log(`\n   Matches ARM64_TRAY_SHA256 in hooks/trayRuntime.js.`);
 console.log(`\nNext: upload to the pinned release tag, keeping the asset name stable:`);
 console.log(`   gh release upload tray-binaries "${outFile}" --clobber`);

@@ -215,16 +215,17 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: nightly-notes-${{ github.run_attempt }}
+          name: nightly-notes
           path: ${{ runner.temp }}/nightly.md
           if-no-files-found: error
+          overwrite: true
 
   publish:
     needs: image
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@106.1.1
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@106.1.2
     with:
       channel: nightly
-      assets-artifact: nightly-notes-${{ github.run_attempt }}
+      assets-artifact: nightly-notes
       extra-notes: nightly.md

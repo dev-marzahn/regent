@@ -23,15 +23,6 @@ const SYSTRAY_PKG = "systray2";
 const SYSTRAY_VERSION = "2.1.4";
 const LEGACY_SYSTRAY_PKG = "systray";
 
-// Pinned `tray-binaries` release rather than `latest`, so the URL is stable and
-// the artifact can only change by a deliberate re-upload. The workflow's publish
-// step re-derives this repo from the literal below and refuses to upload
-// anywhere else, so the integrity gate can't drift from what clients fetch.
-//
-// The asset is built by .github/workflows/tray-binaries.yml on a macos-15 runner.
-// cgo compiles AppKit against the runner's SDK, so this value tracks that image:
-// when GitHub updates it the sha changes, the workflow refuses to publish, and
-// this constant must be bumped in the same change as the re-upload.
 const ARM64_TRAY_URL = "https://github.com/dev-marzahn/regent/releases/download/tray-binaries/tray_darwin_arm64";
 const ARM64_TRAY_SHA256 = "487e3c365aaa1eb6ad295bf3989711e975b52cee07505bf641c8559954881c81";
 const ARM64_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000;

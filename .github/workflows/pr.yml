@@ -90,7 +90,7 @@ jobs:
           key: next-pr-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('src/**', 'open-sse/**', 'next.config.mjs') }}
 
       - name: Test (fast tier)
-        uses: dev-marzahn/conventions/.github/flaky-tests@106.1.1
+        uses: dev-marzahn/conventions/.github/flaky-tests@106.1.2
         with:
           run: bun run test:fast --coverage --coverage.reportOnFailure --reporter=default --reporter="$FLAKY_TESTS_REPORTER"
           unread-files: |
