@@ -15,7 +15,7 @@ review_secret=$(openssl rand -hex 32) &&
 HOME="$review_dir" XDG_CONFIG_HOME="$review_dir/.config" USERPROFILE="$review_dir" APPDATA="$review_dir/AppData" \
 DATA_DIR="$review_dir/data" JWT_SECRET="$review_secret" INITIAL_PASSWORD="${INITIAL_PASSWORD:?Set a throwaway password}" \
 PORT=20137 BASE_URL=http://localhost:20137 NEXT_PUBLIC_BASE_URL=http://localhost:20137 \
-bunx next dev --webpack --hostname localhost --port 20137
+bunx next dev --webpack --hostname 127.0.0.1 --port 20137
 ```
 Log in with the throwaway password. Seed demo data through the dashboard or API. Stop the server when done.
 
