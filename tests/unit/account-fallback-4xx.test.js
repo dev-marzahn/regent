@@ -44,6 +44,13 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     });
   });
 
+  it.each([
+    "API key not valid. Please pass a valid API key.",
+    "API key expired. Please renew the API key.",
+  ])("tries the next Gemini account when Google answers a bad key with a 400: %s", (message) => {
+    expect(checkFallbackError(400, message, 0, "gemini").shouldFallback).toBe(true);
+  });
+
   it("does not fall back for an ordinary bad request", () => {
     expect(checkFallbackError(400, "Bad request")).toEqual({
       shouldFallback: false, cooldownMs: 0, requestScoped: true,

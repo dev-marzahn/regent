@@ -2,9 +2,10 @@ import {
   extractApiKey, isValidApiKey,
   getProviderCredentials, markAccountUnavailable, clearAccountError,
 } from "../services/auth.js";
+import { hasValidCliToken } from "@/lib/auth/cliToken";
 import { getSettings } from "@/lib/localDb";
 import { getModelInfo, getComboModels } from "../services/model.js";
-import { getAddedModelIds } from "../services/addedModels.js";
+import { MODEL_TEST_HEADER, getAddedModelIds } from "../services/addedModels.js";
 import { getKeyAccessContext, enforceKeyAccess } from "../services/keyAccess.js";
 import { handleTtsCore } from "open-sse/handlers/ttsCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -65,7 +66,8 @@ export async function handleTts(request) {
       body,
       signal: request?.signal,
       models: comboModels,
-      handleSingleModel: (b, m) => handleSingleModelTts(b, m, responseFormat, language, style),
+      handleSingleModel: (b, m) =>
+        handleSingleModelTts(b, m, { responseFormat, language, style, addedModelIdsOf: getAddedSpeechModelIds }),
       log,
       comboName: modelStr,
       comboStrategy,
@@ -73,17 +75,21 @@ export async function handleTts(request) {
     });
   }
 
-  return handleSingleModelTts(body, modelStr, responseFormat, language, style);
+  const isModelTest = request.headers.has(MODEL_TEST_HEADER) && (await hasValidCliToken(request));
+  const addedModelIdsOf = isModelTest ? (_provider, model) => [model] : getAddedSpeechModelIds;
+  return handleSingleModelTts(body, modelStr, { responseFormat, language, style, addedModelIdsOf });
 }
 
-async function handleSingleModelTts(body, modelStr, responseFormat, language, style) {
+const getAddedSpeechModelIds = (provider) => getAddedModelIds(provider, "tts");
+
+async function handleSingleModelTts(body, modelStr, { responseFormat, language, style, addedModelIdsOf }) {
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
   const { provider, model } = modelInfo;
   log.info("ROUTING", `Provider: ${provider}, Voice: ${model}`);
 
-  const addedModelIds = await getAddedModelIds(provider, "tts");
+  const addedModelIds = await addedModelIdsOf(provider, model);
   const speak = ({ credentials, options } = {}) =>
     handleTtsCore({ provider, model, input: body.input, credentials, responseFormat, language, style, options, addedModelIds });
 

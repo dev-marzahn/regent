@@ -25,7 +25,7 @@ const SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
 const INPUT = "Testing speech.";
 const FISH = "fish-audio/drama-3";
 const ELEVEN = "elevenlabs/eleven-v4-turbo";
-const AUDIO = new Uint8Array(256).fill(42);
+const AUDIO = new Uint8Array(256).fill(7);
 const upstream = vi.fn();
 
 function speech(model, fields = {}) {

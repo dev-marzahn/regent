@@ -3,6 +3,8 @@ import { PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
 import { getProviderAlias } from "@/shared/constants/providers";
 import * as log from "../utils/logger.js";
 
+export const MODEL_TEST_HEADER = "x-regent-model-test";
+
 export async function getAddedModelIds(provider, kind) {
   try {
     const [customModels, connections] = await Promise.all([

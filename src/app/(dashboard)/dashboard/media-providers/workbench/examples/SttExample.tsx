@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Input, Switch, Select, useFieldName } from "@/ui";
 import { getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
+import { useAddedModels } from "./addedModels";
 import {
   EndpointRow,
   ErrorNote,
@@ -24,7 +25,6 @@ type Model = {
   params?: string[];
   /** Formats the model can return; omitted = every OpenAI transcription format. */
   responseFormats?: string[];
-  providerAlias?: string;
 };
 const ALL_FORMATS = ["json", "text", "srt", "verbose_json", "vtt"];
 
@@ -45,8 +45,7 @@ export function SttExample({ providerId }: { providerId: string }) {
   const builtin = (getModelsByProviderId(providerId) as Model[]).filter(
     (m) => getModelKind(m) === "stt",
   );
-  const [customModels, setCustomModels] = useState<Model[]>([]);
-  const models = [...builtin, ...customModels];
+  const models: Model[] = [...builtin, ...useAddedModels(providerId, "stt")];
   const env = useExampleEnv();
 
   const [model, setModel] = useState(builtin[0]?.id ?? "");
@@ -67,28 +66,6 @@ export function SttExample({ providerId }: { providerId: string }) {
   const [latency, setLatency] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
-
-  // User-added STT models for this provider; refresh when models change elsewhere.
-  useEffect(() => {
-    const load = () =>
-      fetch("/api/models/custom", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { models: [] }))
-        .then((d: { models?: Model[] }) =>
-          setCustomModels(
-            (d.models || []).filter((m) => getModelKind(m) === "stt" && m.providerAlias === alias),
-          ),
-        )
-        .catch(() => {
-          /* built-in models still work */
-        });
-    void load();
-    window.addEventListener("focus", load);
-    window.addEventListener("customModelChanged", load);
-    return () => {
-      window.removeEventListener("focus", load);
-      window.removeEventListener("customModelChanged", load);
-    };
-  }, [alias]);
 
   const modelFull = model.trim() ? `${alias}/${model.trim()}` : "";
   // diarize and num_speakers are mutually exclusive upstream — only one goes out.

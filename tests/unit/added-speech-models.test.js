@@ -85,7 +85,7 @@ const MODEL_AND_VOICE_PROVIDERS = {
   },
   gemini: {
     sent: ({ url, body }) => [
-      url.pathname.match(/\/models\/(.+):generateContent$/)[1],
+      decodeURIComponent(url.pathname.match(/\/models\/([^/]+):generateContent$/)[1]),
       body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
     ],
     defaultVoice: "Kore",
@@ -153,7 +153,7 @@ const AUDIO_IN_EVERY_SHAPE = JSON.stringify({
   data: { audio: "00ff" },
   candidates: [{ content: { parts: [{ inlineData: { data: "aGk=" } }] } }],
   choices: [{ message: { audio: { data: "aGk=" } } }],
-  padding: "x".repeat(2048),
+  notReadableAsText: "\u007f".repeat(2048),
 });
 
 const TOKEN_PAGES = {

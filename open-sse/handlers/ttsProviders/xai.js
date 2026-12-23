@@ -3,7 +3,7 @@ import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { createErrorResult } from "../../utils/error.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
-import { parseModelVoice } from "./_base.js";
+import { holdsAudio, parseModelVoice } from "./_base.js";
 
 const { baseUrl, defaultModel, defaultVoice, models } = PROVIDER_MEDIA.xai.ttsConfig;
 const AUDIO_TYPES = new Map([
@@ -74,6 +74,11 @@ export default {
     if (!upstream.ok) {
       await upstream.body?.cancel();
       return createErrorResult(upstream.status, upstreamFailureMessage(upstream.status));
+    }
+
+    if (with_timestamps !== true && !(await holdsAudio(upstream))) {
+      await upstream.body?.cancel();
+      return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Grok speech returned no audio");
     }
 
     if (asJson) {
