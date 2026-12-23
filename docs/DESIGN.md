@@ -285,13 +285,14 @@ The key holder's page (`/customer`) is the reference:
 
 ## Lint rules
 
-Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `src/ui` and `src/app`, except declaration files, `src/app/globals.css` and `src/app/elizabeth.css`; the last two rules name their own files. Keep counts at or below each file's allowance per rule in `scripts/ci/design-lint-baseline.txt`.
+Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `src/ui` and `src/app`, except declaration files, `src/app/globals.css` and `src/app/elizabeth.css`; the last three rules name their own files. Keep counts at or below each file's allowance per rule in `scripts/ci/design-lint-baseline.txt`.
 
 - **No raw controls outside `src/ui`.** Pages use `Button` / `IconButton` / `Input` / `Select` / `Switch` etc., not `<button>`, `<input>`, `<select>`, `<textarea>`.
 - **No raw colors.** Use semantic tokens instead of color literals or Tailwind palette classes.
 - **No raw font sizes.** Use [type slots](#type-slots) or a bare token such as `var(--type-body-large-touch-size)` for CSS and inline styles. Avoid arbitrary Tailwind sizes, literal fallbacks, `calc()` and `clamp()`.
 - **No raw durations or delays.** Use `--motion-*` tokens for transitions and animations. The check covers Tailwind, CSS, inline styles and recognized motion timers and props.
 - **No font smoothing.** Don't use `antialiased`, `subpixel-antialiased` or the `font-smooth` and `font-smoothing` properties, prefixed or not. The check covers all JS, TS and CSS under `src` except declaration files.
+- **No fixed sides.** Use [start and end](#right-to-left-languages) for margins, padding, positions, borders, corners and text alignment; the message names the replacement. A shorthand with unequal sides, such as `margin: 0 4px 0 8px`, counts too. An uneven `border-radius` shorthand isn't checked, so write its corners as start and end yourself. Centring (`left-1/2` with `-translate-x-1/2` on the same element), `ltr:` and `rtl:` classes and safe-area padding pass. The check covers classes, inline styles and CSS rules under `src/ui` and `src/app`, `.js` pages included, except `src/app/api`, declaration files, `globals.css` and `elizabeth.css`.
 - **No hand-made copies of shared components.** The check covers JS, TS and CSS under `src/app`, except `src/app/api`, declaration files, `globals.css` and `elizabeth.css`. Each element or CSS rule with one of these signs counts once:
 
   | Sign | Use instead |
