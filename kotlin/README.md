@@ -4,7 +4,7 @@ Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Reg
 
 The library does two steps of a Claude Code request, one sent to Claude with a subscription token:
 
-- **Tool names.** On a translated request to the `claude` provider, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In the reply, whole or streamed, the library gives the client its own names back.
+- **Tool names.** On a translated request to the `claude` provider, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
 - **Signature.** The library puts Claude Code's [billing header](#signature) first in the system prompt.
 
 The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
