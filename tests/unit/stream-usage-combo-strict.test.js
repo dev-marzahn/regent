@@ -1,7 +1,8 @@
 // A combo whose first model sits behind a strict upstream (rejects
 // stream_options) must answer from that model, not fall through to the next
 // one with the 422. Real handleChat + real handleChatCore; upstream is mocked.
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 
@@ -44,6 +45,8 @@ vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
 }));
 
 const { handleChat } = await import("../../src/sse/handlers/chat.js");
+
+afterAll(settleRequestBackgroundWork);
 
 describe("combo with a strict first upstream", () => {
   it("streams from the first model instead of falling back on the 422", async () => {

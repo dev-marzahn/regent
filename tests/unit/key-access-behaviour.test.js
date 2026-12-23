@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterAll, describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import * as fc from "fast-check";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const fx = vi.hoisted(() => ({
   combos: [{ id: "c1", name: "Main", models: ["openai/model-a", "openai/model-b"] }],
@@ -78,6 +79,8 @@ const post = (path, body, k, extra = {}) =>
     headers: { "Content-Type": "application/json", ...auth(k), ...extra },
     body: JSON.stringify(body),
   });
+
+afterAll(settleRequestBackgroundWork);
 
 beforeEach(() => {
   vi.clearAllMocks();

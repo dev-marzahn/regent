@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeEach, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 vi.mock("open-sse/index.js", () => ({}));
 vi.mock("@/lib/localDb", () => ({ getSettings: vi.fn() }));
@@ -44,6 +45,8 @@ const request = (selector = "agentic", header = "X-9Router-Pipeline") => new Req
   headers: { Authorization: "Bearer test", ...(selector === null ? {} : { [header]: selector }) },
   body: JSON.stringify({ model: "openai/test", messages: [{ role: "user", content: "aaa" }] }),
 });
+
+afterAll(settleRequestBackgroundWork);
 
 beforeEach(() => {
   vi.clearAllMocks();
