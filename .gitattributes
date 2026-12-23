@@ -1,5 +1,6 @@
 src/app/elizabeth.css linguist-generated
 public/fonts/** linguist-generated
+open-sse/providers/registry/index.js linguist-generated
 kotlin/gradlew linguist-generated
 kotlin/gradlew.bat linguist-generated
 kotlin/gradle/wrapper/** linguist-generated
