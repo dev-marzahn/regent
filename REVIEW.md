@@ -48,7 +48,8 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 
 ### 4. Tests and CI
 - On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
-- Require `vp lint` on changed files, the [fast tests](CLAUDE.md#tests) and PR gates (`Typecheck, lint, test`) to pass on the branch. Run the gates locally:
+- Commit, then run the local check: `bun run check:changed origin/master`. It runs the typecheck, Oxlint on changed files, the design lint, the fast tests the change reaches through imports, the 80% coverage rule on changed lines and the [slow-test limit](tests/README.md#slow-tests). A change the import graph can't follow, such as `bun.lock`, `kotlin/` or a deleted file (other than a `*.test.js` or `*.md`), runs every fast test.
+- Require PR CI (`Typecheck, lint, test`) to pass on the branch. It also runs for the merge queue, without the 80% rule. The local check leaves it the Kotlin tests, the design token check, the production build, the fast tests the change doesn't reach and the overall coverage ratchet. A test that reads a changed file from disk without importing it may fail only there. To run a gate by itself:
   ```bash
   (cd kotlin && ./gradlew allTests)                 # Kotlin library tests
   bun run typecheck
