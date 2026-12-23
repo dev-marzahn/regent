@@ -207,6 +207,7 @@ jobs:
             docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${nightly_digest}" \
               | node scripts/ci/nightly-image.mjs verify "$COMMIT" "$canary_json"
             docker buildx imagetools create --tag "${ghcr_image}:nightly" "${ghcr_image}@${nightly_digest}"
+            jq -n --arg commit "$COMMIT" --arg digest "$nightly_digest" '{commit: $commit, digest: $digest}' > "$RUNNER_TEMP/nightly-image.json"
             image_status="pushed \`${ghcr_image}:nightly\` (digest \`${nightly_digest}\`): \`${ghcr_image}@${canary_digest}\` with \`REGENT_CHANNEL=nightly\` (${platforms})"
           else
             echo "::notice title=Nightly image not built::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
@@ -218,6 +219,14 @@ jobs:
           name: nightly-notes-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nightly.md
           if-no-files-found: error
+
+      - name: Record the published image, if one was built
+        uses: actions/upload-artifact@v5
+        with:
+          name: nightly-image
+          path: ${{ runner.temp }}/nightly-image.json
+          if-no-files-found: ignore
+          overwrite: true
 
   publish:
     needs: image

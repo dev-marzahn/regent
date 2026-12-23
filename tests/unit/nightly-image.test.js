@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -8,6 +8,7 @@ import {
   exitCodeFor,
   imagePlatforms,
   isNightlyChannelImage,
+  isStableImage,
   matchesImageRevision,
 } from "../../scripts/ci/nightly-image.mjs";
 
@@ -15,6 +16,7 @@ const scriptsDir = path.join(import.meta.dirname, "../../scripts/ci");
 const script = path.join(scriptsDir, "nightly-image.mjs");
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const VERSION = "102.12.0";
 const PLATFORMS = ["linux/amd64", "linux/arm64"];
 const LAYERS = { "linux/amd64": ["sha256:base-amd64", "sha256:app-amd64"], "linux/arm64": ["sha256:base-arm64", "sha256:app-arm64"] };
 
@@ -31,6 +33,18 @@ function index(build) {
 
 const canary = index((platform) => image({ layers: LAYERS[platform] }));
 const nightly = index((platform) => image({ env: ["PATH=/usr/bin", NIGHTLY_CHANNEL_ENV], layers: LAYERS[platform] }));
+
+function stable({ envVersion = VERSION, labelVersion = VERSION, revision = SHA_A, extraLayers = [] } = {}) {
+  return index((platform) => {
+    const base = image({
+      revision,
+      env: [NIGHTLY_CHANNEL_ENV, `REGENT_RELEASE_VERSION=${envVersion}`],
+      layers: [...LAYERS[platform], ...extraLayers],
+    });
+    base.config.Labels["org.opencontainers.image.version"] = labelVersion;
+    return base;
+  });
+}
 
 describe("matchesImageRevision", () => {
   it("matches when every platform in a multi-arch index carries the tested commit", () => {
@@ -107,28 +121,75 @@ describe("isNightlyChannelImage", () => {
   });
 });
 
+describe("isStableImage", () => {
+  const expected = { commit: SHA_A, version: VERSION, nightly };
+
+  it("accepts the nightly's layers with the release version on every platform", () => {
+    expect(isStableImage(stable(), expected)).toBe(true);
+  });
+
+  it.each([
+    ["another layer", stable({ extraLayers: ["sha256:extra"] })],
+    ["a missing platform", { "linux/amd64": stable()["linux/amd64"] }],
+    ["another commit", stable({ revision: SHA_B })],
+    ["no release version", nightly],
+    ["no release version on one platform", { ...stable(), "linux/arm64": nightly["linux/arm64"] }],
+    ["a different version in the environment", stable({ envVersion: "102.12.1" })],
+    ["a different version label", stable({ labelVersion: "102.11.0+5.aaaaaaaa" })],
+  ])("refuses an image with %s", (_, refused) => {
+    expect(isStableImage(refused, expected)).toBe(false);
+  });
+
+  it.each(["v102.12.0", "102.12.0-rc.1", "102.12", ""])(
+    "refuses %j as a release version even when the image carries it",
+    (version) => {
+      const labelled = stable({ envVersion: version, labelVersion: version });
+      expect(isStableImage(labelled, { ...expected, version })).toBe(false);
+    },
+  );
+});
+
 describe("nightly-image CLI", () => {
   const exitCode = (args, payload) => exitCodeFor(args, () => JSON.stringify(payload));
 
-  it("matches the canary's commit and prints the platforms the channel layer is built for", () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  function silenceConsole(method, onTestFinished) {
+    const spy = vi.spyOn(console, method).mockImplementation(() => {});
+    onTestFinished(() => spy.mockRestore());
+    return spy;
+  }
+
+  function writeImageFile(platforms, onTestFinished) {
+    const dir = mkdtempSync(path.join(tmpdir(), "nightly-image-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "image.json");
+    writeFileSync(file, JSON.stringify(platforms));
+    return file;
+  }
+
+  it("matches the canary's commit and prints the platforms the channel layer is built for", ({ onTestFinished }) => {
+    const log = silenceConsole("log", onTestFinished);
     expect(exitCode(["match", SHA_A], canary)).toBe(0);
     expect(exitCode(["match", SHA_B], canary)).toBe(1);
     expect(exitCode(["platforms"], canary)).toBe(0);
     expect(log).toHaveBeenCalledWith("linux/amd64,linux/arm64");
     expect(exitCode(["platforms"], {})).toBe(1);
-    log.mockRestore();
   });
 
-  it("verifies the pushed nightly image against the canary file and refuses a malformed call", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const canaryFile = path.join(mkdtempSync(path.join(tmpdir(), "nightly-image-")), "canary.json");
-    writeFileSync(canaryFile, JSON.stringify(canary));
+  it("verifies the pushed nightly image against the canary file and refuses a malformed call", ({ onTestFinished }) => {
+    silenceConsole("error", onTestFinished);
+    const canaryFile = writeImageFile(canary, onTestFinished);
     expect(exitCode(["verify", SHA_A, canaryFile], nightly)).toBe(0);
     expect(exitCode(["verify", SHA_A, canaryFile], canary)).toBe(1);
     expect(exitCode(["verify", SHA_A], nightly)).toBe(2);
     expect(exitCode(["deploy"], nightly)).toBe(2);
-    error.mockRestore();
+  });
+
+  it("verifies the stable image against the nightly file and refuses a call without a version", ({ onTestFinished }) => {
+    silenceConsole("error", onTestFinished);
+    const nightlyFile = writeImageFile(nightly, onTestFinished);
+    expect(exitCode(["verify-stable", SHA_A, VERSION, nightlyFile], stable())).toBe(0);
+    expect(exitCode(["verify-stable", SHA_A, VERSION, nightlyFile], nightly)).toBe(1);
+    expect(exitCode(["verify-stable", SHA_A, nightlyFile], stable())).toBe(2);
   });
 
   it("exits with the verdict when run as a script on stdin", () => {

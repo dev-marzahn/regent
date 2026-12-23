@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 import { normalizeSha } from "./sha.mjs";
 
 const REVISION_LABEL = "org.opencontainers.image.revision";
+const VERSION_LABEL = "org.opencontainers.image.version";
+const RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 export const NIGHTLY_CHANNEL_ENV = "REGENT_CHANNEL=nightly";
 
 function parseImageInfo(rawJson) {
@@ -51,16 +53,21 @@ function allCarryRevision(images, commit) {
   );
 }
 
-function sameLayersAsCanary(images, canaryImages) {
-  const canaryLayers = new Map(
-    canaryImages.map(([platform, image]) => [platform, layersOf(image)]),
-  );
+function sameLayersAsBase(images, baseImages) {
+  const baseLayers = new Map(baseImages.map(([platform, image]) => [platform, layersOf(image)]));
   return (
-    images.length === canaryImages.length &&
+    images.length === baseImages.length &&
     images.every(([platform, image]) => {
       const layers = layersOf(image);
-      return layers !== null && layers === canaryLayers.get(platform);
+      return layers !== null && layers === baseLayers.get(platform);
     })
+  );
+}
+
+function carriesReleaseVersion({ config }, version) {
+  return (
+    config?.Labels?.[VERSION_LABEL] === version &&
+    Boolean(config.Env?.includes(`REGENT_RELEASE_VERSION=${version}`))
   );
 }
 
@@ -77,14 +84,26 @@ export function isNightlyChannelImage(rawJson, { commit, canary }) {
   return (
     allCarryRevision(images, commit) &&
     images.every(([, image]) => image.config?.Env?.includes(NIGHTLY_CHANNEL_ENV)) &&
-    sameLayersAsCanary(images, platformImages(canary))
+    sameLayersAsBase(images, platformImages(canary))
+  );
+}
+
+export function isStableImage(rawJson, { commit, version, nightly }) {
+  const images = platformImages(rawJson);
+  return (
+    RELEASE_VERSION_PATTERN.test(version) &&
+    allCarryRevision(images, commit) &&
+    images.every(([, image]) => carriesReleaseVersion(image, version)) &&
+    sameLayersAsBase(images, platformImages(nightly))
   );
 }
 
 const USAGE = `usage: nightly-image.mjs <command>, the image JSON on stdin
   match <commit>                        every platform carries the commit's revision label
   platforms                             print the image's platforms, comma-separated
-  verify <commit> <canary-json-file>    the nightly image is the canary's layers plus the channel`;
+  verify <commit> <canary-json-file>    the nightly image is the canary's layers plus the channel
+  verify-stable <commit> <version> <nightly-json-file>
+                                        the stable image is the nightly's layers plus the release version`;
 
 function run(command, args, readImage) {
   if (command === "match" && args.length === 1) return matchesImageRevision(readImage(), args[0]);
@@ -97,6 +116,11 @@ function run(command, args, readImage) {
   if (command === "verify" && args.length === 2) {
     const [commit, canaryFile] = args;
     return isNightlyChannelImage(readImage(), { commit, canary: readFileSync(canaryFile, "utf8") });
+  }
+  if (command === "verify-stable" && args.length === 3) {
+    const [commit, version, nightlyFile] = args;
+    const nightly = readFileSync(nightlyFile, "utf8");
+    return isStableImage(readImage(), { commit, version, nightly });
   }
   return null;
 }
