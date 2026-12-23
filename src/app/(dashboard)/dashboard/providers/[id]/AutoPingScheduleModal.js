@@ -3,8 +3,7 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
 import { Input } from "@/shared/components";
-import { Button, Dialog } from "@/ui";
-import { cn } from "@/shared/utils/cn";
+import { Button, Dialog, Segmented } from "@/ui";
 import {
   PING_SCHEDULE_DEFAULTS,
   getLocalTimezone,
@@ -14,9 +13,9 @@ import {
 } from "@/shared/services/quotaPingSchedule";
 
 const MODE_OPTIONS = [
-  { value: "off", label: "Off", icon: "block" },
-  { value: "reset", label: "On reset", icon: "bolt" },
-  { value: "schedule", label: "Schedule", icon: "schedule" },
+  { value: "off", label: "Off" },
+  { value: "reset", label: "On reset" },
+  { value: "schedule", label: "Schedule" },
 ];
 
 function toFormState(schedule, reactive) {
@@ -94,29 +93,12 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
           Configure automated quota pings{connection?.name ? ` for ${connection.name}` : ""} — pick one mode.
         </p>
 
-        <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-1">
-          {MODE_OPTIONS.map((option) => {
-            const isSelected = form.mode === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => update({ mode: option.value })}
-                className={cn(
-                  "flex h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm font-medium transition-all",
-                  isSelected
-                    ? "bg-surface text-text-main shadow-sm"
-                    : "text-text-muted hover:text-text-main"
-                )}
-              >
-                <span className="material-symbols-outlined text-[15px] leading-none">
-                  {option.icon}
-                </span>
-                <span>{option.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          label="Auto-ping mode"
+          value={form.mode}
+          onChange={(mode) => update({ mode })}
+          options={MODE_OPTIONS}
+        />
 
         {form.mode === "reset" && (
           <p className="text-xs text-text-muted">
