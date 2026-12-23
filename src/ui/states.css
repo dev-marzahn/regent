@@ -97,7 +97,7 @@
     :disabled,
     [aria-disabled="true"],
     :has(> :is(input, select, textarea, button):disabled)
-  ):not([aria-busy="true"]) {
+  ):not([aria-busy="true"], [data-busy]) {
   opacity: var(--disabled-alpha);
   box-shadow: none;
   pointer-events: none;
@@ -137,7 +137,7 @@
   pointer-events: none;
 }
 
-.ui-control[aria-busy="true"] {
+.ui-control:is([aria-busy="true"], [data-busy]) {
   cursor: progress;
 
   &::after {

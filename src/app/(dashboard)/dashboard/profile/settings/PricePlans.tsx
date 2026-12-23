@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ConfirmDialog, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import {
+  Button,
+  ConfirmDialog,
+  ResultNote,
+  SettingRow,
+  SettingRowSkeleton,
+  SettingsSection,
+} from "@/ui";
+import { useEditorRequests } from "@/ui/EditorFooter";
 import {
   DEFAULT_PLAN_ID,
   PlanDialog,
@@ -22,9 +30,19 @@ export function PricePlans() {
     null,
   );
   const [deleting, setDeleting] = useState<null | { id: string; name: string; keys: number }>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error: deleteError, run } = useEditorRequests();
+  const [lastTriedId, setLastTriedId] = useState<string | null>(null);
   const named = Object.entries(list?.plans ?? {}).filter(([id]) => id !== DEFAULT_PLAN_ID);
   const keysOn = (id: string) => Object.values(list?.keyPlans ?? {}).filter((p) => p === id).length;
+  const deletePlan = async (id: string) => {
+    setLastTriedId(id);
+    await run(
+      "remove",
+      () => remove(id),
+      () => notify().success("Plan deleted"),
+    );
+    setDeleting(null);
+  };
 
   return (
     <SettingsSection id="pricing" icon="sell" title="Customer pricing">
@@ -61,7 +79,7 @@ export function PricePlans() {
               {named.map(([id, p]) => (
                 <div
                   key={id}
-                  className="flex items-center gap-3 rounded-lg bg-bg-alt px-3 py-2 max-md:flex-wrap"
+                  className="flex items-center flex-wrap gap-3 rounded-lg bg-bg-alt px-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium">{p.name}</div>
@@ -87,6 +105,14 @@ export function PricePlans() {
                       Delete
                     </Button>
                   </div>
+                  <ResultNote
+                    className="w-full"
+                    result={
+                      deleteError && lastTriedId === id
+                        ? { tone: "danger", text: deleteError }
+                        : null
+                    }
+                  />
                 </div>
               ))}
               <Button
@@ -125,17 +151,9 @@ export function PricePlans() {
             : "No key uses it. Past charges don't change."
         }
         confirmText="Delete plan"
-        loading={busy}
-        onConfirm={async () => {
-          if (!deleting) return;
-          setBusy(true);
-          try {
-            await remove(deleting.id);
-            notify().success("Plan deleted");
-          } finally {
-            setBusy(false);
-            setDeleting(null);
-          }
+        loading={!!busy}
+        onConfirm={() => {
+          if (deleting) void deletePlan(deleting.id);
         }}
       />
     </SettingsSection>
