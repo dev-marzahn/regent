@@ -99,6 +99,7 @@ export function PipelinesWorkbench() {
         </TopBarActions>
       )}
       <WorkbenchList
+        label="Request Pipelines"
         selected={current?.name ?? null}
         detailOpen={!!current || overview}
         loading={listLoading}

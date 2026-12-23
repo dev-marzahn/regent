@@ -181,6 +181,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
 
       <div className="flex min-h-0 flex-1">
         <WorkbenchList
+          label="Providers"
           selected={sel}
           detailOpen={!!sel || overview}
           loading={loading}

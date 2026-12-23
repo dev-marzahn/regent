@@ -62,7 +62,7 @@ export function ChatWorkbench() {
   if (!hydrated)
     return (
       <div className="flex min-h-0 flex-1">
-        <WorkbenchList selected={null} loading header={null}>
+        <WorkbenchList label="Playground" selected={null} loading header={null}>
           <ListSkeleton />
         </WorkbenchList>
       </div>
@@ -108,6 +108,7 @@ function ChatWorkbenchInner() {
   return (
     <div className="flex min-h-0 flex-1">
       <WorkbenchList
+        label="Playground"
         selected={sel}
         detailOpen={mobileDetail}
         loading={listLoading}

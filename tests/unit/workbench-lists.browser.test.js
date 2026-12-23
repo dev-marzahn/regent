@@ -16,6 +16,7 @@ const HARNESS = `
   import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
   import { initRuntimeI18n } from "${ROOT}/src/i18n/runtime.js";
   import { AppFrame } from "${ROOT}/src/ui/frame/AppFrame.tsx";
+  import { CombosWorkbench } from "${DASHBOARD}/combos/workbench/CombosWorkbench.tsx";
   import { MediaWorkbench } from "${DASHBOARD}/media-providers/workbench/MediaWorkbench.tsx";
   import { PipelinesWorkbench } from "${DASHBOARD}/request-pipelines/workbench/PipelinesWorkbench.tsx";
   import { ProvidersWorkbench } from "${DASHBOARD}/providers/workbench/ProvidersWorkbench.tsx";
@@ -25,8 +26,19 @@ const HARNESS = `
   const never = () => new Promise(() => {});
   let cookie = "";
   Object.defineProperty(document, "cookie", { get: () => cookie });
+  const forget = (replies, id) => {
+    for (const reply of Object.values(replies))
+      for (const [name, value] of Object.entries(reply))
+        if (Array.isArray(value)) reply[name] = value.filter((item) => item.id !== id);
+  };
   window.replyWith = (replies) => {
-    window.fetch = async (url) => (url in replies ? Response.json(replies[url]) : never());
+    window.fetch = async (url, init) => {
+      if (init?.method === "DELETE") {
+        forget(replies, url.split("/").at(-1));
+        return Response.json({});
+      }
+      return url in replies ? Response.json(replies[url]) : never();
+    };
   };
   window.translatePage = (locale, literals) => {
     cookie = "locale=" + locale;
@@ -36,6 +48,7 @@ const HARNESS = `
   };
   window.EventSource = class extends EventTarget { close() {} };
   const PAGES = {
+    "/dashboard/combos": <CombosWorkbench />,
     "/dashboard/providers": <ProvidersWorkbench />,
     "/dashboard/media-providers": <MediaWorkbench />,
     "/dashboard/request-pipelines": <PipelinesWorkbench />,
@@ -203,5 +216,48 @@ describe("Workbench text on a phone in Chromium", { tags: ["kind/ui", "feature/u
       [label]: translated,
     });
     expect(await named(translated).count()).toBe(1);
+  });
+});
+
+describe("Focus after a delete in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  const ids = ["first", "second"];
+  const KINDS = [
+    [
+      "/dashboard/combos?combo=second",
+      {
+        "/api/combos": { combos: ids.map((id) => ({ id, name: id, models: [] })) },
+        "/api/settings": {},
+      },
+    ],
+    [
+      "/dashboard/proxy-pools?pool=second",
+      {
+        "/api/proxy-pools?includeUsage=true": {
+          proxyPools: ids.map((id) => ({ id, name: id, proxyUrl: "http://proxy.test" })),
+        },
+      },
+    ],
+    [
+      "/dashboard/request-pipelines?pipeline=second",
+      {
+        "/api/settings": { requestPipelines: ids.map((name) => ({ name, rules: [] })) },
+        "/api/keys": {},
+        "/api/combos": {},
+      },
+    ],
+  ];
+  const cases = KINDS.flatMap(([route, replies]) =>
+    [375, 1440].map((width) => [route, width, replies]),
+  );
+
+  it.each(cases)("in %s at %i, is on the first row, in view", async (route, width, replies) => {
+    await openPage(route, width, replies);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect.poll(() => page.locator("[data-id=first]:focus").count()).toBe(1);
+    expect(await page.locator("[data-id=first]").isVisible()).toBe(true);
+    expect(await page.locator("[data-id=second]").count()).toBe(0);
   });
 });

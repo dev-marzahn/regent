@@ -197,6 +197,7 @@ export function QuotaWorkbench({
       </TopBarActions>
 
       <WorkbenchList
+        label="Quota Tracker"
         selected={selRow}
         detailOpen={!!sel || overview}
         loading={listLoading}

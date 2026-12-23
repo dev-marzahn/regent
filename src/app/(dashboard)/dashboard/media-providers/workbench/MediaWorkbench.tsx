@@ -319,6 +319,7 @@ function Workbench({
 
       <div className="flex min-h-0 flex-1">
         <WorkbenchList
+          label="Media Providers"
           selected={selId}
           detailOpen={hasSelection || overview}
           loading={listLoading}
