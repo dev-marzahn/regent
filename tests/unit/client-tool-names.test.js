@@ -108,11 +108,13 @@ const CUSTOM = {
   }),
 };
 
-async function replyText(client, { provider, model }, request, stream) {
-  const body = { model, stream, ...request };
+const replyText = (client, { provider, model }, request, stream) =>
+  replyToBody(client, provider, { model, stream, ...request });
+
+async function replyToBody(client, provider, body) {
   const { response } = await handleChatCore({
     body,
-    modelInfo: { provider, model },
+    modelInfo: { provider, model: body.model },
     credentials: {
       apiKey: "sk-invented",
       accessToken: "invented",
@@ -345,6 +347,7 @@ const RESPONSES_PROVIDERS = [
   ["Codex", CODEX],
   ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
   ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.3-contributor-free" }],
+  ["a GPT model on OpenCode Zen", { provider: "opencode-zen", model: "gpt-5.5" }],
   ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
 ];
 const LONG_NAMES = ["a", "b"].map((end) => "open_terminal_".padEnd(140, "n") + end);
@@ -409,15 +412,43 @@ it("long names come back whole when Copilot moves to /responses only after a tok
   expect(calls).toEqual(LONG_NAMES.map((name) => expect.objectContaining(CHAT.call(name))));
 });
 
-it("OpenCode Zen's own tools stay out of a Responses client's request", async () => {
-  providerFetch.mockImplementation(async () => new Response("no quota", { status: 402 }));
-  const upstream = { provider: "opencode-zen", model: "muse-spark-1.3-contributor-free" };
-  const request = RESPONSES.request(["search"]);
+it.each([
+  ["chat", "kimi-k3", CHAT],
+  ["Claude", "claude-opus-5", CLAUDE],
+  ["Responses", "gpt-5.5", RESPONSES],
+  ["Responses", "muse-spark-1.3-contributor-free", RESPONSES],
+])(
+  "the tools added for OpenCode Zen stay out of a %s client's request to %s",
+  async (_, model, client) => {
+    providerFetch.mockImplementation(async () => new Response("no quota", { status: 402 }));
+    const body = { model, stream: false, ...client.request(["search"]) };
 
-  await replyText(RESPONSES, upstream, request, false);
+    await replyToBody(client, "opencode-zen", body);
 
-  expect(lastSent().tools.length).toBeGreaterThan(1);
-  expect(request).toEqual(RESPONSES.request(["search"]));
+    expect(lastSent().tools.length).toBeGreaterThan(1);
+    expect(body.tools.map((tool) => tool.name ?? tool.function.name)).toEqual(["search"]);
+  },
+);
+
+it.each([
+  ["a chat client", CHAT],
+  ["a Claude client", CLAUDE],
+  ["a Responses client", RESPONSES],
+])("a GPT model on OpenCode Zen gets every tool of %s as a Responses tool", async (_, client) => {
+  providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+
+  await replyText(
+    client,
+    { provider: "opencode-zen", model: "gpt-5.5" },
+    client.request(["search"]),
+    false,
+  );
+
+  expect(lastSent().tools).toEqual(
+    ["search", "bash", "glob", "grep", "read"].map((name) =>
+      expect.objectContaining({ type: "function", name, parameters: expect.any(Object) }),
+    ),
+  );
 });
 
 it("a forced choice reaches Grok CLI when only the declared name has spaces around it", async () => {
