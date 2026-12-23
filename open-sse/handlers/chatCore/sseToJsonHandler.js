@@ -4,6 +4,7 @@ import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { ResponsesJsonIdleTimeoutError } from "../../utils/responsesJsonIdleTimeout.js";
 import { FORMATS } from "../../translator/formats.js";
+import { initState, translateResponse } from "../../translator/index.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
@@ -83,11 +84,18 @@ function chatCompletionToResponses(responseBody, customToolNames = null) {
   };
 }
 
+function chatChunkReader(upstreamFormat) {
+  if (upstreamFormat !== FORMATS.CLAUDE) return (chunk) => [chunk];
+  const state = initState(FORMATS.OPENAI);
+  return (event) => translateResponse(FORMATS.CLAUDE, FORMATS.OPENAI, event, state);
+}
+
 /**
  * Parse OpenAI-style SSE text into a single chat completion JSON.
  * Used when provider forces streaming but client wants non-streaming.
  */
-export function parseSSEToOpenAIResponse(rawSSE, fallbackModel) {
+export function parseSSEToOpenAIResponse(rawSSE, fallbackModel, upstreamFormat = FORMATS.OPENAI) {
+  const toChatChunks = chatChunkReader(upstreamFormat);
   const chunks = [];
   let streamError = null;
 
@@ -99,7 +107,7 @@ export function parseSSEToOpenAIResponse(rawSSE, fallbackModel) {
     try {
       const chunk = JSON.parse(payload);
       if (chunk?.error) streamError = chunk.error;
-      else chunks.push(chunk);
+      else chunks.push(...toChatChunks(chunk));
     } catch { /* ignore malformed lines */ }
   }
 
@@ -240,7 +248,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
   // Standard Chat Completions SSE path
   try {
     const sseText = await providerResponse.text();
-    const parsed = parseSSEToOpenAIResponse(sseText, model);
+    const parsed = restoreToolNames(parseSSEToOpenAIResponse(sseText, model, targetFormat), toolNameMap);
     if (!parsed) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
     if (parsed.error) {
       // Structured error chunks may carry the real upstream status (e.g. the
@@ -303,7 +311,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
         ? openAICompletionToClaudeMessage(parsed)
         : (parsed.usage ? { ...parsed, usage: formatClientUsage(parsed.usage, FORMATS.OPENAI) } : parsed);
 
-    return { success: true, response: new Response(JSON.stringify(restoreToolNames(finalBody, toolNameMap)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
+    return { success: true, response: new Response(JSON.stringify(finalBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
   } catch (err) {
     console.error("[ChatCore] Chat Completions SSE→JSON failed:", err);
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Failed to convert streaming response to JSON");

@@ -449,6 +449,7 @@
   "!/tests/unit/customer-view-ui.test.js",
   "!/tests/unit/api-key.test.js",
   "!/tests/unit/claude-tools-responses-strict.test.js",
+  "!/tests/unit/responses-custom-tool-replies.test.js",
   "!/tests/unit/responses-reasoning-summary-parts.test.js",
   "!/tests/unit/anthropic-gateway-behaviour.test.js",
   "!/tests/unit/antigravity-executor-behaviour.test.js",
