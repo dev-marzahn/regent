@@ -145,13 +145,25 @@ export function Preview({
               <div className="border-b border-border bg-surface-2 px-3 py-1.5 font-mono text-[11px] text-text-muted">
                 {c.path}
               </div>
-              <div className="grid font-mono text-[12px] leading-relaxed md:grid-cols-2">
-                <div className="whitespace-pre-wrap break-words bg-danger/5 px-3 py-2 text-text-muted">
+              <div className="grid text-[12px] leading-relaxed md:grid-cols-2">
+                <div
+                  dir="ltr"
+                  className="whitespace-pre-wrap break-words bg-danger/5 px-3 py-2 text-start font-mono text-text-muted"
+                >
                   {c.before}
                 </div>
-                <div className="whitespace-pre-wrap break-words bg-success/5 px-3 py-2">
-                  {c.after || <span className="text-text-subtle">(empty)</span>}
-                </div>
+                {c.after ? (
+                  <div
+                    dir="ltr"
+                    className="whitespace-pre-wrap break-words bg-success/5 px-3 py-2 text-start font-mono"
+                  >
+                    {c.after}
+                  </div>
+                ) : (
+                  <div className="bg-success/5 px-3 py-2 font-mono text-text-subtle [direction:inherit]">
+                    (empty)
+                  </div>
+                )}
               </div>
             </div>
           ))}

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { Icon, IconButton, StatusDot, Switch, Tag, cn } from "@/ui";
+import { isRightToLeft } from "@/ui/direction";
 import CooldownTimer from "./CooldownTimer";
 
 export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
@@ -75,7 +76,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
     const flipUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
     setProxyDropdownStyle({
       position: "fixed",
-      right: window.innerWidth - rect.right,
+      insetInlineEnd: isRightToLeft(proxyBtnRef.current) ? rect.left : window.innerWidth - rect.right,
       ...(flipUp
         ? { bottom: window.innerHeight - rect.top + 4, maxHeight: Math.max(rect.top - 8, 120) }
         : { top: rect.bottom + 4, maxHeight: Math.max(spaceBelow - 8, 120) }),
@@ -195,7 +196,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   return (
     <div className={cn("group flex min-w-0 items-center gap-3 px-3 py-2.5 max-md:flex-wrap max-md:gap-y-1", connection.isActive === false && "opacity-55")}>
       {/* Priority */}
-      <div className="flex shrink-0 flex-col text-text-subtle max-md:-my-2 max-md:-ml-3 max-md:-mr-2">
+      <div className="flex shrink-0 flex-col text-text-subtle max-md:-my-2 max-md:-ms-3 max-md:-me-2">
         <button type="button" onClick={onMoveUp} disabled={isFirst} aria-label="Move up" className="rounded leading-none hover:text-text disabled:opacity-25 max-md:inline-flex max-md:size-10 max-md:items-center max-md:justify-center">
           <Icon name="keyboard_arrow_up" size={16} />
         </button>
@@ -255,7 +256,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
                       key={pool.id}
                       type="button"
                       onClick={() => handleSelectProxy(pool.id)}
-                      className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2", selected && "text-accent-text")}
+                      className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-surface-2", selected && "text-accent-text")}
                     >
                       <span className="flex-1 truncate">{pool.name}</span>
                       {selected && <Icon name="check" size={16} />}

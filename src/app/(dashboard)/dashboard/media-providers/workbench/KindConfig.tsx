@@ -56,7 +56,7 @@ export function KindConfig({ title, config }: { title: string; config: unknown }
                     href={raw}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex max-w-full items-center gap-1 text-accent-text hover:underline"
+                    className="inline-flex max-w-full items-center gap-1 text-accent-text hover:underline rtl:flex-row-reverse"
                   >
                     <span className="truncate">{value}</span>
                     <Icon name="open_in_new" size={13} className="shrink-0" />

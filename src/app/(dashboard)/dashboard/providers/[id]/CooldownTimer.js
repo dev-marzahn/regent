@@ -31,8 +31,9 @@ export default function CooldownTimer({ until }) {
   if (!remaining) return null;
 
   return (
-    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-warning-text">
-      ⏱ {remaining}
+    <span className="inline-flex items-center gap-[0.6em] text-[11px] text-warning-text">
+      <span className="font-mono">⏱</span>
+      <span className="font-mono">{remaining}</span>
     </span>
   );
 }

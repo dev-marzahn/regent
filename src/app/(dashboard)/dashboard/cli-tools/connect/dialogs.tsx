@@ -61,7 +61,7 @@ export function ManualConfigDialog({
           <span>API key</span>
           <Tag mono tone="neutral">{apiKey ? apiKey.name : "none"}</Tag>
           {apiKey && (
-            <Button size="sm" variant="ghost" icon={reveal ? "visibility_off" : "visibility"} className="ml-auto" onClick={() => setReveal(!reveal)}>
+            <Button size="sm" variant="ghost" icon={reveal ? "visibility_off" : "visibility"} className="ms-auto" onClick={() => setReveal(!reveal)}>
               {reveal ? "Hide key" : "Show key"}
             </Button>
           )}

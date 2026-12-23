@@ -26,7 +26,7 @@ export default function Select({
       {label && (
         <label id={labelId} htmlFor={id} className="text-xs font-medium text-text">
           {label}
-          {required && <span className="ml-0.5 text-danger-text">*</span>}
+          {required && <span className="ms-0.5 text-danger-text">*</span>}
         </label>
       )}
       <MenuSelect

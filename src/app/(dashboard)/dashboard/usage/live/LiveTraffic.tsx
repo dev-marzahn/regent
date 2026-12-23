@@ -22,8 +22,10 @@ import {
   TopBarContent,
 } from "@/ui";
 import { cn } from "@/ui/cn";
+import { InlineGap } from "../../InlineGap";
 import { LoadFailed } from "../../LoadFailed";
-import { AreaChart, Spark, type Metric } from "./shared";
+import { useRightToLeft } from "../../useRightToLeft";
+import { AreaChart, Figure, Spark, type Metric } from "./shared";
 import { RequestDrawer, type Step } from "./RequestDrawer";
 import {
   NO_SCOPE,
@@ -215,19 +217,23 @@ function Feed({
     };
   }, [live]);
   const [overlap, setOverlap] = useState(0);
+  const rightToLeft = useRightToLeft();
   const drawerOpen = !!selected;
   useLayoutEffect(() => {
     const measure = () => {
       const feed = feedRef.current;
       const panel = surfaceRef.current;
       if (!drawerOpen || !feed || !panel || window.innerWidth < 1024) return setOverlap(0);
-      const { right } = feed.getBoundingClientRect();
-      setOverlap(Math.max(0, Math.ceil(right - panel.offsetLeft + 16)));
+      const { left, right } = feed.getBoundingClientRect();
+      const covered = rightToLeft
+        ? panel.offsetLeft + panel.offsetWidth - left
+        : right - panel.offsetLeft;
+      setOverlap(Math.max(0, Math.ceil(covered + 16)));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [drawerOpen]);
+  }, [drawerOpen, rightToLeft]);
   const hasCredits = u.totals.credits > 0 || u.chart.some((p) => p.credits > 0);
 
   return (
@@ -242,7 +248,11 @@ function Feed({
             in flight
           </span>
           <span className="text-text-subtle">·</span>
-          <b className="tabular-nums text-text">{rpm}</b> req/min
+          <span>
+            <b className="tabular-nums text-text">{rpm}</b>
+            <InlineGap />
+            req/min
+          </span>
           <span className="text-text-subtle">·</span>
           <span title="Median time to first token over the live window">
             TTFT <b className="tabular-nums text-text">{latency.ttft}</b>
@@ -268,7 +278,7 @@ function Feed({
 
       {/* While a request is open the drawer covers the stats column; the feed only
           gives up the width the drawer actually overlaps (often none). */}
-      <div ref={feedRef} className="min-w-0 space-y-4" style={{ paddingRight: overlap }}>
+      <div ref={feedRef} className="min-w-0 space-y-4" style={{ paddingInlineEnd: overlap }}>
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
           <div>
             <h1 className="font-display text-3xl tracking-tight">Live traffic</h1>
@@ -339,7 +349,7 @@ function Feed({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="ml-auto"
+                  className="ms-auto"
                   icon="play_arrow"
                   onClick={resume}
                 >
@@ -350,13 +360,13 @@ function Feed({
               <>
                 <StatusDot status="ok" />
                 <span className="text-text-muted">Live</span>
-                <span className="hidden min-w-0 truncate text-text-subtle [@media(hover:hover)]:inline">
-                  · hover the list to hold it still
+                <span className="hidden min-w-0 gap-1 text-text-subtle [@media(hover:hover)]:flex">
+                  · <span className="truncate">hover the list to hold it still</span>
                 </span>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="ml-auto"
+                  className="ms-auto"
                   icon="pause"
                   onClick={() => {
                     freeze();
@@ -375,11 +385,13 @@ function Feed({
               <div className="hidden grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
                 <span />
                 <span>Model</span>
-                <span className="text-right">In → out</span>
-                <span className="text-right">Cached</span>
-                <span className="text-right">{hasCredits ? "Cost / cr" : "Cost"}</span>
-                <span className="text-right">Time</span>
-                <span className="text-right">When</span>
+                <Figure>
+                  <bdi>In</bdi> → <bdi>out</bdi>
+                </Figure>
+                <span className="text-end">Cached</span>
+                <span className="text-end">{hasCredits ? "Cost / cr" : "Cost"}</span>
+                <span className="text-end">Time</span>
+                <span className="text-end">When</span>
               </div>
 
               {shown.length ? (
@@ -569,7 +581,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
-            className="ml-auto normal-case tracking-normal hover:underline"
+            className="ms-auto normal-case tracking-normal hover:underline"
           >
             {expanded ? "Show less" : `+${extra} more`}
           </button>
@@ -587,7 +599,7 @@ function InFlight({ active }: { active: Usage["active"] }) {
                   {a.providerName || a.provider}
                   {a.account ? ` · ${a.account}` : ""}
                 </span>
-                <Tag tone="accent" className="ml-auto shrink-0">
+                <Tag tone="accent" className="ms-auto shrink-0">
                   streaming
                 </Tag>
               </>
@@ -626,7 +638,7 @@ function FeedRow({
       onClick={onClick}
       disabled={!onClick}
       className={cn(
-        "relative isolate block w-full border-b border-border px-4 text-left text-[13px] last:border-0",
+        "relative isolate block w-full border-b border-border px-4 text-start text-[13px] last:border-0",
         onClick && "hover:bg-surface-2/70",
         active && "bg-accent-soft ring-1 ring-inset ring-accent-ring",
       )}
@@ -641,18 +653,18 @@ function FeedRow({
             {r.providerName || r.provider}
           </span>
         </span>
-        <span className="text-right text-xs tabular-nums text-text-muted">
+        <Figure className="text-xs text-text-muted">
           {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
           {fmtCompact(r.outTokens)}
-        </span>
-        <span className="text-right text-xs tabular-nums text-text-muted">
+        </Figure>
+        <Figure className="text-xs text-text-muted">
           {r.cachedTokens ? (
             fmtCompact(r.cachedTokens)
           ) : (
             <span className="text-text-subtle">—</span>
           )}
-        </span>
-        <span className="text-right text-xs tabular-nums">
+        </Figure>
+        <Figure className="text-xs">
           {failed ? (
             <Tag tone="danger" mono>
               ERR
@@ -664,13 +676,11 @@ function FeedRow({
           ) : (
             <span className="text-text-subtle">—</span>
           )}
-        </span>
-        <span className="text-right text-xs tabular-nums text-text-muted">
+        </Figure>
+        <Figure className="text-xs text-text-muted">
           {r.total != null ? `${(r.total / 1000).toFixed(1)}s` : "—"}
-        </span>
-        <span className="text-right text-[11px] tabular-nums text-text-subtle">
-          {timeAgo(r.timestamp, now)}
-        </span>
+        </Figure>
+        <Figure className="text-[11px] text-text-subtle">{timeAgo(r.timestamp, now)}</Figure>
       </span>
     </button>
   );
@@ -700,14 +710,14 @@ function MobileFeedRow({ r, now, failed }: { r: FeedItem; now: number; failed: b
             ) : r.credits ? (
               `${r.credits.toFixed(2)} cr`
             ) : r.cost ? (
-              fmtCost(r.cost)
+              <bdi dir="ltr">{fmtCost(r.cost)}</bdi>
             ) : (
               <span className="text-text-subtle">—</span>
             )}
           </span>
         </span>
         <span className={cn("flex flex-wrap gap-x-3", sub)}>
-          <span>
+          <span dir="ltr">
             {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
             {fmtCompact(r.outTokens)}
           </span>
@@ -774,9 +784,9 @@ export function ByModel({
       {rows.length ? (
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-xs">
           <span className="text-[11px] text-text-subtle">Model</span>
-          <span className="text-right text-[11px] text-text-subtle">Req</span>
-          <span className="text-right text-[11px] text-text-subtle">Tokens</span>
-          <span className="text-right text-[11px] text-text-subtle">
+          <span className="text-end text-[11px] text-text-subtle">Req</span>
+          <span className="text-end text-[11px] text-text-subtle">Tokens</span>
+          <span className="text-end text-[11px] text-text-subtle">
             {hasCredits ? "Cost / cr" : "Cost"}
           </span>
           {shown.map((r) => (
@@ -788,13 +798,11 @@ export function ByModel({
               <span className="truncate font-mono" title={r.model}>
                 {r.model}
               </span>
-              <span className="text-right tabular-nums">{r.requests.toLocaleString()}</span>
-              <span className="text-right tabular-nums text-text-muted">
-                {fmtCompact(r.tokens)}
-              </span>
-              <span className="text-right tabular-nums text-text-muted">
+              <Figure>{r.requests.toLocaleString()}</Figure>
+              <Figure className="text-text-muted">{fmtCompact(r.tokens)}</Figure>
+              <Figure className="text-text-muted">
                 {r.credits ? `${r.credits.toFixed(1)} cr` : fmtCost(r.cost)}
-              </span>
+              </Figure>
             </FilterRow>
           ))}
         </div>
@@ -830,14 +838,14 @@ export function ByKey({
       <div className="mb-3 flex items-center justify-between gap-2">
         <Eyebrow>By key</Eyebrow>
         <span className="text-[11px] tabular-nums text-text-subtle">
-          margin {signedCost(total.charge - total.cost)}
+          margin <bdi dir="ltr">{signedCost(total.charge - total.cost)}</bdi>
         </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-xs">
         <span className="text-[11px] text-text-subtle">Key</span>
-        <span className="text-right text-[11px] text-text-subtle">Charged</span>
-        <span className="text-right text-[11px] text-text-subtle">Cost</span>
-        <span className="text-right text-[11px] text-text-subtle">Margin</span>
+        <span className="text-end text-[11px] text-text-subtle">Charged</span>
+        <span className="text-end text-[11px] text-text-subtle">Cost</span>
+        <span className="text-end text-[11px] text-text-subtle">Margin</span>
         {shown.map((r) => {
           const margin = r.charge - r.cost;
           return (
@@ -848,16 +856,11 @@ export function ByKey({
               title={`${r.requests.toLocaleString()} requests`}
             >
               <span className="truncate">{r.name}</span>
-              <span className="text-right tabular-nums">{fmtCost(r.charge)}</span>
-              <span className="text-right tabular-nums text-text-muted">{fmtCost(r.cost)}</span>
-              <span
-                className={cn(
-                  "text-right tabular-nums",
-                  margin < 0 ? "text-danger-text" : "text-text-muted",
-                )}
-              >
+              <Figure>{fmtCost(r.charge)}</Figure>
+              <Figure className="text-text-muted">{fmtCost(r.cost)}</Figure>
+              <Figure className={margin < 0 ? "text-danger-text" : "text-text-muted"}>
                 {signedCost(margin)}
-              </span>
+              </Figure>
             </FilterRow>
           );
         })}

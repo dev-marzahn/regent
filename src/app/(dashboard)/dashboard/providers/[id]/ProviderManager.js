@@ -1112,7 +1112,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       {connections
         .map((conn, index) => (
           <div key={conn.id} className={cn("group flex min-w-0 items-stretch transition-colors", isSelected(conn.id) ? "bg-accent-soft" : "hover:bg-surface-2/60")}>
-            <div className="flex shrink-0 items-center pl-3">
+            <div className="flex shrink-0 items-center ps-3">
               <Checkbox
                 aria-label={`Select ${conn.name || conn.email || "account"}`}
                 checked={isSelected(conn.id)}
@@ -1181,7 +1181,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           <button
             onClick={handleApplyOneToOne}
             disabled={bulkUpdatingProxy || activePools.length === 0}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-text-muted text-[18px]">sync_alt</span>
             <span className="text-sm text-text-main">One-to-one (rotate)</span>
@@ -1189,7 +1189,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           <button
             onClick={() => handleApplySinglePool(null)}
             disabled={bulkUpdatingProxy}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-text-muted text-[18px]">link_off</span>
             <span className="text-sm text-text-main">None (unbind all)</span>
@@ -1199,7 +1199,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               key={pool.id}
               onClick={() => handleApplySinglePool(pool.id)}
               disabled={bulkUpdatingProxy || pool.isActive !== true}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-text-muted text-[18px]">lan</span>
               <span className="truncate text-sm text-text-main">{pool.name}</span>
@@ -1389,11 +1389,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                     onClick={async () => {
                       await handleAddCustomModel(m.id, "llm", providerStorageAlias);
                     }}
-                    className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors hover:border-accent-ring hover:text-accent-text"
+                    className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] text-text-muted transition-colors hover:border-accent-ring hover:text-accent-text"
                     title={`${m.name} · ${(m.contextLength / 1000).toFixed(0)}k ctx`}
                   >
                     <Icon name="add" size={13} />
-                    {m.id.split("/").pop()}
+                    <span className="font-mono">{m.id.split("/").pop()}</span>
                   </button>
                 ))}
               </div>
@@ -1410,11 +1410,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                 <button
                   key={m.id}
                   onClick={() => handleEnableModels([m.id])}
-                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 font-mono text-[11px] text-text-muted transition-colors max-md:min-h-10 hover:border-accent-ring hover:text-accent-text dark:border-border"
+                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 text-[11px] text-text-muted transition-colors max-md:min-h-10 hover:border-accent-ring hover:text-accent-text dark:border-border"
                   title="Restore model"
                 >
                   <Icon name="add" size={13} />
-                  {m.id}
+                  <span className="font-mono">{m.id}</span>
                 </button>
               ))}
             </div>
@@ -1455,7 +1455,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           href="/dashboard/providers"
           className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 max-md:min-h-10"
         >
-          <span className="material-symbols-outlined text-lg">arrow_back</span>
+          <span className="material-symbols-outlined text-lg rtl:-scale-x-100">arrow_back</span>
           Back to Providers
         </Link>
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -1584,7 +1584,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             <Eyebrow>
               Accounts {connections.length > 0 && <span className="font-normal text-text-subtle">{connections.length}</span>}
             </Eyebrow>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="ms-auto flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 text-xs text-text-muted" title="Rotate through accounts instead of always using the highest priority">
                 <span aria-hidden>Round robin</span>
                 <Switch label="Round robin" checked={providerStrategy === "round-robin"} onChange={handleRoundRobinToggle} />
@@ -1640,7 +1640,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                     label={selectedConnectionIds.length > 0 ? `${selectedConnectionIds.length} selected` : "Select all"}
                   />
                   {selectedConnectionIds.length > 0 && (
-                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ml-auto h-7 text-danger-text hover:bg-danger-soft hover:text-danger-text">
+                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ms-auto h-7 text-danger-text hover:bg-danger-soft hover:text-danger-text">
                       Delete {selectedConnectionIds.length}
                     </UiButton>
                   )}
@@ -1700,7 +1700,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             </UiSelect>
           )}
           {!isCompatible && (
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               {restorableIds.length > 0 && (
                 <UiButton variant="ghost" icon="restart_alt" onClick={() => handleEnableModels(restorableIds)}>Enable all</UiButton>
               )}

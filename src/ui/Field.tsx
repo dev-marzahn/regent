@@ -252,7 +252,7 @@ const MODIFIER_NAMES: Partial<Record<string, string>> = {
 
 export function Kbd({ children, className }: { children: string; className?: string }) {
   return (
-    <span className={cn("inline-flex gap-1", className)}>
+    <span dir="ltr" className={cn("inline-flex gap-1", className)}>
       {children.match(KEY_CAPS)?.map((key) => {
         const spoken = MODIFIER_NAMES[key];
         return (

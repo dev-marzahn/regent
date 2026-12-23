@@ -19,6 +19,7 @@ import {
   readPin,
   updateDesignAssets,
 } from "../../scripts/design-tokens.mjs";
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 const REPO_ROOT = join(import.meta.dirname, "../..");
 const REPO = "dev-marzahn/elizabeth-design";
@@ -272,7 +273,7 @@ describe("design tokens sync and drift check", () => {
   });
 
   it("ships every bundled font with its OFL licence and drops next/font/google", () => {
-    const fontsCss = readFileSync(join(REPO_ROOT, "src/app/fonts.css"), "utf8");
+    const fontsCss = sourceOf(import.meta.glob("../../src/app/fonts.css", { query: "?raw" }));
     const fontUrls = [...fontsCss.matchAll(/url\("([^"]+)"\)/g)].map((match) => match[1]);
     expect(fontUrls.length).toBeGreaterThanOrEqual(8);
 
@@ -286,7 +287,7 @@ describe("design tokens sync and drift check", () => {
       expect(existsSync(join(REPO_ROOT, asset.local))).toBe(true);
     }
 
-    const layout = readFileSync(join(REPO_ROOT, "src/app/layout.js"), "utf8");
+    const layout = sourceOf(import.meta.glob("../../src/app/layout.js", { query: "?raw" }));
     expect(layout).not.toContain("next/font/google");
   });
 });

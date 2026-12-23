@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 
@@ -212,8 +213,11 @@ beforeAll(async () => {
   };
 });
 
-afterAll(() => {
+afterAll(async () => {
   if (retryConfig) retryConfig[503] = originalRetry503;
+  await settleRequestBackgroundWork();
+  const { flushRequestDetails } = await import("@/lib/db/repos/requestDetailsRepo.js");
+  await flushRequestDetails();
   try {
     global._dbAdapter?.instance?.close?.();
   } catch {}

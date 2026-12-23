@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 
 // Shared (legacy-API) button rendered in the warm-workbench design.
 // New code should use Button from "@/ui"; this keeps old call sites consistent.
@@ -36,9 +37,7 @@ export default function Button({
   ...props
 }) {
   const glyph = (name, spin) => (
-    <span className={cn("material-symbols-outlined leading-none", spin && "animate-spin")} style={{ fontSize: iconSize[size] }}>
-      {name}
-    </span>
+    <Icon name={name} size={iconSize[size]} className={spin ? "animate-spin" : undefined} />
   );
   const trailingName = loading ? "progress_activity" : icon || iconRight;
   const trailing = trailingName ? glyph(trailingName, loading) : null;
@@ -52,7 +51,7 @@ export default function Button({
         "focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
         variants[variant] || variants.primary,
         sizes[size] || sizes.md,
-        pill && "rounded-full !pr-1.5",
+        pill && "rounded-full !pe-1.5",
         fullWidth && "w-full",
         className,
       )}

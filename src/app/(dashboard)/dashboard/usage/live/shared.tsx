@@ -1,7 +1,7 @@
 // Small chart pieces for the Usage page, drawn with the theme's tokens.
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/ui/cn";
 import { fmtCompact, fmtCost, type ChartPoint } from "./useUsage";
 
@@ -15,6 +15,14 @@ export const fmtMetric = (m: Metric, v: number) =>
       : m === "credits"
         ? v.toFixed(1)
         : Math.round(v).toLocaleString();
+
+export function Figure({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("text-end tabular-nums", className)}>
+      <bdi dir="ltr">{children}</bdi>
+    </span>
+  );
+}
 
 /** Area chart over the period's buckets. */
 export function AreaChart({
@@ -42,7 +50,7 @@ export function AreaChart({
       <svg
         viewBox={`0 0 ${W} ${height}`}
         preserveAspectRatio="none"
-        className="block w-full"
+        className="block w-full rtl:-scale-x-100"
         style={{ height }}
         role="img"
         aria-label={`${metric} over time, peak ${fmtMetric(metric, max)}`}
@@ -80,8 +88,8 @@ export function AreaChart({
           i % labelEvery === 0 || i === points.length - 1 ? <span key={i}>{p.label}</span> : null,
         )}
       </div>
-      <div className="pointer-events-none absolute right-0 top-0 text-[10px] tabular-nums text-text-subtle">
-        peak {fmtMetric(metric, max)}
+      <div className="pointer-events-none absolute end-0 top-0 text-[10px] tabular-nums text-text-subtle">
+        peak <bdi dir="ltr">{fmtMetric(metric, max)}</bdi>
       </div>
     </div>
   );

@@ -1,16 +1,16 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-
-const readSource = (relativePath) =>
-  readFile(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
+import { sourceOf } from "./helpers/sourceFiles.js";
 
 describe("Codex settings refresh", () => {
-  it("bypasses cached status after applying a selected endpoint", async () => {
-    const [routeSource, panelSource] = await Promise.all([
-      readSource("../../src/app/api/cli-tools/codex-settings/route.js"),
-      readSource("../../src/app/(dashboard)/dashboard/cli-tools/connect/ConnectPanel.tsx"),
-    ]);
+  it("bypasses cached status after applying a selected endpoint", () => {
+    const routeSource = sourceOf(
+      import.meta.glob("../../src/app/api/cli-tools/codex-settings/route.js", { query: "?raw" }),
+    );
+    const panelSource = sourceOf(
+      import.meta.glob("../../src/app/*/dashboard/cli-tools/connect/ConnectPanel.tsx", {
+        query: "?raw",
+      }),
+    );
 
     // Route Handlers already run on the server; a Server Action directive would reject this export.
     expect(routeSource).not.toContain('"use server";');

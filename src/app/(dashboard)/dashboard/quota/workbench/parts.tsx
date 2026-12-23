@@ -102,6 +102,10 @@ export function AccountStatus({ a }: { a: QuotaAccount }) {
   return <StatusLabel status={a.status} label={statusWord(a)} />;
 }
 
+export function ResetCountdown({ at, now }: { at: string; now: number }) {
+  return <bdi dir="ltr">↻ {untilText(at, now)}</bdi>;
+}
+
 /** One limit: label, bar, what's left, reset countdown. */
 export function WindowBar({
   w,

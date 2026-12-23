@@ -8,7 +8,8 @@ export function toOpenAIFinish(reason, format) {
     case "claude":
       switch (reason) {
         case CLAUDE_STOP.END_TURN: return OPENAI_FINISH.STOP;
-        case CLAUDE_STOP.MAX_TOKENS: return OPENAI_FINISH.LENGTH;
+        case CLAUDE_STOP.MAX_TOKENS:
+        case CLAUDE_STOP.CONTEXT_WINDOW_EXCEEDED: return OPENAI_FINISH.LENGTH;
         case CLAUDE_STOP.TOOL_USE: return OPENAI_FINISH.TOOL_CALLS;
         case CLAUDE_STOP.STOP_SEQUENCE: return OPENAI_FINISH.STOP;
         // A refusal is a blocked turn, not a clean stop: with the default mapping an

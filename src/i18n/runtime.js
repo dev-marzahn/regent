@@ -1,7 +1,8 @@
 "use client";
 
 import { DEFAULT_LOCALE } from "./config";
-import { getPreferredLocale } from "./preference";
+import { unmarkLeftToRightText, wordingInReadingOrder } from "./leftToRightText";
+import { getPreferredLocale, showLocale } from "./preference";
 
 let translationMap = {};
 let currentLocale = DEFAULT_LOCALE;
@@ -46,20 +47,16 @@ export function onLocaleChange(callback) {
   };
 }
 
-// Process text node
-function processTextNode(node) {
-  const current = node.nodeValue;
-  if (!current || !current.trim()) return;
-
+function staysUntranslated(node) {
   // Skip if parent is script, style, code, or structural elements
   const parent = node.parentElement;
-  if (!parent) return;
+  if (!parent) return true;
 
   // Skip if parent or any ancestor has data-i18n-skip attribute
   let element = parent;
   while (element) {
     if (element.hasAttribute && element.hasAttribute('data-i18n-skip')) {
-      return;
+      return true;
     }
     element = element.parentElement;
   }
@@ -73,7 +70,11 @@ function processTextNode(node) {
     "select", "datalist", "optgroup"
   ];
 
-  if (skipTags.includes(tagName)) return;
+  return skipTags.includes(tagName);
+}
+
+function translationOf(node) {
+  const current = node.nodeValue;
 
   // React reuses text nodes and rewrites their value on re-render (a
   // characterData mutation, no childList event). When the current value is
@@ -87,19 +88,24 @@ function processTextNode(node) {
   if (node._originalText == null) node._originalText = current;
 
   // Translate from the recorded original so locale switches stay idempotent
-  const translated = translate(node._originalText);
-  node._translated = translated;
+  return staysUntranslated(node) ? node._originalText : translate(node._originalText);
+}
 
-  // Only update if different to avoid unnecessary DOM mutations
-  if (translated !== node.nodeValue) {
-    node.nodeValue = translated;
+function showTranslations(texts, changedNodes = []) {
+  const translation = { translationOf, staysUntranslated };
+  for (const [node, wording] of wordingInReadingOrder(texts, changedNodes, translation)) {
+    node._translated = wording;
+
+    // Only update if different to avoid unnecessary DOM mutations
+    if (wording !== node.nodeValue) {
+      node.nodeValue = wording;
+    }
   }
 }
 
-// Process all text nodes in element
-function processElement(element) {
-  if (!element) return;
-  
+function textsIn(element) {
+  if (element.nodeType === Node.TEXT_NODE) return [element];
+
   const walker = document.createTreeWalker(
     element,
     NodeFilter.SHOW_TEXT,
@@ -108,15 +114,14 @@ function processElement(element) {
   );
   
   let node;
-  const nodesToProcess = [];
-  
+  const texts = [];
+
   // Collect all nodes first to avoid live collection issues
   while ((node = walker.nextNode())) {
-    nodesToProcess.push(node);
+    texts.push(node);
   }
-  
-  // Process collected nodes
-  nodesToProcess.forEach(processTextNode);
+
+  return texts;
 }
 
 // Initialize runtime i18n
@@ -130,21 +135,11 @@ export async function initRuntimeI18n() {
   // childList event), so observing childList alone leaves later-updated labels
   // untranslated.
   const observer = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => {
-      if (mutation.type === "characterData") {
-        processTextNode(mutation.target);
-        return;
-      }
-      mutation.addedNodes.forEach((node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          processElement(node);
-        } else if (node.nodeType === Node.TEXT_NODE) {
-          processTextNode(node);
-        }
-      });
-    });
+    const changed = mutations.flatMap(({ type, target, addedNodes }) =>
+      type === "characterData" ? [target] : [...addedNodes]);
+    showTranslations(changed.flatMap(textsIn), mutations.map(({ target }) => target));
   });
-  
+
   observer.observe(document.body, {
     childList: true,
     subtree: true,
@@ -155,11 +150,13 @@ export async function initRuntimeI18n() {
 // Reload translations when locale changes
 export async function reloadTranslations() {
   currentLocale = getPreferredLocale();
+  showLocale(currentLocale);
   await loadTranslations(currentLocale);
   
   // Notify all registered callbacks
   reloadCallbacks.forEach(callback => callback());
   
   // Re-process entire DOM (will use stored original text)
-  processElement(document.body);
+  unmarkLeftToRightText();
+  showTranslations(textsIn(document.body));
 }

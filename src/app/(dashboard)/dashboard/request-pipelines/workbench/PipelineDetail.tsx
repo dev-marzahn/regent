@@ -181,9 +181,9 @@ export function PipelineDetail({
               </button>
             </Tag>
           ))}
-          <Tag mono title="Clients can also pick this pipeline per request with this header">
+          <Tag title="Clients can also pick this pipeline per request with this header">
             <Icon name="http" size={13} />
-            X-Regent-Pipeline: {p.name}
+            <span className="font-mono tabular-nums">X-Regent-Pipeline: {p.name}</span>
           </Tag>
           <Button
             ref={attachRef}

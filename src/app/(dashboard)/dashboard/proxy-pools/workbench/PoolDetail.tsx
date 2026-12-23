@@ -101,8 +101,8 @@ export function PoolDetail({
       </header>
 
       <section className="space-y-3">
-        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-          <span className="min-w-0 flex-1 truncate">{p.proxyUrl}</span>
+        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
+          <span className="min-w-0 flex-1 truncate font-mono">{p.proxyUrl}</span>
           <CopyButton value={p.proxyUrl} label="Copy proxy URL" />
         </div>
         <div className="flex flex-wrap items-center gap-3">

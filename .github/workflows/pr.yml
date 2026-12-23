@@ -20,6 +20,9 @@ jobs:
     name: Typecheck, lint, test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -87,10 +90,15 @@ jobs:
           key: next-pr-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('src/**', 'open-sse/**', 'next.config.mjs') }}
 
       - name: Test (fast tier)
-        run: bun run test:fast --coverage --coverage.reportOnFailure --reporter=default --reporter=json --outputFile=vitest-report.json || true
-
-      - name: Fail on any test failure (except tests/__baseline__/known-fails.txt, kept empty)
-        run: node scripts/ci/compare-tests.mjs vitest-report.json
+        uses: dev-marzahn/conventions/.github/flaky-tests@106.1.1
+        with:
+          run: bun run test:fast --coverage --coverage.reportOnFailure --reporter=default --reporter="$FLAKY_TESTS_REPORTER"
+          unread-files: |
+            *.md
+            docs/*.md
+            open-sse/*.md
+            skills/**/*.md
+            tests/**/*.md
 
       - name: Coverage summary
         if: always()
@@ -118,12 +126,4 @@ jobs:
         with:
           name: coverage-html
           path: coverage/
-          retention-days: 14
-
-      - name: Upload test report
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: vitest-report
-          path: vitest-report.json
           retention-days: 14

@@ -81,7 +81,7 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
               </p>
               <div className="bg-surface-secondary p-3 rounded-lg text-xs space-y-2">
                 <p className="font-medium text-text-primary">How to get cookie:</p>
-                <ol className="list-decimal list-inside space-y-1 text-text-muted">
+                <ol className="list-decimal list-inside rtl:list-outside rtl:ps-5 space-y-1 text-text-muted">
                   <li>Open platform.iflow.cn in your browser</li>
                   <li>Login to your account</li>
                   <li>Open DevTools (F12) → Application/Storage → Cookies</li>
@@ -96,6 +96,7 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
                 Cookie String
               </label>
               <textarea
+                dir="ltr"
                 value={cookie}
                 onChange={(e) => setCookie(e.target.value)}
                 placeholder="BXAuth=xxx; ..."
