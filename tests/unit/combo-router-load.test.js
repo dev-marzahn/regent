@@ -68,6 +68,8 @@ describe("a smart combo's router choice", () => {
   it.each([
     ["answers with an error", refused],
     ["can't be reached", unreachable],
+    ["answers without a list", async () => Response.json({})],
+    ["answers with something other than a list", accounts({})],
   ])("says the accounts couldn't be loaded when the server %s", async (_case, answer) => {
     fetchAccounts.mockImplementation(answer);
     await openCombo();
@@ -86,6 +88,7 @@ describe("a smart combo's router choice", () => {
     fetchAccounts.mockImplementation(refused);
     await openCombo();
 
+    fetchAccounts.mockImplementation(accounts(undefined));
     await click(retry());
     expect(note()).not.toBeNull();
     expect(retry().getAttribute("aria-busy")).toBeNull();
