@@ -89,7 +89,12 @@ export function RequestDrawer({
           <div className="-me-2 flex shrink-0 items-center">
             <span className="text-label-small tabular-nums text-text-muted">{position}</span>
             <IconButton icon="keyboard_arrow_up" label="Previous" onClick={() => onStep(-1)} />
-            <IconButton icon="keyboard_arrow_down" label="Next" onClick={() => onStep(1)} />
+            <IconButton
+              icon="keyboard_arrow_down"
+              label="Next"
+              onClick={() => onStep(1)}
+              className="max-lg:ms-4"
+            />
           </div>
         </div>
       }
@@ -106,7 +111,11 @@ function RequestSummary({ item }: { item: FeedItem }) {
     <div className="min-w-0 flex-1">
       <div className="wrap-anywhere font-mono">{item.model}</div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-small text-text-muted">
-        <StatusLabel status={failed ? "error" : "ok"} label={failed ? "Failed" : "Completed"} />
+        <StatusLabel
+          status={failed ? "error" : "ok"}
+          label={failed ? "Failed" : "Completed"}
+          className="text-body-small"
+        />
         <span>·</span>
         <span>{item.providerName || item.provider}</span>
         <span>·</span>
@@ -210,14 +219,12 @@ function RequestContent({
         </div>
       )}
 
-      {!item.logged ? (
+      {!detail ? (
         <p className="text-body-medium text-text-muted">
-          Request and response bodies aren&apos;t captured while request logging is off.
+          {item.logged
+            ? (error ?? "Loading request…")
+            : "Request and response bodies aren't captured while request logging is off."}
         </p>
-      ) : error ? (
-        <p className="text-text-muted">{error}</p>
-      ) : !detail ? (
-        <p className="text-text-muted">Loading request…</p>
       ) : (
         <div className="space-y-2">
           {detail.response?.thinking && <Thinking text={detail.response.thinking} />}

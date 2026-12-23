@@ -203,7 +203,7 @@ export function OverlaySurface({
           </div>
         </div>
         {toolbar && (
-          <div data-sheet-part className="shrink-0 border-b border-border px-6 py-3">
+          <div data-sheet-part className="shrink-0 border-b border-border px-6 py-3 max-lg:pt-4">
             {toolbar}
           </div>
         )}
