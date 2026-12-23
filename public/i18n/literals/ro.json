@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (implicit)",
   "Server started": "Server pornit",
   "Failed to start server": "Nu s-a putut porni serverul",
+  "Couldn't load your providers.": "Lista furnizorilor dvs. nu a putut fi încărcată.",
   "Server stopped — all DNS cleared": "Server oprit — toate DNS-urile șterse",
   "Failed to stop server": "Nu s-a putut opri serverul",
   "Sudo password is required": "Parola sudo este necesară",

@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (افتراضي)",
   "Server started": "تم بدء الخادم",
   "Failed to start server": "فشل في بدء الخادم",
+  "Couldn't load your providers.": "تعذّر تحميل قائمة الموفرين الخاصة بك.",
   "Server stopped — all DNS cleared": "تم إيقاف الخادم — تم مسح جميع DNS",
   "Failed to stop server": "فشل في إيقاف الخادم",
   "Sudo password is required": "كلمة مرور sudo مطلوبة",

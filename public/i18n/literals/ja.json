@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router（デフォルト）",
   "Server started": "サーバーが開始されました",
   "Failed to start server": "サーバーの開始に失敗しました",
+  "Couldn't load your providers.": "プロバイダーの一覧を読み込めませんでした。",
   "Server stopped — all DNS cleared": "サーバーが停止しました — すべてのDNSがクリアされました",
   "Failed to stop server": "サーバーの停止に失敗しました",
   "Sudo password is required": "Sudoパスワードが必要です",

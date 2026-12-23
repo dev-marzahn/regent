@@ -308,6 +308,7 @@
   "Costs": "ចំណាយ",
   "Costs are calculated based on token usage and pricing rates. Each request's cost is determined by: (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)": "ចំណាយត្រូវបានគណនាតាមការប្រើ Token និងអត្រាតម្លៃ។ ចំណាយនៃសំណើនីមួយៗកំណត់ដោយ៖ (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)",
   "Could not read Cursor database automatically.": "មិនអាចអានមូលដ្ឋានទិន្នន័យ Cursor ដោយស្វ័យប្រវត្តិបានទេ។",
+  "Couldn't load your providers.": "មិនអាចផ្ទុកបញ្ជីអ្នកផ្តល់សេវារបស់អ្នកបានទេ។",
   "Create": "បង្កើត",
   "Create API Key": "បង្កើត API Key",
   "Create Combo": "បង្កើត Combo",

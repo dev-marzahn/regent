@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (standaard)",
   "Server started": "Server gestart",
   "Failed to start server": "Server starten mislukt",
+  "Couldn't load your providers.": "De lijst met uw providers kon niet worden geladen.",
   "Server stopped — all DNS cleared": "Server gestopt — alle DNS gewist",
   "Failed to stop server": "Server stoppen mislukt",
   "Sudo password is required": "Sudo-wachtwoord vereist",

@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (за замовчуванням)",
   "Server started": "Сервер запущено",
   "Failed to start server": "Не вдалося запустити сервер",
+  "Couldn't load your providers.": "Не вдалося завантажити список ваших постачальників.",
   "Server stopped — all DNS cleared": "Сервер зупинено — усі DNS очищено",
   "Failed to stop server": "Не вдалося зупинити сервер",
   "Sudo password is required": "Потрібен пароль sudo",

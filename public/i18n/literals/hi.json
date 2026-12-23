@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (डिफ़ॉल्ट)",
   "Server started": "सर्वर शुरू किया गया",
   "Failed to start server": "सर्वर शुरू करने में विफल",
+  "Couldn't load your providers.": "आपके प्रदाताओं की सूची लोड नहीं हो सकी।",
   "Server stopped — all DNS cleared": "सर्वर बंद — सभी DNS साफ़ किए गए",
   "Failed to stop server": "सर्वर को रोकने में विफल",
   "Sudo password is required": "Sudo पासवर्ड की आवश्यकता है",

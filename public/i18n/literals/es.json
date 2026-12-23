@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (predeterminado)",
   "Server started": "Servidor iniciado",
   "Failed to start server": "Error al iniciar el servidor",
+  "Couldn't load your providers.": "No se pudo cargar la lista de sus proveedores.",
   "Server stopped — all DNS cleared": "Servidor detenido — todo DNS borrado",
   "Failed to stop server": "Error al detener el servidor",
   "Sudo password is required": "Se requiere contraseña de sudo",

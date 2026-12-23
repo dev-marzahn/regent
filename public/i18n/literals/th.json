@@ -308,6 +308,7 @@
   "Costs": "ค่าใช้จ่าย",
   "Costs are calculated based on token usage and pricing rates. Each request's cost is determined by: (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)": "ค่าใช้จ่ายคำนวณจาก token usage และ pricing rates ค่าใช้จ่ายของแต่ละคำขอคำนวณจาก: (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)",
   "Could not read Cursor database automatically.": "ไม่สามารถอ่าน Cursor database โดยอัตโนมัติได้",
+  "Couldn't load your providers.": "ไม่สามารถโหลดรายการ providers ของคุณได้",
   "Create": "สร้าง",
   "Create API Key": "สร้าง API Key",
   "Create Combo": "สร้าง Combo",
