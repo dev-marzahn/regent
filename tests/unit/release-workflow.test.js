@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseYAML } from "confbox";
 import { describe, expect, it } from "vite-plus/test";
+import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+
+isolateGitEnv();
 
 const dockerPublish = parseYAML(readFileSync(".github/workflows/docker-publish.yml", "utf8"));
 const floatingTagsScript = resolve("scripts/ci/floating-tags.mjs");
