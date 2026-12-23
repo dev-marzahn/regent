@@ -23,7 +23,8 @@ const { KeyCard } = await import("@/app/(dashboard)/dashboard/endpoint/gatehouse
 const { PricePlans } = await import("@/app/(dashboard)/dashboard/profile/settings/PricePlans");
 const { ByKey } = await import("@/app/(dashboard)/dashboard/usage/live/LiveTraffic");
 const { breakdownPart } = await import("@/app/(dashboard)/dashboard/usage/live/useUsage");
-const { BudgetMeter } = await import("@/ui/budget/Budget");
+const { BudgetDialog, BudgetMeter } = await import("@/ui/budget/Budget");
+const { GlobalBudget } = await import("@/app/(dashboard)/dashboard/profile/settings/Budget");
 
 let container;
 let root;
@@ -150,16 +151,46 @@ describe("PlanEditor", () => {
   });
 });
 
-describe("PlanDialog", () => {
+const MONTHLY = {
+  enabled: true,
+  period: "month",
+  spendLimit: 10,
+  tokenLimit: null,
+  requestLimit: null,
+  warnAt: [80],
+  hardStop: false,
+  contactEmail: "",
+};
+
+describe.each([
+  {
+    name: "PlanDialog",
+    Dialog: PlanDialog,
+    initial: PRO,
+    field: "Name",
+    edited: "Pro 2",
+    save: "Save plan",
+    remove: "Delete plan",
+  },
+  {
+    name: "BudgetDialog",
+    Dialog: BudgetDialog,
+    initial: MONTHLY,
+    field: "Spend limit",
+    edited: "25",
+    save: "Save budget",
+    remove: "Remove budget",
+  },
+])("$name", ({ Dialog, initial, field, edited, save, remove }) => {
   const footer = () => document.querySelector("[data-dialog-body] + *");
   const footerButtons = () => [...footer().querySelectorAll("button")];
   const dialog = (over) =>
-    h(PlanDialog, { title: "Plan", initial: PRO, onClose: vi.fn(), onSave: vi.fn(), ...over });
+    h(Dialog, { title: "Demo", initial, forKey: true, onClose: vi.fn(), onSave: vi.fn(), ...over });
 
   it.each([
-    ["a new plan", { initial: null }, ["Cancel", "Save plan"]],
-    ["a plan that stays", {}, ["Cancel", "Save plan"]],
-    ["a plan that can go", { onRemove: vi.fn() }, ["Delete plan", "Cancel", "Save plan"]],
+    ["a new one", { initial: null }, ["Cancel", save]],
+    ["one that stays", {}, ["Cancel", save]],
+    ["one that can go", { onRemove: vi.fn() }, [remove, "Cancel", save]],
   ])("keeps the buttons of %s out of the scrolling form", async (_name, over, labels) => {
     await render(dialog(over));
     const buttons = footerButtons();
@@ -168,8 +199,8 @@ describe("PlanDialog", () => {
   });
 
   it.each([
-    ["save", "Save plan", "onSave"],
-    ["delete", "Delete plan", "onRemove"],
+    ["save", save, "onSave"],
+    ["removal", remove, "onRemove"],
   ])("stays open after a failed %s, its message beside the buttons", async (_n, label, request) => {
     const onClose = vi.fn();
     const props = { onClose, onRemove: vi.fn() };
@@ -177,26 +208,32 @@ describe("PlanDialog", () => {
       throw new Error("The server said no");
     };
     await render(dialog(props));
-    await type(fieldInput("Name"), "Pro 2");
+    await type(fieldInput(field), edited);
     await click(button(label));
     expect(footer().querySelector("[role=alert]").textContent).toContain("The server said no");
     expect(onClose).not.toHaveBeenCalled();
-    expect(fieldInput("Name").value).toBe("Pro 2");
+    expect(fieldInput(field).value).toBe(edited);
     await click(button("Cancel"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("can't be left or sent twice while it saves", async () => {
+  it.each([
+    ["saves", save, "onSave", "onRemove"],
+    ["is removed", remove, "onRemove", "onSave"],
+  ])("can't be left or sent twice while it %s", async (_name, label, request, other) => {
     let answer;
     const onClose = vi.fn();
-    const onSave = vi.fn(() => new Promise((resolve) => (answer = resolve)));
-    const onRemove = vi.fn();
-    await render(dialog({ onClose, onSave, onRemove }));
-    await click(button("Save plan"));
-    for (const other of footerButtons()) await click(other);
+    const sent = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const notSent = vi.fn();
+    await render(dialog({ onClose, [request]: sent, [other]: notSent }));
+    await click(button(label));
+    for (const each of footerButtons()) await click(each);
     await click(byLabel("Close"));
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onRemove).not.toHaveBeenCalled();
+    await act(async () =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(notSent).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => answer());
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -206,11 +243,11 @@ describe("PlanDialog", () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async () => {});
     const onRemove = vi.fn(async () => {});
-    await render(h(PlanDialog, { title: "Plan", initial: PRO, onClose, onSave, onRemove }));
-    await click(button("Save plan"));
+    await render(dialog({ onClose, onSave, onRemove }));
+    await click(button(save));
     expect(onSave).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
-    await click(button("Delete plan"));
+    await click(button(remove));
     await wait(() => {
       expect(onRemove).toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledTimes(2);
@@ -246,6 +283,23 @@ describe("usePricePlans", () => {
     await wait(() => {
       expect(JSON.parse(container.textContent)).toEqual({ plans: {}, keyPlans: {}, resolved: {} });
     });
+  });
+
+  it.each([
+    ["creating", (pricing) => pricing.save(null, PRO), "Couldn't save the plan"],
+    ["editing", (pricing) => pricing.save("plan_pro", PRO), "Couldn't save the plan"],
+    ["deleting", (pricing) => pricing.remove("plan_pro"), "Couldn't delete the plan"],
+    ["assigning", (pricing) => pricing.assign("k1", "plan_pro"), "Couldn't change the key's plan"],
+  ])("names what failed when %s a plan gets no reason from the server", async (_, request, text) => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 500 }));
+    const failed = vi.fn();
+    const Probe = () => {
+      const pricing = usePricePlans();
+      return h("button", { onClick: () => request(pricing).catch((e) => failed(e.message)) }, "Go");
+    };
+    await render(h(Probe));
+    await click(button("Go"));
+    await wait(() => expect(failed).toHaveBeenCalledWith(text));
   });
 });
 
@@ -362,6 +416,55 @@ describe("Settings → Customer pricing", () => {
     mockApi({ plans: { default: list.plans.default }, keyPlans: {}, resolved: {} });
     await render(h(PricePlans));
     await wait(() => expect(document.body.textContent).toContain("No plans yet."));
+  });
+});
+
+describe("a key's budget", () => {
+  it("is saved with every field as it was filled in", async () => {
+    const onSave = vi.fn();
+    const props = { title: "Demo", initial: null, forKey: true, onClose: vi.fn(), onSave };
+    await render(h(BudgetDialog, props));
+    await click(all("[role=radio]").find((el) => el.textContent.includes("Daily")));
+    await type(fieldInput("Spend limit"), "$1,250.50");
+    await type(fieldInput("Token limit"), "2000");
+    await type(fieldInput("Request limit"), "30");
+    await type(fieldInput("Warn at"), "50%, 90");
+    await type(fieldInput("Customer email"), " billing@example.com ");
+    await click(byLabel("Hard stop"));
+    await click(byLabel("Budget enforced"));
+    await click(button("Save budget"));
+    expect(onSave).toHaveBeenCalledWith({
+      enabled: false,
+      period: "day",
+      spendLimit: 1250.5,
+      tokenLimit: 2000,
+      requestLimit: 30,
+      warnAt: [50, 90],
+      hardStop: true,
+      contactEmail: "billing@example.com",
+    });
+  });
+});
+
+describe("Settings → Budget", () => {
+  it("keeps its own two buttons, and says when the budget couldn't be removed", async () => {
+    const status = { spend: 0, tokens: 0, requests: 0, ratio: 0, state: "ok", resetsAt: 0 };
+    vi.stubGlobal("fetch", async (_url, init) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 500 })
+        : Response.json({ global: { budget: MONTHLY, status }, keys: {} }),
+    );
+    await render(h(GlobalBudget));
+    await wait(() => expect(button("Save budget")).toBeDefined());
+    const buttons = all("button").slice(-2);
+    expect(labelIs(buttons[0], "Save budget")).toBe(true);
+    expect(labelIs(buttons[1], "Remove budget")).toBe(true);
+    expect(button("Cancel")).toBeUndefined();
+    await click(button("Remove budget"));
+    await wait(() =>
+      expect(document.body.textContent).toContain("Couldn't remove the budget"),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 

@@ -310,6 +310,81 @@ describe("focus after a delete", () => {
     await settle(() => expect(more()).toBeNull());
     expect(document.activeElement).toBe(host.querySelector("input"));
   });
+
+  describe.each([
+    [
+      "media combo",
+      {
+        path: "/api/combos",
+        reply: {
+          combos: ["first", "second"].map((id) => ({
+            id,
+            name: id,
+            kind: "webSearch",
+            models: [],
+          })),
+        },
+        search: "kind=webSearch&combo=second",
+        deleteLabel: "Delete combo",
+        rowId: "c:second",
+      },
+    ],
+    [
+      "custom media provider",
+      {
+        path: "/api/provider-nodes",
+        reply: {
+          nodes: ["first", "second"].map((id) => ({ id, name: id, type: "custom-embedding" })),
+        },
+        search: "kind=embedding&provider=second",
+        deleteLabel: "Delete",
+        rowId: "p:second",
+      },
+    ],
+  ])("of a %s", (_name, { path, reply, search, deleteLabel, rowId }) => {
+    const detail = () => host.querySelector("[data-detail-pane]");
+    const deleteButton = () =>
+      detail().querySelector(`[aria-label="${deleteLabel}"]`) ??
+      [...detail().querySelectorAll("button")].find((el) => el.textContent.includes(deleteLabel));
+    const openMediaItem = () =>
+      openItem({ page: { component: MediaWorkbench }, path, reply, search });
+    const row = () => host.querySelector(`[data-id="${rowId}"]`);
+    const firstRow = () => host.querySelector("[data-id]");
+
+    it("goes to the first row before the new address arrives, and stays there", async () => {
+      await openMediaItem();
+      let arrive;
+      arrival = new Promise((resolve) => (arrive = resolve));
+      await press(deleteButton());
+      await answerConfirm("Delete");
+      await settle(() => expect(row()).toBeNull());
+      expect(document.activeElement).toBe(firstRow());
+      expect(address()).toContain("second");
+      arrive();
+      await settle(() => expect(address()).not.toContain("second"));
+      expect(document.activeElement).toBe(firstRow());
+    });
+
+    it("goes to the first row when the list can't be reloaded", async () => {
+      await openMediaItem();
+      failsAfterDelete = true;
+      await press(deleteButton());
+      await answerConfirm("Delete");
+      await settle(() => expect(address()).not.toContain("second"));
+      expect(row()).toBeNull();
+      expect(document.activeElement).toBe(firstRow());
+    });
+
+    it("returns to the delete button when it can't go", async () => {
+      await openMediaItem();
+      refusesDeletes = true;
+      await press(deleteButton());
+      await answerConfirm("Delete");
+      await settle(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
+      expect(row()).not.toBeNull();
+      expect(document.activeElement).toBe(deleteButton());
+    });
+  });
 });
 
 describe("a combo opened by its address", () => {

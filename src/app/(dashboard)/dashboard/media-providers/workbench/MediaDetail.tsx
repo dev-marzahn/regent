@@ -65,7 +65,8 @@ export function MediaDetail({
   onTest,
   onSetActive,
   onSwitchKind,
-  onCustomChanged,
+  onEdited,
+  onDeleted,
 }: {
   p: MediaEntry;
   kind: MediaKind;
@@ -74,8 +75,8 @@ export function MediaDetail({
   onTest: (id: string) => void;
   onSetActive: (ids: string[], active: boolean) => void;
   onSwitchKind: (kind: string) => void;
-  /** A custom embedding node was edited or deleted. */
-  onCustomChanged: (deleted: boolean) => void;
+  onEdited: () => void;
+  onDeleted: () => void;
 }) {
   const info = p.custom ? undefined : providerInfo(p.id);
   const kinds = p.custom ? [] : (info?.serviceKinds ?? []).filter((k) => kindById(k));
@@ -94,7 +95,7 @@ export function MediaDetail({
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       notify().success(`Deleted ${p.name}`);
-      onCustomChanged(true);
+      onDeleted();
     } catch (e) {
       notify().error(`Couldn’t delete ${p.name}: ${(e as Error).message}`);
     } finally {
@@ -271,7 +272,7 @@ export function MediaDetail({
           onClose={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
-            onCustomChanged(false);
+            onEdited();
           }}
         />
       )}
