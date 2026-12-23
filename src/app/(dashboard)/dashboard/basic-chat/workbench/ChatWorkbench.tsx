@@ -112,7 +112,7 @@ function ChatWorkbenchInner() {
         detailOpen={mobileDetail}
         loading={listLoading}
         header={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SearchInput
               ref={searchRef}
               shortcut="/"
@@ -124,6 +124,11 @@ function ChatWorkbenchInner() {
             <Button size="sm" icon="add" disabled={!chat.activeModel} onClick={startChat}>
               New
             </Button>
+            {chat.providerMessage && (
+              <Note tone="danger" className="w-full md:hidden">
+                {chat.providerMessage}
+              </Note>
+            )}
           </div>
         }
         hints={[
@@ -173,29 +178,36 @@ function ChatWorkbenchInner() {
           <Conversation chat={chat} onDelete={() => setConfirmDelete(chat.activeSessionId)} />
         ) : (
           <div className="mx-auto max-w-3xl space-y-3 p-4 md:p-6">
-            {chat.loadError && <Note tone="danger">{chat.loadError}</Note>}
-            <EmptyState
-              icon="chat"
-              action={
-                chat.providerGroups.length === 0 && !chat.loadingData ? (
-                  <Link href="/dashboard/providers">
-                    <Button variant="secondary" size="sm" icon="arrow_forward">
-                      Providers
+            {chat.error && <Note tone="danger">{chat.error}</Note>}
+            {chat.providerLoad !== "failed" && chat.providerLoad !== "modelless" && (
+              <EmptyState
+                icon="chat"
+                action={
+                  chat.providerGroups.length === 0 && !chat.loadingData ? (
+                    <Link href="/dashboard/providers">
+                      <Button variant="secondary" size="sm" icon="arrow_forward">
+                        Providers
+                      </Button>
+                    </Link>
+                  ) : (
+                    <Button
+                      size="sm"
+                      icon="add"
+                      disabled={!chat.activeModel}
+                      onClick={chat.newChat}
+                    >
+                      New chat
                     </Button>
-                  </Link>
-                ) : (
-                  <Button size="sm" icon="add" disabled={!chat.activeModel} onClick={chat.newChat}>
-                    New chat
-                  </Button>
-                )
-              }
-            >
-              {chat.loadingData
-                ? "Loading models from your connected providers…"
-                : chat.providerGroups.length === 0
-                  ? "Connect a provider to chat with its models."
-                  : "Start a chat with any model from your connected providers."}
-            </EmptyState>
+                  )
+                }
+              >
+                {chat.loadingData
+                  ? "Loading models from your connected providers…"
+                  : chat.providerGroups.length === 0
+                    ? "Connect a provider to chat with its models."
+                    : "Start a chat with any model from your connected providers."}
+              </EmptyState>
+            )}
           </div>
         )}
       </WorkbenchDetail>
@@ -302,9 +314,9 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
         )}
       </header>
 
-      {chat.loadError && (
+      {chat.error && (
         <div className="mx-auto w-full max-w-3xl px-4 pt-3 md:px-6">
-          <Note tone="danger">{chat.loadError}</Note>
+          <Note tone="danger">{chat.error}</Note>
         </div>
       )}
 

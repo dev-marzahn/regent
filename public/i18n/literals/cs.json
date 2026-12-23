@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (výchozí)",
   "Server started": "Server spuštěn",
   "Failed to start server": "Spuštění serveru se nezdařilo",
+  "Couldn't load your providers.": "Seznam vašich poskytovatelů se nepodařilo načíst.",
   "Server stopped — all DNS cleared": "Server zastaven — veškerý DNS vymazán",
   "Failed to stop server": "Zastavení serveru se nezdařilo",
   "Sudo password is required": "Je vyžadováno heslo sudo",

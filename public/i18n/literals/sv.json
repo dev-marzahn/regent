@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (standard)",
   "Server started": "Servern startad",
   "Failed to start server": "Misslyckades att starta servern",
+  "Couldn't load your providers.": "Det gick inte att ladda listan över dina leverantörer.",
   "Server stopped — all DNS cleared": "Server stoppad — all DNS rensad",
   "Failed to stop server": "Misslyckades att stoppa servern",
   "Sudo password is required": "Sudo-lösenord krävs",

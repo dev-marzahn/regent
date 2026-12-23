@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (ברירת מחדל)",
   "Server started": "השרת התחיל",
   "Failed to start server": "הפעלת השרת נכשלה",
+  "Couldn't load your providers.": "טעינת רשימת הספקים שלך נכשלה.",
   "Server stopped — all DNS cleared": "השרת הופסק — כל ה-DNS נוקה",
   "Failed to stop server": "עצירת השרת נכשלה",
   "Sudo password is required": "נדרשת סיסמת sudo",

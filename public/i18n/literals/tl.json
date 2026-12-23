@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (default)",
   "Server started": "Ang server ay nagsimula",
   "Failed to start server": "Nabigo na magsimula ang server",
+  "Couldn't load your providers.": "Hindi na-load ang listahan ng iyong mga provider.",
   "Server stopped — all DNS cleared": "Ang server ay tumigil — lahat ng DNS ay naka-clear",
   "Failed to stop server": "Nabigo na ihinto ang server",
   "Sudo password is required": "Kailangan ng sudo password",

@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (standard)",
   "Server started": "Server startet",
   "Failed to start server": "Fejl ved start af server",
+  "Couldn't load your providers.": "Listen over dine udbydere kunne ikke indlæses.",
   "Server stopped — all DNS cleared": "Server stoppet — alle DNS slettet",
   "Failed to stop server": "Fejl ved stopning af server",
   "Sudo password is required": "Sudo-adgangskode er påkrævet",

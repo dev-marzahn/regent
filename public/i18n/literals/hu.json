@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (alapértelmezett)",
   "Server started": "Szerver elindult",
   "Failed to start server": "Nem sikerült elindítani a szervert",
+  "Couldn't load your providers.": "Nem sikerült betölteni a szolgáltatóinak listáját.",
   "Server stopped — all DNS cleared": "A szerver leállt — az összes DNS törlésre kerül",
   "Failed to stop server": "Nem sikerült leállítani a szervert",
   "Sudo password is required": "Sudo jelszó szükséges",

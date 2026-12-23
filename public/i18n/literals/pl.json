@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (domyślnie)",
   "Server started": "Serwer uruchomiony",
   "Failed to start server": "Nie udało się uruchomić serwera",
+  "Couldn't load your providers.": "Nie udało się załadować listy twoich dostawców.",
   "Server stopped — all DNS cleared": "Serwer zatrzymany — cały DNS usunięty",
   "Failed to stop server": "Nie udało się zatrzymać serwera",
   "Sudo password is required": "Wymagane hasło sudo",

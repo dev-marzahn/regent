@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (προεπιλεγμένο)",
   "Server started": "Ο διακομιστής ξεκίνησε",
   "Failed to start server": "Αποτυχία εκκίνησης διακομιστή",
+  "Couldn't load your providers.": "Δεν ήταν δυνατή η φόρτωση της λίστας των παρόχων σας.",
   "Server stopped — all DNS cleared": "Ο διακομιστής σταμάτησε — όλα τα DNS διαγράφηκαν",
   "Failed to stop server": "Αποτυχία διακοπής διακομιστή",
   "Sudo password is required": "Απαιτείται κωδικός πρόσβασης sudo",

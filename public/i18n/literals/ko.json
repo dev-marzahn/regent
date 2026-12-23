@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (기본값)",
   "Server started": "서버 시작됨",
   "Failed to start server": "서버 시작 실패",
+  "Couldn't load your providers.": "제공자 목록을 불러오지 못했습니다.",
   "Server stopped — all DNS cleared": "서버 중지됨 — 모든 DNS 지워짐",
   "Failed to stop server": "서버 중지 실패",
   "Sudo password is required": "Sudo 암호가 필요합니다",

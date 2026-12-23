@@ -373,6 +373,7 @@
   "!/tests/unit/playground-chat-route.test.js",
   "!/tests/unit/playground-keys.test.js",
   "!/tests/unit/playground-key-picker.test.js",
+  "!/tests/unit/playground-provider-load.test.js",
   "!/tests/unit/helpers",
   "/tests/unit/helpers/*",
   "!/tests/unit/helpers/fakeClock.js",

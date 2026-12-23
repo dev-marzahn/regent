@@ -182,6 +182,7 @@
   "sk_9router (default)": "sk_9router (predefinito)",
   "Server started": "Server avviato",
   "Failed to start server": "Impossibile avviare il server",
+  "Couldn't load your providers.": "Impossibile caricare l'elenco dei tuoi provider.",
   "Server stopped — all DNS cleared": "Server arrestato — tutti i DNS cancellati",
   "Failed to stop server": "Impossibile arrestare il server",
   "Sudo password is required": "La password sudo è obbligatoria",
