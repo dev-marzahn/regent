@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
+
 const LOG = { line: vi.fn(), errorLine: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
 describe("ollama ndjson upstream through the streaming guard", async () => {
