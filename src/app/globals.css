@@ -31,6 +31,7 @@
 }
 @utility text-start { &:where(:dir(rtl)) { text-align: right; } }
 @utility text-end { &:where(:dir(rtl)) { text-align: left; } }
+@utility running-text { unicode-bidi: plaintext; text-align: start; }
 
 :root, .dark {
   --color-brand-50: #fbf0f3;

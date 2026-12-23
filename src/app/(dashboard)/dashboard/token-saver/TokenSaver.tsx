@@ -15,6 +15,7 @@ import { cn } from "@/ui/cn";
 import { ConfirmDialog } from "@/ui";
 import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
 import { Note, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import { InlineGap } from "../InlineGap";
 import { notify, useSettings, type Settings } from "../profile/settings/useSettings";
 import { CAVEMAN_LEVELS, PONYTAIL_LEVELS, WENYAN_LOCALES, type Level } from "./levels";
 
@@ -69,15 +70,18 @@ async function call(url: string, method = "POST", body?: unknown) {
 
 function Source({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-normal text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-top-4 after:bottom-0"
-    >
-      {children}
-      <Icon name="open_in_new" size={11} />
-    </a>
+    <>
+      <InlineGap className="w-1.5" />
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-0.5 text-[11px] font-normal text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-top-4 after:bottom-0"
+      >
+        {children}
+        <Icon name="open_in_new" size={11} />
+      </a>
+    </>
   );
 }
 
@@ -258,6 +262,7 @@ function CustomPrompt({
             value={text}
             placeholder="Answer in British English. Prefer small, focused functions."
             onChange={(e) => setDraft(e.target.value)}
+            className="[&>textarea]:running-text"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
@@ -550,8 +555,8 @@ function Headroom({
             title="Install"
             hint="Run this in a terminal on this machine, then press Check again."
           >
-            <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-              <code className="min-w-0 flex-1 break-all">{PIP_INSTALL}</code>
+            <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
+              <code className="min-w-0 flex-1 break-all font-mono">{PIP_INSTALL}</code>
               <CopyButton value={PIP_INSTALL} />
             </div>
           </SettingRow>
@@ -603,9 +608,10 @@ function Headroom({
                   <>
                     {EXTRAS[x].title}
                     {!installed && (
-                      <Tag className="ml-2" tone="neutral">
-                        Not installed
-                      </Tag>
+                      <>
+                        <InlineGap />
+                        <Tag tone="neutral">Not installed</Tag>
+                      </>
                     )}
                   </>
                 }

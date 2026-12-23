@@ -15,7 +15,10 @@ export function MessageBody({ text }: { text: string }) {
             text={seg.code}
           />
         ) : (
-          <p key={i} className="whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+          <p
+            key={i}
+            className="running-text whitespace-pre-wrap break-words text-[14px] leading-relaxed"
+          >
             {seg.text.replace(/^\n+|\n+$/g, "")}
           </p>
         ),

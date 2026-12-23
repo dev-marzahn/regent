@@ -20,6 +20,7 @@ import {
   Tag,
 } from "@/ui";
 import { isTopOverlay } from "@/ui/useOverlay";
+import { InlineGap } from "../../InlineGap";
 import { RouteTrace } from "./RouteTrace";
 import { fmtCompact, fmtCost, isFailed, type FeedItem } from "./useUsage";
 
@@ -87,7 +88,9 @@ export function RequestDrawer({
         <div className="flex items-start gap-2">
           <RequestSummary item={item} />
           <div className="-me-2 flex shrink-0 items-center">
-            <span className="text-label-small tabular-nums text-text-muted">{position}</span>
+            <span dir="ltr" className="text-label-small tabular-nums text-text-muted">
+              {position}
+            </span>
             <IconButton icon="keyboard_arrow_up" label="Previous" onClick={() => onStep(-1)} />
             <IconButton
               icon="keyboard_arrow_down"
@@ -135,7 +138,7 @@ function Hints() {
       <span className="flex items-center gap-1">
         <Kbd>esc</Kbd> close
       </span>
-      <span className="ml-auto">Live feed paused while open</span>
+      <span className="ms-auto">Live feed paused while open</span>
     </div>
   );
 }
@@ -212,9 +215,10 @@ function RequestContent({
 
       {failed && detail?.providerResponse?.error && (
         <div className="rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-body-medium text-danger-text">
-          <Tag tone="danger" mono className="mr-2">
+          <Tag tone="danger" mono>
             {detail.providerResponse.error.type ?? "ERR"}
           </Tag>
+          <InlineGap />
           {detail.providerResponse.error.message}
         </div>
       )}
@@ -267,7 +271,7 @@ function Section({
           type="button"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          className="flex items-center gap-2 text-left max-md:min-h-10"
+          className="flex items-center gap-2 text-start max-md:min-h-10"
         >
           <Icon
             name={open ? "expand_more" : "chevron_right"}
@@ -280,18 +284,23 @@ function Section({
       }
       meta={
         !empty && (
-          <span className="ml-auto text-[11px] font-normal tabular-nums text-text-subtle">
+          <span className="ms-auto text-[11px] font-normal tabular-nums text-text-subtle">
             {fmtCompact(text.length)} chars
           </span>
         )
       }
       copy={empty ? undefined : text}
-      text={open ? (empty ? "Not captured." : text) : undefined}
-      muted={empty}
+      text={open && !empty ? text : undefined}
       label={title}
       preClassName="max-h-80 text-[11px]"
       className="rounded-xl"
-    />
+    >
+      {open && empty ? (
+        <p className="px-(--space-16) py-(--space-12) text-body-small text-text-muted">
+          Not captured.
+        </p>
+      ) : undefined}
+    </CodeBlock>
   );
 }
 
@@ -306,24 +315,26 @@ function RegentHeaders({ headers }: { headers?: Record<string, string> }) {
   const entries = headers ? Object.entries(headers) : [];
   return (
     <div className="overflow-hidden rounded-xl border border-border">
-      <div className="px-4 py-2.5 text-[13px] font-medium">
+      <div className="flex items-baseline gap-2 px-4 py-2.5 text-[13px] font-medium">
         Regent headers
-        <span className="ml-2 hidden text-[11px] font-normal text-text-subtle sm:inline">
+        <span className="hidden text-[11px] font-normal text-text-subtle sm:inline">
           control headers your tool sent
         </span>
       </div>
-      <dl className="border-t border-border bg-bg-alt px-4 py-3 font-mono text-[11px] leading-relaxed">
+      <div className="border-t border-border bg-bg-alt px-4 py-3 text-[11px] leading-relaxed">
         {entries.length === 0 ? (
-          <dd className="text-text-subtle">None sent.</dd>
+          <p className="font-mono text-text-subtle [direction:inherit]">None sent.</p>
         ) : (
-          entries.map(([k, v]) => (
-            <div key={k} className="flex gap-3">
-              <dt className="shrink-0 text-text-muted">{k}</dt>
-              <dd className="min-w-0 break-all">{v}</dd>
-            </div>
-          ))
+          <dl dir="ltr" className="text-start font-mono">
+            {entries.map(([k, v]) => (
+              <div key={k} className="flex gap-3">
+                <dt className="shrink-0 text-text-muted">{k}</dt>
+                <dd className="min-w-0 break-all">{v}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-      </dl>
+      </div>
     </div>
   );
 }
@@ -332,7 +343,7 @@ function Thinking({ text }: { text: string }) {
   return (
     <div className="rounded-xl border border-border bg-bg-alt px-4 py-3">
       <Eyebrow className="mb-1">Thinking</Eyebrow>
-      <p className="whitespace-pre-wrap text-xs text-text-muted">{text}</p>
+      <p className="running-text whitespace-pre-wrap text-xs text-text-muted">{text}</p>
     </div>
   );
 }

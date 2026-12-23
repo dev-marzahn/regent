@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Area,
@@ -29,8 +29,10 @@ import {
   Tag,
   TopBarActions,
   TopBarContent,
+  cn,
   type Status,
 } from "@/ui";
+import { useRightToLeft } from "../useRightToLeft";
 
 interface PxpipeStatus {
   installed?: boolean;
@@ -155,7 +157,13 @@ function EventTag({ ev }: { ev: PxpipeEvent }) {
   );
 }
 
-const num = "px-4 py-2 text-right font-mono text-[12px] tabular-nums";
+function NumberCell({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <td className={cn("px-4 py-2 text-end text-[12px]", className)}>
+      <span className="font-mono tabular-nums">{children}</span>
+    </td>
+  );
+}
 
 export function Pxpipe() {
   const [status, setStatus] = useState<PxpipeStatus | null>(null);
@@ -166,6 +174,7 @@ export function Pxpipe() {
   const [loading, setLoading] = useState(true);
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
+  const rightToLeft = useRightToLeft();
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -283,7 +292,7 @@ export function Pxpipe() {
             value={windowId}
             onChange={setWindowId}
             options={WINDOWS}
-            className="w-full sm:ml-auto sm:w-[420px]"
+            className="w-full sm:ms-auto sm:w-[420px]"
           />
         </div>
         <Panel className="p-5">
@@ -319,7 +328,16 @@ export function Pxpipe() {
             <Skeleton className="h-56 w-full" />
           ) : hasTimeline ? (
             <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={stats?.timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+              <AreaChart
+                data={stats?.timeline}
+                margin={{
+                  top: 4,
+                  right: rightToLeft ? 0 : 8,
+                  left: rightToLeft ? 8 : 0,
+                  bottom: 0,
+                }}
+                style={{ direction: "ltr" }}
+              >
                 <defs>
                   <linearGradient id="gradPxpipe" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="var(--color-success)" stopOpacity={0.25} />
@@ -329,11 +347,13 @@ export function Pxpipe() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis
                   dataKey="date"
+                  reversed={rightToLeft}
                   tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
                   stroke="var(--color-border)"
                   tickFormatter={(d: string) => d.slice(5)}
                 />
                 <YAxis
+                  orientation={rightToLeft ? "right" : "left"}
                   tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
                   stroke="var(--color-border)"
                   tickFormatter={fmtTokens}
@@ -345,6 +365,7 @@ export function Pxpipe() {
                     border: "1px solid var(--color-border)",
                     borderRadius: 8,
                     fontSize: 12,
+                    direction: rightToLeft ? "rtl" : "ltr",
                   }}
                   formatter={(v) => [fmtTokens(Number(v)), "Tokens saved"]}
                 />
@@ -421,15 +442,15 @@ export function Pxpipe() {
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-border text-left text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                    <th className="px-4 py-2">Time</th>
-                    <th className="px-4 py-2">Model</th>
-                    <th className="px-4 py-2 text-right">Original</th>
-                    <th className="px-4 py-2 text-right">Compressed</th>
-                    <th className="px-4 py-2 text-right">Saved</th>
-                    <th className="px-4 py-2 text-right">%</th>
-                    <th className="px-4 py-2 text-right">Duration</th>
-                    <th className="px-4 py-2">Status</th>
+                  <tr className="border-b border-border text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                    <th className="px-4 py-2 text-start">Time</th>
+                    <th className="px-4 py-2 text-start">Model</th>
+                    <th className="px-4 py-2 text-end">Original</th>
+                    <th className="px-4 py-2 text-end">Compressed</th>
+                    <th className="px-4 py-2 text-end">Saved</th>
+                    <th className="px-4 py-2 text-end">%</th>
+                    <th className="px-4 py-2 text-end">Duration</th>
+                    <th className="px-4 py-2 text-start">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -441,13 +462,13 @@ export function Pxpipe() {
                       <td className="whitespace-nowrap px-4 py-2 font-mono text-[12px]">
                         {ev.provider ? `${ev.provider}/${ev.model}` : ev.model || "—"}
                       </td>
-                      <td className={num}>{ev.applied ? fmtTokens(ev.tokensBeforeEst) : "—"}</td>
-                      <td className={num}>{ev.applied ? fmtTokens(ev.tokensAfterEst) : "—"}</td>
-                      <td className={`${num} text-success-text`}>
+                      <NumberCell>{ev.applied ? fmtTokens(ev.tokensBeforeEst) : "—"}</NumberCell>
+                      <NumberCell>{ev.applied ? fmtTokens(ev.tokensAfterEst) : "—"}</NumberCell>
+                      <NumberCell className="text-success-text">
                         {ev.applied ? fmtTokens(ev.tokensSavedEst) : "—"}
-                      </td>
-                      <td className={num}>{ev.applied ? `${ev.savedPct}%` : "—"}</td>
-                      <td className={num}>{ev.durationMs != null ? `${ev.durationMs}ms` : "—"}</td>
+                      </NumberCell>
+                      <NumberCell>{ev.applied ? `${ev.savedPct}%` : "—"}</NumberCell>
+                      <NumberCell>{ev.durationMs != null ? `${ev.durationMs}ms` : "—"}</NumberCell>
                       <td className="whitespace-nowrap px-4 py-2">
                         <EventTag ev={ev} />
                       </td>

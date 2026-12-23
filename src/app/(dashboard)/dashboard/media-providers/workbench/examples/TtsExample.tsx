@@ -500,6 +500,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
                 "e.g. a warm, gentle voice, speaking slowly with a British accent",
               ) as string
             }
+            className="[&>textarea]:running-text"
           />
         </Row>
       )}

@@ -1,6 +1,11 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { bundleHarness, launchUiBrowser } from "./helpers/uiBrowser.js";
+import {
+  bundleHarness,
+  finishMotions,
+  ICON_FOOTPRINT_CSS,
+  launchUiBrowser,
+} from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
@@ -85,6 +90,54 @@ const TRANSLATE_PAGE = `
   window.fetch = async () => Response.json({ Active: "نشط" });
   window.translated = initRuntimeI18n();
 `;
+const DASHBOARD = `${ROOT}/src/app/(dashboard)/dashboard`;
+const pageHarness = (component, file, answer) => `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { FrameSlotsProvider } from "${ROOT}/src/ui/frame/slots.tsx";
+  import { ${component} } from "${DASHBOARD}/${file}";
+
+  const answer = ${JSON.stringify(answer)};
+  window.fetch = async () => Response.json(answer);
+  window.EventSource = class { close() {} };
+  createRoot(document.getElementById("root")).render(
+    <FrameSlotsProvider><${component} /></FrameSlotsProvider>,
+  );
+`;
+const RUNNING_TEXT_FIELDS = {
+  "Playground message": pageHarness("ChatWorkbench", "basic-chat/workbench/ChatWorkbench.tsx", {
+    connections: [{ id: "demo", provider: "openai-compatible-demo" }],
+    models: [{ id: "demo-model", name: "Demo Model" }],
+    keys: [],
+  }),
+  "custom system prompt": pageHarness("TokenSaver", "token-saver/TokenSaver.tsx", {
+    customPromptEnabled: true,
+  }),
+};
+const MESSAGES = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { MessageBody } from "${DASHBOARD}/basic-chat/workbench/MessageBody.tsx";
+
+  createRoot(document.getElementById("root")).render(
+    <>
+      <MessageBody text="An English text." />
+      <MessageBody text="نص عربي" />
+    </>,
+  );
+`;
+const LIVE_TRAFFIC = pageHarness("LiveTraffic", "usage/live/LiveTraffic.tsx", {
+  details: [
+    {
+      id: "demo",
+      model: "demo-model",
+      provider: "openai",
+      status: "ok",
+      timestamp: "2026-01-01T12:00:00.000Z",
+      tokens: { prompt_tokens: 1200, completion_tokens: 300 },
+    },
+  ],
+});
 const SENTENCE = (value) => `<p>שלום ${value} עולם</p>`;
 const VALUES = {
   code: "<code>/v1/models/</code>",
@@ -405,6 +458,68 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
     const reference = await ui.openPage(alignedRight);
     const pixels = (somePage) => somePage.locator("input").screenshot();
     expect((await pixels(page)).equals(await pixels(reference))).toBe(true);
+  });
+
+  it.each(Object.entries(RUNNING_TEXT_FIELDS))(
+    "aligns the %s by its own language",
+    async (_, harness) => {
+      const page = await openInArabic('<div id="root"></div>');
+      await page.addScriptTag({ content: bundleHarness(harness) });
+      const field = page.locator("textarea");
+      for (const text of ["", "An English text.", "نص عربي"]) {
+        await field.fill(text);
+        await page.evaluate(
+          () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+        );
+        const alignment = await field.evaluate((element) => {
+          const { direction, unicodeBidi, textAlign } = getComputedStyle(element);
+          return { direction, unicodeBidi, textAlign };
+        });
+        expect(alignment).toEqual({
+          direction: "rtl",
+          unicodeBidi: "plaintext",
+          textAlign: "start",
+        });
+      }
+    },
+  );
+
+  it("aligns each paragraph of a message by its own language", async () => {
+    const page = await openInArabic('<div id="root"></div>');
+    await page.addScriptTag({ content: bundleHarness(MESSAGES) });
+    const middle = await page.evaluate(() => innerWidth / 2);
+    const english = await characterEdges(page, "#root > :first-child p");
+    const arabic = await characterEdges(page, "#root > :last-child p");
+    expect(english.last).toBeLessThan(middle);
+    expect(arabic.last).toBeGreaterThan(middle);
+  });
+
+  it("leaves the live feed the same room beside the request details as from left to right", async () => {
+    const roomBesideDetails = async (direction) => {
+      const page = await ui.openPage('<div id="root"></div>', {
+        contextOptions: { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+        extraCss: ICON_FOOTPRINT_CSS,
+      });
+      await page.evaluate((dir) => {
+        document.documentElement.dir = dir;
+      }, direction);
+      await page.addScriptTag({ content: bundleHarness(LIVE_TRAFFIC) });
+      await page.locator("button[data-req]").click();
+      await page.getByRole("dialog").waitFor();
+      await finishMotions(page);
+      return page.evaluate(() => {
+        const box = (element) => element.getBoundingClientRect();
+        const details = box(document.querySelector("[role=dialog]"));
+        const feed = box(
+          document.querySelector("button[data-req]").closest(".md\\:overflow-x-auto"),
+        );
+        const gap = Math.max(details.left - feed.right, feed.left - details.right);
+        return { gap: Math.round(gap), width: Math.round(feed.width) };
+      });
+    };
+    const leftToRight = await roomBesideDetails("ltr");
+    expect(leftToRight.gap).toBeGreaterThan(0);
+    expect(await roomBesideDetails("rtl")).toEqual(leftToRight);
   });
 
   it("places an icon at the side its page starts from", async () => {

@@ -18,6 +18,7 @@ import {
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
+import { InlineGap } from "../InlineGap";
 import { notify } from "../profile/settings/useSettings";
 
 const MAX = (CONSOLE_LOG_CONFIG as { maxLines: number }).maxLines;
@@ -180,7 +181,11 @@ export function ConsoleLog() {
           <StatusDot status={CONNECTION[connection].status} />
           {CONNECTION[connection].label}
           <span className="text-text-subtle">·</span>
-          <b className="tabular-nums text-text">{lines.length}</b> lines
+          <span>
+            <b className="tabular-nums text-text">{lines.length}</b>
+            <InlineGap />
+            lines
+          </span>
           {problems > 0 && (
             <>
               <span className="text-text-subtle">·</span>
@@ -237,7 +242,7 @@ export function ConsoleLog() {
           aria-live="polite"
           aria-label="Console output"
           tabIndex={0}
-          className="h-[calc(100dvh-260px)] min-h-64 overflow-y-auto bg-bg-alt py-2 font-mono text-xs leading-5 focus-visible:outline-none focus-visible:shadow-focus"
+          className="h-[calc(100dvh-260px)] min-h-64 overflow-y-auto bg-bg-alt py-2 text-xs leading-5 focus-visible:outline-none focus-visible:shadow-focus"
         >
           {lines.length === 0 ? (
             <NoLines connected={connection === "live"} />
@@ -254,8 +259,9 @@ export function ConsoleLog() {
             shown.map((l) => (
               <div
                 key={l.id}
+                dir="ltr"
                 className={cn(
-                  "whitespace-pre-wrap break-all px-4 [overflow-wrap:anywhere]",
+                  "whitespace-pre-wrap break-all px-4 text-start font-mono [overflow-wrap:anywhere]",
                   LEVEL_CLASS[l.level],
                 )}
               >
@@ -270,8 +276,10 @@ export function ConsoleLog() {
             onClick={jumpToLatest}
             className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-inverse px-3 py-1.5 text-xs font-medium text-inverse-fg shadow-elev"
           >
-            {unseen > 0 ? `${unseen} new line${unseen === 1 ? "" : "s"}` : "Paused"} · Jump to
-            latest
+            <span>
+              {unseen > 0 ? `${unseen} new line${unseen === 1 ? "" : "s"}` : "Paused"} ·{" "}
+              <bdi>Jump to latest</bdi>
+            </span>
           </button>
         )}
       </Panel>
