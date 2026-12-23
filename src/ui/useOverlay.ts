@@ -5,8 +5,8 @@ type TabBehaviour = "stays inside" | "closes and moves on" | "leaves it open";
 
 type OpenOverlay = {
   surface: HTMLElement;
-  returnTo: Element | null;
-  tab: TabBehaviour;
+  returnTo: () => Element | null;
+  tab: () => TabBehaviour;
   close: () => void;
 };
 
@@ -23,7 +23,7 @@ const isTabbable = (el: HTMLElement) =>
   el.getClientRects().length > 0 &&
   getComputedStyle(el).visibility === "visible";
 
-const isTopOverlay = (surface: HTMLElement | null) =>
+export const isTopOverlay = (surface: HTMLElement | null) =>
   surface !== null && openOverlays.at(-1)?.surface === surface;
 
 function keepTabInside(surface: HTMLElement, e: KeyboardEvent) {
@@ -37,29 +37,33 @@ function keepTabInside(surface: HTMLElement, e: KeyboardEvent) {
 }
 
 function handleTab(overlay: OpenOverlay, e: KeyboardEvent) {
-  if (overlay.tab === "stays inside") keepTabInside(overlay.surface, e);
-  if (overlay.tab !== "closes and moves on") return;
+  const tab = overlay.tab();
+  if (tab === "stays inside") keepTabInside(overlay.surface, e);
+  if (tab !== "closes and moves on") return;
   const below = openOverlays[openOverlays.indexOf(overlay) - 1];
   flushSync(overlay.close);
   if (below) handleTab(below, e);
 }
 
-function needsFocus({ surface, tab }: OpenOverlay) {
-  const current = document.activeElement;
-  return tab === "leaves it open" ? current === document.body : !surface.contains(current);
-}
+const isModeless = (overlay: OpenOverlay) => overlay.tab() === "leaves it open";
+
+const hasFocus = ({ surface }: OpenOverlay) => surface.contains(document.activeElement);
+
+const leavesFocusOnPage = (overlay: OpenOverlay) =>
+  isModeless(overlay) && document.activeElement !== document.body && !hasFocus(overlay);
 
 function removeOverlay(overlay: OpenOverlay) {
   const index = openOverlays.indexOf(overlay);
   openOverlays.splice(index, 1);
   const above = openOverlays[index];
   if (above) {
-    if (overlay.surface.contains(above.returnTo)) above.returnTo = overlay.returnTo;
+    if (overlay.surface.contains(above.returnTo())) above.returnTo = overlay.returnTo;
     return;
   }
-  if (overlay.returnTo instanceof HTMLElement) overlay.returnTo.focus();
+  const returnTo = overlay.returnTo();
+  if (returnTo instanceof HTMLElement && !leavesFocusOnPage(overlay)) returnTo.focus();
   const below = openOverlays.at(-1);
-  if (below && needsFocus(below)) below.surface.focus();
+  if (below && !hasFocus(below) && !leavesFocusOnPage(below)) below.surface.focus();
 }
 
 export function useOverlay(
@@ -67,13 +71,21 @@ export function useOverlay(
   onClose: () => void,
   triggerRef?: RefObject<HTMLElement | null>,
   tab: TabBehaviour = "stays inside",
+  findReturnTarget?: () => HTMLElement | null,
 ) {
   const close = useEffectEvent(onClose);
+  const currentTab = useEffectEvent(() => tab);
+  const returnTarget = useEffectEvent(() => findReturnTarget?.());
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
-    const returnTo = triggerRef?.current ?? document.activeElement;
-    const overlay = { surface, returnTo, tab, close: () => close() };
+    const opener = triggerRef?.current ?? document.activeElement;
+    const overlay: OpenOverlay = {
+      surface,
+      returnTo: () => returnTarget() ?? opener,
+      tab: () => currentTab(),
+      close: () => close(),
+    };
     openOverlays.push(overlay);
     const onKey = (e: KeyboardEvent) => {
       if (!isTopOverlay(surface)) return;
@@ -88,7 +100,7 @@ export function useOverlay(
       document.removeEventListener("keydown", onKey, true);
       removeOverlay(overlay);
     };
-  }, [surfaceRef, triggerRef, tab]);
+  }, [surfaceRef, triggerRef]);
 }
 
 export function keepFocusInOverlay(press: Pick<MouseEvent, "target" | "preventDefault">) {
@@ -128,7 +140,7 @@ export function usePressOutside(
       if (surface?.contains(e.target) || trigger?.contains(e.target)) return;
       if (isOnLabelOf(trigger, e.target)) return e.preventDefault();
       if (e.target.closest("[data-snackbars]")) return;
-      if (openOverlays.length > 1) consumePress(e);
+      if (openOverlays.slice(0, -1).some((below) => !isModeless(below))) consumePress(e);
       else if (!e.target.closest(FOCUSABLE)) e.preventDefault();
       pressOutside();
     };

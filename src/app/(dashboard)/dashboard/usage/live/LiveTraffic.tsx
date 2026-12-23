@@ -5,7 +5,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   EmptyState,
@@ -24,7 +24,7 @@ import {
 import { cn } from "@/ui/cn";
 import { LoadFailed } from "../../LoadFailed";
 import { AreaChart, Spark, type Metric } from "./shared";
-import { RequestDrawer } from "./RequestDrawer";
+import { RequestDrawer, type Step } from "./RequestDrawer";
 import {
   NO_SCOPE,
   PERIODS,
@@ -155,18 +155,32 @@ function Feed({
   const selectedIndex = shown.findIndex((r) => r.id === selectedId);
   const selected = selectedIndex >= 0 ? shown[selectedIndex] : null;
 
-  const step = useCallback(
-    (dir: 1 | -1) => {
-      if (!shown.length) return;
-      const i = Math.min(
-        shown.length - 1,
-        Math.max(0, (selectedIndex < 0 ? -1 : selectedIndex) + dir),
-      );
-      setSelectedId(shown[i].id);
-      document.querySelector(`[data-req="${shown[i].id}"]`)?.scrollIntoView({ block: "nearest" });
-    },
-    [shown, selectedIndex],
-  );
+  const feedRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const rows = () => [
+    ...(feedRef.current?.querySelectorAll<HTMLButtonElement>("button[data-req]") ?? []),
+  ];
+  const rowOf = (id: string | null) => rows().find((row) => row.dataset.req === id);
+
+  const step = (dir: Step) => {
+    const next = shown[selectedIndex + dir];
+    if (!next) return;
+    setSelectedId(next.id);
+    rowOf(next.id)?.scrollIntoView({ block: "nearest" });
+  };
+  const toggleRequest = (id: string) => {
+    freeze();
+    setSelectedId(id === selectedId ? null : id);
+    if (id !== selectedId) surfaceRef.current?.focus();
+  };
+  const findReturnRow = () => {
+    const last = rowOf(selectedId);
+    return last && !last.disabled ? last : (rows().find((row) => !row.disabled) ?? null);
+  };
+  const showOnly = (next: FeedFilter) => {
+    setFilter(next);
+    if (next === "errors" && selected && !isFailed(selected.status)) setSelectedId(null);
+  };
 
   const resume = () => {
     setManualPause(false);
@@ -200,16 +214,15 @@ function Feed({
       errorPct: live.length ? `${Math.round((errors / live.length) * 100)}%` : "—",
     };
   }, [live]);
-  const feedRef = useRef<HTMLDivElement>(null);
   const [overlap, setOverlap] = useState(0);
   const drawerOpen = !!selected;
   useLayoutEffect(() => {
     const measure = () => {
-      const el = feedRef.current;
-      if (!drawerOpen || !el || window.innerWidth < 1024) return setOverlap(0);
-      const drawerLeft = window.innerWidth - Math.min(560, window.innerWidth);
-      const contentRight = el.getBoundingClientRect().right; // padding-box, independent of paddingRight
-      setOverlap(Math.max(0, Math.ceil(contentRight - drawerLeft + 16)));
+      const feed = feedRef.current;
+      const panel = surfaceRef.current;
+      if (!drawerOpen || !feed || !panel || window.innerWidth < 1024) return setOverlap(0);
+      const { right } = feed.getBoundingClientRect();
+      setOverlap(Math.max(0, Math.ceil(right - panel.offsetLeft + 16)));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -274,7 +287,7 @@ function Feed({
           <Segmented<FeedFilter>
             label="Show requests"
             value={filter}
-            onChange={setFilter}
+            onChange={showOnly}
             options={[
               { value: "all", label: "All" },
               { value: "errors", label: "Errors" },
@@ -377,14 +390,7 @@ function Feed({
                     now={now}
                     active={r.id === selectedId}
                     arrived={arrived.has(r.id)}
-                    onClick={
-                      r.logged || r.traceId
-                        ? () => {
-                            freeze();
-                            setSelectedId(r.id === selectedId ? null : r.id);
-                          }
-                        : undefined
-                    }
+                    onClick={r.logged || r.traceId ? () => toggleRequest(r.id) : undefined}
                   />
                 ))
               ) : (
@@ -496,8 +502,9 @@ function Feed({
 
       {selected && (
         <RequestDrawer
-          key={selected.id}
           item={selected}
+          surfaceRef={surfaceRef}
+          findReturnTarget={findReturnRow}
           onClose={() => setSelectedId(null)}
           onStep={step}
           position={`${selectedIndex + 1} / ${shown.length}`}

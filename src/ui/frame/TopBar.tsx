@@ -39,7 +39,7 @@ export function TopBar({
   const { setCenter, setActions } = useFrameSlots();
 
   return (
-    <header className="relative z-1 box-content flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 pt-[env(safe-area-inset-top)] sm:gap-4 md:px-4">
+    <header className="relative z-1 flex h-(--top-bar-height) shrink-0 items-center gap-2 border-b border-border bg-surface px-3 pt-[env(safe-area-inset-top)] sm:gap-4 md:px-4">
       <IconButton
         ref={menuRef}
         icon="menu"

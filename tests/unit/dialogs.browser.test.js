@@ -4,13 +4,32 @@ import { bundleHarness, finishMotions, launchUiBrowser } from "./helpers/uiBrows
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const HARNESS = `
-  import React, { useState } from "react";
+  import React, { useRef, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { Dialog } from "${ROOT}/src/ui/Dialog.tsx";
+  import { StandingPanel } from "${ROOT}/src/ui/StandingPanel.tsx";
+
+  function Panel({ onClose }) {
+    const surfaceRef = useRef(null);
+    const bodyRef = useRef(null);
+    return (
+      <StandingPanel
+        identity="panel"
+        title="Details"
+        surfaceRef={surfaceRef}
+        bodyRef={bodyRef}
+        findReturnTarget={() => null}
+        onClose={onClose}
+      >
+        <p>Some words</p>
+      </StandingPanel>
+    );
+  }
 
   function Demo() {
     const [size, setSize] = useState(null);
     window.openDialog = setSize;
+    if (size === "standing") return <Panel onClose={() => setSize(null)} />;
     return (
       <Dialog
         open={size !== null}
@@ -175,6 +194,17 @@ describe("Dialogs in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await page.setViewportSize(DESKTOP);
     await expect.poll(async () => (await surfaceAt(page, 0)).width).toBeGreaterThan(PHONE.width);
     expect((await surfaceAt(page, 0)).centre[1]).toBeCloseTo(DESKTOP.height / 2, 0);
+  });
+
+  it("turns a standing panel into a sheet with its scrim at once when the window narrows", async () => {
+    const page = await openPage({ width: 1280, height: 800 });
+    await open(page, "standing");
+    await finishMotions(page);
+    const scrim = page.locator(".dialog-scrim");
+    expect(await scrim.isVisible()).toBe(false);
+    await page.setViewportSize({ width: 500, height: 800 });
+    await expect.poll(() => scrim.isVisible()).toBe(true);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 
   it.each([

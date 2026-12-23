@@ -69,6 +69,14 @@ afterEach(async () => {
   document.body.removeAttribute("style");
 });
 
+it("a dialog returns focus to its opener under React's StrictMode", async () => {
+  await act(async () => root.render(h(React.StrictMode, null, h(Demo))));
+  await click("Open first");
+  await press("Escape");
+  expect(titles()).toEqual([]);
+  expect(document.activeElement).toBe(button("Open first"));
+});
+
 describe("a popover opened from a dialog", () => {
   beforeEach(() => click("Menu"));
 

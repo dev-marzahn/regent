@@ -51,6 +51,7 @@ export {
   type Result,
 } from "./SettingRow";
 export { Dialog, ConfirmDialog } from "./Dialog";
+export { StandingPanel } from "./StandingPanel";
 export { WorkbenchList, WorkbenchDetail, WorkbenchOverviewRow } from "./Workbench";
 export { useListKeyboard, type ListKeyboardOptions } from "./useListKeyboard";
 export { CodeBlock } from "./CodeBlock";

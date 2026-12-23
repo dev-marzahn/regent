@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act, createRef, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { MenuItem, Popover } from "@/ui/Popover";
@@ -171,6 +171,18 @@ describe("a surface Tab may leave", () => {
     await pressOn("Menu", "ArrowDown");
     await press("Escape");
     expect(document.activeElement).toBe(button("Menu"));
+  });
+
+  it("lets a press on the page close a menu and still act", async () => {
+    const onPick = vi.fn();
+    const page = h("button", { onClick: onPick }, "Pick another");
+    await render(h(React.Fragment, null, h(Menu), page, h(StandingPanel)));
+    await openByPress("Menu");
+    const mouseDown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    await act(async () => button("Pick another").dispatchEvent(mouseDown));
+    await act(async () => button("Pick another").click());
+    expect(menuIsOpen()).toBe(false);
+    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
   it("gets focus when a dialog above it closes and the dialog's trigger is gone", async () => {

@@ -6,6 +6,11 @@
   box-shadow: var(--dialog-overshoot-cover), var(--shadow-elev);
 }
 
+[data-dialog-body]:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
 @media (min-width: 48rem) {
   .dialog-surface {
     --dialog-away-opacity: 0;

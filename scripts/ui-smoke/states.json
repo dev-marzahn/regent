@@ -64,9 +64,9 @@
     "route": "/dashboard/usage",
     "steps": [
       { "click": "button[data-req]:not([disabled])" },
-      { "waitFor": "aside[aria-label='Request details'] :text('Route')" }
+      { "waitFor": "[role=dialog]:has(h2:text-is('Request details')) :text('Route')" }
     ],
-    "selector": "aside[aria-label='Request details']"
+    "selector": "[role=dialog]:has(h2:text-is('Request details'))"
   },
   {
     "name": "cli-tools-manual-config",
