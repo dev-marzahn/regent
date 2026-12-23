@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseYAML } from "confbox";
 import { expect, it } from "vite-plus/test";
+import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+
+isolateGitEnv();
 
 function jobs(workflow) {
   return parseYAML(readFileSync(`.github/workflows/${workflow}.yml`, "utf8")).jobs;

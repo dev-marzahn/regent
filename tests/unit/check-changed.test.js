@@ -14,17 +14,15 @@ import { tmpdir } from "node:os";
 import { join, matchesGlob, relative, resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { testedOutsideTheImportGraph } from "../setup/testedOutsideTheImportGraph.js";
+import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+
+isolateGitEnv();
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const REQUIRED_PATH = /\brequire(?:\.resolve)?\(\s*["'](\.\.\/[^"']+)["']/g;
 const SCRIPT_PATH =
   /\b(?:join|resolve)\((?:[^()"']*,\s*)?["'](?:\.\.\/)*(scripts\/[^"']+\.\w+)["']/g;
 const RUN_ONLY_BY_SLOW_TESTS = ["scripts/ci/check-channel.sh"];
-const ISOLATED_GIT_ENV = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-};
 
 function filesRequiredBy(file) {
   const { resolve: resolveFrom } = createRequire(file);
@@ -65,7 +63,7 @@ function testCommandAfterDeleting(deleted) {
         "commit.gpgsign=false",
         ...args,
       ],
-      { cwd, env: ISOLATED_GIT_ENV },
+      { cwd },
     );
   for (const dir of ["bin", "scripts/ci", "tests/unit/helpers"])
     mkdirSync(join(cwd, dir), { recursive: true });
@@ -83,7 +81,7 @@ function testCommandAfterDeleting(deleted) {
   const output = execFileSync("bash", ["scripts/ci/check-changed.sh", "HEAD~1"], {
     cwd,
     encoding: "utf8",
-    env: { ...ISOLATED_GIT_ENV, PATH: `${join(cwd, "bin")}:${process.env.PATH}` },
+    env: { ...process.env, PATH: `${join(cwd, "bin")}:${process.env.PATH}` },
   });
   return output.split("\n").find((line) => line.startsWith("run test:fast"));
 }

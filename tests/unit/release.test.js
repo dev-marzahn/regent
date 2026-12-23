@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { nextSteps, release, releaseErrors } from "../../scripts/release.mjs";
+import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+
+isolateGitEnv();
 
 const scripts = path.join(import.meta.dirname, "../../scripts");
 

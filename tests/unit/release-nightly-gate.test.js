@@ -8,6 +8,9 @@ import {
   evaluateNightlyGate,
   isCommitAncestor,
 } from "../../scripts/ci/release-nightly-gate.mjs";
+import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+
+isolateGitEnv();
 
 const COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
