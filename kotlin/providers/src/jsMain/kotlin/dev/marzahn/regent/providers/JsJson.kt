@@ -18,6 +18,12 @@ private external object JsObjects {
 internal fun jsonObjectOf(value: Any): JsonObject =
   StackSafeConversion().run { jsonObjectOf(value).also { fillAll() } }
 
+internal fun jsonObjectOf(value: Any, fields: Set<String>): JsonObject {
+  val picked: dynamic = js("({})")
+  for (field in fields) picked[field] = value.asDynamic()[field]
+  return jsonObjectOf(picked.unsafeCast<Any>())
+}
+
 internal fun JsonObject.toJs(): Any =
   StackSafeConversion().run { jsObjectOf(this@toJs).also { fillAll() } }
 
