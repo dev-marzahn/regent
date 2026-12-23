@@ -6,11 +6,19 @@
 // Gemini's thought signatures also start with "C" but open with 0x0a, not 0x08.
 // Cache prefix "...#sig" stripped before validation.
 
+import { CLAUDE_BLOCK } from "../translator/schema/index.js";
+
 const MAX_CLAUDE_SIGNATURE_LEN = 32 * 1024 * 1024;
 const CLAUDE_SIGNATURE_MARKER = 0x12;
 
+export function thinkingSignature(block) {
+  if (block?.type === CLAUDE_BLOCK.THINKING) return block.signature;
+  if (block?.type === CLAUDE_BLOCK.REDACTED_THINKING) return block.data;
+  return undefined;
+}
+
 function stripCachePrefix(rawSignature) {
-  const sig = (rawSignature || "").trim();
+  const sig = typeof rawSignature === "string" ? rawSignature.trim() : "";
   if (!sig) return "";
   const idx = sig.indexOf("#");
   return idx >= 0 ? sig.slice(idx + 1).trim() : sig;

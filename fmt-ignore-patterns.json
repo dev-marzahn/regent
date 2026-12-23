@@ -356,6 +356,7 @@
   "!/tests/unit/claude-account-identity.test.js",
   "!/tests/unit/claude-reply-tool-names.test.js",
   "!/tests/unit/claude-thinking-pipeline.test.js",
+  "!/tests/unit/claude-redacted-thinking.test.js",
   "!/tests/unit/claude-tls-cert-fallback.test.js",
   "!/tests/unit/gemini-live-stt-local-errors.test.js",
   "!/tests/unit/providers-live-stream.test.js",
