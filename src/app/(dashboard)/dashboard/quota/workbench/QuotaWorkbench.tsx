@@ -37,12 +37,14 @@ import {
 } from "@/ui";
 import { STATUS_ORDER, type Status } from "@/ui/status";
 import { cn } from "@/ui/cn";
+import { InlineGap } from "../../InlineGap";
 import {
   AccountActions,
   AccountStatus,
   CapacitySkeleton,
   LIMITS_NOT_READ,
   ListFailedNote,
+  ResetCountdown,
   WindowBar,
   statusWord,
   type Actions,
@@ -55,6 +57,7 @@ import {
   barTone,
   pctText,
   providerName,
+  shortName,
   someRoutingUnread,
   sortAccounts,
   untilText,
@@ -425,13 +428,18 @@ function AccountRow({
       title={
         <>
           {a.label}
-          {a.plan && <span className="ml-2 text-[10px] text-text-subtle">{a.plan}</span>}
+          {a.plan && (
+            <>
+              <InlineGap />
+              <span className="text-[10px] text-text-subtle">{a.plan}</span>
+            </>
+          )}
         </>
       }
       trailing={
         a.nextReset && (
           <span className="shrink-0 self-start text-[10px] tabular-nums text-text-subtle">
-            ↻ {untilText(a.nextReset, now)}
+            <ResetCountdown at={a.nextReset} now={now} />
           </span>
         )
       }
@@ -482,13 +490,6 @@ function AccountRow({
   );
 }
 
-const shortName = (n: string) =>
-  windowLabel(n)
-    .replace(/^Session · /, "")
-    .replace(/^Weekly · 7d$/, "7d")
-    .replace(/^Weekly (\w+) · 7d$/, "$1 7d")
-    .replace(/^Premium interactions$/, "Premium");
-
 /** Per-provider capacity: one bar per window type, one segment per active account. */
 function Capacity({
   group,
@@ -518,7 +519,7 @@ function Capacity({
         <div className="space-y-1">
           <div className="relative flex items-baseline justify-between gap-2 text-[11px]">
             <span className="invisible">Weekly</span>
-            <Skeleton className="absolute inset-y-[3px] left-0 w-1/3" />
+            <Skeleton className="absolute inset-y-[3px] start-0 w-1/3" />
           </div>
           <Skeleton className="h-2.5 rounded-[3px]" />
         </div>
@@ -557,7 +558,10 @@ function Capacity({
                   <span className="text-text-muted">{pctText(k.cells[0].w)}</span>
                 )}
                 {nextReset && (
-                  <span className="text-text-subtle"> · ↻ {untilText(nextReset, now)}</span>
+                  <span className="text-text-subtle">
+                    {" "}
+                    · <ResetCountdown at={nextReset} now={now} />
+                  </span>
                 )}
               </span>
             </div>
@@ -577,7 +581,7 @@ function Capacity({
                   )}
                 >
                   <span
-                    className={cn("absolute inset-y-0 left-0", barTone(c.w.remaining))}
+                    className={cn("absolute inset-y-0 start-0", barTone(c.w.remaining))}
                     style={{
                       width: c.w.remaining == null ? "100%" : `${Math.max(0, c.w.remaining)}%`,
                       opacity: c.w.remaining == null ? 0.35 : 1,
@@ -612,11 +616,11 @@ function CapacityCard({
   const broken = group.accounts.filter((a) => a.isActive && a.error).length;
   return (
     <Panel className={cn("space-y-4 p-4", group.status === "error" && "border-danger-border")}>
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 text-left">
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 text-start">
         <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size="row" />
         <span className="font-medium">{providerName(group.provider)}</span>
         <span className="text-xs text-text-subtle">{group.accounts.length}</span>
-        <span className="ml-auto flex items-center gap-1.5">
+        <span className="ms-auto flex items-center gap-1.5">
           {off > 0 && <Tag>{off} off</Tag>}
           {broken > 0 && <Tag tone="danger">{broken} can&rsquo;t read</Tag>}
           <Icon name="chevron_right" size={18} className="text-text-subtle" />
@@ -706,7 +710,7 @@ function ProviderDetail({
                 <button
                   type="button"
                   onClick={() => onPick(a.id)}
-                  className="flex items-center gap-2 text-left"
+                  className="flex items-center gap-2 text-start"
                 >
                   <span className="text-[13px] font-medium hover:text-accent-text">{a.label}</span>
                   {a.plan && <Tag>{a.plan}</Tag>}
@@ -759,7 +763,11 @@ function AccountDetail({
             <h1 className="wrap-anywhere font-display text-2xl sm:text-3xl">{a.label}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 whitespace-nowrap text-sm text-text-muted">
               {providerName(a.provider)}
-              {a.plan && <span>· {a.plan}</span>}
+              {a.plan && (
+                <span className="flex gap-1">
+                  · <span>{a.plan}</span>
+                </span>
+              )}
               <span className="flex items-center gap-2">
                 · <AccountStatus a={a} />
               </span>
@@ -848,14 +856,14 @@ function AccountDetail({
                 key={s.id}
                 type="button"
                 onClick={() => onPick(s.id)}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-surface-2/60"
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[13px] hover:bg-surface-2/60"
               >
                 <StatusDot status={s.status} />
                 <span className="min-w-0 flex-1 truncate">{s.label}</span>
                 <span className="text-xs text-text-muted">{statusWord(s)}</span>
                 <span
                   className={cn(
-                    "w-12 text-right text-xs tabular-nums",
+                    "w-12 text-end text-xs tabular-nums",
                     s.worst != null && s.worst < LOW && "text-danger-text",
                   )}
                 >

@@ -12,9 +12,9 @@ export default function Toggle({
   className,
 }) {
   const sizes = {
-    sm: { track: "w-8 h-[18px]", thumb: "size-3.5", translate: "translate-x-[15px]" },
-    md: { track: "w-10 h-[22px]", thumb: "size-[18px]", translate: "translate-x-[19px]" },
-    lg: { track: "w-12 h-[26px]", thumb: "size-[22px]", translate: "translate-x-[23px]" },
+    sm: { track: "w-8 h-[18px]", thumb: "size-3.5", translate: "translate-x-[15px] rtl:-translate-x-[15px]" },
+    md: { track: "w-10 h-[22px]", thumb: "size-[18px]", translate: "translate-x-[19px] rtl:-translate-x-[19px]" },
+    lg: { track: "w-12 h-[26px]", thumb: "size-[22px]", translate: "translate-x-[23px] rtl:-translate-x-[23px]" },
   };
 
   const handleClick = () => {
@@ -51,7 +51,7 @@ export default function Toggle({
           className={cn(
             "pointer-events-none inline-block rounded-full bg-white shadow-sm",
             "transform transition duration-200 ease-in-out",
-            checked ? sizes[size].translate : "translate-x-0.5",
+            checked ? sizes[size].translate : "translate-x-0.5 rtl:-translate-x-0.5",
             sizes[size].thumb,
           )}
         />

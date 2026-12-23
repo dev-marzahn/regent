@@ -65,8 +65,8 @@ export function PastePanel({ toolId }: { toolId: string }) {
           </Select>
         </Field>
         <Field label="Model">
-          <Button className="w-full justify-between font-mono" onClick={() => setPicking(true)}>
-            {model || "Choose…"}
+          <Button className="w-full justify-between" onClick={() => setPicking(true)}>
+            <span className="block font-mono">{model || "Choose…"}</span>
           </Button>
         </Field>
       </Panel>
@@ -107,8 +107,8 @@ export function PastePanel({ toolId }: { toolId: string }) {
                     <div className="font-medium">{s.title}</div>
                     {s.desc && <div className="text-text-muted">{fill(s.desc)}</div>}
                     {s.value && (
-                      <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-                        <span className="min-w-0 flex-1 wrap-anywhere">{fill(s.value)}</span>
+                      <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
+                        <span className="min-w-0 flex-1 wrap-anywhere font-mono">{fill(s.value)}</span>
                         {s.copyable && <CopyButton value={fill(s.value, true)} />}
                       </div>
                     )}

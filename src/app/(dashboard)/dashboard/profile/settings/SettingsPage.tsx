@@ -89,7 +89,7 @@ export function SettingsPage() {
               {x.title}
               {attention[x.id] && (
                 <span
-                  className="ml-auto size-1.5 rounded-full bg-warning"
+                  className="ms-auto size-1.5 rounded-full bg-warning"
                   aria-label="Needs attention"
                 />
               )}

@@ -138,7 +138,7 @@ export default function PricingDialog({
               icon="restart_alt"
               onClick={() => setResetOpen(true)}
               disabled={busy || loading}
-              className="md:mr-auto"
+              className="md:me-auto"
             >
               Reset to defaults
             </Button>
@@ -211,7 +211,7 @@ export default function PricingDialog({
                             min="0"
                             value={pricing[provider]?.[model]?.[f.key] || 0}
                             onChange={(e) => change(model, f.key, e.target.value)}
-                            className="h-8 px-2 text-right tabular-nums"
+                            className="h-8 px-2 text-end tabular-nums"
                           />
                         </label>
                       ))}

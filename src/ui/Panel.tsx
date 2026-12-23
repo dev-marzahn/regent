@@ -23,7 +23,7 @@ export function LinkedPanel({ className, children, ...rest }: ComponentProps<typ
       {...rest}
     >
       <div className="min-w-0 flex-1">{children}</div>
-      <Icon name="chevron_right" size={16} className="shrink-0 text-text-muted rtl:-scale-x-100" />
+      <Icon name="chevron_right" size={16} className="shrink-0 text-text-muted" />
     </Link>
   );
 }
@@ -87,7 +87,7 @@ export function SectionTitle({
         {title}
         {count != null && <span className="text-body-medium text-text-subtle">{count}</span>}
       </h2>
-      {action && <div className="ml-auto">{action}</div>}
+      {action && <div className="ms-auto">{action}</div>}
     </div>
   );
 }

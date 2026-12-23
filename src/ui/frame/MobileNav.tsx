@@ -78,7 +78,7 @@ function Drawer({ onClose, menuRef, flags }: DrawerProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="ui-drawer absolute inset-y-0 start-0 flex w-[min(calc(var(--space-32)*10),100vw)] flex-col rounded-e-brand-lg border-e border-border bg-bg-alt shadow-elev overflow-y-auto overscroll-contain p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] ps-[max(0.75rem,env(safe-area-inset-left))] text-text outline-none"
+        className="ui-drawer absolute inset-y-0 start-0 flex w-[min(calc(var(--space-32)*10),100vw)] flex-col rounded-e-brand-lg border-e border-border bg-bg-alt shadow-elev overflow-y-auto overscroll-contain p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] ltr:ps-[max(0.75rem,env(safe-area-inset-left))] rtl:ps-[max(0.75rem,env(safe-area-inset-right))] text-text outline-none"
       >
         <div className="mb-3 flex items-center gap-2 ps-3">
           <Logo size={32} />

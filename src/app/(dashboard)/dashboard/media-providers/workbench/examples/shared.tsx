@@ -109,14 +109,14 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 }
 
 const readout =
-  "flex h-9 min-w-0 items-center truncate rounded-lg bg-surface-2 px-3 font-mono text-xs text-text";
+  "flex h-9 min-w-0 items-center truncate rounded-lg bg-surface-2 px-3 text-xs text-text";
 
 export function EndpointRow({ env, path }: { env: ExampleEnv; path: string }) {
   return (
     <Row label="Endpoint">
       <div className="flex min-w-0 items-center gap-2">
         <span className={cn(readout, "flex-1")} title={`${env.endpoint}${path}`}>
-          <span className="truncate">
+          <span className="truncate font-mono">
             {env.endpoint}
             {path}
           </span>
@@ -142,15 +142,13 @@ export function KeyRow({ env, fallback }: { env: ExampleEnv; fallback?: ReactNod
     <Row label="API key">
       <span className={readout}>
         {env.keyState === "ok" ? (
-          maskKey(env.apiKey)
+          <span className="font-mono">{maskKey(env.apiKey)}</span>
         ) : env.keyState === "loading" ? (
-          <span className="text-text-subtle">Loading…</span>
+          <span className="font-mono text-text-subtle">Loading…</span>
         ) : env.keyState === "error" ? (
-          <span className="font-sans text-danger-text">Couldn’t load your API keys</span>
+          <span className="text-danger-text">Couldn’t load your API keys</span>
         ) : (
-          <span className="font-sans text-text-muted">
-            {fallback ?? "No gateway key — sent without one"}
-          </span>
+          <span className="text-text-muted">{fallback ?? "No gateway key — sent without one"}</span>
         )}
       </span>
     </Row>

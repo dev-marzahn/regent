@@ -261,7 +261,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
               <Copy label="ACS URL" value={`${origin}/api/auth/saml/acs`} />
               <Copy label="Entity ID" value={saml.samlIssuer} />
             </div>
-            <div>
+            <div className="flex flex-wrap items-baseline gap-3">
               <Button size="sm" icon="upload_file" onClick={() => metaFile.current?.click()}>
                 Load metadata XML
               </Button>
@@ -269,7 +269,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
                 href="/api/auth/saml/metadata"
                 target="_blank"
                 rel="noreferrer"
-                className="ml-3 text-[12px] text-accent-text hover:underline"
+                className="text-[12px] text-accent-text hover:underline"
               >
                 Our metadata
               </a>

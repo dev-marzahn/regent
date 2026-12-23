@@ -127,7 +127,7 @@ function SkillRow({
         onClick={onCopy}
         title={getSkillRawUrl(skill.id)}
         aria-label={`Copy link to ${skill.name}`}
-        className="ml-11 sm:ml-0"
+        className="ms-11 sm:ms-0"
       >
         {copied ? "Copied" : "Copy link"}
       </Button>

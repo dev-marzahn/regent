@@ -370,7 +370,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                     key={c.id}
                     type="button"
                     onClick={() => startSessionLogin(c.id)}
-                    className="p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-left flex items-start gap-3 group cursor-pointer"
+                    className="p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-start flex items-start gap-3 group cursor-pointer"
                   >
                     <span className="text-2xl mt-0.5">{c.flag}</span>
                     <div className="flex-1 min-w-0">

@@ -114,8 +114,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         <div>
           <label htmlFor="custom-model-id" className="text-sm font-medium mb-1.5 block">Model ID</label>
           <div className={`flex gap-2 ${isSpeech ? "max-md:flex-col" : ""}`}>
-            <div className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-background focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
-              <span className="shrink-0 select-none border-r border-border px-2.5 py-2 font-mono text-sm text-text-muted" title="Provider prefix, added automatically">
+            <div dir="ltr" className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-background focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
+              <span className="shrink-0 select-none border-e border-border px-2.5 py-2 font-mono text-sm text-text-muted" title="Provider prefix, added automatically">
                 {providerDisplayAlias}/
               </span>
               <input

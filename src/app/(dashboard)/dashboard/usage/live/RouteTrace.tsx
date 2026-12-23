@@ -112,7 +112,7 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
     <section aria-label="How this request was routed" className="space-y-3">
       <div className="flex items-center gap-2">
         <Eyebrow>Route</Eyebrow>
-        <span className="ml-auto flex items-center gap-1.5">
+        <span className="ms-auto flex items-center gap-1.5">
           <Tag mono>{trace.stream ? "stream" : "json"}</Tag>
           <Tag tone={ok ? "success" : "danger"} mono>
             {trace.outcome.statusCode ?? (ok ? "OK" : "ERR")}
@@ -152,7 +152,7 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
       </ol>
       {trace.truncatedAttempts ? (
         <p className="text-[11px] text-text-subtle">
-          +{trace.truncatedAttempts} more attempts not recorded
+          <bdi dir="ltr">+{trace.truncatedAttempts}</bdi> more attempts not recorded
         </p>
       ) : null}
 
@@ -173,7 +173,9 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <dt className="text-text-muted">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
+      <dd dir="ltr" className="tabular-nums">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -239,19 +241,19 @@ function AttemptRow({ attempt: a, last }: { attempt: TraceAttempt; last: boolean
         </div>
       </div>
       {failed && (a.error || a.reason) && (
-        <p className="mt-1.5 break-words pl-4 text-[12px] text-danger-text">
+        <p className="mt-1.5 break-words ps-4 text-[12px] text-danger-text">
           {a.reason && <span className="font-medium">{REASONS[a.reason] ?? a.reason}</span>}
           {a.reason && a.error && " · "}
           {a.error}
         </p>
       )}
       {failed && a.fallback && !last && (
-        <p className="mt-1 flex items-center gap-1 pl-4 text-[11px] text-text-muted">
+        <p className="mt-1 flex items-center gap-1 ps-4 text-[11px] text-text-muted">
           <Icon name="subdirectory_arrow_right" size={14} />
           fell back to the next {a.fallback === "model" ? "model" : "account"}
         </p>
       )}
-      {a.skipped && <p className="mt-1 pl-4 text-[11px] text-text-muted">no request sent</p>}
+      {a.skipped && <p className="mt-1 ps-4 text-[11px] text-text-muted">no request sent</p>}
     </li>
   );
 }

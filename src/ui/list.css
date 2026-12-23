@@ -16,7 +16,7 @@
     min-block-size: var(--cf-list-row);
     padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-brand);
-    text-align: start;
+    @apply text-start;
   }
 
   .ui-list-row[aria-current="true"] {

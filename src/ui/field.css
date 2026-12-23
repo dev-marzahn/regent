@@ -20,7 +20,7 @@
     color: var(--field-ink);
     font-size: var(--type-body-large-touch-size);
     line-height: var(--field-line-height);
-    text-align: start;
+    @apply text-start;
   }
 
   .ui-field-slot {
@@ -35,6 +35,10 @@
     font: inherit;
     text-align: inherit;
     outline: none;
+  }
+
+  .ui-field-slot[dir] {
+    @apply text-start;
   }
 
   .ui-field-slot::placeholder {

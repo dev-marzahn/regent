@@ -477,7 +477,7 @@ export function RelayDialog({
         </Field>
         <div className="space-y-2 rounded-lg bg-bg-alt p-3 text-[12px] text-text-muted">
           <p>{r.about}</p>
-          <ul className="list-disc space-y-0.5 pl-4">
+          <ul className="list-disc space-y-0.5 ps-4">
             {r.points.map((p) => (
               <li key={p}>{p}</li>
             ))}
@@ -485,7 +485,7 @@ export function RelayDialog({
           {r.steps && (
             <div className="border-t border-border pt-2">
               <p className="mb-1 font-medium text-text">{r.steps.title}</p>
-              <ol className="list-decimal space-y-0.5 pl-4">
+              <ol className="list-decimal space-y-0.5 ps-4">
                 {r.steps.items.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}

@@ -84,9 +84,9 @@ export function Overview({
                   <button
                     type="button"
                     onClick={() => onOpen(r.pipeline.name)}
-                    className="truncate text-left font-mono text-[13px] text-accent-text hover:underline max-md:min-h-10 max-md:min-w-10"
+                    className="min-w-0 text-start text-[13px] text-accent-text hover:underline max-md:min-h-10 max-md:min-w-10"
                   >
-                    {r.pipeline.name}
+                    <span className="block truncate font-mono">{r.pipeline.name}</span>
                   </button>
                   <span className="text-[12px] text-text-muted">
                     {u
@@ -119,7 +119,7 @@ export function Overview({
             <button
               key={r.id}
               type="button"
-              className="text-left"
+              className="text-start"
               onClick={() => onCreate(r.pipeline)}
             >
               <Panel interactive className="flex h-full gap-3 p-4">

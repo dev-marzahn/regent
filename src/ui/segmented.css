@@ -25,9 +25,13 @@
 }
 
 .ui-segment-tab {
-  @apply absolute inset-y-(--segment-inset) left-0 w-(--tab-width) rounded-(--segment-radius) bg-container-bright;
+  @apply absolute inset-y-(--segment-inset) start-0 w-(--tab-width) rounded-(--segment-radius) bg-container-bright;
   @apply transition-[translate,width,border-radius] duration-(--motion-spatial-fast-duration) ease-spatial-fast motion-reduce:transition-none;
-  translate: var(--tab-left);
+  translate: var(--tab-start);
+}
+
+.ui-segment-tab:dir(rtl) {
+  translate: calc(var(--tab-start) * -1);
 }
 
 .ui-segment-track:not([style*="--tab-width"]:has(> [aria-checked="true"])) > .ui-segment-tab {

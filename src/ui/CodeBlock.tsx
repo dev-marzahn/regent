@@ -59,7 +59,7 @@ export function CodeBlock({
           <div className="flex flex-wrap items-center gap-x-(--space-8) gap-y-(--space-4) border-b border-border-subtle p-(--space-4) ps-(--space-16) text-label-medium text-text-muted">
             {title != null && <span className="text-text">{title}</span>}
             {meta}
-            <div className="ml-auto flex items-center gap-(--space-4)">
+            <div className="ms-auto flex items-center gap-(--space-4)">
               {actions}
               {copy != null && (
                 <CopyAction

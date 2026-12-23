@@ -25,12 +25,12 @@ export default function Input({
       {label && (
         <label htmlFor={id} className="text-xs font-medium text-text">
           {label}
-          {required && <span className="ml-0.5 text-danger-text">*</span>}
+          {required && <span className="ms-0.5 text-danger-text">*</span>}
         </label>
       )}
       <div className="relative">
         {icon && (
-          <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-subtle" style={{ fontSize: 17 }}>
+          <span className="material-symbols-outlined pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-text-subtle" style={{ fontSize: 17 }}>
             {icon}
           </span>
         )}
@@ -45,7 +45,7 @@ export default function Input({
           className={cn(
             "h-9 max-md:h-10 w-full rounded-lg border border-border-strong bg-surface px-3 text-[16px] text-text outline-none transition-colors sm:text-[13px] dark:border-border",
             "placeholder:text-text-subtle focus:border-accent focus:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
-            icon && "pl-9",
+            icon && "ps-9",
             error && "border-danger focus:border-danger",
             inputClassName,
           )}

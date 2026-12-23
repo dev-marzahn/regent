@@ -332,7 +332,11 @@ export function MediaComboDetail({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px]">{p?.name || providerId}</div>
                       <div className="truncate text-[11px] text-text-muted">
-                        {model ? <span className="font-mono">{model}</span> : null}
+                        {model ? (
+                          <span className="font-mono rtl:inline-block rtl:max-w-full rtl:truncate rtl:align-bottom">
+                            {model}
+                          </span>
+                        ) : null}
                         {model ? " · " : ""}
                         {ready > 0
                           ? `${ready} account${ready === 1 ? "" : "s"}`

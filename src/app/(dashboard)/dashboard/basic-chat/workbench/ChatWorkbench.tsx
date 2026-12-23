@@ -349,7 +349,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               {chat.attachments.map((a) => (
                 <span
                   key={a.id}
-                  className="flex items-center gap-1 rounded-lg bg-surface-2 py-0.5 pl-2.5 pr-0.5 text-[12px]"
+                  className="flex items-center gap-1 rounded-lg bg-surface-2 py-0.5 ps-2.5 pe-0.5 text-[12px]"
                 >
                   <span className="max-w-48 truncate">{a.name}</span>
                   <IconButton
@@ -369,7 +369,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               onKeyDown={onKeyDown}
               placeholder={chat.activeModel ? `Message ${chat.activeModel.name}` : "Message AI"}
               rows={2}
-              className="max-h-[25dvh] w-full resize-none bg-transparent px-2 py-1 text-[14px] leading-relaxed text-text outline-none placeholder:text-text-subtle"
+              className="running-text max-h-[25dvh] w-full resize-none bg-transparent px-2 py-1 text-[14px] leading-relaxed text-text outline-none placeholder:text-text-subtle"
             />
             <div className="flex items-center gap-1">
               <IconButton
@@ -389,7 +389,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               <span className="hidden text-[11px] text-text-subtle sm:inline">
                 Enter to send · Shift+Enter for a new line
               </span>
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ms-auto flex items-center gap-1">
                 {chat.isSending && (
                   <Button variant="secondary" size="sm" icon="stop" onClick={chat.stop}>
                     Stop
@@ -436,7 +436,7 @@ function Message({
           <span className="font-medium text-text">{isUser ? "You" : modelName}</span>
           {message.status === "error" && <Tag tone="danger">Error</Tag>}
           {!isUser && text && !streaming && (
-            <span className="ml-auto">
+            <span className="ms-auto">
               <CopyButton value={text} label="Copy message" />
             </span>
           )}
@@ -464,7 +464,9 @@ function Message({
           </div>
         ) : null}
         {isUser ? (
-          <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed">{text}</p>
+          <p className="running-text whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+            {text}
+          </p>
         ) : (
           <div className={cn(message.status === "error" && "text-danger-text")}>
             {text && <MessageBody text={text} />}

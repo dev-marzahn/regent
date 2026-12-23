@@ -54,12 +54,12 @@ export function VersionWithTag({
     );
   }
   return (
-    <>
+    <bdi dir="ltr">
       <span className={cn(versionClassName, "break-all")}>v{version.slice(0, -1)}</span>
       <span className="whitespace-nowrap">
         <span className={versionClassName}>{version.slice(-1)}</span>
-        <BuildTag kind={resolvedKind} className="ml-1.5 align-middle" />
+        <BuildTag kind={resolvedKind} className="ms-1.5 align-middle" />
       </span>
-    </>
+    </bdi>
   );
 }

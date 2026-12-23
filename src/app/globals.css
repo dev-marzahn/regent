@@ -20,7 +20,18 @@
 :root:not(.fonts-loaded) .material-symbols-outlined { opacity: 0; }
 @layer base {
   .material-symbols-outlined { transition: opacity .12s ease-out; }
+  code, pre, kbd, .font-mono, .text-code { direction: ltr; unicode-bidi: isolate; }
+  [dir="rtl"] [data-left-to-right-text], [dir="rtl"] ::placeholder { unicode-bidi: plaintext; }
+  [dir="rtl"] :is(code, kbd, .font-mono, .text-code, [data-left-to-right-text]:not(button, caption, th)),
+  [dir="rtl"] ::placeholder { text-align: -webkit-match-parent; text-align: match-parent; }
+  [dir="rtl"] input { unicode-bidi: plaintext; text-align: right; }
 }
+@layer components {
+  [dir="rtl"] :is(pre, textarea:is(.font-mono, .text-code)) { text-align: start; }
+}
+@utility text-start { &:where(:dir(rtl)) { text-align: right; } }
+@utility text-end { &:where(:dir(rtl)) { text-align: left; } }
+@utility running-text { unicode-bidi: plaintext; text-align: start; }
 
 :root, .dark {
   --color-brand-50: #fbf0f3;
@@ -290,7 +301,8 @@ input, textarea {
   display: inline-block;
   white-space: nowrap;
   word-wrap: normal;
-  direction: ltr;
+  direction: inherit;
+  unicode-bidi: plaintext;
   font-feature-settings: 'liga';
   -webkit-font-feature-settings: 'liga';
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
@@ -524,7 +536,7 @@ button:disabled,
 }
 .changelog-body ul {
   list-style: disc;
-  padding-left: 1.5rem;
+  padding-inline-start: 1.5rem;
   margin: 0.5rem 0;
 }
 .changelog-body li { margin: 0.25rem 0; line-height: 1.6; }

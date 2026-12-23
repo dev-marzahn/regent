@@ -107,7 +107,7 @@ export function MediaOverview({
             <h2 className="text-sm font-semibold">Combos</h2>
             <span className="text-xs text-text-subtle">{combos.length}</span>
             {combos.length > 0 && (
-              <Button className="ml-auto" icon="add" onClick={onCreateCombo}>
+              <Button className="ms-auto" icon="add" onClick={onCreateCombo}>
                 New combo
               </Button>
             )}

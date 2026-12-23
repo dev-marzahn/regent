@@ -115,7 +115,12 @@ export function MediaDetail({
             {p.custom && (
               <Tag>
                 Custom
-                {p.custom.prefix && <span className="font-mono">· {p.custom.prefix}</span>}
+                {p.custom.prefix && (
+                  <span className="inline-flex gap-[0.6em]">
+                    <span className="font-mono">·</span>
+                    <span className="font-mono">{p.custom.prefix}</span>
+                  </span>
+                )}
               </Tag>
             )}
             <span className="truncate font-mono text-text-subtle">{p.id}</span>
@@ -169,7 +174,7 @@ export function MediaDetail({
             </>
           )}
           {kinds.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+            <div className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
               <span className="text-[11px] text-text-subtle">Also</span>
               {kinds
                 .filter((k) => k !== kind.id)
