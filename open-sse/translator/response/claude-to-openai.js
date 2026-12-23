@@ -126,7 +126,7 @@ export function claudeToOpenAIResponse(chunk, state) {
 
       if (chunk.delta?.stop_reason) {
         state.finishReason = convertStopReason(chunk.delta.stop_reason);
-        const refusalNote = chunk.delta.stop_reason === "refusal" && chunk.delta.stop_details?.explanation;
+        const refusalNote = refusalExplanation(chunk.delta);
         if (refusalNote) {
           results.push(createChunk(state, { content: refusalNote }));
         }
@@ -154,6 +154,10 @@ export function claudeToOpenAIResponse(chunk, state) {
   }
 
   return results.length > 0 ? results : null;
+}
+
+export function refusalExplanation(delta) {
+  return delta?.stop_reason === "refusal" ? delta.stop_details?.explanation : undefined;
 }
 
 const convertStopReason = (reason) => toOpenAIFinish(reason, "claude");

@@ -1,19 +1,20 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { saveRequestDetail } = vi.hoisted(() => ({
+const { saveRequestDetail, saveRequestUsage } = vi.hoisted(() => ({
   saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
 }));
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
   saveRequestDetail,
-  saveRequestUsage: vi.fn(async () => {}),
+  saveRequestUsage,
 }));
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } =
   await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
-const { translateNonStreamingResponse } =
+const { handleNonStreamingResponse, translateNonStreamingResponse } =
   await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
 
 function context(raw, sourceFormat, targetFormat, extra = {}) {
@@ -30,6 +31,7 @@ function context(raw, sourceFormat, targetFormat, extra = {}) {
     clientRawRequest: { endpoint: "/v1/messages" },
     trackDone: vi.fn(),
     appendLog: vi.fn(),
+    reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
     ...extra,
   };
 }
@@ -54,21 +56,55 @@ const toolItem = {
   arguments: '{"code":"A"}',
 };
 
-const thinking = { type: "thinking", thinking: "Look it up." };
+const thinking = { type: "thinking", thinking: "Look it up.", signature: "signed" };
+const hiddenThinking = { type: "thinking", thinking: "", signature: "signed too" };
+const redacted = { type: "redacted_thinking", data: "ZW5jcnlwdGVk" };
 const answer = { type: "text", text: "Checking." };
 const toolUse = { type: "tool_use", id: "toolu_test", name: "lookup", input: { code: "A" } };
-const EMPTY = { thinking: { thinking: "" }, text: { text: "" }, tool_use: { input: {} } };
+const secondToolUse = { ...toolUse, id: "toolu_second" };
+const EMPTY = {
+  thinking: { thinking: "", signature: "" },
+  text: { text: "" },
+  tool_use: { input: {} },
+};
 
 function deltasOf(block) {
+  if (block.type === "redacted_thinking") return [];
   if (block.type === "thinking") {
     return [
       { type: "thinking_delta", thinking: block.thinking },
-      { type: "signature_delta", signature: "signed" },
+      { type: "signature_delta", signature: block.signature },
     ];
   }
   if (block.type === "text") return [{ type: "text_delta", text: block.text }];
   return ['{"code":', '"A"}'].map((partial_json) => ({ type: "input_json_delta", partial_json }));
 }
+
+const eventLines = (events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+
+const blockEvents = (blocks) => [
+  { type: "message_start", message: { id: "msg_test", model: "test-model" } },
+  ...blocks.flatMap((block, index) => [
+    { type: "content_block_start", index, content_block: { ...block, ...EMPTY[block.type] } },
+    ...deltasOf(block).map((delta) => ({ type: "content_block_delta", index, delta })),
+    { type: "content_block_stop", index },
+  ]),
+];
+
+const claudeSSE = (blocks, delta = { stop_reason: "tool_use" }, cacheUsage = {}) =>
+  eventLines([
+    ...blockEvents(blocks),
+    { type: "message_delta", delta, usage: { input_tokens: 8, output_tokens: 2, ...cacheUsage } },
+    { type: "message_stop" },
+  ]);
+
+const recordedReply = () => saveRequestDetail.mock.lastCall[0].response;
+const recordedTokens = () => saveRequestUsage.mock.lastCall[0].tokens;
+
+beforeEach(() => {
+  saveRequestDetail.mockClear();
+  saveRequestUsage.mockClear();
+});
 
 describe("handleForcedSSEToJson across client formats", () => {
   it.each(["<decision>allow</decision>", "<decision>block</decision>"])(
@@ -129,35 +165,199 @@ describe("handleForcedSSEToJson across client formats", () => {
   });
 
   it.each([
-    ["thinking and a tool call", [thinking, toolUse], [thinking, toolUse]],
-    ["an answer without its thinking", [thinking, answer, toolUse], [answer, toolUse]],
-  ])("returns a stream in Claude's format as a Claude message: %s", async (_, sent, received) => {
-    const raw = [
-      { type: "message_start", message: { id: "msg_test", model: "test-model" } },
-      ...sent.flatMap((block, index) => [
-        { type: "content_block_start", index, content_block: { ...block, ...EMPTY[block.type] } },
-        ...deltasOf(block).map((delta) => ({ type: "content_block_delta", index, delta })),
-        { type: "content_block_stop", index },
-      ]),
-      {
-        type: "message_delta",
-        delta: { stop_reason: "tool_use" },
-        usage: { input_tokens: 8, output_tokens: 2 },
-      },
-      { type: "message_stop" },
-    ]
-      .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-      .join("");
+    ["thinking and a tool call", [thinking, toolUse]],
+    ["an answer with its thinking", [thinking, answer, toolUse]],
+    ["redacted thinking in its place", [thinking, redacted, answer, toolUse]],
+    ["thinking between tool calls", [thinking, toolUse, hiddenThinking, secondToolUse]],
+  ])("returns a stream in Claude's format as a Claude message: %s", async (_, blocks) => {
+    const ctx = context(claudeSSE(blocks), FORMATS.CLAUDE, FORMATS.CLAUDE);
+    const usage = { input_tokens: 8, output_tokens: 2 };
 
-    const result = await handleForcedSSEToJson(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    const result = await handleForcedSSEToJson(ctx);
 
-    expect(await result.response.json()).toMatchObject({
+    expect(await result.response.json()).toEqual({
       id: "msg_test",
       type: "message",
-      content: received,
+      role: "assistant",
+      model: "test-model",
+      content: blocks,
+      stop_reason: "tool_use",
+      stop_sequence: null,
+      usage,
+    });
+    expect(ctx.appendLog).toHaveBeenCalledWith({
+      tokens: expect.objectContaining({ prompt_tokens: 8, completion_tokens: 2 }),
+      status: "200 OK",
+    });
+    expect(saveRequestDetail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response: expect.objectContaining({
+          thinking: thinking.thinking,
+          finish_reason: "tool_calls",
+        }),
+      }),
+    );
+  });
+
+  it("gives a Claude client its own tool names back beside the thinking", async () => {
+    const sent = { ...toolUse, name: "run_command" };
+    const result = await handleForcedSSEToJson(
+      context(claudeSSE([thinking, sent]), FORMATS.CLAUDE, FORMATS.CLAUDE, {
+        toolNameMap: new Map([["run_command", "terminal"]]),
+      }),
+    );
+    expect((await result.response.json()).content).toEqual([
+      thinking,
+      { ...toolUse, name: "terminal" },
+    ]);
+  });
+
+  it("tells a Claude client why the model refused", async () => {
+    const refusal = { stop_reason: "refusal", stop_details: { explanation: "Not allowed." } };
+    const result = await handleForcedSSEToJson(
+      context(claudeSSE([thinking], refusal), FORMATS.CLAUDE, FORMATS.CLAUDE),
+    );
+    expect(await result.response.json()).toMatchObject({
+      content: [thinking, { type: "text", text: "Not allowed." }],
+      stop_reason: "refusal",
+    });
+  });
+
+  it.each([
+    ["a provider that only streams", handleForcedSSEToJson],
+    ["a provider that streams unasked", handleNonStreamingResponse],
+  ])("returns an error in a Claude stream after thinking as an error: %s", async (_, handle) => {
+    const failure = {
+      type: "error",
+      error: { type: "overloaded_error", message: "Overloaded" },
+    };
+    const result = await handle(
+      context(eventLines([...blockEvents([thinking]), failure]), FORMATS.CLAUDE, FORMATS.CLAUDE),
+    );
+    expect(result.success).toBe(false);
+    expect(result.response.status).toBe(502);
+    expect((await result.response.json()).error.message).toContain("Overloaded");
+  });
+
+  it("keeps the thinking when a provider streams in Claude's format unasked", async () => {
+    const blocks = [thinking, redacted, answer, toolUse];
+    const result = await handleNonStreamingResponse(
+      context(claudeSSE(blocks), FORMATS.CLAUDE, FORMATS.CLAUDE),
+    );
+    expect(await result.response.json()).toMatchObject({
+      type: "message",
+      content: blocks,
       stop_reason: "tool_use",
       usage: { input_tokens: 8, output_tokens: 2 },
     });
+    expect(recordedReply()).toEqual({
+      content: answer.text,
+      thinking: thinking.thinking,
+      finish_reason: "tool_calls",
+    });
+    expect(recordedTokens()).toMatchObject({ prompt_tokens: 8, completion_tokens: 2 });
+  });
+
+  it("records the one-hour cache writes of a Claude stream sent unasked", async () => {
+    const raw = claudeSSE([answer], undefined, {
+      cache_creation_input_tokens: 70,
+      cache_creation: { ephemeral_5m_input_tokens: 20, ephemeral_1h_input_tokens: 50 },
+    });
+    await handleNonStreamingResponse(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    expect(recordedTokens()).toMatchObject({
+      prompt_tokens: 78,
+      cache_creation_input_tokens: 70,
+      cache_creation_1h_input_tokens: 50,
+    });
+  });
+
+  it.each([
+    ["a provider that only streams", handleForcedSSEToJson],
+    ["a provider that streams unasked", handleNonStreamingResponse],
+  ])("reads OpenAI chat chunks from a provider set to Claude's format: %s", async (_, handle) => {
+    const raw = eventLines([
+      { choices: [{ delta: { reasoning_content: thinking.thinking } }] },
+      {
+        choices: [{ delta: { content: answer.text }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 3, completion_tokens: 4 },
+      },
+    ]);
+    const result = await handle(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    expect(await result.response.json()).toMatchObject({
+      type: "message",
+      content: [{ type: "thinking", thinking: thinking.thinking }, answer],
+      stop_reason: "end_turn",
+      usage: { input_tokens: 3, output_tokens: 4 },
+    });
+    expect(recordedReply()).toEqual({
+      content: answer.text,
+      thinking: thinking.thinking,
+      finish_reason: "stop",
+    });
+    expect(recordedTokens()).toMatchObject({ prompt_tokens: 3, completion_tokens: 4 });
+  });
+
+  it.each([
+    ["a provider that only streams", handleForcedSSEToJson],
+    ["a provider that streams unasked", handleNonStreamingResponse],
+  ])("keeps a Claude reply that ends with a chat usage frame: %s", async (_, handle) => {
+    const usageFrame = { choices: [], usage: { prompt_tokens: 8, completion_tokens: 2 } };
+    const raw = claudeSSE([thinking, answer]) + eventLines([usageFrame]);
+    const result = await handle(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    expect(await result.response.json()).toMatchObject({
+      type: "message",
+      content: [thinking, answer],
+      usage: { input_tokens: 8, output_tokens: 2 },
+    });
+  });
+
+  it("records the cost a provider set to Claude's format reports in chat chunks", async () => {
+    const raw = eventLines([
+      {
+        choices: [{ delta: { content: answer.text }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 3, completion_tokens: 4, cost: 0.25 },
+      },
+    ]);
+    await handleNonStreamingResponse(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    expect(recordedTokens()).toMatchObject({ cost_usd: 0.25 });
+  });
+
+  it.each([
+    ["signed", { reasoning_signature: "signed" }, thinking],
+    ["unsigned", {}, { type: "thinking", thinking: thinking.thinking }],
+  ])(
+    "keeps %s thinking beside an answer streamed as OpenAI chat for a Claude client",
+    async (_, signature, block) => {
+      const raw = eventLines([
+        { choices: [{ delta: { reasoning_content: thinking.thinking, ...signature } }] },
+        { choices: [{ delta: { content: answer.text }, finish_reason: "stop" }] },
+      ]);
+      const result = await handleForcedSSEToJson(context(raw, FORMATS.CLAUDE, FORMATS.OPENAI));
+      expect((await result.response.json()).content).toEqual([block, answer]);
+    },
+  );
+
+  it("gives chat and Responses clients the answer of a Claude stream without its thinking", async () => {
+    const raw = claudeSSE([thinking, redacted, answer, toolUse]);
+    const chat = await handleForcedSSEToJson(context(raw, FORMATS.OPENAI, FORMATS.CLAUDE));
+    expect((await chat.response.json()).choices[0].message).toEqual({
+      role: "assistant",
+      content: answer.text,
+      tool_calls: [
+        {
+          id: toolUse.id,
+          type: "function",
+          function: { name: "lookup", arguments: '{"code":"A"}' },
+        },
+      ],
+    });
+    const responses = await handleForcedSSEToJson(
+      context(raw, FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE),
+    );
+    expect((await responses.response.json()).output.map(({ type }) => type)).toEqual([
+      "message",
+      "function_call",
+    ]);
   });
 
   it("keeps empty output as empty text rather than inventing content", async () => {
@@ -203,7 +403,6 @@ describe("handleForcedSSEToJson across client formats", () => {
   });
 
   it("captures the provider SSE response and request alongside the assembled OpenAI message when Kiro SSE succeeds", async () => {
-    saveRequestDetail.mockClear();
     const raw = [
       'data: {"choices":[{"delta":{"content":"The gates open."},"finish_reason":null}]}',
       'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
