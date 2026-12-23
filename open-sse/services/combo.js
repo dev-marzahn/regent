@@ -12,6 +12,7 @@ import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { extractReasoningText } from "../translator/concerns/reasoning.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
+import { isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
 import {
   getStickyComboModel,
   setStickyComboModel,
@@ -300,11 +301,6 @@ export function getComboModelsFromData(modelStr, combosData) {
   return null;
 }
 
-/**
- * Detect whether a 2xx JSON response contains zero usable content
- * (e.g. empty assistant message with in_progress/incomplete)
- * so combo fallback can continue to the next model.
- */
 export function isZeroContentResponse(data) {
   if (!data || typeof data !== "object") return false;
 
@@ -325,16 +321,17 @@ export function isZeroContentResponse(data) {
     if (!hasContent && !hasCompletionText && !hasToolCalls && !hasReasoning && !hasMediaOrRefusal) return true;
   }
 
-  // Anthropic messages format
-  if (Array.isArray(data.content)) {
-    const hasContent = data.content.some((c) => (c.type === "text" && c.text?.trim().length > 0) || c.type === "tool_use");
-    const stopReason = data.stop_reason;
-    if (!hasContent && (!stopReason || stopReason === "in_progress" || stopReason === "incomplete")) {
-      return true;
-    }
-  }
+  return isEmptyClaudeMessage(data) || isEmptyResponsesReply(data);
+}
 
-  return false;
+async function isEmptyWholeReply(response) {
+  const contentType = response.headers?.get?.("content-type") || "";
+  if (!contentType.includes("application/json")) return false;
+  try {
+    return isZeroContentResponse(await response.clone().json());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -533,26 +530,13 @@ export async function handleComboChat({
         }
 
         if (!peeked) {
-          // Non-streaming (or non-SSE) response — not this peek's job. The zero-content
-          // JSON check still applies on a non-final seat.
-          const isLastModel = i === rotatedModels.length - 1;
-          if (!isLastModel) {
-            const contentType = result.headers?.get?.("content-type") || "";
-            if (contentType.includes("application/json")) {
-              try {
-                const peekBody = await result.clone().json();
-                if (isZeroContentResponse(peekBody)) {
-                  log.warn("COMBO", `Model ${modelStr} returned HTTP 200 with zero usable content, falling back to next model`);
-                  if (comboStrategy === "smart" && sessionId && modelStr === activeStickyModel) {
-                    clearStickyComboSession(comboName, sessionId);
-                  }
-                  firstEmptyReply ??= result;
-                  continue;
-                }
-              } catch {
-                // Ignore JSON parse errors
-              }
+          if (await isEmptyWholeReply(result)) {
+            log.warn("COMBO", `Model ${modelStr} returned HTTP 200 with zero usable content`);
+            if (comboStrategy === "smart" && sessionId && modelStr === activeStickyModel) {
+              clearStickyComboSession(comboName, sessionId);
             }
+            firstEmptyReply ??= result;
+            continue;
           }
 
           log.info("COMBO", `Model ${modelStr} succeeded`);

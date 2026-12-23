@@ -156,11 +156,11 @@ async function ask(client, upstream, reply) {
   return (await send(client, upstream, reply, { stream: false })).json();
 }
 
-async function askCombo(...replies) {
+async function askCombo(client, ...replies) {
   const response = await handleComboChat({
-    body: CHAT.request,
+    body: client.request,
     models: replies.map((_, index) => String(index)),
-    handleSingleModel: (_body, index) => send(CHAT, ...replies[index], { stream: false }),
+    handleSingleModel: (_body, index) => send(client, ...replies[index], { stream: false }),
     log: { info() {}, warn() {}, error() {}, debug() {} },
     comboStrategy: "fallback",
   });
@@ -497,7 +497,7 @@ it.each([
   ["Claude cut off", CLAUDE_PROVIDER, { content: null, stop_reason: "max_tokens" }],
   ["an OpenAI provider finished", OPENAI_PROVIDER, openAIBody({ content: "" })],
 ])("a combo moves on from an empty whole reply that %s", async (_, upstream, emptyReply) => {
-  const { choices } = await askCombo([upstream, emptyReply], [OLLAMA_PROVIDER, ollamaBody()]);
+  const { choices } = await askCombo(CHAT, [upstream, emptyReply], [OLLAMA_PROVIDER, ollamaBody()]);
 
   expect(choices[0].message.content).toBe(TEXT);
 });
@@ -509,6 +509,7 @@ it.each([
   ["thinking", { reasoning: THINKING }],
 ])("a combo keeps a whole reply without text that holds %s", async (_, output) => {
   const { choices } = await askCombo(
+    CHAT,
     [OPENAI_PROVIDER, openAIBody({ content: null, ...output })],
     [OLLAMA_PROVIDER, ollamaBody()],
   );
@@ -518,6 +519,7 @@ it.each([
 
 it("a combo keeps a whole reply that holds its text beside the message", async () => {
   const { choices } = await askCombo(
+    CHAT,
     [OPENAI_PROVIDER, { choices: [{ index: 0, text: TEXT, finish_reason: "stop" }] }],
     [OLLAMA_PROVIDER, ollamaBody()],
   );
@@ -536,10 +538,177 @@ it.each([
     const emptyReply = openAIBody({ content: "" }, finishReason);
     const failure = Response.json({ error: { message: "down" } }, { status });
 
-    const reply = await askCombo([OPENAI_PROVIDER, emptyReply], [OLLAMA_PROVIDER, failure]);
+    const reply = await askCombo(CHAT, [OPENAI_PROVIDER, emptyReply], [OLLAMA_PROVIDER, failure]);
 
     expect(reply).not.toHaveProperty("error");
     expect(reply.choices).toMatchObject(emptyReply.choices);
+  },
+);
+
+const claudeReply = (content, stopReason = "end_turn") => ({
+  id: "msg_1",
+  type: "message",
+  role: "assistant",
+  model: "m",
+  content,
+  stop_reason: stopReason,
+  usage: { input_tokens: 3, output_tokens: 4 },
+});
+const responsesReply = (output, status = "completed") => ({
+  id: "resp_1",
+  object: "response",
+  model: "m",
+  status,
+  output,
+  usage: { input_tokens: 3, output_tokens: 4, total_tokens: 7 },
+});
+const responsesMessage = (...content) => ({ type: "message", role: "assistant", content });
+
+const EMPTY_CLAUDE_REPLIES = [
+  ["no blocks, end_turn", claudeReply([])],
+  ["no blocks, max_tokens", claudeReply([], "max_tokens")],
+  ["no blocks, refusal", claudeReply([], "refusal")],
+  ["no blocks, an unknown ending", claudeReply([], "invented_ending")],
+  ["a text block of spaces", claudeReply([{ type: "text", text: " \n" }])],
+  ["thinking without text or signature", claudeReply([{ type: "thinking", thinking: "" }])],
+];
+const EMPTY_RESPONSES_REPLIES = [
+  ["no items, completed", responsesReply([])],
+  ["no items, incomplete", responsesReply([], "incomplete")],
+  ["no items, failed", responsesReply([], "failed")],
+  ["a message without parts", responsesReply([responsesMessage()])],
+  [
+    "a message of spaces",
+    responsesReply([responsesMessage({ type: "output_text", text: " " })], "incomplete"),
+  ],
+  ["reasoning without text", responsesReply([{ type: "reasoning", summary: [] }])],
+];
+
+it.each(EMPTY_CLAUDE_REPLIES)(
+  "a Claude client's combo moves on from an empty whole reply: %s",
+  async (_, emptyReply) => {
+    const reply = await askCombo(
+      CLAUDE,
+      [CLAUDE_PROVIDER, emptyReply],
+      [OLLAMA_PROVIDER, ollamaBody()],
+    );
+
+    expect(reply.content).toContainEqual({ type: "text", text: TEXT });
+  },
+);
+
+it.each(EMPTY_RESPONSES_REPLIES)(
+  "a Responses client's combo moves on from an empty whole reply: %s",
+  async (_, emptyReply) => {
+    const reply = await askCombo(
+      RESPONSES,
+      [RESPONSES_PROVIDER, emptyReply],
+      [OLLAMA_PROVIDER, ollamaBody()],
+    );
+
+    expect(reply.output).toContainEqual(
+      expect.objectContaining({ content: [expect.objectContaining({ text: TEXT })] }),
+    );
+  },
+);
+
+it.each([
+  ["thinking", { type: "thinking", thinking: THINKING }],
+  ["signed thinking without text", { type: "thinking", thinking: "", signature: "c2ln" }],
+  ["redacted thinking", { type: "redacted_thinking", data: "cmVkYWN0ZWQ=" }],
+  ["a tool call", { type: "tool_use", id: "toolu_1", name: "search", input: {} }],
+  ["a server tool call", { type: "server_tool_use", id: "s_1", name: "web_search", input: {} }],
+  [
+    "an image",
+    { type: "image", source: { type: "base64", media_type: "image/png", data: "aW1n" } },
+  ],
+  ["an unknown block", { type: "constructor" }],
+  ["a block without a type", { invented: true }],
+  ["null for a block", null],
+])("a Claude client's combo keeps a whole reply without text that holds %s", async (_, block) => {
+  const reply = await askCombo(
+    CLAUDE,
+    [CLAUDE_PROVIDER, claudeReply([block])],
+    [OLLAMA_PROVIDER, ollamaBody()],
+  );
+
+  expect(reply.content).toEqual([block]);
+});
+
+const REASONING_SUMMARY = [{ type: "summary_text", text: THINKING }];
+
+it.each([
+  ["reasoning", responsesReply([{ type: "reasoning", summary: REASONING_SUMMARY }])],
+  [
+    "encrypted reasoning",
+    responsesReply([{ type: "reasoning", summary: [], encrypted_content: "ZW5j" }]),
+  ],
+  [
+    "a function call",
+    responsesReply([{ type: "function_call", call_id: "c_1", name: "search", arguments: "{}" }]),
+  ],
+  [
+    "a custom tool call",
+    responsesReply([{ type: "custom_tool_call", call_id: "c_1", name: "exec", input: "" }]),
+  ],
+  ["an image", responsesReply([{ type: "image_generation_call", id: "ig_1", result: "aW1n" }])],
+  [
+    "a refusal",
+    responsesReply([responsesMessage({ type: "refusal", refusal: "I can't help with that." })]),
+  ],
+  ["an unknown item", responsesReply([{ type: "invented_item" }])],
+  ["an unknown message part", responsesReply([responsesMessage({ type: "invented_part" })])],
+  ["null for an item", responsesReply([null])],
+  ["null for a message part", responsesReply([responsesMessage(null)])],
+  ["nothing yet, queued", responsesReply([], "queued")],
+  ["nothing yet, in progress", responsesReply([], "in_progress")],
+])("a Responses client's combo keeps a whole reply without text that holds %s", async (_, kept) => {
+  const reply = await askCombo(
+    RESPONSES,
+    [RESPONSES_PROVIDER, kept],
+    [OLLAMA_PROVIDER, ollamaBody()],
+  );
+
+  expect(reply).toMatchObject({ status: kept.status, output: kept.output });
+});
+
+it.each([
+  ["Claude", CLAUDE, CLAUDE_PROVIDER, claudeReply([], "max_tokens"), 500],
+  ["Claude", CLAUDE, CLAUDE_PROVIDER, claudeReply([], "refusal"), 400],
+  ["Responses", RESPONSES, RESPONSES_PROVIDER, responsesReply([], "incomplete"), 500],
+  ["Responses", RESPONSES, RESPONSES_PROVIDER, responsesReply([]), 400],
+])(
+  "a %s client gets the first empty whole reply when the later models fail",
+  async (_, client, upstream, emptyReply, status) => {
+    const failure = Response.json({ error: { message: "down" } }, { status });
+
+    const reply = await askCombo(client, [upstream, emptyReply], [OLLAMA_PROVIDER, failure]);
+
+    expect(reply).toMatchObject(emptyReply);
+    expect(reply).not.toHaveProperty("error");
+  },
+);
+
+it.each([
+  [
+    "chat",
+    CHAT,
+    OPENAI_PROVIDER,
+    openAIBody({ content: "" }, "length"),
+    openAIBody({ content: "" }),
+  ],
+  ["Claude", CLAUDE, CLAUDE_PROVIDER, claudeReply([], "max_tokens"), claudeReply([])],
+  [
+    "Responses",
+    RESPONSES,
+    RESPONSES_PROVIDER,
+    responsesReply([], "incomplete"),
+    responsesReply([]),
+  ],
+])(
+  "a %s client gets the first empty whole reply when every model answers empty",
+  async (_, client, upstream, first, last) => {
+    expect(await askCombo(client, [upstream, first], [upstream, last])).toMatchObject(first);
   },
 );
 
