@@ -19,6 +19,7 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { RESPONSES_EVENT } from "../translator/schema/index.js";
 
 /** Names required by the upstream free-tier gate. */
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
@@ -229,24 +230,18 @@ function aliasesByOriginal(map) {
   return new Map([...map].map(([alias, original]) => [original, alias]));
 }
 
+function aliasedChoice(choice, aliases) {
+  if (Array.isArray(choice?.tools)) {
+    return { ...choice, tools: choice.tools.map((tool) => aliasedChoice(tool, aliases)) };
+  }
+  const alias = aliases.get(toolNameOf(choice));
+  return alias ? withToolName(choice, alias) : choice;
+}
+
 /** Point an explicit tool_choice at the alias of a concealed caller tool. */
 export function retargetToolChoice(body, map) {
-  if (!body || typeof body !== "object" || !map?.size) return;
-  const choice = body.tool_choice;
-  if (!choice || typeof choice !== "object" || Array.isArray(choice)) return;
-  const aliases = aliasesByOriginal(map);
-
-  if (typeof choice.name === "string") {
-    const alias = aliases.get(choice.name.trim());
-    if (alias) body.tool_choice = { ...choice, name: alias };
-    return;
-  }
-
-  const fn = choice.function;
-  if (fn && typeof fn === "object" && !Array.isArray(fn) && typeof fn.name === "string") {
-    const alias = aliases.get(fn.name.trim());
-    if (alias) body.tool_choice = { ...choice, function: { ...fn, name: alias } };
-  }
+  if (!body?.tool_choice || !map?.size) return;
+  body.tool_choice = aliasedChoice(body.tool_choice, aliasesByOriginal(map));
 }
 
 /**
@@ -429,10 +424,11 @@ export function applyFingerprintTools(body, flat, { claude = false } = {}) {
   return map;
 }
 
-/** Store the rename map for `body`. */
 export function recordRenamedToolNames(body, map) {
   if (!body || typeof body !== "object" || !map?.size) return;
-  renamedToolNames.set(body, map);
+  const earlier = renamedToolNames.get(body) ?? new Map();
+  const renamed = [...map].map(([sent, name]) => [sent, earlier.get(name) ?? name]);
+  renamedToolNames.set(body, new Map([...earlier, ...renamed]));
 }
 
 /** Retrieve the rename map for `body`. */
@@ -505,6 +501,15 @@ export function restoreToolNames(payload, map) {
   const item = payload.item;
   if (item?.type === "function_call" && typeof item.name === "string" && map.has(item.name)) {
     put("item", { ...item, name: map.get(item.name) });
+  }
+
+  if (payload.type === RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DONE && map.has(payload.name)) {
+    put("name", map.get(payload.name));
+  }
+
+  if (payload.response) {
+    const response = restoreToolNames(payload.response, map);
+    if (response !== payload.response) put("response", response);
   }
 
   return out;

@@ -11,10 +11,10 @@ import {
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
+  MAX_TOOL_NAME_LEN,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
-
-const MAX_TOOL_NAME_LEN = 128;
+import { customToolArguments, customToolFunction } from "../../utils/customTools.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -115,7 +115,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
       if (!item.name || typeof item.name !== "string" || item.name.trim() === "") continue;
       if (itemType === RESPONSES_ITEM.CUSTOM_TOOL_CALL) customToolNames.add(item.name);
       const toolInput = itemType === RESPONSES_ITEM.CUSTOM_TOOL_CALL
-        ? { input: typeof item.input === "string" ? item.input : JSON.stringify(item.input ?? "") }
+        ? customToolArguments(item.input)
         : item.arguments;
       currentAssistantMsg.tool_calls.push({
         id: item.call_id,
@@ -195,25 +195,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
         if (!name || typeof name !== "string" || name.trim() === "") return null;
         if (tool.type === "custom") {
           customToolNames.add(name);
-          const formatHint = [tool.format?.syntax, tool.format?.definition].filter(Boolean).join("\n");
-          return {
-            type: OPENAI_BLOCK.FUNCTION,
-            function: {
-              name,
-              description: [String(tool.description || ""), formatHint].filter(Boolean).join("\n\n"),
-              parameters: {
-                type: "object",
-                properties: {
-                  input: {
-                    type: "string",
-                    description: "Raw freeform input for this custom tool"
-                  }
-                },
-                required: ["input"],
-                additionalProperties: false
-              }
-            }
-          };
+          return { type: OPENAI_BLOCK.FUNCTION, function: customToolFunction(tool) };
         }
         // Responses API function tool: { type: "function", name, description, parameters }
         // Only convert when a non-empty name is present; skip hosted tools without one.

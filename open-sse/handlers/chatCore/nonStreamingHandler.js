@@ -15,6 +15,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
 import { splitToolNameMap } from "../../utils/claudeToolNames.js";
+import { customToolInput, restoreCustomToolCalls } from "../../utils/customTools.js";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
@@ -26,15 +27,6 @@ import { stripAnsweredReasoning } from "./reasoning.js";
  * path already emits Responses events, but the JSON path returned a raw
  * `chat.completion` body, so tool_calls were invisible to Responses clients.
  */
-function extractCustomToolInput(argumentsValue) {
-  const argumentsText = typeof argumentsValue === "string" ? argumentsValue : JSON.stringify(argumentsValue || {});
-  try {
-    const parsed = JSON.parse(argumentsText);
-    if (parsed && typeof parsed === "object" && typeof parsed.input === "string") return parsed.input;
-  } catch { /* raw freeform input */ }
-  return argumentsText;
-}
-
 function openAICompletionToResponses(responseBody, customToolNames = null) {
   const choice = responseBody?.choices?.[0];
   if (!choice) return responseBody;
@@ -71,7 +63,7 @@ function openAICompletionToResponses(responseBody, customToolNames = null) {
       call_id: tc.id || "",
       name: fn.name || "",
       ...(custom
-        ? { input: extractCustomToolInput(fn.arguments) }
+        ? { input: customToolInput(fn.arguments) }
         : { arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments || {}) }),
     });
   }
@@ -314,7 +306,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
 
   const translatedResponse = needsTranslation(bodyFormat, sourceFormat)
     ? translateNonStreamingResponse(responseBody, bodyFormat, sourceFormat, customToolNames, clientBody)
-    : responseBody;
+    : restoreCustomToolCalls(responseBody, customToolNames);
   const isClaudeMessageResponse = sourceFormat === FORMATS.CLAUDE && translatedResponse?.type === "message";
   // Responses-format translation produces a `object:"response"` body with no
   // `choices`; skip the Chat-Completions-specific post-processing below for it.

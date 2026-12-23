@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
+import { sendCustomToolsAsFunctions } from "../utils/customTools.js";
 import { isMuseSparkModel, isOpencodeFreeTierModel } from "../providers/models/helpers.js";
 import {
   normalizeResponsesInput,
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
+  MAX_TOOL_NAME_LEN,
 } from "../translator/formats/responsesApi.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
@@ -15,7 +17,6 @@ const SESSION_FIELD = "_opencodeZenSession";
 const MAX_SESSION_LENGTH = 256;
 
 const RESPONSES_BASE_URL = "https://opencode.ai/zen/v1/responses";
-const MAX_TOOL_NAME_LEN = 128;
 const OPENCODE_UA = "opencode/1.18.31";
 export const OPENCODE_SESSION_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
 const BASE62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -322,6 +323,7 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
     out.stream = true;
     out.store = false;
     ensureResponsesFingerprintTools(out);
+    sendCustomToolsAsFunctions(out, body);
     normalizeResponsesTools(out);
     sanitizeResponsesItems(out);
     return out;

@@ -7,6 +7,7 @@ const OPENAI_RESPONSES_TERMINAL_EVENTS = new Set([
   "response.completed",
   "response.done",
   "response.failed",
+  "response.incomplete",
   "error"
 ]);
 

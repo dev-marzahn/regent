@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
+import { sendCustomToolsAsFunctions } from "../utils/customTools.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { FORMATS } from "../translator/formats.js";
 import {
@@ -8,6 +9,7 @@ import {
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
+  MAX_TOOL_NAME_LEN,
 } from "../translator/formats/responsesApi.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
@@ -16,7 +18,6 @@ const SESSION_FIELD = "_opencodeGoSession";
 const MAX_SESSION_LENGTH = 256;
 
 const RESPONSES_BASE_URL = "https://opencode.ai/inference/go/openai/v1/responses";
-const MAX_TOOL_NAME_LEN = 128;
 
 function normalizeSession(value) {
   if (typeof value !== "string") return null;
@@ -178,6 +179,7 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
     delete out.reasoning_effort;
     out.stream = true;
     out.store = false;
+    sendCustomToolsAsFunctions(out, body);
     normalizeResponsesTools(out);
     sanitizeResponsesItems(out);
     return out;

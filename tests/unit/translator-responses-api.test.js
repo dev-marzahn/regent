@@ -36,7 +36,7 @@ describe("responsesApi helpers", () => {
     expect(coerceResponsesArguments(cyc)).toBe("{}");
   });
 
-  it("coerceResponsesOutput always returns a string", () => {
+  it("coerceResponsesOutput turns anything but Responses content parts into a string", () => {
     expect(coerceResponsesOutput("s")).toBe("s");
     expect(coerceResponsesOutput(null)).toBe("");
     expect(coerceResponsesOutput([{ text: "a" }, { b: 1 }])).toBe("a{\"b\":1}");
