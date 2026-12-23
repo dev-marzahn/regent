@@ -1,4 +1,5 @@
-import { getAdapter } from "../driver.js";
+import { creditsToUsd } from "open-sse/providers/pricing.js";
+import { getAdapter, getAdapterSync } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
 const DEFAULT_MAX_RECORDS = 200;
@@ -57,6 +58,7 @@ export async function getObservabilityConfig() {
 let writeBuffer = [];
 let flushTimer = null;
 let flushPromise = null;
+const SHUTDOWN_EVENTS = ["beforeExit", "SIGINT", "SIGTERM", "exit"];
 
 function sanitizeHeaders(headers) {
   if (!headers || typeof headers !== "object") return {};
@@ -108,65 +110,75 @@ export async function flushRequestDetails() {
   }
 }
 
-async function runFlush() {
-  let pendingItems = [];
-  try {
-    // Drain entire buffer (loop in case more pushed during await)
-    while (writeBuffer.length > 0) {
-      const items = writeBuffer.splice(0, writeBuffer.length);
-      pendingItems = items;
-      const db = await getAdapter();
-      const config = await getObservabilityConfig();
-      const { creditsToUsd } = await import("open-sse/providers/pricing.js");
+function writeBufferedRows(db, config) {
+  db.transaction(() => {
+    for (const item of writeBuffer) {
+      if (!item.id) item.id = generateDetailId(item.model);
+      if (!item.timestamp) item.timestamp = new Date().toISOString();
+      if (item.request?.headers) item.request.headers = sanitizeHeaders(item.request.headers);
 
-      db.transaction(() => {
-        for (const item of items) {
-          if (!item.id) item.id = generateDetailId(item.model);
-          if (!item.timestamp) item.timestamp = new Date().toISOString();
-          if (item.request?.headers) item.request.headers = sanitizeHeaders(item.request.headers);
+      const record = {
+        id: item.id,
+        provider: item.provider || null,
+        model: item.model || null,
+        connectionId: item.connectionId || null,
+        timestamp: item.timestamp,
+        status: item.status || null,
+        latency: item.latency || {},
+        tokens: item.tokens || {},
+        cost: creditsToUsd(item.provider, item.tokens?.credits) || undefined,
+        request: truncateRequest(item.request, config.maxJsonSize),
+        providerRequest: truncateField(item.providerRequest, config.maxJsonSize),
+        providerResponse: truncateField(item.providerResponse, config.maxJsonSize),
+        response: truncateField(item.response, config.maxJsonSize),
+        pxpipe: item.pxpipe || undefined,
+        traceId: typeof item.traceId === "string" ? item.traceId : undefined,
+      };
 
-          const record = {
-            id: item.id,
-            provider: item.provider || null,
-            model: item.model || null,
-            connectionId: item.connectionId || null,
-            timestamp: item.timestamp,
-            status: item.status || null,
-            latency: item.latency || {},
-            tokens: item.tokens || {},
-            // Dollar cost derived from provider-reported credits (only set for credit-billed providers).
-            cost: creditsToUsd(item.provider, item.tokens?.credits) || undefined,
-            request: truncateRequest(item.request, config.maxJsonSize),
-            providerRequest: truncateField(item.providerRequest, config.maxJsonSize),
-            providerResponse: truncateField(item.providerResponse, config.maxJsonSize),
-            response: truncateField(item.response, config.maxJsonSize),
-            pxpipe: item.pxpipe || undefined,
-            traceId: typeof item.traceId === "string" ? item.traceId : undefined,
-          };
-
-          db.run(
-            `INSERT INTO requestDetails(id, timestamp, provider, model, connectionId, status, data) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET timestamp = excluded.timestamp, provider = excluded.provider, model = excluded.model, connectionId = excluded.connectionId, status = excluded.status, data = excluded.data`,
-            [record.id, record.timestamp, record.provider, record.model, record.connectionId, record.status, stringifyJson(record)]
-          );
-        }
-
-        const cnt = db.get(`SELECT COUNT(*) as c FROM requestDetails`);
-        if (cnt && cnt.c > config.maxRecords) {
-          db.run(
-            `DELETE FROM requestDetails WHERE id IN (SELECT id FROM requestDetails ORDER BY timestamp ASC LIMIT ?)`,
-            [cnt.c - config.maxRecords]
-          );
-        }
-      });
-      pendingItems = [];
+      db.run(
+        `INSERT INTO requestDetails(id, timestamp, provider, model, connectionId, status, data) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET timestamp = excluded.timestamp, provider = excluded.provider, model = excluded.model, connectionId = excluded.connectionId, status = excluded.status, data = excluded.data`,
+        [record.id, record.timestamp, record.provider, record.model, record.connectionId, record.status, stringifyJson(record)]
+      );
     }
+
+    const cnt = db.get(`SELECT COUNT(*) as c FROM requestDetails`);
+    if (cnt && cnt.c > config.maxRecords) {
+      db.run(
+        `DELETE FROM requestDetails WHERE id IN (SELECT id FROM requestDetails ORDER BY timestamp ASC LIMIT ?)`,
+        [cnt.c - config.maxRecords]
+      );
+    }
+  });
+  writeBuffer = [];
+  clearTimeout(flushTimer);
+  flushTimer = null;
+  for (const event of SHUTDOWN_EVENTS) process.off(event, writeRowsAtShutdown);
+}
+
+function writeRowsAtShutdown() {
+  try {
+    writeBufferedRows(getAdapterSync(), cachedConfig);
+  } catch (e) {
+    console.error("[requestDetailsRepo] Shutdown write failed:", e);
+  }
+}
+
+function bufferRow(detail) {
+  if (writeBuffer.length === 0) {
+    for (const event of SHUTDOWN_EVENTS) process.prependListener(event, writeRowsAtShutdown);
+  }
+  writeBuffer.push(detail);
+}
+
+async function runFlush() {
+  try {
+    const db = await getAdapter();
+    const config = await getObservabilityConfig();
+    writeBufferedRows(db, config);
     return true;
   } catch (e) {
-    if (pendingItems.length > 0) {
-      writeBuffer.unshift(...pendingItems);
-      const maxBuffered = cachedConfig?.maxRecords || DEFAULT_MAX_RECORDS;
-      writeBuffer.splice(0, Math.max(0, writeBuffer.length - maxBuffered));
-    }
+    const maxBuffered = cachedConfig?.maxRecords || DEFAULT_MAX_RECORDS;
+    writeBuffer.splice(0, Math.max(0, writeBuffer.length - maxBuffered));
     console.error("[requestDetailsRepo] Batch write failed:", e);
     return false;
   } finally {
@@ -178,10 +190,8 @@ export async function saveRequestDetail(detail) {
   const config = await getObservabilityConfig();
   if (!config.enabled) {return;}
 
-  writeBuffer.push(detail);
+  bufferRow(detail);
 
-  // Trigger immediate flush if batch threshold reached.
-  // flushToDatabase() drains entire buffer in a loop, so all pushes during await are persisted.
   if (writeBuffer.length >= config.batchSize) {
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     flushToDatabase().catch((e) => console.error("[requestDetailsRepo] flush err:", e));
@@ -237,22 +247,3 @@ export async function getRequestDetailById(id) {
   const row = db.get(`SELECT data FROM requestDetails WHERE id = ?`, [id]);
   return row ? parseJson(row.data, null) : null;
 }
-
-const _shutdownHandler = async () => {
-  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
-  if (writeBuffer.length > 0) await flushToDatabase();
-};
-
-function ensureShutdownHandler() {
-  process.off("beforeExit", _shutdownHandler);
-  process.off("SIGINT", _shutdownHandler);
-  process.off("SIGTERM", _shutdownHandler);
-  process.off("exit", _shutdownHandler);
-
-  process.on("beforeExit", _shutdownHandler);
-  process.on("SIGINT", _shutdownHandler);
-  process.on("SIGTERM", _shutdownHandler);
-  process.on("exit", _shutdownHandler);
-}
-
-ensureShutdownHandler();

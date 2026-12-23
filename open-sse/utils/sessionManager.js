@@ -9,24 +9,12 @@
  */
 
 import crypto from "crypto";
-import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
+import { SessionStore } from "./sessionStore.js";
 
-// Runtime storage: Key = connectionId, Value = { sessionId, lastUsed }
-const runtimeSessionStore = new Map();
-const continuationStore = new Map();
-
-// Periodically evict entries that haven't been used within TTL
-const cleanupInterval = setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of runtimeSessionStore) {
-        if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) {
-            runtimeSessionStore.delete(key);
-        }
-    }
-}, MEMORY_CONFIG.sessionCleanupIntervalMs);
-
-// Allow Node.js to exit even if interval is still active
-if (cleanupInterval.unref) cleanupInterval.unref();
+const MAX_CONNECTION_SESSIONS = 1000;
+const MAX_CONTINUATION_SESSIONS = 5000;
+const runtimeSessionStore = new SessionStore(MAX_CONNECTION_SESSIONS);
+const continuationStore = new SessionStore(MAX_CONTINUATION_SESSIONS);
 
 /**
  * Get or create a session ID for the given connection.
@@ -47,22 +35,7 @@ export function deriveSessionId(connectionId) {
         return generateBinaryStyleId();
     }
 
-    const existing = runtimeSessionStore.get(connectionId);
-    if (existing) {
-        existing.lastUsed = Date.now();
-        return existing.sessionId;
-    }
-
-    // Evict oldest entry if store exceeds max size (safety cap between cleanup cycles)
-    const MAX_SESSIONS = 1000;
-    if (runtimeSessionStore.size >= MAX_SESSIONS) {
-      const oldest = runtimeSessionStore.keys().next().value;
-      runtimeSessionStore.delete(oldest);
-    }
-
-    const sessionId = generateBinaryStyleId();
-    runtimeSessionStore.set(connectionId, { sessionId, lastUsed: Date.now() });
-    return sessionId;
+    return runtimeSessionStore.getOrCreate(connectionId, generateBinaryStyleId);
 }
 
 /**
@@ -84,12 +57,10 @@ export function clearSessionStore() {
     continuationStore.clear();
 }
 
-// Conversation-stable session store: Key = hash(scope+assistant text), Value = { sessionId, lastUsed }
-const assistantSessionStore = new Map();
 const ASSISTANT_MIN_LEN = 50;
 const ASSISTANT_CAP_LEN = 50;
 const MAX_ASSISTANT_SESSIONS = 5000;
-const MAX_CONTINUATION_SESSIONS = 5000;
+const assistantSessionStore = new SessionStore(MAX_ASSISTANT_SESSIONS);
 
 // Client headers/body fields that carry an upstream session id (priority order)
 const SESSION_HEADER_KEYS = ["x-session-id", "session-id", "session_id", "x-amp-thread-id"];
@@ -184,17 +155,7 @@ function assistantTextSessionId(scope, body) {
     const text = accumulateAssistantText(body);
     if (text.length < ASSISTANT_MIN_LEN) return null;
     const hash = sha16(`${scope}:${text.slice(0, ASSISTANT_CAP_LEN)}`);
-    const existing = assistantSessionStore.get(hash);
-    if (existing) {
-        existing.lastUsed = Date.now();
-        return existing.sessionId;
-    }
-    if (assistantSessionStore.size >= MAX_ASSISTANT_SESSIONS) {
-        assistantSessionStore.delete(assistantSessionStore.keys().next().value);
-    }
-    const sessionId = generateBinaryStyleId();
-    assistantSessionStore.set(hash, { sessionId, lastUsed: Date.now() });
-    return sessionId;
+    return assistantSessionStore.getOrCreate(hash, generateBinaryStyleId);
 }
 
 // Client IP stamped by custom-server.js from the TCP socket (or a local reverse proxy's
@@ -265,19 +226,7 @@ export function resolveSessionId(opts = {}) {
 export function resolveContinuationId({ sessionId, connectionId, scope = "", ephemeral = false } = {}) {
     if (ephemeral) return crypto.randomUUID();
     const key = `${scope}:${connectionId || ""}:${sessionId || ""}`;
-    const existing = continuationStore.get(key);
-    if (existing) {
-        existing.lastUsed = Date.now();
-        continuationStore.delete(key);
-        continuationStore.set(key, existing);
-        return existing.continuationId;
-    }
-    const continuationId = crypto.randomUUID();
-    if (continuationStore.size >= MAX_CONTINUATION_SESSIONS) {
-        continuationStore.delete(continuationStore.keys().next().value);
-    }
-    continuationStore.set(key, { continuationId, lastUsed: Date.now() });
-    return continuationId;
+    return continuationStore.getOrCreate(key, () => crypto.randomUUID());
 }
 
 // Capture session id from request body + credentials (envelope still intact here)
@@ -295,15 +244,3 @@ export function toNumericSessionId(sessionId) {
     const n = h.readBigUInt64BE(0) & 0x7fffffffffffffffn;
     return `-${n.toString()}`;
 }
-
-// Cleanup expired assistant-session entries
-const assistantCleanup = setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of assistantSessionStore) {
-        if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) assistantSessionStore.delete(key);
-    }
-    for (const [key, entry] of continuationStore) {
-        if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) continuationStore.delete(key);
-    }
-}, MEMORY_CONFIG.sessionCleanupIntervalMs);
-if (assistantCleanup.unref) assistantCleanup.unref();

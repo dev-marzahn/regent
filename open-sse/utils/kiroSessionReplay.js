@@ -1,7 +1,7 @@
-import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
+import { SessionStore } from "./sessionStore.js";
 
-const sessionStartStore = new Map();
 const MAX_SESSION_STARTS = 5000;
+const sessionStartStore = new SessionStore(MAX_SESSION_STARTS);
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -50,13 +50,6 @@ function canReplaceSessionStart(history, firstUserIndex) {
   return firstUserIndex === 0 && !hasToolResults(history[firstUserIndex]);
 }
 
-function rememberSessionStart(key, entry) {
-  if (sessionStartStore.size >= MAX_SESSION_STARTS) {
-    sessionStartStore.delete(sessionStartStore.keys().next().value);
-  }
-  sessionStartStore.set(key, { ...entry, lastUsed: Date.now() });
-}
-
 /**
  * Preserve Kiro cacheability by freezing the first user message (`msg0`) for a
  * session, replaying that exact message as the first history user on later
@@ -85,7 +78,6 @@ export function applyKiroSessionReplay({
   // that message twice, so it falls through and becomes the new stored start instead.
   if (existing && baseHistory.length > 0 && existing.modelId === modelId &&
       existing.systemPrompt === systemPrompt && existing.timeContextEnabled === timeContextEnabled) {
-    existing.lastUsed = Date.now();
     const firstUserIndex = findFirstUserIndex(baseHistory);
     const sessionStart = ensureUserMessageModelId(clone(existing.sessionStart), modelId);
     if (canReplaceSessionStart(baseHistory, firstUserIndex)) {
@@ -121,7 +113,7 @@ export function applyKiroSessionReplay({
   }
 
   if (conversationId) {
-    rememberSessionStart(key, {
+    sessionStartStore.set(key, {
       sessionStart: clone(sessionStart),
       modelId,
       systemPrompt,
@@ -139,11 +131,3 @@ export function applyKiroSessionReplay({
 export function clearKiroSessionReplayStore() {
   sessionStartStore.clear();
 }
-
-const cleanup = setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of sessionStartStore) {
-    if (now - entry.lastUsed > MEMORY_CONFIG.sessionTtlMs) sessionStartStore.delete(key);
-  }
-}, MEMORY_CONFIG.sessionCleanupIntervalMs);
-if (cleanup.unref) cleanup.unref();
