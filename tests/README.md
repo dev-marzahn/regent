@@ -19,6 +19,7 @@ See [test commands](../CLAUDE.md#tests) and [tiers and tagging](../CLAUDE.md#ci-
 - `vite.config.ts` redirects `DATA_DIR`, `HOME`, `USERPROFILE` and `APPDATA` to temporary storage. Check network targets separately.
 - In `unit/helpers/libSharedDb.js`, `createTempDataDir(prefix)` sets `DATA_DIR` and returns `tempDir` and `restore()`. For a database, `openIsolatedDb(prefix)` also resets the adapter cache and initializes the DB. Clean up with `restore()` or, for the DB, `close()`.
 - `unit/helpers/fakeClock.js`: `settleUnderFakeClock(run, maxTimerMs)` advances fake time for pending timeouts with delays up to `maxTimerMs` (default 10,000 ms). Longer delays don't drive the clock.
+- `unit/helpers/isolatedGitEnv.js`: in any test file that creates a git repo or runs code that calls `git`, call `isolateGitEnv()` once at the top level, after the imports. It removes every inherited `GIT_*` variable from that file's `process.env`, so `git` finds the repo from its working directory even when a git hook runs the tests, and turns off your global and system git config. Set `user.name` and `user.email` for commits in the test.
 - The [local check](../REVIEW.md#4-tests-and-ci) finds the tests a change reaches through literal `import` paths. If a test loads a file with `require()` or runs it as a process, add that file to `setup/testedOutsideTheImportGraph.js`: a change to it then runs every fast test.
 
 ### Slow tests
