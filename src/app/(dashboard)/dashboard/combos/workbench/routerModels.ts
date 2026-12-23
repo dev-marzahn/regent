@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import type { PickerGroup } from "@/ui";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { getModelKind, getModelsByProviderId } from "@/shared/constants/models";
+import { loadConnections, type Connection } from "../../loadConnections";
 
 type ProviderInfo = { name?: string; noAuth?: boolean; serviceKinds?: string[] };
 type Model = { id: string; name?: string; kind?: string; type?: string };
-type Conn = { provider: string; isActive?: boolean };
 
 /** Shown wherever a no-account (free, third-party) router lane appears. */
 export const FREE_ROUTER_NOTE = "Free third-party · prompts may be logged";
@@ -36,7 +36,7 @@ export function isFreeThirdPartyRouter(routerId: string | null | undefined): boo
  * labelled) the free no-account lanes. The id is what the combo stores and sends
  * (`alias/model`).
  */
-export function systemOneGroups(connections: Conn[]): PickerGroup[] {
+export function systemOneGroups(connections: Connection[]): PickerGroup[] {
   const connected = new Set(connections.filter((c) => c.isActive !== false).map((c) => c.provider));
   const providers = AI_PROVIDERS as Record<string, ProviderInfo>;
   const groups = Object.entries(providers)
@@ -61,13 +61,6 @@ export function systemOneGroups(connections: Conn[]): PickerGroup[] {
 
 type RouterLoad = { groups: PickerGroup[] | null; failed: boolean; loading: boolean };
 
-async function fetchConnections(): Promise<Conn[]> {
-  const res = await fetch("/api/providers", { cache: "no-store" });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  const data: { connections?: Conn[] } = await res.json();
-  return data.connections ?? [];
-}
-
 /** Router candidates, loaded once the smart strategy is shown. */
 export function useRouterModels(enabled: boolean) {
   const [attempt, setAttempt] = useState(0);
@@ -75,9 +68,9 @@ export function useRouterModels(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    const finish = (connections: Conn[], failed: boolean) =>
+    const finish = (connections: Connection[], failed: boolean) =>
       alive && setLoad({ groups: systemOneGroups(connections), failed, loading: false });
-    fetchConnections().then(
+    loadConnections().then(
       (connections) => finish(connections, false),
       () => finish([], true),
     );

@@ -191,6 +191,7 @@
   "!/src/app/(dashboard)/dashboard",
   "/src/app/(dashboard)/dashboard/*",
   "!/src/app/(dashboard)/dashboard/LoadFailed.tsx",
+  "!/src/app/(dashboard)/dashboard/loadConnections.ts",
   "!/src/app/(dashboard)/dashboard/providers",
   "/src/app/(dashboard)/dashboard/providers/*",
   "!/src/app/(dashboard)/dashboard/providers/*.ts",
