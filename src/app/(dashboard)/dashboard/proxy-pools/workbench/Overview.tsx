@@ -134,7 +134,7 @@ export function Overview({
                     ? "All pools"
                     : "Visible pools"}
               </Eyebrow>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
+              <div className="ms-auto flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   variant="secondary"
@@ -277,7 +277,7 @@ function PoolLine({
         onChange={(e) => onCheck(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)}
       />
       <StatusDot status={status} />
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left max-md:min-h-10">
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-start max-md:min-h-10">
         <span className="block truncate text-[13px] hover:underline">{p.name}</span>
         <span className="block truncate font-mono text-[11px] text-text-muted">{p.proxyUrl}</span>
       </button>

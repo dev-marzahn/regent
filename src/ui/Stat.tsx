@@ -95,9 +95,16 @@ export function InlineStat({
   const body = (
     <>
       {tone && !isMissing(value) && <StatusDot status={alert ? "error" : "ok"} />}
-      <span className="flex items-baseline gap-(--space-6)">
-        <b className={cn("text-label-large tabular-nums text-text", alert && "text-danger-text")}>
-          <Value value={value} />
+      <span>
+        <b
+          className={cn(
+            "text-label-large tabular-nums text-text after:inline-block after:w-(--space-6)",
+            alert && "text-danger-text",
+          )}
+        >
+          <bdi dir="ltr">
+            <Value value={value} />
+          </bdi>
         </b>
         {label}
       </span>

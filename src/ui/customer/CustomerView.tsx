@@ -190,7 +190,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
         <Logo size={26} />
         <span className="font-display text-lg tracking-tight">Elizabeth&apos;s Proxy</span>
         <span className="text-[12px] text-text-muted max-sm:hidden">Usage</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ms-auto flex items-center gap-1">
           <IconButton
             icon={isDark ? "light_mode" : "dark_mode"}
             label={isDark ? "Light theme" : "Dark theme"}
@@ -349,13 +349,17 @@ function BudgetPanel({ usage }: { usage: Usage }) {
         ) : null}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-3xl font-semibold tabular-nums">{money(p.spend)}</span>
-        {b.spendLimit != null && (
-          <span className="text-sm text-text-muted tabular-nums">of {money(b.spendLimit)}</span>
-        )}
+        <span>
+          <span className="text-3xl font-semibold tabular-nums">{money(p.spend)}</span>
+          {b.spendLimit != null && (
+            <span className="text-sm text-text-muted tabular-nums before:inline-block before:w-3">
+              of {money(b.spendLimit)}
+            </span>
+          )}
+        </span>
         <span
           className={cn(
-            "ml-auto text-sm tabular-nums",
+            "ms-auto text-sm tabular-nums",
             b.state === "over" ? "text-danger-text" : "text-text-muted",
           )}
         >
@@ -431,9 +435,9 @@ function ModelTable({ rows }: { rows: Usage["byModel"] }) {
     <Panel className="divide-y divide-border-subtle">
       <div className="hidden grid-cols-[1fr_6rem_9rem_7rem] gap-3 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-text-muted md:grid">
         <span>Model</span>
-        <span className="text-right">Requests</span>
-        <span className="text-right">Tokens in / out</span>
-        <span className="text-right">Spend</span>
+        <span className="text-end">Requests</span>
+        <span className="text-end">Tokens in / out</span>
+        <span className="text-end">Spend</span>
       </div>
       {rows.map((r) => (
         <div
@@ -441,12 +445,12 @@ function ModelTable({ rows }: { rows: Usage["byModel"] }) {
           className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 px-4 py-3 text-[13px] md:grid-cols-[1fr_6rem_9rem_7rem] md:px-5"
         >
           <span className="min-w-0 truncate font-mono text-[12px]">{r.model}</span>
-          <span className="text-right tabular-nums md:order-last">{money(r.spend)}</span>
-          <span className="text-[12px] text-text-muted tabular-nums md:text-right md:text-[13px] md:text-text">
+          <span className="text-end tabular-nums md:order-last">{money(r.spend)}</span>
+          <span className="text-[12px] text-text-muted tabular-nums md:text-end md:text-[13px] md:text-text">
             {int(r.requests)}
             <span className="md:hidden"> {r.requests === 1 ? "request" : "requests"}</span>
           </span>
-          <span className="text-right text-[12px] text-text-muted tabular-nums md:text-[13px]">
+          <span className="text-end text-[12px] text-text-muted tabular-nums md:text-[13px]">
             {int(r.inputTokens)} / {int(r.outputTokens)}
           </span>
         </div>
@@ -474,10 +478,10 @@ function RecentList({ rows }: { rows: Usage["recent"] }) {
                 {r.status}
               </Tag>
             </span>
-            <span className="text-[12px] text-text-muted tabular-nums max-md:hidden md:text-right">
+            <span className="text-[12px] text-text-muted tabular-nums max-md:hidden md:text-end">
               {int(r.inputTokens)} / {int(r.outputTokens)}
             </span>
-            <span className="text-right tabular-nums max-md:order-2">{money(r.spend)}</span>
+            <span className="text-end tabular-nums max-md:order-2">{money(r.spend)}</span>
           </div>
         );
       })}

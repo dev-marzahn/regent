@@ -156,7 +156,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
         <InlineStat value={totals?.free} label="free, no-auth" />
         <span
           className={cn(
-            "ml-auto flex items-center gap-1.5 text-[11px]",
+            "ms-auto flex items-center gap-1.5 text-[11px]",
             streamUp ? "text-text-muted" : "text-text-subtle",
           )}
           title={
@@ -348,7 +348,7 @@ function ProviderRow({
           />
           <StatusDot
             status={p.status}
-            className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-pane"
+            className="absolute -bottom-0.5 -end-0.5 size-2 rounded-full ring-2 ring-pane"
           />
         </span>
       }

@@ -547,6 +547,13 @@ export function windowLabel(name: string) {
   return m ? `${cap} · ${m[2]}` : cap;
 }
 
+export const shortName = (name: string) =>
+  windowLabel(name)
+    .replace(/^Session · /, "")
+    .replace(/^Weekly · 7d$/, "7d")
+    .replace(/^Weekly (\w+) · 7d$/, "$1 7d")
+    .replace(/^Premium interactions$/, "Premium");
+
 /** Re-render every second for countdowns. */
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());

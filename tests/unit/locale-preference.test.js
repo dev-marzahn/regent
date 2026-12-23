@@ -1,5 +1,6 @@
+import { runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { getPreferredLocale, savePreferredLocale } from "../../src/i18n/preference.js";
+import { getPreferredLocale, savePreferredLocale, SHOW_SAVED_LOCALE_SCRIPT } from "../../src/i18n/preference.js";
 import { getCurrentLocale, initRuntimeI18n, translate } from "../../src/i18n/runtime.js";
 
 const cookieSet = vi.fn();
@@ -16,9 +17,12 @@ describe("dashboard locale preference", () => {
     });
     vi.stubGlobal("document", {
       cookie: "",
+      documentElement: {},
       body: {},
       createTreeWalker: () => ({ nextNode: () => null }),
+      querySelectorAll: () => [],
     });
+    vi.stubGlobal("Node", { TEXT_NODE: 3 });
     vi.stubGlobal("NodeFilter", { SHOW_TEXT: 4 });
     vi.stubGlobal("MutationObserver", class { observe() {} });
     vi.stubGlobal("fetch", vi.fn());
@@ -76,6 +80,32 @@ describe("dashboard locale preference", () => {
   it("defaults to English when the cookie is malformed", () => {
     document.cookie = "locale=%ZZ";
     expect(getPreferredLocale()).toBe("en");
+  });
+
+  it.each([
+    ["Arabic", "locale=ar", {}, "ar", "rtl"],
+    ["Hebrew", "other=1; locale=he", {}, "he", "rtl"],
+    ["Persian", "locale=fa", {}, "fa", "rtl"],
+    ["Urdu", "locale=ur", {}, "ur", "rtl"],
+    ["a left-to-right language", "locale=pt-BR", {}, "pt-BR", "ltr"],
+    ["Chinese saved under its old short name", "locale=zh", {}, "zh-CN", "ltr"],
+    ["a language saved only in the browser", "", { "regent.locale": "ar" }, "ar", "rtl"],
+    ["a language saved under the legacy name", "", { "9router.locale": "he" }, "he", "rtl"],
+    ["a cookie over an older browser value", "locale=en", { "regent.locale": "ar" }, "en", "ltr"],
+    ["no saved language", "", {}, "en", "ltr"],
+    ["an unknown language", "locale=xx", { "regent.locale": "ar" }, "en", "ltr"],
+    ["an unreadable cookie", "locale=%ZZ", { "regent.locale": "ar" }, "en", "ltr"],
+  ])("opens the page in the right direction before the app loads: %s", (_, cookie, stored, lang, dir) => {
+    document.cookie = cookie;
+    for (const [key, value] of Object.entries(stored)) window.localStorage.setItem(key, value);
+    runInThisContext(SHOW_SAVED_LOCALE_SCRIPT);
+    expect(document.documentElement).toEqual({ lang, dir });
+  });
+
+  it("opens the page from left to right when browser storage is blocked", () => {
+    Object.defineProperty(window, "localStorage", { get: () => { throw new Error("Storage is blocked"); } });
+    runInThisContext(SHOW_SAVED_LOCALE_SCRIPT);
+    expect(document.documentElement).toEqual({ lang: "en", dir: "ltr" });
   });
 
   it("sets a client-readable (non-httpOnly) locale cookie in POST /api/locale", async () => {

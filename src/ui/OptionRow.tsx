@@ -56,7 +56,7 @@ export function OptionRowContent({
     <>
       {icon && <Icon name={icon} size={24} />}
       <span className={cn("min-w-0 flex-1", wrap && "wrap-anywhere")}>
-        <span className={cn("block", !wrap && "truncate")}>{children}</span>
+        <span className={cn("block", !wrap && "ui-cut-line truncate")}>{children}</span>
         {detail && <span className="block text-body-small text-text-muted">{detail}</span>}
       </span>
       {trailing}

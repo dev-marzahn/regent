@@ -351,7 +351,7 @@ export function BudgetEditor({ initial, forKey, onSave, onRemove }: BudgetFormPr
             size="sm"
             icon="delete"
             loading={busy === "remove"}
-            className="md:ml-auto"
+            className="md:ms-auto"
             onClick={() => void run("remove", onRemove)}
           >
             Remove budget

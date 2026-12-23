@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { cn } from "./cn";
+import { isRightToLeft } from "./direction";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -10,8 +11,10 @@ export interface SegmentedOption<T extends string> {
 
 function placeTab(track: HTMLElement, selected: HTMLElement) {
   if (!selected.offsetWidth) return;
-  track.style.setProperty("--tab-left", `${selected.offsetLeft}px`);
-  track.style.setProperty("--tab-width", `${selected.offsetWidth}px`);
+  const { offsetLeft, offsetWidth } = selected;
+  const start = isRightToLeft(track) ? track.clientWidth - offsetLeft - offsetWidth : offsetLeft;
+  track.style.setProperty("--tab-start", `${start}px`);
+  track.style.setProperty("--tab-width", `${offsetWidth}px`);
 }
 
 function distanceOutOfView(scroller: HTMLElement, track: HTMLElement, selected: HTMLElement) {
@@ -84,8 +87,8 @@ export function Segmented<T extends string>({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const { direction } = getComputedStyle(event.currentTarget);
-    const next = segmentAfterKey(event.key, index, options.length, direction === "rtl");
+    const mirrored = isRightToLeft(event.currentTarget);
+    const next = segmentAfterKey(event.key, index, options.length, mirrored);
     if (next === undefined) return;
     event.preventDefault();
     event.stopPropagation();

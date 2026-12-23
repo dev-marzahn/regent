@@ -353,7 +353,7 @@ function Workbench() {
               Sending makes a real request with your provider account and counts against its quota.
             </Note>
           )}
-          <Panel className="overflow-hidden">
+          <Panel dir="ltr" className="overflow-hidden">
             <Editor
               height="min(60vh, 520px)"
               language={step.lang}
@@ -391,7 +391,7 @@ function Workbench() {
             </Button>
             {content && <CopyButton value={content} label="Copy step content" />}
             {content && (
-              <span className="ml-auto text-[11px] tabular-nums text-text-subtle">
+              <span className="ms-auto text-[11px] tabular-nums text-text-subtle">
                 {content.length.toLocaleString()} characters
               </span>
             )}

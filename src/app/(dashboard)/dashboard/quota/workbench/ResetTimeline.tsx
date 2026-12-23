@@ -136,8 +136,8 @@ export function ResetTimeline({
         {ticks.map((h) => (
           <div
             key={h}
-            className="absolute bottom-3 top-2 flex -translate-x-1/2 flex-col items-center"
-            style={{ left: pos(h / span) }}
+            className="absolute bottom-3 top-2 flex -translate-x-1/2 flex-col items-center rtl:translate-x-1/2"
+            style={{ insetInlineStart: pos(h / span) }}
           >
             <span className="text-[10px] tabular-nums text-text-subtle">{tick(h)}</span>
             <span className="mt-1 w-px flex-1 bg-border/70" />
@@ -163,11 +163,11 @@ export function ResetTimeline({
               onMouseLeave={() => onHover?.(null)}
               onClick={() => onPick?.(first.a.id)}
               className={cn(
-                "absolute grid size-6 -translate-x-1/2 place-items-center rounded-full ring-2 ring-surface transition hover:scale-110",
+                "absolute grid size-6 -translate-x-1/2 place-items-center rounded-full ring-2 ring-surface transition hover:scale-110 rtl:translate-x-1/2",
                 barTone(worst),
                 highlight && !ids.has(highlight) && "opacity-25",
               )}
-              style={{ left: pos(first.x), top: 30 + (i % rows) * 26 }}
+              style={{ insetInlineStart: pos(first.x), top: 30 + (i % rows) * 26 }}
             >
               <ProviderLogo
                 providerId={first.a.provider}
@@ -175,7 +175,7 @@ export function ResetTimeline({
                 size={14}
               />
               {c.length > 1 && (
-                <span className="absolute -right-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-inverse px-1 text-[9px] font-semibold text-inverse-fg">
+                <span className="absolute -end-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-inverse px-1 text-[9px] font-semibold text-inverse-fg">
                   {c.length}
                 </span>
               )}

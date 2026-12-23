@@ -16,15 +16,7 @@ import { useUpdate } from "./useUpdate";
 
 type Modal = null | "language" | "shutdown";
 
-export function AccountMenu({
-  auth,
-  active,
-  side = "right",
-}: {
-  auth: AuthInfo;
-  active: boolean;
-  side?: "right" | "bottom-end";
-}) {
+export function AccountMenu({ auth, active }: { auth: AuthInfo; active: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -56,7 +48,7 @@ export function AccountMenu({
         open={open}
         onClose={() => setOpen(false)}
         anchorRef={ref}
-        side={side}
+        side="end"
         className="w-[calc(var(--space-32)*8)]"
       >
         <div className="px-(--space-12) py-(--space-8)">

@@ -68,8 +68,8 @@ function RevealKeyDialog({ newKey, onDone }: { newKey: string; onDone: () => voi
       }
     >
       <div className="space-y-3">
-        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 font-mono text-[12px]">
-          <span className="min-w-0 flex-1 break-all">{newKey}</span>
+        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
+          <span className="min-w-0 flex-1 font-mono break-all">{newKey}</span>
           <CopyButton value={newKey} label="Copy new key" />
         </div>
         <Note tone="warning">

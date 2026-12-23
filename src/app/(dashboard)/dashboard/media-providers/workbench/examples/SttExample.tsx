@@ -35,7 +35,7 @@ function AudioFileInput({ onPick }: { onPick: (file: File | null) => void }) {
       type="file"
       accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.opus"
       onChange={(e) => onPick(e.target.files?.[0] || null)}
-      className="block w-full min-w-0 text-xs text-text-muted file:mr-2 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-border-strong file:bg-surface file:px-3 file:text-xs file:text-text hover:file:bg-surface-2 dark:file:border-border"
+      className="block w-full min-w-0 text-xs text-text-muted file:me-2 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-border-strong file:bg-surface file:px-3 file:text-xs file:text-text hover:file:bg-surface-2 dark:file:border-border"
     />
   );
 }

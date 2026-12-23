@@ -78,7 +78,8 @@ export function KeyCard({
         <div className="min-w-0">
           <div className="truncate text-[13px] font-medium">{k.name}</div>
           <div className="text-[11px] text-text-subtle">
-            {k.isActive ? "Active" : "Paused"} · added {new Date(k.createdAt).toLocaleDateString()}
+            {k.isActive ? "Active" : "Paused"} ·{" "}
+            <bdi>added {new Date(k.createdAt).toLocaleDateString()}</bdi>
           </div>
         </div>
         <Switch
@@ -99,7 +100,7 @@ export function KeyCard({
         />
       </div>
 
-      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 pl-3 pr-1">
+      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1">
         <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-muted">
           {show ? k.key : mask(k.key)}
         </code>
@@ -137,8 +138,8 @@ export function KeyCard({
           <div className="flex flex-wrap items-center gap-1">
             {access.allow.length === 0 && <Tag tone="danger">Nothing allowed yet</Tag>}
             {access.allow.map((m) => (
-              <Tag key={m} mono tone="accent" className="gap-0.5 pr-1">
-                {m}
+              <Tag key={m} tone="accent" className="gap-0.5 pe-1">
+                <span className="font-mono tabular-nums">{m}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${m}`}

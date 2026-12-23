@@ -84,7 +84,7 @@ export function FilterRow({
       title={title}
       aria-pressed={selected}
       className={cn(
-        "col-span-full -mx-1 grid grid-cols-subgrid items-center rounded px-1 py-1 text-left hover:bg-surface-2 max-md:min-h-10",
+        "col-span-full -mx-1 grid grid-cols-subgrid items-center rounded px-1 py-1 text-start hover:bg-surface-2 max-md:min-h-10",
         selected && "bg-accent-soft ring-1 ring-inset ring-accent-ring",
       )}
     >

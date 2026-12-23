@@ -22,7 +22,7 @@ import { useOverlay, usePressOutside } from "./useOverlay";
 type PopoverSurfaceProps = {
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
-  side?: Extract<Placement, "right" | "bottom-end" | "bottom-start">;
+  side?: Extract<Placement, "end" | "bottom-end" | "bottom-start">;
   className?: string;
   children: ReactNode;
 };

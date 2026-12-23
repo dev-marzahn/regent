@@ -93,7 +93,7 @@ export function ConnectAll({ connectable, onClose, onDone }: { connectable: Tool
                 />
                 <span>{t.name}</span>
                 {!pending && <span className="sr-only">{t.ok ? "Connected" : "Failed"}</span>}
-                {t.error && <span className="basis-full pl-6 text-[12px] text-danger-text wrap-anywhere">{t.error}</span>}
+                {t.error && <span className="basis-full ps-6 text-[12px] text-danger-text wrap-anywhere">{t.error}</span>}
               </li>
             );
           })}

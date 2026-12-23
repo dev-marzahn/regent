@@ -132,7 +132,7 @@ export default function CustomConfigCard({ providerId }) {
         <Button variant="ghost" icon="add" onClick={() => setRows((prev) => [...prev, { name: "", value: "" }])}>
           Add header
         </Button>
-        <div className="ml-auto flex gap-2">
+        <div className="ms-auto flex gap-2">
           <Button disabled={saving} onClick={resetToBuiltin}>Reset</Button>
           <Button variant="primary" loading={saving} onClick={save}>Save</Button>
         </div>
