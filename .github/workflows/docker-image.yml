@@ -308,9 +308,10 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: inputs.tag == 'canary'
         with:
-          name: canary-notes-${{ github.run_attempt }}
+          name: canary-notes
           path: ${{ runner.temp }}/canary.md
           if-no-files-found: error
+          overwrite: true
 
       - name: Promote verified image to floating tags
         if: inputs.floating_tags != ''

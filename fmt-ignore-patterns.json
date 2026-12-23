@@ -482,6 +482,7 @@
   "!/tests/unit/dockerfile-mitm-copy.test.js",
   "!/tests/unit/docker-compose-config.test.js",
   "!/tests/unit/prerelease.test.js",
+  "!/tests/unit/tray-build-checksum.test.js",
   "!/tests/unit/release.test.js",
   "!/tests/unit/release-nightly-gate.test.js",
   "!/tests/unit/release-workflow.test.js",

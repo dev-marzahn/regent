@@ -47,7 +47,7 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 - Check [workbench navigation and creation](docs/DESIGN.md#workbench-list--detail) and use `Dialog` or `ConfirmDialog` for dialogs.
 
 ### 4. Tests and CI
-- On PRs to `master`, check the separate `size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it or apply the `oversize` label.
+- Check the separate `pr-size` job summary for the per-file count. If the PR exceeds the [size limit](CLAUDE.md#ci-tiers-and-test-tagging), split it, unless it qualifies for the [`oversize` label](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#pull-request-size).
 - Commit, then run the local check: `bun run check:changed origin/master`. It runs the typecheck, Oxlint on changed files, the design lint, the fast tests the change reaches through imports, the 80% coverage rule on changed lines and the [slow-test limit](tests/README.md#slow-tests). A change the import graph can't follow, such as `bun.lock`, `kotlin/` or a deleted file (other than a `*.test.js` or `*.md`), runs every fast test.
 - Require PR CI (`Typecheck, lint, test`) to pass on the branch. It also runs for the merge queue, without the 80% rule. The local check leaves it the Kotlin tests, the design token check, the production build, the fast tests the change doesn't reach and the overall coverage ratchet. A test that reads a changed file from disk without importing or [declaring](tests/README.md#writing-a-test) it may fail only there. A pass can include failed tests: read each one in the job summary against the [flaky-test rule](tests/README.md#flaky-tests). To run a gate by itself:
   ```bash

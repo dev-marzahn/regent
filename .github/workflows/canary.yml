@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   version:
-    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@106.1.1
+    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@106.1.2
 
   image:
     needs: version
@@ -29,9 +29,9 @@ jobs:
     needs: [version, image]
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@106.1.1
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@106.1.2
     with:
       channel: canary
       built-version: ${{ needs.version.outputs.version }}
-      assets-artifact: canary-notes-${{ github.run_attempt }}
+      assets-artifact: canary-notes
       extra-notes: canary.md

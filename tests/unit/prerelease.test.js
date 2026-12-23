@@ -46,13 +46,14 @@ for (const [channel, workflow, image] of [
     }
   });
 
-  it(`publishes only ${channel} notes uploaded by this attempt's image job`, () => {
+  it(`publishes the newest ${channel} notes, whichever attempt uploaded them`, () => {
     const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
     expect(upload).toBeGreaterThan(promote);
     const inputs = workflow.publish.with;
     expect(basename(steps[upload].with.path)).toBe(inputs["extra-notes"]);
     expect(steps[upload].with.name).toBe(inputs["assets-artifact"]);
-    expect(inputs["assets-artifact"]).toMatch(/-\$\{\{\s*github\.run_attempt\s*\}\}$/);
+    expect(inputs["assets-artifact"]).not.toContain("${{");
+    expect(steps[upload].with.overwrite).toBe(true);
   });
 }
 
