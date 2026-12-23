@@ -5,6 +5,7 @@
 // non-streaming handler; SDKs iterating SSE still need events, not JSON.
 import { FORMATS } from "../../translator/formats.js";
 import { placeOpenAIStreamUsage } from "../../translator/concerns/streamUsage.js";
+import { RESPONSES_EVENT, RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { formatSSE } from "../../utils/streamHelpers.js";
 import { SSE_HEADERS_CORS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
@@ -64,6 +65,7 @@ function responsesEvents(json) {
   const ev = (event, data) => formatSSE({ event, data: { type: event, sequence_number: seq++, ...data } }, FORMATS.OPENAI_RESPONSES);
   const inProgress = { ...json, status: "in_progress", output: [] };
   delete inProgress.usage;
+  delete inProgress.incomplete_details;
   let out = ev("response.created", { response: inProgress }) + ev("response.in_progress", { response: inProgress });
   (json.output || []).forEach((item, output_index) => {
     out += ev("response.output_item.added", { output_index, item });
@@ -80,7 +82,8 @@ function responsesEvents(json) {
     }
     out += ev("response.output_item.done", { output_index, item });
   });
-  out += ev("response.completed", { response: json });
+  const lastEvent = json.status === RESPONSES_STATUS.INCOMPLETE ? RESPONSES_EVENT.INCOMPLETE : RESPONSES_EVENT.COMPLETED;
+  out += ev(lastEvent, { response: json });
   return out;
 }
 

@@ -38,33 +38,34 @@ function finishReason({ status, incomplete_details }, hasToolCalls) {
     : OPENAI_FINISH.LENGTH;
 }
 
+const CLAUDE_TOOL_CALLS = [RESPONSES_ITEM.FUNCTION_CALL];
+const CHAT_TOOL_CALLS = [RESPONSES_ITEM.FUNCTION_CALL, RESPONSES_ITEM.CUSTOM_TOOL_CALL];
+
+function toolCallArguments(item) {
+  const args = item.type === RESPONSES_ITEM.CUSTOM_TOOL_CALL ? item.input : item.arguments;
+  return typeof args === "string" ? args : JSON.stringify(args || {});
+}
+
 export function responsesBodyToOpenAICompletion(
   responseBody,
   { sourceFormat, clientBody, fallbackModel },
 ) {
   const { output } = responseBody;
+  const isForClaude = sourceFormat === FORMATS.CLAUDE;
+  const toolCallTypes = isForClaude ? CLAUDE_TOOL_CALLS : CHAT_TOOL_CALLS;
   const toolCalls = output
-    .filter((item) => item?.type === RESPONSES_ITEM.FUNCTION_CALL)
+    .filter((item) => toolCallTypes.includes(item?.type))
     .map((item, index) => ({
       id: item.call_id || `call_${item.name}_${Date.now()}_${index}`,
       type: OPENAI_BLOCK.FUNCTION,
-      function: {
-        name: item.name,
-        arguments:
-          typeof item.arguments === "string"
-            ? item.arguments
-            : JSON.stringify(item.arguments || {}),
-      },
+      function: { name: item.name, arguments: toolCallArguments(item) },
     }));
   const hasToolCalls = toolCalls.length > 0;
   const message = {
     role: ROLE.ASSISTANT,
     content: lastAssistantText(output) || (hasToolCalls ? null : ""),
   };
-  if (
-    sourceFormat === FORMATS.CLAUDE &&
-    clientBody?.thinking?.display !== CLAUDE_THINKING_DISPLAY.OMITTED
-  ) {
+  if (isForClaude && clientBody?.thinking?.display !== CLAUDE_THINKING_DISPLAY.OMITTED) {
     const summary = extractResponsesReasoningSummary(output);
     if (summary) message.reasoning_content = summary;
   }

@@ -1,15 +1,13 @@
 import { convertResponsesStreamToJson } from "../../transformer/streamToJsonConverter.js";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
-import { customToolInput, restoreCustomToolCalls } from "../../utils/customTools.js";
+import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { ResponsesJsonIdleTimeoutError } from "../../utils/responsesJsonIdleTimeout.js";
 import { FORMATS } from "../../translator/formats.js";
-import { initState, translateResponse } from "../../translator/index.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
-import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
 import { extractReasoningText } from "../../translator/concerns/reasoning.js";
 import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { canonicalizeUsage, formatClientUsage } from "../../utils/usageTracking.js";
@@ -19,69 +17,8 @@ const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPO
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
-
-/**
- * Convert an OpenAI Chat Completions JSON body into the Responses API shape.
- * Inlined here (not imported from nonStreamingHandler.js) to avoid a circular
- * import. Mirrors openAICompletionToResponses in nonStreamingHandler.js.
- */
-function chatCompletionToResponses(responseBody, customToolNames = null) {
-  const choice = responseBody?.choices?.[0];
-  if (!choice) return responseBody;
-
-  const message = choice.message || {};
-  const output = [];
-
-  const reasoning = message.reasoning_content || message.reasoning;
-  if (typeof reasoning === "string" && reasoning.length > 0) {
-    output.push({
-      type: RESPONSES_ITEM.REASONING,
-      summary: [{ type: RESPONSES_ITEM.SUMMARY_TEXT, text: reasoning }],
-    });
-  }
-
-  const text = typeof message.content === "string" ? message.content : "";
-  if (text.length > 0) {
-    output.push({
-      type: RESPONSES_ITEM.MESSAGE,
-      role: ROLE.ASSISTANT,
-      content: [{ type: RESPONSES_ITEM.OUTPUT_TEXT, text, annotations: [] }],
-    });
-  }
-
-  for (const tc of message.tool_calls || []) {
-    const fn = tc.function || {};
-    const custom = customToolNames?.has(fn.name);
-    output.push({
-      type: custom ? RESPONSES_ITEM.CUSTOM_TOOL_CALL : RESPONSES_ITEM.FUNCTION_CALL,
-      id: `${custom ? "ctc" : "fc"}_${tc.id || ""}`,
-      call_id: tc.id || "",
-      name: fn.name || "",
-      ...(custom
-        ? { input: customToolInput(fn.arguments) }
-        : { arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments || {}) }),
-    });
-  }
-
-  const usage = responseBody.usage || {};
-  return {
-    id: `resp_${responseBody.id || ""}`.replace(/^resp_chatcmpl-/, "resp_"),
-    object: "response",
-    created_at: responseBody.created || Math.floor(Date.now() / 1000),
-    model: responseBody.model || "unknown",
-    status: "completed",
-    background: false,
-    error: null,
-    output,
-    usage: formatClientUsage(usage, FORMATS.OPENAI_RESPONSES),
-  };
-}
-
-function chatChunkReader(upstreamFormat) {
-  if (upstreamFormat !== FORMATS.CLAUDE) return (chunk) => [chunk];
-  const state = initState(FORMATS.OPENAI);
-  return (event) => translateResponse(FORMATS.CLAUDE, FORMATS.OPENAI, event, state);
-}
+import { openAICompletionToResponses } from "./responsesReply.js";
+import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
 
 export function parseSSEEvents(rawSSE) {
   const events = [];
@@ -97,16 +34,8 @@ export function parseSSEEvents(rawSSE) {
   return events;
 }
 
-const isChatChunk = (event) => Array.isArray(event?.choices);
-const isClaudeReplyEvent = (event) => event?.type === "message_start" || event?.type === "content_block_start";
-
-export function streamedFormat(events, declaredFormat) {
-  if (declaredFormat !== FORMATS.CLAUDE) return FORMATS.OPENAI;
-  return events.some(isChatChunk) && !events.some(isClaudeReplyEvent) ? FORMATS.OPENAI : FORMATS.CLAUDE;
-}
-
 export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat = FORMATS.OPENAI) {
-  const toChatChunks = chatChunkReader(upstreamFormat);
+  const toChatChunks = chatChunkReader(upstreamFormat, fallbackModel);
   const chunks = [];
   let streamError = null;
 
@@ -315,14 +244,8 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     // Qwen3.5 or Claude extended thinking, and for Gemini-native clients).
     if (sourceFormat !== FORMATS.CLAUDE) stripAnsweredReasoning(parsed?.choices, clientRawRequest?.endpoint);
 
-    // A Responses-format client (e.g. Codex) forced this provider to stream,
-    // but wants JSON back. parseSSEToOpenAIResponse yields a Chat Completions
-    // body; convert it to the Responses `output` shape so tool_calls are not
-    // lost on the non-streaming return path. Inlined (not imported from
-    // nonStreamingHandler.js) to avoid a circular import: nonStreamingHandler
-    // already imports parseSSEToOpenAIResponse from this module.
     const finalBody = sourceFormat === FORMATS.OPENAI_RESPONSES
-      ? chatCompletionToResponses(parsed, customToolNames)
+      ? openAICompletionToResponses(parsed, customToolNames)
       : sourceFormat === FORMATS.CLAUDE
         ? toClaudeReply(parsed, events, streamFormat, toolNameMap)
         : (parsed.usage ? { ...parsed, usage: formatClientUsage(parsed.usage, FORMATS.OPENAI) } : parsed);

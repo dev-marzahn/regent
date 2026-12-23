@@ -7,7 +7,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...a) =
 const { KiroExecutor } = await import("../../open-sse/executors/kiro.js");
 const { translateResponse, initState } = await import("../../open-sse/translator/index.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
-const { translateNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
 const { parseSSEEvents, parseSSEToOpenAIResponse } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
 const { extractUsage, filterUsageForFormat } = await import("../../open-sse/utils/usageTracking.js");
 
@@ -170,10 +170,10 @@ describe("non-streaming client usage", () => {
   });
 
   it("reports cache on a Claude message with input_tokens excluding it", () => {
-    const out = translateNonStreamingResponse(completion({
+    const out = chatReplyForClient(completion({
       prompt_tokens: 103000, completion_tokens: 640,
       prompt_tokens_details: { cached_tokens: 98000, cache_creation_tokens: 1912 },
-    }), FORMATS.KIRO, FORMATS.CLAUDE);
+    }), { sourceFormat: FORMATS.CLAUDE });
     expect(out.usage).toEqual({
       input_tokens: 3088, output_tokens: 640,
       cache_read_input_tokens: 98000, cache_creation_input_tokens: 1912,
@@ -181,14 +181,14 @@ describe("non-streaming client usage", () => {
   });
 
   it("omits the cache keys when the upstream reported none", () => {
-    const out = translateNonStreamingResponse(completion({ prompt_tokens: 500, completion_tokens: 20 }), FORMATS.OPENAI, FORMATS.CLAUDE);
+    const out = chatReplyForClient(completion({ prompt_tokens: 500, completion_tokens: 20 }), { sourceFormat: FORMATS.CLAUDE });
     expect(out.usage).toEqual({ input_tokens: 500, output_tokens: 20 });
   });
 
   it("keeps cache through the client-facing Claude usage filter", () => {
-    const out = translateNonStreamingResponse(completion({
+    const out = chatReplyForClient(completion({
       prompt_tokens: 90, completion_tokens: 4, cache_read_input_tokens: 80,
-    }), FORMATS.KIRO, FORMATS.CLAUDE);
+    }), { sourceFormat: FORMATS.CLAUDE });
     expect(filterUsageForFormat(out.usage, FORMATS.CLAUDE)).toMatchObject({
       input_tokens: 90, output_tokens: 4, cache_read_input_tokens: 80,
     });
@@ -214,7 +214,7 @@ describe("non-streaming reasoning signature", () => {
   });
   it("turns a kiro-target body into a Claude message with a signed thinking block", () => {
     const body = parseSSEToOpenAIResponse(parseSSEEvents(sse), "m");
-    const out = translateNonStreamingResponse(body, FORMATS.KIRO, FORMATS.CLAUDE);
+    const out = chatReplyForClient(body, { sourceFormat: FORMATS.CLAUDE });
     expect(out.type).toBe("message");
     expect(out.content[0]).toEqual({ type: "thinking", thinking: "why", signature: "SIG" });
     expect(out.content[1]).toMatchObject({ type: "tool_use", id: "t1" });

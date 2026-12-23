@@ -1,5 +1,4 @@
 import { FORMATS } from "../../translator/formats.js";
-import { needsTranslation } from "../../translator/index.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
@@ -8,100 +7,39 @@ import { formatClientUsage } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { parseSSEEvents, parseSSEToOpenAIResponse, streamedFormat } from "./sseToJsonHandler.js";
+import { parseSSEEvents, parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, extractUsageFromResponse, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
 import { splitToolNameMap } from "../../utils/claudeToolNames.js";
-import { customToolInput, restoreCustomToolCalls } from "../../utils/customTools.js";
-import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
+import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
+import { inOpenAITerms } from "./openAITerms.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
+import { openAICompletionToResponses } from "./responsesReply.js";
+import { streamedFormat } from "./unaskedStream.js";
 
-/**
- * Convert an OpenAI Chat Completions non-streaming response body into the
- * OpenAI Responses API shape. Used when a Responses-format client (e.g. Codex)
- * is routed to a Chat Completions upstream and `stream:false` — the streaming
- * path already emits Responses events, but the JSON path returned a raw
- * `chat.completion` body, so tool_calls were invisible to Responses clients.
- */
-function openAICompletionToResponses(responseBody, customToolNames = null) {
-  const choice = responseBody?.choices?.[0];
-  if (!choice) return responseBody;
+const FROM_CHAT_REPLY = {
+  [FORMATS.OPENAI_RESPONSES]: openAICompletionToResponses,
+  [FORMATS.CLAUDE]: openAICompletionToClaudeMessage,
+};
 
-  const message = choice.message || {};
-  const output = [];
-
-  // Reasoning → a reasoning item (summary text), mirroring the streaming path.
-  const reasoning = message.reasoning_content || message.reasoning;
-  if (typeof reasoning === "string" && reasoning.length > 0) {
-    output.push({
-      type: RESPONSES_ITEM.REASONING,
-      summary: [{ type: RESPONSES_ITEM.SUMMARY_TEXT, text: reasoning }],
-    });
-  }
-
-  // Assistant text → a message item with output_text content.
-  const text = typeof message.content === "string" ? message.content : "";
-  if (text.length > 0) {
-    output.push({
-      type: RESPONSES_ITEM.MESSAGE,
-      role: ROLE.ASSISTANT,
-      content: [{ type: RESPONSES_ITEM.OUTPUT_TEXT, text, annotations: [] }],
-    });
-  }
-
-  // tool_calls → function_call/custom_tool_call items (Responses-native tool shape).
-  for (const tc of message.tool_calls || []) {
-    const fn = tc.function || {};
-    const custom = customToolNames?.has(fn.name);
-    output.push({
-      type: custom ? RESPONSES_ITEM.CUSTOM_TOOL_CALL : RESPONSES_ITEM.FUNCTION_CALL,
-      id: `${custom ? "ctc" : "fc"}_${tc.id || ""}`,
-      call_id: tc.id || "",
-      name: fn.name || "",
-      ...(custom
-        ? { input: customToolInput(fn.arguments) }
-        : { arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments || {}) }),
-    });
-  }
-
-  const usage = responseBody.usage || {};
-  const status = choice.finish_reason === "tool_calls" ? "completed" : (choice.finish_reason === "stop" ? "completed" : (choice.finish_reason || "completed"));
-
-  return {
-    id: `resp_${responseBody.id || ""}`.replace(/^resp_chatcmpl-/, "resp_"),
-    object: "response",
-    created_at: responseBody.created || Math.floor(Date.now() / 1000),
-    model: responseBody.model || "unknown",
-    status,
-    background: false,
-    error: null,
-    output,
-    usage: formatClientUsage(usage, FORMATS.OPENAI_RESPONSES),
-  };
+export function chatReplyForClient(chatReply, { sourceFormat, customToolNames, providerReply, providerFormat }) {
+  const convert = FROM_CHAT_REPLY[sourceFormat];
+  return convert ? convert(inOpenAITerms(chatReply, providerReply, providerFormat), customToolNames) : chatReply;
 }
 
 /**
  * Translate non-streaming response body from provider format → OpenAI format.
  */
-export function translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames = null, clientBody = null) {
-  if (targetFormat === sourceFormat) return responseBody;
-  // Kiro executors emit OpenAI-shaped SSE, so its non-stream body is a chat.completion too.
-  if (targetFormat === FORMATS.KIRO) targetFormat = FORMATS.OPENAI;
-  // Provider responded in OpenAI Chat Completions shape but the client speaks
-  // Responses API — convert so tool_calls/text surface as Responses `output`.
-  if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.OPENAI_RESPONSES) {
-    return openAICompletionToResponses(responseBody, customToolNames);
-  }
-  if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.CLAUDE) {
-    return openAICompletionToClaudeMessage(responseBody);
-  }
-  if (targetFormat === FORMATS.OPENAI) return responseBody;
-  if (targetFormat === FORMATS.OPENAI_RESPONSES && sourceFormat === FORMATS.CLAUDE && Array.isArray(responseBody?.output)) {
-    return openAICompletionToClaudeMessage(responsesBodyToOpenAICompletion(responseBody, { sourceFormat, clientBody }));
+function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, clientBody, model }) {
+  if (targetFormat === FORMATS.OPENAI_RESPONSES) {
+    const isForClaude = sourceFormat === FORMATS.CLAUDE;
+    const isReply = Array.isArray(responseBody?.output) && (isForClaude || !responseBody.error);
+    const fallbackModel = isForClaude ? undefined : model;
+    return isReply ? responsesBodyToOpenAICompletion(responseBody, { sourceFormat, clientBody, fallbackModel }) : responseBody;
   }
 
   // Gemini / Antigravity
@@ -171,12 +109,7 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
     // missing/null (e.g. M3 with max_tokens:1 spends the budget on thinking
     // and returns `content: null`). Returning the raw body would leave the
     // OpenAI client without a `choices` array and surface as a UI test error.
-    // Early return if the response is already in OpenAI format (has choices array)
-    // or if it has content as a non-array value (likely a different non-Claude format).
-    // Some providers (e.g. xiaomi-tokenplan) return OpenAI-format responses even when
-    // the request was translated to Claude format — the targetFormat is Claude but the
-    // actual response is OpenAI-native and needs no further translation.
-    if (responseBody.choices || (responseBody.content && !Array.isArray(responseBody.content))) return responseBody;
+    if (responseBody.content && !Array.isArray(responseBody.content)) return responseBody;
 
     let textContent = "", thinkingContent = "";
     const toolCalls = [];
@@ -214,9 +147,6 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
     if (responseBody.usage) {
       result.usage = toOpenAIUsage(responseBody.usage, "claude");
     }
-    if (sourceFormat === FORMATS.OPENAI_RESPONSES) {
-      return openAICompletionToResponses(result, customToolNames);
-    }
     return result;
   }
 
@@ -239,8 +169,8 @@ const badGateway = (message) => ({ failure: { status: HTTP_STATUS.BAD_GATEWAY, m
 
 async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat }) {
   const events = parseSSEEvents(await providerResponse.text());
-  const isClaudeClient = sourceFormat === FORMATS.CLAUDE;
-  const streamFormat = isClaudeClient ? streamedFormat(events, targetFormat) : FORMATS.OPENAI;
+  const streamFormat = streamedFormat(events, targetFormat);
+  const isClaudeThroughout = streamFormat === FORMATS.CLAUDE && sourceFormat === FORMATS.CLAUDE;
   const completion = parseSSEToOpenAIResponse(events, model, streamFormat);
   if (!completion) return badGateway("Invalid SSE response for non-streaming request");
   if (completion.error) {
@@ -251,8 +181,8 @@ async function readStreamedReply(providerResponse, { model, sourceFormat, target
     return { failure: { status, message: completion.error.message || "Upstream SSE stream failed" } };
   }
   return {
-    responseBody: streamFormat === FORMATS.CLAUDE ? claudeReplyFromSSE(events, completion) : completion,
-    bodyFormat: isClaudeClient ? streamFormat : targetFormat,
+    responseBody: isClaudeThroughout ? claudeReplyFromSSE(events, completion) : completion,
+    bodyFormat: isClaudeThroughout ? FORMATS.CLAUDE : FORMATS.OPENAI,
     completion,
   };
 }
@@ -260,7 +190,8 @@ async function readStreamedReply(providerResponse, { model, sourceFormat, target
 async function readJsonReply(providerResponse, { provider, targetFormat }) {
   try {
     const responseBody = await providerResponse.json();
-    return { responseBody, bodyFormat: targetFormat, completion: null };
+    const bodyFormat = Array.isArray(responseBody?.choices) ? FORMATS.OPENAI : targetFormat;
+    return { responseBody, bodyFormat, completion: null };
   } catch (err) {
     console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.message);
     return badGateway(`Invalid JSON response from ${provider}`);
@@ -294,19 +225,21 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
       });
   }
 
-  const { claudeToolNames, otherToolNames } = splitToolNameMap(provider, toolNameMap);
-  responseBody = claudeToolNames
+  const { claudeToolNames } = splitToolNameMap(provider, toolNameMap);
+  responseBody = claudeToolNames && bodyFormat === FORMATS.CLAUDE
     ? restoreClaudeToolNames(responseBody, claudeToolNames)
-    : restoreToolNames(responseBody, otherToolNames);
+    : restoreToolNames(responseBody, toolNameMap);
 
   const usage = extractUsageFromResponse(responseBody);
   appendLog({ tokens: usage, status: "200 OK" });
   saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, apiKeyId, traceId: traceAttempt?.traceId, endpoint: clientRawRequest?.endpoint, silent: true });
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
-  const translatedResponse = needsTranslation(bodyFormat, sourceFormat)
-    ? translateNonStreamingResponse(responseBody, bodyFormat, sourceFormat, customToolNames, clientBody)
-    : restoreCustomToolCalls(responseBody, customToolNames);
+  const isInClientFormat = bodyFormat === sourceFormat;
+  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model });
+  const translatedResponse = isInClientFormat
+    ? restoreCustomToolCalls(responseBody, customToolNames)
+    : chatReplyForClient(chatReply, { sourceFormat, customToolNames, providerReply: responseBody, providerFormat: bodyFormat });
   const isClaudeMessageResponse = sourceFormat === FORMATS.CLAUDE && translatedResponse?.type === "message";
   // Responses-format translation produces a `object:"response"` body with no
   // `choices`; skip the Chat-Completions-specific post-processing below for it.
@@ -349,7 +282,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
 
   reqLogger.logConvertedResponse(translatedResponse);
 
-  const recordedChoice = (translatedResponse?.choices ?? completion?.choices)?.[0];
+  const recordedChoice = ((chatReply ?? responseBody)?.choices ?? completion?.choices)?.[0];
   const totalLatency = Date.now() - requestStartTime;
   recordRequestDetail(traceAttempt, buildRequestDetail({
     provider, model, connectionId,
