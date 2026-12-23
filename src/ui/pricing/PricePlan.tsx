@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, IconButton } from "../Button";
 import { Dialog } from "../Dialog";
+import { EditorFooter, useEditorRequests } from "../EditorFooter";
 import { Field, Input } from "../Field";
-import { Note } from "../SettingRow";
+import { requestJson } from "../requestJson";
 
 /**
  * One custom rate, USD per 1M tokens. `model` is written the way clients route:
@@ -31,23 +32,12 @@ interface PlanList {
 
 export const DEFAULT_PLAN_ID = "default";
 
-async function json(url: string, init?: RequestInit) {
-  const res = await fetch(url, {
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Couldn't save");
-  return data;
-}
-
 /** Price plans, the default plan, and which plan each key (by id) is on. */
 export function usePricePlans() {
   const [list, setList] = useState<PlanList | null>(null);
   const reload = useCallback(async () => {
     try {
-      setList(await json("/api/pricing/plans"));
+      setList(await requestJson("/api/pricing/plans"));
     } catch {
       setList({ plans: {}, keyPlans: {}, resolved: {} });
     }
@@ -60,12 +50,11 @@ export function usePricePlans() {
   /** `id` null creates a plan; returns its id. */
   const save = useCallback(
     async (id: string | null, plan: PricePlan): Promise<string> => {
-      const out = id
-        ? await json(`/api/pricing/plans/${encodeURIComponent(id)}`, {
-            method: "PUT",
-            body: JSON.stringify(plan),
-          })
-        : await json("/api/pricing/plans", { method: "POST", body: JSON.stringify(plan) });
+      const out = await requestJson(
+        id ? `/api/pricing/plans/${encodeURIComponent(id)}` : "/api/pricing/plans",
+        { method: id ? "PUT" : "POST", body: JSON.stringify(plan) },
+        "Couldn't save the plan",
+      );
       await reload();
       return out.id;
     },
@@ -73,17 +62,22 @@ export function usePricePlans() {
   );
   const remove = useCallback(
     async (id: string) => {
-      await json(`/api/pricing/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await requestJson(
+        `/api/pricing/plans/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        "Couldn't delete the plan",
+      );
       await reload();
     },
     [reload],
   );
   const assign = useCallback(
     async (keyId: string, planId: string) => {
-      await json(`/api/keys/${encodeURIComponent(keyId)}/plan`, {
-        method: "PUT",
-        body: JSON.stringify({ planId }),
-      });
+      await requestJson(
+        `/api/keys/${encodeURIComponent(keyId)}/plan`,
+        { method: "PUT", body: JSON.stringify({ planId }) },
+        "Couldn't change the key's plan",
+      );
       await reload();
     },
     [reload],
@@ -120,12 +114,7 @@ interface PlanFormProps {
   onSave: (p: PricePlan) => Promise<void>;
 }
 
-function usePlanForm({
-  initial,
-  fixedName,
-  onSave,
-  onDone,
-}: PlanFormProps & { onDone?: () => void }) {
+function usePlanForm({ initial, fixedName }: Pick<PlanFormProps, "initial" | "fixedName">) {
   const [name, setName] = useState(fixedName ?? initial?.name ?? "");
   const [markup, setMarkup] = useState(toText(initial?.markupPercent ?? 0));
   const [minFee, setMinFee] = useState(toText(initial?.minFee));
@@ -137,39 +126,21 @@ function usePlanForm({
       cached: toText(r.cached),
     })),
   );
-  const [busy, setBusy] = useState<null | "save" | "remove">(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const run = async (step: "save" | "remove", request: () => Promise<void>) => {
-    setBusy(step);
-    setError(null);
-    try {
-      await request();
-      onDone?.();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-  const save = () =>
-    run("save", () =>
-      onSave({
-        name: fixedName ?? name,
-        markupPercent: toNum(markup) ?? 0,
-        minFee: toNum(minFee),
-        rates: rates
-          .filter((r) => r.model.trim() || r.input || r.output)
-          .map((r) => ({
-            model: r.model.trim(),
-            input: toNum(r.input) as number,
-            output: toNum(r.output) as number,
-            cached: toNum(r.cached),
-          })),
-      }),
-    );
+  const toPlan = (): PricePlan => ({
+    name: fixedName ?? name,
+    markupPercent: toNum(markup) ?? 0,
+    minFee: toNum(minFee),
+    rates: rates
+      .filter((r) => r.model.trim() || r.input || r.output)
+      .map((r) => ({
+        model: r.model.trim(),
+        input: toNum(r.input) as number,
+        output: toNum(r.output) as number,
+        cached: toNum(r.cached),
+      })),
+  });
   const fields = { name, setName, markup, setMarkup, minFee, setMinFee, rates, setRates };
-  return { fields, busy, error, run, save };
+  return { fields, toPlan };
 }
 
 function PlanFields({
@@ -279,7 +250,8 @@ function PlanFields({
 }
 
 export function PlanEditor({ saveLabel, ...props }: PlanFormProps & { saveLabel: string }) {
-  const { fields, busy, error, save } = usePlanForm(props);
+  const { fields, toPlan } = usePlanForm(props);
+  const { busy, error, run } = useEditorRequests();
   return (
     <div className="space-y-4">
       <PlanFields fields={fields} fixedName={props.fixedName} resolved={props.resolved} />
@@ -290,7 +262,7 @@ export function PlanEditor({ saveLabel, ...props }: PlanFormProps & { saveLabel:
           size="sm"
           icon="save"
           loading={busy === "save"}
-          onClick={() => void save()}
+          onClick={() => void run("save", () => props.onSave(toPlan()))}
         >
           {saveLabel}
         </Button>
@@ -315,8 +287,8 @@ export function PlanDialog({
   onClose: () => void;
   onRemove?: () => Promise<void>;
 }) {
-  const form = { initial, fixedName, onSave, onDone: onClose };
-  const { fields, busy, error, run, save } = usePlanForm(form);
+  const { fields, toPlan } = usePlanForm({ initial, fixedName });
+  const requests = useEditorRequests();
   return (
     <Dialog
       open
@@ -325,38 +297,16 @@ export function PlanDialog({
       title={title}
       size="lg"
       description={description ?? "What customers on this plan pay per request."}
-      dismissible={!busy}
+      dismissible={!requests.busy}
       footer={
-        <>
-          {error && (
-            <Note tone="danger" className="w-full">
-              {error}
-            </Note>
-          )}
-          {onRemove && (
-            <Button
-              variant="dangerTonal"
-              icon="delete"
-              loading={busy === "remove"}
-              disabled={busy === "save"}
-              onClick={() => void run("remove", onRemove)}
-            >
-              Delete plan
-            </Button>
-          )}
-          <Button variant="ghost" onClick={onClose} disabled={!!busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            icon="save"
-            loading={busy === "save"}
-            disabled={busy === "remove"}
-            onClick={() => void save()}
-          >
-            Save plan
-          </Button>
-        </>
+        <EditorFooter
+          requests={requests}
+          saveLabel="Save plan"
+          removeLabel="Delete plan"
+          onSave={() => onSave(toPlan())}
+          onRemove={onRemove}
+          onClose={onClose}
+        />
       }
     >
       <PlanFields fields={fields} fixedName={fixedName} resolved={resolved} />

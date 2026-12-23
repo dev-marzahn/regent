@@ -260,4 +260,34 @@ describe("Focus after a delete in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(await page.locator("[data-id=first]").isVisible()).toBe(true);
     expect(await page.locator("[data-id=second]").count()).toBe(0);
   });
+
+  const MEDIA = [
+    ["combo", "kind=webSearch&combo=second", "Delete combo", "c:second"],
+    ["custom provider", "kind=embedding&provider=second", "Delete", "p:second"],
+  ];
+  it.each(MEDIA.flatMap((kind) => [375, 1440].map((width) => [width, ...kind])))(
+    "at %i, is on the first row after a media %s, before the list has reloaded",
+    async (width, _name, query, deleteLabel, rowId) => {
+      await openPage(`/dashboard/media-providers?${query}`, width, {
+        "/api/providers": { connections: [] },
+        "/api/provider-nodes": {
+          nodes: ids.map((id) => ({ id, name: id, type: "custom-embedding" })),
+        },
+        "/api/combos": {
+          combos: ids.map((id) => ({ id, name: id, kind: "webSearch", models: [] })),
+        },
+      });
+      const detail = page.locator("[data-detail-pane]");
+      await detail.getByRole("button", { name: deleteLabel, exact: true }).click();
+      await page.evaluate(() => window.replyWith({}));
+      const confirm = page.getByRole("alertdialog");
+      await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+      const firstRow = page.locator("section [data-id]").first();
+      await expect
+        .poll(() => firstRow.evaluate((row) => row === document.activeElement))
+        .toBe(true);
+      expect(await firstRow.isVisible()).toBe(true);
+      expect(await page.locator(`[data-id="${rowId}"]`).count()).toBe(0);
+    },
+  );
 });

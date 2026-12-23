@@ -106,10 +106,10 @@ function useMediaCombos() {
 export function MediaWorkbench() {
   const params = useSearchParams();
   const kind = kindById(params.get("kind")) ?? kindById(DEFAULT_KIND)!;
-  const selCombo = params.get("combo");
+  const comboInAddress = params.get("combo");
   const providersApi = useProviders();
   const combosApi = useMediaCombos();
-  const needsCombos = !!(kind.combos || selCombo);
+  const needsCombos = !!(kind.combos || comboInAddress);
   if (providersApi.failed || (needsCombos && combosApi.failed))
     return (
       <LoadFailed
@@ -125,7 +125,7 @@ export function MediaWorkbench() {
   return (
     <Workbench
       kind={kind}
-      selCombo={selCombo}
+      comboInAddress={comboInAddress}
       providersApi={providersApi}
       combosApi={combosApi}
       combosMissing={needsCombos && combosApi.combos === null}
@@ -133,24 +133,31 @@ export function MediaWorkbench() {
   );
 }
 
+const withoutDeleted = <T extends { id: string }>(items: T[], deletedIds: string[]) =>
+  items.filter((item) => !deletedIds.includes(item.id));
+
 function Workbench({
   kind,
-  selCombo,
+  comboInAddress,
   providersApi,
   combosApi,
   combosMissing,
 }: {
   kind: MediaKind;
-  selCombo: string | null;
+  comboInAddress: string | null;
   providersApi: ReturnType<typeof useProviders>;
   combosApi: ReturnType<typeof useMediaCombos>;
   combosMissing: boolean;
 }) {
-  const { combos, refresh: refreshCombos } = combosApi;
+  const { refresh: refreshCombos } = combosApi;
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const unlessDeleted = (id: string | null) => (id && deletedIds.includes(id) ? null : id);
+  const combos = combosApi.combos && withoutDeleted(combosApi.combos, deletedIds);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const selProvider = params.get("provider");
+  const selCombo = unlessDeleted(comboInAddress);
+  const selProvider = unlessDeleted(params.get("provider"));
   const {
     connections,
     nodes,
@@ -196,6 +203,10 @@ function Workbench({
       ),
     [navigate, kind.id],
   );
+  const leaveDeleted = (id: string) => {
+    setDeletedIds((ids) => [...ids, id]);
+    selectItem(null);
+  };
 
   // Old /media-providers/combo/[id] links only know the combo: take its kind from the combo.
   const combo = combos?.find((c) => c.id === selCombo) ?? null;
@@ -205,8 +216,8 @@ function Workbench({
   }, [combo, params, navigate]);
 
   const providers = useMemo(
-    () => buildMediaProviders(kind.id, connections, nodes),
-    [kind.id, connections, nodes],
+    () => buildMediaProviders(kind.id, connections, withoutDeleted(nodes, deletedIds)),
+    [kind.id, connections, nodes, deletedIds],
   );
   const kindCombos = (combos ?? []).filter((c) => c.kind === kind.id);
   const needle = q.trim().toLowerCase();
@@ -418,8 +429,8 @@ function Workbench({
               connections={connections}
               onChanged={() => void refreshCombos()}
               onDeleted={() => {
+                leaveDeleted(combo.id);
                 void refreshCombos();
-                selectItem(null);
               }}
             />
           ) : current ? (
@@ -432,9 +443,10 @@ function Workbench({
               onTest={runTest}
               onSetActive={setConnectionActive}
               onSwitchKind={(k) => navigate({ kind: k })}
-              onCustomChanged={(deleted) => {
+              onEdited={() => void refresh()}
+              onDeleted={() => {
+                leaveDeleted(current.id);
                 void refresh();
-                if (deleted) selectItem(null);
               }}
             />
           ) : listLoading ? null : hasSelection && source.lastLoadFailed ? (

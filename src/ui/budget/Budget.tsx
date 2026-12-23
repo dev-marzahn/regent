@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "../Button";
 import { cn } from "../cn";
 import { Dialog } from "../Dialog";
+import { EditorFooter, useEditorRequests } from "../EditorFooter";
 import { Field, Input } from "../Field";
+import { requestJson } from "../requestJson";
 import { Segmented } from "../Segmented";
 import { Note } from "../SettingRow";
 import { Switch } from "../Switch";
@@ -47,23 +49,12 @@ interface BudgetList {
   keys: Record<string, BudgetEntry>;
 }
 
-async function json(url: string, init?: RequestInit) {
-  const res = await fetch(url, {
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Couldn't save");
-  return data;
-}
-
 /** Budgets + their current-period status. `scope` is "global" or an API key id. */
 export function useBudgets() {
   const [list, setList] = useState<BudgetList | null>(null);
   const reload = useCallback(async () => {
     try {
-      setList(await json("/api/budgets"));
+      setList(await requestJson("/api/budgets"));
     } catch {
       setList({ global: null, keys: {} });
     }
@@ -79,17 +70,22 @@ export function useBudgets() {
 
   const save = useCallback(
     async (scope: string, budget: Partial<Budget>) => {
-      await json(`/api/budgets/${encodeURIComponent(scope)}`, {
-        method: "PUT",
-        body: JSON.stringify(budget),
-      });
+      await requestJson(
+        `/api/budgets/${encodeURIComponent(scope)}`,
+        { method: "PUT", body: JSON.stringify(budget) },
+        "Couldn't save the budget",
+      );
       await reload();
     },
     [reload],
   );
   const remove = useCallback(
     async (scope: string) => {
-      await json(`/api/budgets/${encodeURIComponent(scope)}`, { method: "DELETE" });
+      await requestJson(
+        `/api/budgets/${encodeURIComponent(scope)}`,
+        { method: "DELETE" },
+        "Couldn't remove the budget",
+      );
       await reload();
     },
     [reload],
@@ -187,55 +183,59 @@ export function BudgetMeter({ entry, className }: { entry: BudgetEntry; classNam
 const toText = (n: number | null) => (n === null || n === undefined ? "" : String(n));
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(/[$,\s]/g, "")));
 
-/** Inline budget form. `forKey` adds the customer contact email. */
-export function BudgetEditor({
-  initial,
-  forKey,
-  onSave,
-  onRemove,
-  onCancel,
-}: {
+interface BudgetFormProps {
   initial: Budget | null;
   forKey: boolean;
   onSave: (b: Partial<Budget>) => Promise<void>;
   onRemove?: () => Promise<void>;
-  onCancel?: () => void;
+}
+
+interface BudgetDraft {
+  period: BudgetPeriod;
+  spend: string;
+  tokens: string;
+  requests: string;
+  warn: string;
+  hardStop: boolean;
+  enabled: boolean;
+  contact: string;
+}
+
+const toDraft = (b: Budget | null): BudgetDraft => ({
+  period: b?.period ?? "month",
+  spend: toText(b?.spendLimit ?? null),
+  tokens: toText(b?.tokenLimit ?? null),
+  requests: toText(b?.requestLimit ?? null),
+  warn: (b?.warnAt ?? [80]).join(", "),
+  hardStop: b?.hardStop ?? false,
+  enabled: b?.enabled ?? true,
+  contact: b?.contactEmail ?? "",
+});
+
+const toBudget = (draft: BudgetDraft, forKey: boolean): Partial<Budget> => ({
+  enabled: draft.enabled,
+  period: draft.period,
+  spendLimit: toNum(draft.spend),
+  tokenLimit: toNum(draft.tokens),
+  requestLimit: toNum(draft.requests),
+  warnAt: draft.warn
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map((x) => Number(x.replace("%", ""))),
+  hardStop: draft.hardStop,
+  ...(forKey ? { contactEmail: draft.contact.trim() } : {}),
+});
+
+function BudgetFields({
+  draft: { period, spend, tokens, requests, warn, hardStop, enabled, contact },
+  onDraft,
+  forKey,
+}: {
+  draft: BudgetDraft;
+  onDraft: Dispatch<SetStateAction<BudgetDraft>>;
+  forKey: boolean;
 }) {
-  const [period, setPeriod] = useState<BudgetPeriod>(initial?.period ?? "month");
-  const [spend, setSpend] = useState(toText(initial?.spendLimit ?? null));
-  const [tokens, setTokens] = useState(toText(initial?.tokenLimit ?? null));
-  const [requests, setRequests] = useState(toText(initial?.requestLimit ?? null));
-  const [warn, setWarn] = useState((initial?.warnAt ?? [80]).join(", "));
-  const [hardStop, setHardStop] = useState(initial?.hardStop ?? false);
-  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-  const [contact, setContact] = useState(initial?.contactEmail ?? "");
-  const [busy, setBusy] = useState<null | "save" | "remove">(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    setBusy("save");
-    setError(null);
-    try {
-      await onSave({
-        enabled,
-        period,
-        spendLimit: toNum(spend),
-        tokenLimit: toNum(tokens),
-        requestLimit: toNum(requests),
-        warnAt: warn
-          .split(/[,\s]+/)
-          .filter(Boolean)
-          .map((x) => Number(x.replace("%", ""))),
-        hardStop,
-        ...(forKey ? { contactEmail: contact.trim() } : {}),
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
+  const change = (patch: Partial<BudgetDraft>) => onDraft((draft) => ({ ...draft, ...patch }));
   return (
     <div className="space-y-4">
       <Field
@@ -245,7 +245,7 @@ export function BudgetEditor({
         <Segmented
           label="Period"
           value={period}
-          onChange={setPeriod}
+          onChange={(next) => change({ period: next })}
           options={[
             { value: "day", label: "Daily" },
             { value: "month", label: "Monthly" },
@@ -261,7 +261,7 @@ export function BudgetEditor({
             inputMode="decimal"
             value={spend}
             placeholder="50"
-            onChange={(e) => setSpend(e.target.value)}
+            onChange={(e) => change({ spend: e.target.value })}
           />
         </Field>
         <Field label="Token limit">
@@ -269,7 +269,7 @@ export function BudgetEditor({
             inputMode="numeric"
             value={tokens}
             placeholder="Optional"
-            onChange={(e) => setTokens(e.target.value)}
+            onChange={(e) => change({ tokens: e.target.value })}
           />
         </Field>
         <Field label="Request limit">
@@ -277,7 +277,7 @@ export function BudgetEditor({
             inputMode="numeric"
             value={requests}
             placeholder="Optional"
-            onChange={(e) => setRequests(e.target.value)}
+            onChange={(e) => change({ requests: e.target.value })}
           />
         </Field>
       </div>
@@ -285,7 +285,7 @@ export function BudgetEditor({
         label="Warn at (%)"
         hint="Up to three, e.g. 50, 80. An email goes out once per threshold per period."
       >
-        <Input value={warn} placeholder="80" onChange={(e) => setWarn(e.target.value)} />
+        <Input value={warn} placeholder="80" onChange={(e) => change({ warn: e.target.value })} />
       </Field>
       {forKey && (
         <Field
@@ -297,7 +297,7 @@ export function BudgetEditor({
             value={contact}
             autoComplete="off"
             placeholder="billing@customer.com"
-            onChange={(e) => setContact(e.target.value)}
+            onChange={(e) => change({ contact: e.target.value })}
           />
         </Field>
       )}
@@ -309,7 +309,7 @@ export function BudgetEditor({
             reached. Off: alerts only.
           </div>
         </div>
-        <Switch checked={hardStop} onChange={setHardStop} label="Hard stop" />
+        <Switch checked={hardStop} onChange={(on) => change({ hardStop: on })} label="Hard stop" />
       </div>
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -318,8 +318,22 @@ export function BudgetEditor({
             Pause to keep the settings without alerts or blocking.
           </div>
         </div>
-        <Switch checked={enabled} onChange={setEnabled} label="Budget enforced" />
+        <Switch
+          checked={enabled}
+          onChange={(on) => change({ enabled: on })}
+          label="Budget enforced"
+        />
       </div>
+    </div>
+  );
+}
+
+export function BudgetEditor({ initial, forKey, onSave, onRemove }: BudgetFormProps) {
+  const [draft, setDraft] = useState(() => toDraft(initial));
+  const { busy, error, run } = useEditorRequests();
+  return (
+    <div className="space-y-4">
+      <BudgetFields draft={draft} onDraft={setDraft} forKey={forKey} />
       {error && <div className="text-[12px] text-danger-text">{error}</div>}
       <div className="flex flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch">
         <Button
@@ -327,15 +341,10 @@ export function BudgetEditor({
           size="sm"
           icon="save"
           loading={busy === "save"}
-          onClick={() => void submit()}
+          onClick={() => void run("save", () => onSave(toBudget(draft, forKey)))}
         >
           Save budget
         </Button>
-        {onCancel && (
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
         {onRemove && initial && (
           <Button
             variant="ghost"
@@ -343,10 +352,7 @@ export function BudgetEditor({
             icon="delete"
             loading={busy === "remove"}
             className="md:ml-auto"
-            onClick={() => {
-              setBusy("remove");
-              onRemove().finally(() => setBusy(null));
-            }}
+            onClick={() => void run("remove", onRemove)}
           >
             Remove budget
           </Button>
@@ -365,15 +371,13 @@ export function BudgetDialog({
   onClose,
   onSave,
   onRemove,
-}: {
+}: BudgetFormProps & {
   title: string;
   unpriced?: string[];
-  initial: Budget | null;
-  forKey: boolean;
   onClose: () => void;
-  onSave: (b: Partial<Budget>) => Promise<void>;
-  onRemove?: () => Promise<void>;
 }) {
+  const [draft, setDraft] = useState(() => toDraft(initial));
+  const requests = useEditorRequests();
   return (
     <Dialog
       open
@@ -382,29 +386,24 @@ export function BudgetDialog({
       title={title}
       size="lg"
       description="Spend, token and request limits for one period."
+      dismissible={!requests.busy}
+      footer={
+        <EditorFooter
+          requests={requests}
+          saveLabel="Save budget"
+          removeLabel="Remove budget"
+          onSave={() => onSave(toBudget(draft, forKey))}
+          onRemove={onRemove}
+          onClose={onClose}
+        />
+      }
     >
       {!!unpriced?.length && (
         <div className="mb-4">
           <UnpricedNote models={unpriced} />
         </div>
       )}
-      <BudgetEditor
-        initial={initial}
-        forKey={forKey}
-        onCancel={onClose}
-        onSave={async (b) => {
-          await onSave(b);
-          onClose();
-        }}
-        onRemove={
-          onRemove
-            ? async () => {
-                await onRemove();
-                onClose();
-              }
-            : undefined
-        }
-      />
+      <BudgetFields draft={draft} onDraft={setDraft} forKey={forKey} />
     </Dialog>
   );
 }
