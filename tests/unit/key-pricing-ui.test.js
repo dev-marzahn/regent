@@ -98,6 +98,7 @@ describe("PlanEditor", () => {
       h(PlanEditor, {
         initial: PRO,
         resolved: { "real/fake-1": "Real upstream", "bare-1": null },
+        saveLabel: "Save plan",
         onSave,
       }),
     );
@@ -132,26 +133,76 @@ describe("PlanEditor", () => {
     });
   });
 
-  it("shows the server's error and supports a fixed name, cancel and delete", async () => {
+  it("shows the server's error, keeps a fixed name and has its one button below the form", async () => {
     const onSave = vi.fn(async () => {
       throw new Error("Give the plan a name");
     });
-    const onRemove = vi.fn(async () => {});
-    const onCancel = vi.fn();
     await render(
-      h(PlanEditor, { initial: null, fixedName: "Default", onSave, onRemove, onCancel }),
+      h(PlanEditor, { initial: null, fixedName: "Default", saveLabel: "Save default plan", onSave }),
     );
     expect(fieldInput("Name")).toBeUndefined();
-    await click(button("Save plan"));
+    const last = all("button").at(-1);
+    expect(labelIs(last, "Save default plan")).toBe(true);
+    expect(button("Cancel")).toBeUndefined();
+    await click(last);
     expect(document.body.textContent).toContain("Give the plan a name");
     expect(onSave.mock.calls[0][0].name).toBe("Default");
-    await click(button("Cancel"));
-    expect(onCancel).toHaveBeenCalled();
-    await click(button("Delete plan"));
-    await wait(() => expect(onRemove).toHaveBeenCalled());
+  });
+});
+
+describe("PlanDialog", () => {
+  const footer = () => document.querySelector("[data-dialog-body] + *");
+  const footerButtons = () => [...footer().querySelectorAll("button")];
+  const dialog = (over) =>
+    h(PlanDialog, { title: "Plan", initial: PRO, onClose: vi.fn(), onSave: vi.fn(), ...over });
+
+  it.each([
+    ["a new plan", { initial: null }, ["Cancel", "Save plan"]],
+    ["a plan that stays", {}, ["Cancel", "Save plan"]],
+    ["a plan that can go", { onRemove: vi.fn() }, ["Delete plan", "Cancel", "Save plan"]],
+  ])("keeps the buttons of %s out of the scrolling form", async (_name, over, labels) => {
+    await render(dialog(over));
+    const buttons = footerButtons();
+    expect(buttons).toHaveLength(labels.length);
+    labels.forEach((label, i) => expect(labelIs(buttons[i], label)).toBe(true));
   });
 
-  it("PlanDialog closes after a save or a delete", async () => {
+  it.each([
+    ["save", "Save plan", "onSave"],
+    ["delete", "Delete plan", "onRemove"],
+  ])("stays open after a failed %s, its message beside the buttons", async (_n, label, request) => {
+    const onClose = vi.fn();
+    const props = { onClose, onRemove: vi.fn() };
+    props[request] = async () => {
+      throw new Error("The server said no");
+    };
+    await render(dialog(props));
+    await type(fieldInput("Name"), "Pro 2");
+    await click(button(label));
+    expect(footer().querySelector("[role=alert]").textContent).toContain("The server said no");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fieldInput("Name").value).toBe("Pro 2");
+    await click(button("Cancel"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("can't be left or sent twice while it saves", async () => {
+    let answer;
+    const onClose = vi.fn();
+    const onSave = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const onRemove = vi.fn();
+    await render(dialog({ onClose, onSave, onRemove }));
+    await click(button("Save plan"));
+    for (const other of footerButtons()) await click(other);
+    await click(byLabel("Close"));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes after a save or a delete", async () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async () => {});
     const onRemove = vi.fn(async () => {});

@@ -124,6 +124,7 @@ export function CliToolsWorkbench() {
   return (
     <div className="flex min-h-0 flex-1">
       <WorkbenchList
+        label="CLI Tools"
         selected={selId}
         loading={listLoading}
         hints={[

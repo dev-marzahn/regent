@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { BackButton } from "./Button";
 import { cn } from "./cn";
 import { BeforeChange, captureLeaving, fadeInAfterLeaving, isShown, slide } from "./contentMotion";
@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Kbd } from "./Field";
 import { ListRow } from "./ListRow";
 import { prefersReducedMotion } from "./live/motion";
+import { ReturnFocusToList } from "./ReturnFocusToList";
 
 const BEFORE_OVERVIEW = -2;
 
@@ -46,6 +47,7 @@ function captureDetailChange(
 }
 
 export function WorkbenchList({
+  label,
   selected,
   detailOpen = !!selected,
   loading,
@@ -53,6 +55,7 @@ export function WorkbenchList({
   hints,
   children,
 }: {
+  label: string;
   selected: string | null;
   detailOpen?: boolean;
   loading: boolean;
@@ -60,6 +63,7 @@ export function WorkbenchList({
   hints?: [key: string, label: string][];
   children: ReactNode;
 }) {
+  const labelId = useId();
   const listRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!selected || loading) return;
@@ -72,11 +76,17 @@ export function WorkbenchList({
   return (
     <section
       ref={listRef}
+      tabIndex={-1}
+      aria-labelledby={labelId}
       className={cn(
-        "flex w-full shrink-0 flex-col border-border bg-pane md:w-(--list-pane) md:border-e",
+        "flex w-full shrink-0 flex-col border-border bg-pane -outline-offset-(--focus-width) outline-accent focus-visible:outline-(length:--focus-width) md:w-(--list-pane) md:border-e",
         detailOpen && "hidden md:flex",
       )}
     >
+      <span id={labelId} hidden>
+        {label}
+      </span>
+      <ReturnFocusToList listRef={listRef} selected={selected} />
       <BeforeChange
         of={{ detailOpen, selected, loading }}
         capture={(from, to) => {

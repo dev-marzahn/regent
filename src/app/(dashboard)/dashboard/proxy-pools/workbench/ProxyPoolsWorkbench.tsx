@@ -159,6 +159,7 @@ export function ProxyPoolsWorkbench() {
       </TopBarActions>
 
       <WorkbenchList
+        label="Proxy Pools"
         selected={current?.id ?? null}
         detailOpen={!!current || overview}
         loading={listLoading}

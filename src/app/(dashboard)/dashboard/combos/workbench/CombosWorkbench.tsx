@@ -96,6 +96,7 @@ export function CombosWorkbench() {
   return (
     <div className="flex min-h-0 flex-1">
       <WorkbenchList
+        label="Combos"
         selected={selId}
         detailOpen={!!selId || overview}
         loading={listLoading}
