@@ -42,7 +42,7 @@ describe("ui-smoke affected routes", () => {
 
   it("only runs the core set for docs, tests and unrelated scripts", () => {
     expect(
-      affectedSections(["docs/DESIGN.md", "tests/unit/x.test.js", "scripts/release.mjs"], sources),
+      affectedSections(["docs/DESIGN.md", "tests/unit/x.test.js", "scripts/build-kotlin.mjs"], sources),
     ).toEqual({ full: false, sections: [] });
   });
 

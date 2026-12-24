@@ -87,8 +87,7 @@ export function backupMeta({ labels, schemaVersion, appVersion, heal = false }) 
   const isHeal = heal || precedes.some((l) => HEAL_STEPS.includes(l));
   return {
     schemaVersion,
-    // getAppVersion() falls back to 0.0.0 when package.json can't be read.
-    createdBy: appVersion && appVersion !== "0.0.0" ? appVersion : null,
+    createdBy: appVersion,
     precedes,
     heal: isHeal,
     restoresTo: releaseLineFor(schemaVersion, { heal: isHeal }),

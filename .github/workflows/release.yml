@@ -1,0 +1,142 @@
+name: Release
+run-name: Release ${{ inputs.version }} from nightly ${{ inputs.nightly }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version of the release, x.y.z"
+        required: true
+        type: string
+      nightly:
+        description: "Commit of the nightly to release, 7 to 40 hex digits"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  branch:
+    name: Check the branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse non-master refs
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::A release only runs on refs/heads/master (got ${GITHUB_REF})."
+          exit 1
+
+  check:
+    name: Check the nightly
+    needs: branch
+    permissions:
+      actions: read
+      contents: read
+    uses: dev-marzahn/conventions/.github/workflows/promote-nightly.yml@107.1.0
+    with:
+      version: ${{ inputs.version }}
+      nightly: ${{ inputs.nightly }}
+
+  image:
+    name: Add the release version to the nightly image
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.stable.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push and check the release image, without a tag
+        id: stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          VERSION: ${{ needs.check.outputs.version }}
+          NIGHTLY_RUN_ID: ${{ needs.check.outputs.nightly-run-id }}
+        run: bash scripts/ci/stable-image.sh "$IMAGE" "$COMMIT" "$VERSION" "$NIGHTLY_RUN_ID"
+
+      - name: Smoke-test the release image
+        env:
+          DIGEST: ${{ steps.stable.outputs.digest }}
+        run: |
+          bash scripts/ci/docker-image-verify.sh smoke \
+            "${IMAGE}@${DIGEST}" linux/amd64 "regent-release-smoke-${GITHUB_RUN_ID}" 30 "Release image"
+
+  release:
+    name: Publish the GitHub release
+    needs: [check, image]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: dev-marzahn/conventions/.github/workflows/publish-promotion.yml@107.1.0
+    with:
+      commit: ${{ needs.check.outputs.commit }}
+      version: ${{ needs.check.outputs.version }}
+
+  image-tags:
+    name: Move the image tags
+    needs: [check, image, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the release image with its version and the floating tags it holds
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          floating_tags="$(node scripts/ci/floating-tags.mjs floating "$VERSION")"
+          read -r -a tags <<< "$VERSION $floating_tags"
+          bash scripts/ci/move-image-tags.sh "${IMAGE}@${DIGEST}" "${tags[@]}"

@@ -11,7 +11,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { BACKUPS_DIR, PINNED_BACKUPS_DIR, ensureDirs } from "./paths.js";
-import { timestampSlug, getAppVersion } from "./version.js";
+import { getAppVersion } from "../appVersion.js";
+import { timestampSlug } from "./version.js";
 import { BACKUP_META_FILE, backupMeta, backupName, isPinnedName, joinLabels } from "./pinnedBackups.js";
 
 const KEEP_BACKUPS = 3;

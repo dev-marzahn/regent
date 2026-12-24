@@ -1,7 +1,8 @@
 // Background update check: refreshes the release list and, when a redeploy hook
 // is configured, calls it once for a newer release on the followed channel.
 import { getSettings, updateSettings } from "@/lib/db/index.js";
-import { currentVersion, findUpdate, getReleases, updateCheckEnabled } from "./releases.js";
+import { getAppVersion } from "../appVersion.js";
+import { findUpdate, getReleases, updateCheckEnabled } from "./releases.js";
 import { sendWebhook, shouldFire } from "./webhook.js";
 
 const INTERVAL_MS = 6 * 60 * 60 * 1000; // the release list itself is cached ~24h
@@ -13,7 +14,7 @@ export async function runUpdateCheck({ deps = {} } = {}) {
     getSettingsFn = getSettings,
     updateSettingsFn = updateSettings,
     send = sendWebhook,
-    current = currentVersion(),
+    current = getAppVersion(),
   } = deps;
   if (g.running) return null;
   g.running = true;

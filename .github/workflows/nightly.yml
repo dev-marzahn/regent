@@ -191,22 +191,12 @@ jobs:
             && docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${canary_digest}" > "$canary_json" 2>/dev/null \
             && node scripts/ci/nightly-image.mjs match "$COMMIT" < "$canary_json"; then
             platforms="$(node scripts/ci/nightly-image.mjs platforms < "$canary_json")"
-            docker buildx build \
-              --platform "$platforms" \
-              --build-arg "CANARY_IMAGE=${ghcr_image}@${canary_digest}" \
-              --provenance=false \
-              --sbom=false \
-              --metadata-file "$RUNNER_TEMP/nightly-build.json" \
-              --output "type=image,name=${ghcr_image},push-by-digest=true,name-canonical=true,push=true" \
-              - < scripts/ci/nightly-image.Dockerfile
-            nightly_digest="$(jq -r '."containerimage.digest" // empty' "$RUNNER_TEMP/nightly-build.json")"
-            if [[ ! "$nightly_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "Unexpected nightly image digest: ${nightly_digest}" >&2
-              exit 1
-            fi
+            nightly_digest="$(bash scripts/ci/push-image-layer.sh "$ghcr_image" "$platforms" \
+              scripts/ci/nightly-image.Dockerfile "CANARY_IMAGE=${ghcr_image}@${canary_digest}")"
             docker buildx imagetools inspect --format '{{json .Image}}' "${ghcr_image}@${nightly_digest}" \
               | node scripts/ci/nightly-image.mjs verify "$COMMIT" "$canary_json"
-            docker buildx imagetools create --tag "${ghcr_image}:nightly" "${ghcr_image}@${nightly_digest}"
+            bash scripts/ci/move-image-tags.sh "${ghcr_image}@${nightly_digest}" nightly
+            jq -n --arg commit "$COMMIT" --arg digest "$nightly_digest" '{commit: $commit, digest: $digest}' > "$RUNNER_TEMP/nightly-image.json"
             image_status="pushed \`${ghcr_image}:nightly\` (digest \`${nightly_digest}\`): \`${ghcr_image}@${canary_digest}\` with \`REGENT_CHANNEL=nightly\` (${platforms})"
           else
             echo "::notice title=Nightly image not built::No ${ghcr_image}:canary image for ${COMMIT} found; git tag and prerelease will still be updated."
@@ -220,11 +210,19 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: Record the published image, if one was built
+        uses: actions/upload-artifact@v5
+        with:
+          name: nightly-image
+          path: ${{ runner.temp }}/nightly-image.json
+          if-no-files-found: ignore
+          overwrite: true
+
   publish:
     needs: image
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@106.1.2
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@107.1.0
     with:
       channel: nightly
       assets-artifact: nightly-notes

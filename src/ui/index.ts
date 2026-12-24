@@ -12,11 +12,11 @@ export { RunningLine, StatusDot, StatusLabel } from "./StatusDot";
 export { Tag } from "./Tag";
 export { Sentence } from "./Sentence";
 export {
-  BuildKindProvider,
+  BuildInfoProvider,
   BuildTag,
   VersionWithTag,
   hasBuildTag,
-  useBuildKind,
+  type BuildInfo,
   type BuildKind,
 } from "./BuildTag";
 export { FilterChip, FilterRow } from "./Filter";

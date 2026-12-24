@@ -15,6 +15,9 @@ const runByTestsAsProcesses = [
   "**/scripts/ci/check-changed.sh",
   "**/scripts/ci/docker-image-verify.sh",
   "**/scripts/ci/floating-tags.mjs",
+  "**/scripts/ci/move-image-tags.sh",
+  "**/scripts/ci/push-image-layer.sh",
+  "**/scripts/ci/stable-image.sh",
 ];
 
 export const testedOutsideTheImportGraph = [

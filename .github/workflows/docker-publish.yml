@@ -1,17 +1,14 @@
-name: Build and Push Docker Image
+name: Republish a release image
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing vX.Y.Z tag to publish"
+        description: "Existing vX.Y.Z tag. Its image is rebuilt from the tag and replaces the published X.Y.Z image, including one released from a nightly"
         required: true
         type: string
       promote_latest:
-        description: "Move floating tags (latest, major, major.minor) where this is the highest stable release"
+        description: "Move latest, X and X.Y to the rebuilt image too, where this is the highest stable release. When off, they stay on the image they have"
         required: false
         default: false
         type: boolean
@@ -20,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-publish-${{ github.repository }}
+  group: release-${{ github.repository }}
   cancel-in-progress: false
   queue: max
 
@@ -37,13 +34,12 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       commit: ${{ steps.release.outputs.commit }}
       floating_tags: ${{ steps.release.outputs.floating_tags }}
-      publish_release: ${{ steps.release.outputs.publish_release }}
 
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag || github.ref_name }}
+          ref: refs/tags/${{ inputs.release_tag }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
@@ -71,11 +67,10 @@ jobs:
             --commit "$(git rev-parse HEAD)" \
             --repo "$REPOSITORY"
 
-      - name: Validate tag and package versions
+      - name: Validate the tag
         id: release
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           PROMOTE_LATEST_INPUT: ${{ inputs.promote_latest && 'true' || 'false' }}
         run: |
           node <<'NODE'
@@ -111,23 +106,9 @@ jobs:
             }
           }
 
-          const rootVersion = require("./package.json").version;
-          const cliVersion = require("./cli/package.json").version;
-
-          if (rootVersion !== version) {
-            console.error(`package.json version ${rootVersion} does not match tag ${tag}`);
-            process.exit(1);
-          }
-
-          if (cliVersion !== version) {
-            console.error(`cli/package.json version ${cliVersion} does not match tag ${tag}`);
-            process.exit(1);
-          }
-
           const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
           const isPrerelease = version.includes("-");
-          const promoteRequested = (process.env.EVENT_NAME === "push" && !isPrerelease)
-            || process.env.PROMOTE_LATEST_INPUT === "true";
+          const promoteRequested = process.env.PROMOTE_LATEST_INPUT === "true";
           const floatingTags = promoteRequested
             ? execFileSync("node", ["workflow/scripts/ci/floating-tags.mjs", "floating", version], { encoding: "utf8" }).trim()
             : "";
@@ -140,12 +121,10 @@ jobs:
             console.log(`::warning title=Floating tags held back::${tag} is not the highest stable release for: ${skipped.join(", ")}. Those tags stay where they are.`);
           }
           const output = process.env.GITHUB_OUTPUT;
-          const publishRelease = !isPrerelease && /^v[1-9]\d{2,}\./.test(tag) ? "true" : "false";
 
           fs.appendFileSync(output, `version=${version}\n`);
           fs.appendFileSync(output, `commit=${commit}\n`);
           fs.appendFileSync(output, `floating_tags=${floatingTags}\n`);
-          fs.appendFileSync(output, `publish_release=${publishRelease}\n`);
 
           const summary = process.env.GITHUB_STEP_SUMMARY;
           if (summary) {
@@ -171,17 +150,5 @@ jobs:
       commit: ${{ needs.prepare.outputs.commit }}
       tag: ${{ needs.prepare.outputs.version }}
       version: ${{ needs.prepare.outputs.version }}
+      release_version: ${{ needs.prepare.outputs.version }}
       floating_tags: ${{ needs.prepare.outputs.floating_tags }}
-
-  release:
-    name: Publish GitHub release
-    needs: [prepare, publish]
-    if: github.event_name == 'push' && needs.prepare.outputs.publish_release == 'true'
-    permissions:
-      actions: read
-      contents: write
-    uses: dev-marzahn/conventions/.github/workflows/release.yml@106.1.2
-    with:
-      heavy-test-task: ""
-      lint-task: ""
-      nightly-workflow: ""

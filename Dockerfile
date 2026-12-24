@@ -61,6 +61,7 @@ FROM ${NODE_IMAGE} AS runner
 ARG ALPINE_MIRROR
 ARG APP_VERSION
 ARG FORKED_FROM_VERSION=unknown
+ARG REGENT_RELEASE_VERSION=
 WORKDIR /app
 
 RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
@@ -76,6 +77,7 @@ ENV PORT=20128
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DATA_DIR=/app/data
+ENV REGENT_RELEASE_VERSION=${REGENT_RELEASE_VERSION}
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/static ./.next/static

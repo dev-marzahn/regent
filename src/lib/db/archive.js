@@ -27,7 +27,7 @@ import { parseJson } from "./helpers/jsonCol.js";
 import { latestVersion } from "./migrations/index.js";
 import { DATA_FILE } from "./paths.js";
 import { packTar, unpackTar } from "./tar.js";
-import { getAppVersion } from "./version.js";
+import { getAppVersion } from "../appVersion.js";
 
 const ARCHIVE_FORMAT = "regent-backup";
 const ARCHIVE_VERSION = 1;

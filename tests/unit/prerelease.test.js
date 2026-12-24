@@ -14,7 +14,8 @@ function workflowFile(name) {
 
 const { jobs: canary, concurrency: canaryLine } = workflowFile("canary");
 const { jobs: nightly, concurrency: nightlyLine } = workflowFile("nightly");
-const { concurrency: releaseLine } = workflowFile("docker-publish");
+const { concurrency: releaseLine } = workflowFile("release");
+const { concurrency: republishLine } = workflowFile("docker-publish");
 
 it("only the newest canary and nightly wait, while every release does", () => {
   for (const line of [canaryLine, nightlyLine]) {
@@ -22,6 +23,7 @@ it("only the newest canary and nightly wait, while every release does", () => {
     expect(line["cancel-in-progress"] ?? false).toBe(false);
   }
   expect(releaseLine).toMatchObject({ queue: "max", "cancel-in-progress": false });
+  expect(republishLine).toEqual(releaseLine);
   expect(new Set([canaryLine.group, nightlyLine.group, releaseLine.group]).size).toBe(3);
 });
 
@@ -30,7 +32,7 @@ for (const [channel, workflow, image] of [
   ["nightly", nightly, nightly.image],
 ]) {
   const { steps } = image;
-  const promote = steps.findIndex((step) => step.run?.includes(`--tag "\${`));
+  const promote = steps.findIndex((step) => /--tag "\$\{|move-image-tags\.sh/.test(step.run));
 
   it(`checks ${channel} ancestry before moving the image tag`, () => {
     const guard = steps.findIndex((step) =>

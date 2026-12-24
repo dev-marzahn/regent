@@ -46,7 +46,7 @@ export function evaluateNightlyGate({ commit, runs }) {
     commit,
     runId: null,
     runUrl: null,
-    message: `No successful ${NIGHTLY_WORKFLOW} run found for commit ${commit}. Wait for the nightly workflow to pass on this commit or dispatch it by hand (gh workflow run ${NIGHTLY_WORKFLOW} --ref master) before tagging a release.`,
+    message: `No successful ${NIGHTLY_WORKFLOW} run found for commit ${commit}. Wait for the nightly workflow to pass on this commit or dispatch it by hand (gh workflow run ${NIGHTLY_WORKFLOW} --ref master) before publishing its image.`,
   };
 }
 
