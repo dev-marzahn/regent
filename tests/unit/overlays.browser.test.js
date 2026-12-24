@@ -54,7 +54,7 @@ const HARNESS = `
             <button onClick={() => setSaves(saves + 1)}>Save</button>
             <output>{saves}</output>
             <button ref={trigger} onClick={() => setMenu(!menu)}>Menu</button>
-            <Popover open={menu} onClose={() => setMenu(false)} anchorRef={trigger} side="right">
+            <Popover open={menu} onClose={() => setMenu(false)} anchorRef={trigger} side="end">
               <MenuItem>Rename</MenuItem>
               <MenuItem>Copy</MenuItem>
             </Popover>
