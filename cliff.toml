@@ -1,5 +1,4 @@
 # git-cliff: generates the newest CHANGELOG.md entry from Conventional Commits.
-# Run through `npm run release <version>` (scripts/release.mjs), not by hand.
 
 [changelog]
 header = ""

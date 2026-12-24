@@ -1,105 +1,191 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseYAML } from "confbox";
-import { describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
 
 isolateGitEnv();
 
-const dockerPublish = parseYAML(readFileSync(".github/workflows/docker-publish.yml", "utf8"));
-const floatingTagsScript = resolve("scripts/ci/floating-tags.mjs");
+let cwd;
+let outputFile;
 
-function runValidateStep(tag, eventName, cwd) {
-  const step = dockerPublish.jobs.prepare.steps.find((entry) => entry.id === "release");
-  const outputPath = join(cwd, "github-output.txt");
-  const summaryPath = join(cwd, "github-step-summary.md");
-  writeFileSync(outputPath, "");
-  writeFileSync(summaryPath, "");
-  execFileSync("bash", ["-euo", "pipefail", "-c", step.run], {
-    cwd,
-    env: {
-      ...process.env,
-      RELEASE_TAG: tag,
-      EVENT_NAME: eventName,
-      PROMOTE_LATEST_INPUT: "false",
-      GITHUB_OUTPUT: outputPath,
-      GITHUB_STEP_SUMMARY: summaryPath,
-    },
+beforeEach(() => {
+  cwd = mkdtempSync(join(tmpdir(), "release-workflow-"));
+  outputFile = join(cwd, "github-output.txt");
+  writeFileSync(outputFile, "");
+  return () => rmSync(cwd, { recursive: true, force: true });
+});
+
+function stepOutputs() {
+  const lines = readFileSync(outputFile, "utf8").split("\n").filter(Boolean);
+  return Object.fromEntries(lines.map((line) => line.split(/=(.*)/s).slice(0, 2)));
+}
+
+function runnerEnv(env) {
+  return {
+    ...process.env,
+    GITHUB_OUTPUT: outputFile,
+    GITHUB_STEP_SUMMARY: join(cwd, "summary.md"),
+    ...env,
+  };
+}
+
+const VERSION = "102.12.0";
+const NIGHTLY = `sha256:${"1".repeat(64)}`;
+const STABLE = `sha256:${"2".repeat(64)}`;
+
+const FAKE_DOCKER = `#!/usr/bin/env bash
+ref="\${!#}"
+case "$2 $3" in
+  "imagetools inspect") cat "$FAKES/\${ref##*:}.json" ;;
+  "imagetools create")
+    [[ "$4" == --tag ]] || exit 1
+    echo "{\\"digest\\": \\"\${REGISTRY_KEEPS_DIGEST:-\${ref#*@}}\\"}" > "$FAKES/\${5##*:}.json"
+    ;;
+  *)
+    for arg in NIGHTLY_IMAGE=ghcr.io/o/r@${NIGHTLY} RELEASE_VERSION=${VERSION}; do
+      [[ " $* " == *" --build-arg=$arg "* ]] || exit 1
+    done
+    while [[ "$1" != --metadata-file ]]; do shift; done
+    echo '{"containerimage.digest": "${STABLE}"}' > "$2"
+    ;;
+esac
+`;
+
+function writeFake(name, content) {
+  writeFileSync(join(cwd, name), content, { mode: 0o755 });
+}
+
+function runWithFakes(script, args, env = {}) {
+  writeFake("docker", FAKE_DOCKER);
+  return spawnSync("bash", [resolve("scripts/ci", script), ...args], {
     encoding: "utf8",
+    env: runnerEnv({ FAKES: cwd, PATH: `${cwd}:${process.env.PATH}`, ...env }),
   });
-  return Object.fromEntries(
-    readFileSync(outputPath, "utf8")
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => {
-        const index = line.indexOf("=");
-        return [line.slice(0, index), line.slice(index + 1)];
-      }),
-  );
 }
 
-function setupTempRepo(version) {
-  const cwd = mkdtempSync(join(tmpdir(), "release-workflow-"));
-  const git = (...args) =>
-    execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  git("init", "-q");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "Test");
-  git("config", "commit.gpgsign", "false");
-  writeFileSync(join(cwd, "package.json"), JSON.stringify({ version }));
-  mkdirSync(join(cwd, "cli"), { recursive: true });
-  writeFileSync(join(cwd, "cli/package.json"), JSON.stringify({ version }));
-  mkdirSync(join(cwd, "workflow/scripts/ci"), { recursive: true });
-  writeFileSync(
-    join(cwd, "workflow/scripts/ci/floating-tags.mjs"),
-    readFileSync(floatingTagsScript, "utf8"),
-  );
-  git("add", "package.json", "cli/package.json");
-  git("commit", "-q", "-m", "initial");
-  return cwd;
-}
+describe("release image", { tags: ["feature/release"] }, () => {
+  const COMMIT = "a".repeat(40);
 
-describe("docker-publish release job", { tags: ["feature/release"] }, () => {
-  it("calls the shared conventions release workflow without Gradle tasks after prepare and publish", () => {
-    const { prepare, release } = dockerPublish.jobs;
-    expect(prepare.steps.some((step) => step.id === "release")).toBe(true);
-    expect(prepare.outputs.publish_release).toBe("${{ steps.release.outputs.publish_release }}");
-    expect(release.uses).toMatch(
-      /^dev-marzahn\/conventions\/\.github\/workflows\/release\.yml@\d+\.\d+\.\d+$/,
-    );
-    expect(release.needs).toEqual(["prepare", "publish"]);
-    expect(release.permissions).toEqual({ actions: "read", contents: "write" });
-    expect(release.with).toEqual({
-      "heavy-test-task": "",
-      "lint-task": "",
-      "nightly-workflow": "",
+  const FAKE_GH = `#!/usr/bin/env bash
+while [[ "$1" != --dir ]]; do shift; done
+cp "$FAKES/record.json" "$2/nightly-image.json"
+`;
+
+  function platformImages(env, layers) {
+    const Labels = {
+      "org.opencontainers.image.revision": COMMIT,
+      "org.opencontainers.image.version": VERSION,
+    };
+    const image = { config: { Env: env, Labels }, rootfs: { diff_ids: layers } };
+    return { "linux/amd64": image, "linux/arm64": image };
+  }
+
+  function buildReleaseImage({ record, stableLayers = ["sha256:base", "sha256:app"] }) {
+    writeFake("gh", FAKE_GH);
+    if (record) writeFake("record.json", JSON.stringify(record));
+    const images = {
+      [NIGHTLY]: platformImages(["REGENT_CHANNEL=nightly"], ["sha256:base", "sha256:app"]),
+      [STABLE]: platformImages([`REGENT_RELEASE_VERSION=${VERSION}`], stableLayers),
+    };
+    for (const [digest, image] of Object.entries(images)) {
+      writeFake(`${digest.slice("sha256:".length)}.json`, JSON.stringify(image));
+    }
+    return runWithFakes("stable-image.sh", ["ghcr.io/o/r", COMMIT, VERSION, "7"], {
+      GITHUB_REPOSITORY: "o/r",
     });
-    expect(release.with["assets-artifact"]).toBeUndefined();
-    expect(release.if).toBe(
-      "github.event_name == 'push' && needs.prepare.outputs.publish_release == 'true'",
-    );
+  }
+
+  it("hands over the digest of the nightly's image with the release version", () => {
+    const { status } = buildReleaseImage({ record: { commit: COMMIT, digest: NIGHTLY } });
+    expect(status).toBe(0);
+    expect(stepOutputs()).toEqual({ digest: STABLE });
+  });
+
+  it.each([
+    ["a nightly that recorded no image", {}, "built no image"],
+    [
+      "a record of another commit",
+      { record: { commit: "b".repeat(40), digest: NIGHTLY } },
+      "names no image",
+    ],
+    ["a record without a digest", { record: { commit: COMMIT } }, "names no image"],
+    [
+      "an image with other layers than the nightly's",
+      { record: { commit: COMMIT, digest: NIGHTLY }, stableLayers: ["sha256:rebuilt"] },
+      "is not the nightly image",
+    ],
+  ])("refuses %s and hands over no digest", (_, nightly, reason) => {
+    const { status, stdout } = buildReleaseImage(nightly);
+    expect(status).toBe(1);
+    expect(stdout).toContain(reason);
+    expect(stepOutputs()).toEqual({});
   });
 });
 
-describe("docker-publish prepare validation", { tags: ["kind/slow", "feature/release"] }, () => {
-  it.each([
-    ["v102.12.0", "true"],
-    ["v102.12.0-rc.1", "false"],
-    ["v0.5.123", "false"],
-  ])("sets publish_release for %s to %s", (tag, expected) => {
-    const cwd = setupTempRepo(tag.slice(1));
-    try {
-      const outputs = runValidateStep(tag, "push", cwd);
-      expect(outputs.publish_release).toBe(expected);
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
+describe("moving image tags", { tags: ["feature/release"] }, () => {
+  const TAGS = [VERSION, "latest", "102", "102.12"];
+
+  function taggedDigests() {
+    return TAGS.filter((tag) => existsSync(join(cwd, `${tag}.json`))).map((tag) => [
+      tag,
+      JSON.parse(readFileSync(join(cwd, `${tag}.json`), "utf8")).digest,
+    ]);
+  }
+
+  it("points every tag at the digest it is given", () => {
+    const { status } = runWithFakes("move-image-tags.sh", [`ghcr.io/o/r@${STABLE}`, ...TAGS]);
+    expect(status).toBe(0);
+    expect(taggedDigests()).toEqual(TAGS.map((tag) => [tag, STABLE]));
+  });
+
+  it("stops at the first tag that points at another digest", () => {
+    const { status, stdout } = runWithFakes(
+      "move-image-tags.sh",
+      [`ghcr.io/o/r@${STABLE}`, ...TAGS],
+      { REGISTRY_KEEPS_DIGEST: NIGHTLY },
+    );
+    expect(status).toBe(1);
+    expect(stdout).toContain(`ghcr.io/o/r:${VERSION} points at ${NIGHTLY}, expected ${STABLE}`);
+    expect(taggedDigests()).toEqual([[VERSION, NIGHTLY]]);
+  });
+
+  it("moves no tag to an image named by its tag", () => {
+    const { status } = runWithFakes("move-image-tags.sh", ["ghcr.io/o/r:nightly", ...TAGS]);
+    expect(status).toBe(2);
+    expect(taggedDigests()).toEqual([]);
+  });
+});
+
+describe("republishing a tag", { tags: ["kind/slow", "feature/release"] }, () => {
+  const { jobs } = parseYAML(readFileSync(".github/workflows/docker-publish.yml", "utf8"));
+  const validateTag = jobs.prepare.steps.find((step) => step.id === "release").run;
+
+  function validate(tag, { otherTags }) {
+    const git = (...args) => execFileSync("git", args, { cwd, stdio: "ignore" });
+    const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+    git("init", "-q");
+    git(...identity, "commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "initial");
+    for (const name of [tag, ...otherTags]) git("tag", "--no-sign", name);
+    writeFileSync(join(cwd, "package.json"), JSON.stringify({ version: "102.0.0" }));
+    mkdirSync(join(cwd, "workflow/scripts"), { recursive: true });
+    execFileSync("cp", ["-R", resolve("scripts/ci"), join(cwd, "workflow/scripts/ci")]);
+    execFileSync("bash", ["-euo", "pipefail", "-c", validateTag], {
+      cwd,
+      env: runnerEnv({ RELEASE_TAG: tag, PROMOTE_LATEST_INPUT: "true" }),
+    });
+    return stepOutputs();
+  }
+
+  it("takes the version from the tag, whatever package.json says", () => {
+    const outputs = validate("v102.12.0", { otherTags: ["v102.11.0"] });
+    expect(outputs).toMatchObject({ version: "102.12.0", floating_tags: "latest 102 102.12" });
+  });
+
+  it("leaves latest on the newer release when an older line is republished", () => {
+    const outputs = validate("v101.0.5", { otherTags: ["v102.11.0"] });
+    expect(outputs).toMatchObject({ version: "101.0.5", floating_tags: "101 101.0" });
   });
 });

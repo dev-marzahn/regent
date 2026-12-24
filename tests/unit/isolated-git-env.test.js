@@ -58,7 +58,7 @@ describe("the isolated git environment", () => {
     const repoCreators = otherTests.filter(({ source }) => createsRepo(source));
     const notIsolated = repoCreators.filter(({ source }) => !/^isolateGitEnv\(\);$/m.test(source));
 
-    expect(repoCreators.map(({ file }) => basename(file))).toContain("release.test.js");
+    expect(repoCreators.map(({ file }) => basename(file))).toContain("release-workflow.test.js");
     expect(notIsolated.map(({ file }) => file)).toEqual([]);
   });
 });

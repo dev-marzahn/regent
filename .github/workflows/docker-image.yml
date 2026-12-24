@@ -15,6 +15,11 @@ on:
         description: "OCI image version label and APP_VERSION build arg"
         required: true
         type: string
+      release_version:
+        description: "Release version the app shows and compares updates with; empty for an image that is no release"
+        required: false
+        default: ""
+        type: string
       floating_tags:
         description: "Space-separated floating tags to promote after verifying the primary tag"
         required: false
@@ -132,6 +137,7 @@ jobs:
           outputs: type=image,name=${{ needs.meta.outputs.ghcr_image }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             APP_VERSION=${{ inputs.version }}
+            REGENT_RELEASE_VERSION=${{ inputs.release_version }}
             FORKED_FROM_VERSION=${{ steps.source_meta.outputs.forked_from }}
             ALPINE_MIRROR=${{ vars.ALPINE_MIRROR || 'dl-cdn.alpinelinux.org' }}
             NPM_REGISTRY=${{ vars.NPM_REGISTRY || 'https://registry.npmjs.org/' }}
@@ -200,6 +206,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/docker-image-verify.sh
             scripts/ci/check-channel.sh
+            scripts/ci/move-image-tags.sh
           sparse-checkout-cone-mode: false
           fetch-depth: ${{ inputs.tag == 'canary' && '0' || '1' }}
           persist-credentials: false
@@ -317,31 +324,9 @@ jobs:
         if: inputs.floating_tags != ''
         env:
           GHCR_IMAGE: ${{ needs.meta.outputs.ghcr_image }}
-          IMAGE: ${{ steps.manifest.outputs.image }}
           DIGEST: ${{ steps.manifest.outputs.digest }}
           FLOATING_TAGS: ${{ inputs.floating_tags }}
         run: |
           set -euo pipefail
           read -r -a tags <<< "$FLOATING_TAGS"
-          if [[ "${#tags[@]}" -eq 0 ]]; then
-            echo "No floating tags to promote" >&2
-            exit 1
-          fi
-
-          for tag in "${tags[@]}"; do
-            docker buildx imagetools create \
-              --tag "${GHCR_IMAGE}:${tag}" \
-              "$IMAGE"
-
-            bash workflow/scripts/ci/docker-image-verify.sh verify-platforms \
-              "${GHCR_IMAGE}:${tag}" \
-              "$RUNNER_TEMP/ghcr-${tag}-manifest"
-
-            tag_digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "${GHCR_IMAGE}:${tag}" | jq -r .digest)"
-            if [[ "$tag_digest" != "$DIGEST" ]]; then
-              echo "GHCR ${tag} points at ${tag_digest}, expected ${DIGEST}" >&2
-              exit 1
-            fi
-
-            echo "- GHCR ${tag}: \`${GHCR_IMAGE}:${tag}\`" >> "$GITHUB_STEP_SUMMARY"
-          done
+          bash workflow/scripts/ci/move-image-tags.sh "${GHCR_IMAGE}@${DIGEST}" "${tags[@]}"

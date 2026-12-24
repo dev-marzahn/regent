@@ -13,7 +13,6 @@
     "node": ">=20.18.1"
   },
   "scripts": {
-    "release": "node scripts/release.mjs",
     "rotate-credentials-key": "node scripts/rotate-credentials-key.mjs",
     "purge-plaintext-backups": "node scripts/purge-plaintext-backups.mjs",
     "kotlin:build": "node scripts/build-kotlin.mjs",
