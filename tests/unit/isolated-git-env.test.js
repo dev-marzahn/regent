@@ -10,7 +10,9 @@ const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 
 const createsRepo = (source) =>
-  /\bgit init\b/.test(source) || (/["'`]git["'`]/.test(source) && /["'`]init["'`]/.test(source));
+  /\bcreateScratchRepo\(/.test(source) ||
+  /\bgit init\b/.test(source) ||
+  (/["'`]git["'`]/.test(source) && /["'`]init["'`]/.test(source));
 
 function stubEnvOfHookIn(bystander) {
   vi.stubEnv("GIT_DIR", join(bystander, ".git"));
@@ -53,12 +55,20 @@ describe("the isolated git environment", () => {
     expect(existsSync(join(bystander, ".git/index"))).toBe(false);
   });
 
+  it.each([
+    ["the scratch repo helper", "const { cwd } = createScratchRepo();"],
+    ["a shell command", "execSync(`git init -q ${cwd}`);"],
+    ["an argument list", 'execFileSync("git", ["init", "-q"], { cwd });'],
+  ])("is required of a test that creates a repo through %s", (_form, source) => {
+    expect(createsRepo(source)).toBe(true);
+  });
+
   it("is set up by every test file that creates a repo", () => {
     const otherTests = sourceFiles(import.meta.glob("../**/*.test.js", { query: "?raw" }));
     const repoCreators = otherTests.filter(({ source }) => createsRepo(source));
     const notIsolated = repoCreators.filter(({ source }) => !/^isolateGitEnv\(\);$/m.test(source));
 
-    expect(repoCreators.map(({ file }) => basename(file))).toContain("release-workflow.test.js");
+    expect(repoCreators.map(({ file }) => basename(file))).toContain("check-changed.test.js");
     expect(notIsolated.map(({ file }) => file)).toEqual([]);
   });
 });

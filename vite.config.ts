@@ -95,7 +95,6 @@ export default defineConfig({
       { name: "feature/providers", description: "Upstream provider integrations" },
       { name: "feature/proxy", description: "Proxy and TLS transport" },
       { name: "feature/pxpipe", description: "Pxpipe integration" },
-      { name: "feature/release", description: "Release tooling" },
       { name: "feature/rtk", description: "RTK token saver" },
       { name: "feature/translator", description: "Request/response format translation" },
       { name: "feature/ui", description: "Dashboard design system and controls" },

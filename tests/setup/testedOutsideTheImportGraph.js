@@ -17,12 +17,7 @@ const runByTestsAsProcesses = [
   "**/scripts/ci/coverage-ratchet.mjs",
   "**/scripts/ci/coverage-summary.mjs",
   "**/scripts/ci/diff-coverage.mjs",
-  "**/scripts/ci/docker-image-verify.sh",
-  "**/scripts/ci/floating-tags.mjs",
   "**/scripts/ci/heavy-junit-reporter.mjs",
-  "**/scripts/ci/move-image-tags.sh",
-  "**/scripts/ci/push-image-layer.sh",
-  "**/scripts/ci/stable-image.sh",
 ];
 
 export const testedOutsideTheImportGraph = [

@@ -14,7 +14,6 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const REQUIRED_PATH = /\brequire(?:\.resolve)?\(\s*["'](\.\.\/[^"']+)["']/g;
 const SCRIPT_PATH =
   /\b(?:join|resolve)\((?:[^()"']*,\s*)?["'](?:\.\.\/)*(scripts\/[^"']+\.\w+)["']/g;
-const RUN_ONLY_BY_SLOW_TESTS = ["scripts/ci/check-channel.sh"];
 
 function filesRequiredBy({ file, source }) {
   const { resolve: resolveFrom } = createRequire(file);
@@ -79,6 +78,6 @@ describe("the local check", () => {
     const scripts = new Set(tests.flatMap(scriptsRunWithoutImportBy));
 
     expect(scripts).toContain("scripts/build-kotlin.mjs");
-    expect(missingFromTheList(scripts)).toEqual(RUN_ONLY_BY_SLOW_TESTS);
+    expect(missingFromTheList(scripts)).toEqual([]);
   });
 });
