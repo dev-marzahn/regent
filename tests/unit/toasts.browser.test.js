@@ -22,7 +22,7 @@ const HARNESS = `
         <button onClick={() => setDialog(true)}>Open dialog</button>
         <Dialog open={dialog} onClose={() => setDialog(false)} title="Settings">
           <button ref={trigger} onClick={() => setMenu(!menu)}>Menu</button>
-          <Popover open={menu} onClose={() => setMenu(false)} anchorRef={trigger} side="right">
+          <Popover open={menu} onClose={() => setMenu(false)} anchorRef={trigger} side="end">
             <MenuItem>Rename</MenuItem>
           </Popover>
         </Dialog>
