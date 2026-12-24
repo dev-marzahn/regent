@@ -1,4 +1,11 @@
 
+# v102.12.1 (2026-12-24)
+
+## Build & CI
+- Pull requests and nightly tests run in the shared workflows (#337)
+- Images and releases come from the shared workflows (#338)
+- **release**: A release waits for approval before it is published (#339)
+
 # v102.12.0 (2026-12-24)
 
 ## Features
