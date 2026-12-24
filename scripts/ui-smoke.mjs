@@ -33,18 +33,8 @@
 // It smokes a production build (`next build` into .next-smoke, then custom-server.js);
 // --dev (or SMOKE_MODE=dev) uses `next dev` instead (no build, but each route
 // compiles on first visit and live reloads open pages, so it visits one at a time).
-//
-// Writes <out>/report.md (also appended to $GITHUB_STEP_SUMMARY) and a
-// screenshot per route/state, viewport and theme to <out>/.
 import { execFileSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -56,6 +46,7 @@ import {
   VIEWPORTS,
 } from "./pr-shots/instance.mjs";
 import { affectedSections, routeSelected } from "./ui-smoke/affected.mjs";
+import { junitReport } from "./ui-smoke/junit.mjs";
 import { runPageChecks } from "./ui-smoke/page-checks.mjs";
 
 const { values: args } = parseArgs({
@@ -217,11 +208,7 @@ const stale = fresh.length
 
 const report = renderReport();
 writeFileSync(join(outDir, "report.md"), report);
-writeFileSync(
-  join(outDir, "report.json"),
-  JSON.stringify({ passed: fresh.length === 0, findings: fresh }, null, 2),
-);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
+writeFileSync(join(outDir, "junit.xml"), junitReport(fresh));
 console.log(`\n${report}`);
 process.exit(fresh.length ? 1 : 0);
 

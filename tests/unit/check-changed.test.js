@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join, matchesGlob, relative, resolve } from "node:path";
-import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { testedOutsideTheImportGraph } from "../setup/testedOutsideTheImportGraph.js";
 import { isolateGitEnv } from "./helpers/isolatedGitEnv.js";
+import { createScratchRepo } from "./helpers/scratchRepo.js";
 import { sourceFiles } from "./helpers/sourceFiles.js";
 
 isolateGitEnv();
@@ -34,38 +34,15 @@ function missingFromTheList(files) {
 }
 
 function testCommandAfterDeleting(deleted) {
-  const cwd = mkdtempSync(join(tmpdir(), "check-changed-"));
-  onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
-  const executable = (path, body) => {
-    writeFileSync(join(cwd, path), `#!/bin/sh\n${body}\n`);
-    chmodSync(join(cwd, path), 0o755);
-  };
-  const git = (...args) =>
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.org",
-        "-c",
-        "commit.gpgsign=false",
-        ...args,
-      ],
-      { cwd },
-    );
-  for (const dir of ["bin", "scripts/ci", "tests/unit/helpers"])
-    mkdirSync(join(cwd, dir), { recursive: true });
-  copyFileSync(join(ROOT, "scripts/ci/check-changed.sh"), join(cwd, "scripts/ci/check-changed.sh"));
+  const { cwd, write, executable, commitAll } = createScratchRepo();
   executable("scripts/ci/lint-changed.sh", "exit 0");
+  copyFileSync(join(ROOT, "scripts/ci/check-changed.sh"), join(cwd, "scripts/ci/check-changed.sh"));
   executable("bin/bun", 'echo "$*"');
   executable("bin/node", "exit 0");
-  writeFileSync(join(cwd, deleted), "");
-  git("init", "-q");
-  git("add", ".");
-  git("commit", "-qm", "base");
-  git("rm", "-q", deleted);
-  git("commit", "-qm", "delete");
+  write(deleted, "");
+  commitAll("base");
+  rmSync(join(cwd, deleted));
+  commitAll("delete");
 
   const output = execFileSync("bash", ["scripts/ci/check-changed.sh", "HEAD~1"], {
     cwd,

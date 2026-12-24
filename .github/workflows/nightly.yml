@@ -12,15 +12,11 @@ concurrency:
   group: nightly-${{ github.repository }}
 
 jobs:
-  check:
-    name: Check if master moved
+  branch:
+    name: Check the branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      should_run: ${{ steps.check.outputs.should_run }}
-      commit: ${{ steps.check.outputs.commit }}
+    permissions: {}
     steps:
       - name: Refuse non-master refs
         if: github.ref != 'refs/heads/master'
@@ -28,126 +24,35 @@ jobs:
           echo "::error::Nightly only runs on refs/heads/master (got ${GITHUB_REF})."
           exit 1
 
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-
-      - name: Check master against nightly tag
-        id: check
-        run: node scripts/ci/nightly-check.mjs
-
-  heavy-tests:
-    name: Heavy tests
-    needs: check
-    if: needs.check.outputs.should_run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  tests:
+    needs: branch
     permissions:
+      actions: read
       contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.check.outputs.commit }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Install ffmpeg
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg
-          version="$(ffmpeg -hide_banner -version | head -1)"
-          echo "$version"
-          echo "$version" | grep -Eq '^ffmpeg version [6-8]\.' || { echo "::error::unexpected ffmpeg series: $version"; exit 1; }
-
-      - name: Install Chromium
-        run: bunx playwright@1.63.0 install --with-deps chromium
-
-      - name: Run heavy test suite
-        run: bun run test:heavy --reporter=default --reporter=json --outputFile=nightly-vitest-report.json
-
-      - name: Upload heavy test report
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: nightly-vitest-report
-          path: nightly-vitest-report.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-  ui-smoke:
-    name: UI smoke
-    needs: check
-    if: needs.check.outputs.should_run == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/ui-smoke.yml
+    uses: dev-marzahn/conventions/.github/workflows/command-nightly.yml@107.2.0
     with:
-      ref: ${{ needs.check.outputs.commit }}
-
-  failure-summary:
-    name: Failure summary
-    needs:
-      - check
-      - heavy-tests
-      - ui-smoke
-    if: always() && needs.check.outputs.should_run == 'true' && (needs.heavy-tests.result != 'success' || needs.ui-smoke.result != 'success')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.check.outputs.commit }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-
-      - name: Download heavy test report
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: nightly-vitest-report
-          path: nightly-artifacts/vitest
-
-      - name: Download UI smoke report
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ui-smoke
-          path: nightly-artifacts/ui-smoke
-
-      - name: Write failure summary
-        env:
-          TESTED_COMMIT: ${{ needs.check.outputs.commit }}
-          HEAVY_OUTCOME: ${{ needs.heavy-tests.result }}
-          SMOKE_OUTCOME: ${{ needs.ui-smoke.result }}
-        run: |
-          set -euo pipefail
-          node scripts/ci/nightly-summary.mjs \
-            --commit "$TESTED_COMMIT" \
-            --vitest nightly-artifacts/vitest/nightly-vitest-report.json \
-            --smoke nightly-artifacts/ui-smoke/report.json \
-            --heavy-outcome "$HEAVY_OUTCOME" \
-            --smoke-outcome "$SMOKE_OUTCOME"
+      bun-version: "1.3.14"
+      node-version: "24.22.1"
+      jobs: |
+        [
+          {
+            "name": "Heavy tests",
+            "run": "bunx playwright-core install --with-deps chromium\nbun run test:heavy --reporter=default --reporter=./scripts/ci/heavy-junit-reporter.mjs --outputFile.junit=junit.xml",
+            "timeout-minutes": 45,
+            "junit": ["junit.xml"]
+          },
+          {
+            "name": "UI smoke",
+            "run": "bunx playwright-core install --with-deps chromium\nbun run smoke --out ui-smoke",
+            "timeout-minutes": 30,
+            "junit": ["ui-smoke/junit.xml"],
+            "failure-artifacts": ["ui-smoke"]
+          }
+        ]
 
   image:
-    needs: [check, heavy-tests, ui-smoke]
-    if: needs.check.outputs.should_run == 'true'
+    needs: tests
+    if: needs.tests.outputs.tested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -156,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.check.outputs.commit }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -179,7 +84,7 @@ jobs:
 
       - name: Add the nightly channel layer to the matching canary image
         env:
-          COMMIT: ${{ needs.check.outputs.commit }}
+          COMMIT: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -222,7 +127,7 @@ jobs:
     needs: image
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@107.1.0
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@107.2.0
     with:
       channel: nightly
       assets-artifact: nightly-notes

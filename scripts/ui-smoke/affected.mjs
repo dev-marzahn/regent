@@ -20,7 +20,6 @@ const FULL = [
   /^open-sse\//,
   /^scripts\/ui-smoke/,
   /^scripts\/pr-shots/,
-  /^\.github\/workflows\/ui-smoke\.yml$/,
   /^(package\.json|bun\.lock|next\.config\.mjs|tsconfig\.json|vite\.config\.ts|custom-server\.js|\.node-version)$/,
   /^(postcss|tailwind)\.config\.[mc]?js$/,
 ];
