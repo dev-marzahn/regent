@@ -13,6 +13,28 @@ See [test commands](../CLAUDE.md#tests) and [tiers and tagging](../CLAUDE.md#ci-
   node tests/__baseline__/verify-oauth-urls.mjs
   ```
 
+## Opt-in tests
+
+The live and e2e tests skip unless you set their environment variable, and the nightly leaves them out. Run one file at a time from the repo root. For the files in `translator/real/`, see [Live tests](translator/AGENTS.md#live-tests). The others are in `unit/`:
+
+```bash
+RUN_E2E=1 RTK_E2E_PORT=20127 RTK_E2E_KEY=your-api-key vp test run tests/unit/rtk.e2e.test.js
+RUN_E2E=1 RTK_E2E_PORT=20127 RTK_E2E_KEY=your-api-key vp test run tests/unit/rtk.multi-provider.e2e.test.js
+RUN_REAL=1 vp test run tests/unit/mimo-free.live.test.js
+RUN_REAL=1 vp test run tests/unit/pxpipe-pin.live.test.js
+WREQ_LIVE_PROXY_TESTS=1 vp test run tests/unit/opencode-wreq-proxy.live.test.js
+```
+
+| File in `unit/` | Needs |
+|---|---|
+| `rtk.e2e` | A Regent running directly on this machine, not in Docker, at `RTK_E2E_PORT` (default 20128), with "Shrink tool output" on, "Require login" off and an active Claude Code connection. `RTK_E2E_KEY` is one of its API keys. Requests use your quota. |
+| `rtk.multi-provider.e2e` | The same, with an active connection for each of Claude Code, OpenAI Codex, Cursor, Kiro, Gemini, DeepSeek and Ollama Cloud. |
+| `mimo-free.live` | Access to `api.xiaomimimo.com`, without an account or key. |
+| `pxpipe-pin.live` | `npm`, `tar` and access to `registry.npmjs.org`. |
+| `opencode-wreq-proxy.live` | Tor's SOCKS5 proxy on `127.0.0.1:9050`, access to `check.torproject.org` and the optional dependency `wreq-js`. |
+
+The chat tests in the two RTK files check only the response status, not that RTK shortened anything. They also pass when Regent rejects the API key, and `rtk.multi-provider.e2e` passes without a connection. Leave `RTK_E2E_LOG` unset: with it, they all fail. They wait for a log line that Regent writes only for Cursor, and the Cursor test starts looking after that line is written.
+
 ## Writing a test
 
 - Use the root dependencies and import from `vite-plus/test`. Resolve paths relative to `import.meta.dirname`; the working directory is the repo root.
