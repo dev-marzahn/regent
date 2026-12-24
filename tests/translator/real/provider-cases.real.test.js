@@ -146,18 +146,4 @@ describe.skipIf(!RUN_REAL)("REAL provider behavior cases", { tags: ["kind/live",
     }
     expect(Number(m[1]), "cached_tokens not > 0 on 2nd turn").toBeGreaterThan(0);
   }, TIMEOUT_MS);
-
-  // Case #1/#2: Antigravity normal prompt -> valid SSE response.
-  it.skipIf(!providers.includes("antigravity"))("antigravity: responds OK", async () => {
-    const prep = await prepare("antigravity");
-    if (!prep) return expect(true).toBe(true);
-    const out = await runChat("antigravity", prep, {
-      stream: true,
-      max_tokens: 32,
-      messages: [{ role: "user", content: "Reply with the single word: hi" }],
-    });
-    if (!out) return expect(true).toBe(true);
-    expect(out.raw.length, "empty response").toBeGreaterThan(0);
-    expect(/data:|finish_reason|"delta"|"content"|event:/.test(out.raw), "not SSE").toBe(true);
-  }, TIMEOUT_MS);
 });

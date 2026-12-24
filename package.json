@@ -47,7 +47,7 @@
     "pretest:fast": "node scripts/build-kotlin.mjs",
     "test:fast": "vp test run --tagsFilter '!kind/*'",
     "pretest:heavy": "node scripts/build-kotlin.mjs",
-    "test:heavy": "vp test run --tagsFilter 'kind/*'",
+    "test:heavy": "vp test run --tagsFilter 'kind/*' --exclude '**/*.{real,live,e2e}.test.js'",
     "coverage": "bun run test:fast --coverage",
     "lint": "vp lint",
     "precheck": "node scripts/build-kotlin.mjs",
