@@ -1,8 +1,6 @@
 // Diff coverage gate: lines the PR adds or changes in instrumented source must be
 // at least DIFF_COVERAGE_MIN% (default 80) covered.
 // Usage: node scripts/ci/diff-coverage.mjs <base-ref> [coverage/lcov.info]
-// Env: DIFF_COVERAGE_MIN, COVERAGE_EXEMPT=true to report without failing
-// (CI sets it from the `coverage-exempt` PR label).
 //
 // What counts: files under src/, open-sse/, cli/ with a JS/TS extension, minus tests,
 // .d.ts, cli/dist and the generated providers/registry/index.js. A changed line counts
@@ -102,11 +100,18 @@ export function ranges(lines) {
   return parts.join(", ");
 }
 
+function pullRequestHasLabel(label) {
+  const eventFile = process.env.GITHUB_EVENT_PATH;
+  if (!eventFile) return false;
+  const { pull_request: pullRequest } = JSON.parse(readFileSync(eventFile, "utf8"));
+  return Boolean(pullRequest?.labels.some(({ name }) => name === label));
+}
+
 function main() {
   const base = process.argv[2];
   const lcovFile = process.argv[3] ?? "coverage/lcov.info";
   const min = Number(process.env.DIFF_COVERAGE_MIN ?? 80);
-  const exempt = process.env.COVERAGE_EXEMPT === "true";
+  const exempt = pullRequestHasLabel("coverage-exempt");
   if (!base) {
     console.error("usage: diff-coverage.mjs <base-ref> [lcov.info]");
     process.exit(2);
