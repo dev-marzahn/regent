@@ -15,7 +15,12 @@ In file mode, restore reinstates the archived key files. If you set `CREDENTIALS
 
 ## Update notice
 
-The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list and compares against the base package version (so a canary or nightly build offers the next stable release rather than the one it builds on); the only thing about your install it sends is that version, in its `User-Agent`. Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
+The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list and compares it with one version, the only thing about your install it sends (in its `User-Agent`):
+
+- A release image uses its [release version](#checking-the-running-version).
+- Any other build uses the `version` in its `package.json`. `master` gets a release's version there [after the release](../CLAUDE.md#after-the-release), so a canary, nightly or source build from before that change can offer a release whose changes it already has.
+
+Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
 
 ## Docker image tags
 
@@ -27,10 +32,8 @@ Images are published to `ghcr.io/dev-marzahn/regent`. Versions use [epoch semver
 | `100.2` | the newest patch of 100.2 |
 | `100` | the newest release within major 100: new features, no breaking changes (recommended) |
 | `latest` | the newest stable release, including new majors that may need manual steps |
-| `nightly` | the last image promoted after nightly tests; the Git prerelease can be ahead if no matching canary image was available |
+| `nightly` | the last image that passed the nightly tests; the Git prerelease can be ahead if no matching canary image was available |
 | `canary` | the latest published `master` build, without a nightly test requirement |
-
-Prereleases (`100.3.0-rc.1`) get only their own tag.
 
 To update automatically, pin a floating tag (`:100`) and let a watcher pull it:
 
@@ -48,11 +51,12 @@ What each build shows in both places:
 
 - A `canary` image shows its full build version (for example `v102.11.0+5.<sha>`) beside a **Canary** tag.
 - A `nightly` image adds a `REGENT_CHANNEL=nightly` layer on top of the tested `canary` image, so it shows the same build version beside a **Nightly** tag (with its own manifest digest).
-- A stable release image, a source checkout, or a build without `APP_VERSION` shows the plain version (`v102.11.0`) untagged.
+- A release image shows its release version (`v102.11.0`) untagged, also when it was made from a nightly. The version comes from `REGENT_RELEASE_VERSION`, which the image sets: leave it out of your own environment. The app also uses it for the update check, backups and the version it sends to providers. A value that isn't a plain `x.y.z` is ignored.
+- A source checkout, or an image you build yourself, shows the `version` in `package.json` untagged if you set neither `APP_VERSION` nor `REGENT_RELEASE_VERSION`. A checkout of a release tag can show an older version than the tag, because `package.json` gets the version [after the release](../CLAUDE.md#after-the-release).
 
 ## Redeploy webhook
 
-If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow (**Same major** or **Any newer**), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one running. "Send test" calls it with `"event":"regent.test"`.
+If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow (**Same major** or **Any newer**), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one the [update check](#update-notice) compares with. "Send test" calls it with `"event":"regent.test"`.
 
 ### Example: Coolify
 

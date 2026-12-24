@@ -95,9 +95,20 @@ docker build \
 
 ### Publishing
 
-See [release steps and gates](CLAUDE.md#conventions--gotchas). The [publish workflow](.github/workflows/docker-publish.yml) builds each platform image on a native runner from the tagged commit and its Dockerfile, health-checks it, then publishes and checks the multi-platform manifest.
+A [release](CLAUDE.md#releasing) publishes a tested nightly's image with the release version added. It isn't rebuilt: its layers are the nightly's.
 
-To republish an existing tag, run the workflow by hand (`Build and Push Docker Image`) with `release_tag` (for example `v102.9.0`). With `promote_latest` on, the floating tags move too, under the same highest-release rule. Manual runs and prerelease tag pushes publish the image without creating or editing a GitHub Release.
+To rebuild the image of an existing release, run [`Republish a release image`](.github/workflows/docker-publish.yml) by hand:
+
+```bash
+gh workflow run docker-publish.yml --ref master -f release_tag=v102.11.0 -f promote_latest=false
+```
+
+It builds each platform image on a native runner from the tagged commit and its Dockerfile, health-checks it, then publishes and checks the multi-platform manifest.
+
+- **What it replaces:** the `X.Y.Z` image tag, even when that release came from a nightly. The rebuilt image has its own layers and digest.
+- **`promote_latest`:** when `true`, `latest`, `X` and `X.Y` can move to the rebuilt image too: `latest` if this is the highest stable release overall, `X` if it is the highest in that major, `X.Y` if it is the highest in that minor. When `false` (the default), they stay on the image they have, so they can differ from `X.Y.Z`.
+- **What it refuses:** a tag whose commit isn't on `master` or has no green nightly run.
+- **What it leaves alone:** the git tag and the GitHub release.
 
 To pull by digest, set `REGENT_DIGEST` to the verified digest including `sha256:`:
 
