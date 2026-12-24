@@ -2,7 +2,6 @@
 ARG NODE_IMAGE=node:24.22.1-alpine
 ARG ALPINE_MIRROR=dl-cdn.alpinelinux.org
 ARG NPM_REGISTRY=https://registry.npmjs.org/
-ARG APP_VERSION=unknown
 # Bun only installs dependencies; keep in sync with "packageManager" in package.json.
 ARG BUN_IMAGE=oven/bun:1.3.14-alpine
 ARG JDK_IMAGE=eclipse-temurin:21.0.13.1_2-jdk-alpine
@@ -53,15 +52,12 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY . ./
 COPY --from=kotlin /app/kotlin/providers/build ./kotlin/providers/build
-ARG APP_VERSION
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
 FROM ${NODE_IMAGE} AS runner
 ARG ALPINE_MIRROR
-ARG APP_VERSION
 ARG FORKED_FROM_VERSION=unknown
-ARG REGENT_RELEASE_VERSION=
 WORKDIR /app
 
 RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
@@ -69,7 +65,6 @@ RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
     fi
 
 LABEL org.opencontainers.image.title="regent" \
-      org.opencontainers.image.version="${APP_VERSION}" \
       dev.regent.forked-from="decolua/9router@${FORKED_FROM_VERSION}"
 
 ENV NODE_ENV=production
@@ -77,7 +72,6 @@ ENV PORT=20128
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DATA_DIR=/app/data
-ENV REGENT_RELEASE_VERSION=${REGENT_RELEASE_VERSION}
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/static ./.next/static

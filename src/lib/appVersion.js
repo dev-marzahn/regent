@@ -4,8 +4,8 @@ import { resolveBuildInfo } from "./buildVersion.js";
 const PLAIN_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function getReleaseVersion() {
-  const value = process.env.REGENT_RELEASE_VERSION ?? "";
-  return PLAIN_VERSION.test(value) ? value : null;
+  const { APP_CHANNEL, APP_VERSION = "" } = process.env;
+  return APP_CHANNEL === "release" && PLAIN_VERSION.test(APP_VERSION) ? APP_VERSION : null;
 }
 
 export function getAppVersion() {
@@ -13,9 +13,5 @@ export function getAppVersion() {
 }
 
 export function getBuildInfo() {
-  return resolveBuildInfo(
-    getReleaseVersion() ?? process.env.APP_VERSION,
-    pkg.version,
-    process.env.REGENT_CHANNEL,
-  );
+  return resolveBuildInfo(process.env.APP_VERSION, pkg.version, process.env.APP_CHANNEL);
 }

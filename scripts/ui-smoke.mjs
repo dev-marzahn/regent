@@ -27,9 +27,6 @@
 // `selector`, `viewports`, `mocks`. A PR that adds a dialog, drawer or menu adds
 // its state there.
 //
-// --changed <ref> checks only what the diff <ref>..HEAD can affect (see
-// scripts/ui-smoke/affected.mjs); CI does that on pull requests and a full run on
-// master. --concurrency runs that many pages in parallel (default 4, 1 with --dev).
 // It smokes a production build (`next build` into .next-smoke, then custom-server.js);
 // --dev (or SMOKE_MODE=dev) uses `next dev` instead (no build, but each route
 // compiles on first visit and live reloads open pages, so it visits one at a time).

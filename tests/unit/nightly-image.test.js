@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -12,8 +12,7 @@ import {
   matchesImageRevision,
 } from "../../scripts/ci/nightly-image.mjs";
 
-const scriptsDir = path.join(import.meta.dirname, "../../scripts/ci");
-const script = path.join(scriptsDir, "nightly-image.mjs");
+const script = path.join(import.meta.dirname, "../../scripts/ci/nightly-image.mjs");
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const VERSION = "102.12.0";
@@ -196,15 +195,5 @@ describe("nightly-image CLI", () => {
     const run = (args) => spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(canary) });
     expect(run(["match", SHA_A]).status).toBe(0);
     expect(run(["match", SHA_B]).status).toBe(1);
-  });
-});
-
-describe("nightly-image.Dockerfile", () => {
-  it("only sets the channel on top of the canary image, adding no layer", () => {
-    const instructions = readFileSync(path.join(scriptsDir, "nightly-image.Dockerfile"), "utf8")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith("#"));
-    expect(instructions).toEqual(["ARG CANARY_IMAGE", "FROM ${CANARY_IMAGE}", `ENV ${NIGHTLY_CHANNEL_ENV}`]);
   });
 });

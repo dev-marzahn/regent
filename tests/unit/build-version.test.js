@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
@@ -19,16 +18,20 @@ vi.mock("../../src/ui/frame/useUpdate", () => ({
 }));
 
 const h = React.createElement;
-const ENV_KEYS = ["APP_VERSION", "REGENT_CHANNEL", "REGENT_RELEASE_VERSION", "REGENT_UPDATE_CHECK"];
-const NOT_RELEASE_VERSIONS = [
-  undefined,
-  "",
-  "latest",
-  "102.12",
-  "v102.12.0",
-  "102.12.0-rc.1",
-  "102.12.0+5.abc1234",
-  "102.12.0\n",
+const ENV_KEYS = ["APP_VERSION", "APP_CHANNEL", "REGENT_UPDATE_CHECK"];
+const NOT_RELEASES = [
+  [undefined, "release"],
+  ["", "release"],
+  ["latest", "release"],
+  ["102.12", "release"],
+  ["v102.12.0", "release"],
+  ["102.12.0-rc.1", "release"],
+  ["102.12.0+5.abc1234", "release"],
+  ["102.12.0\n", "release"],
+  ["102.12.0", undefined],
+  ["102.12.0", "nightly"],
+  ["102.12.0+5.abc1234", "nightly"],
+  ["102.12.0+5.abc1234", "canary"],
 ];
 const ORIGINAL_ENV = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
@@ -44,10 +47,13 @@ function restoreServerEnv() {
   for (const key of ENV_KEYS) setEnv(key, ORIGINAL_ENV[key]);
 }
 
-async function resolveLayoutBuildInfo({ appVersion, channel, releaseVersion }) {
+function setBuild(appVersion, channel) {
   setEnv("APP_VERSION", appVersion);
-  setEnv("REGENT_CHANNEL", channel);
-  setEnv("REGENT_RELEASE_VERSION", releaseVersion);
+  setEnv("APP_CHANNEL", channel);
+}
+
+async function resolveLayoutBuildInfo({ appVersion, channel }) {
+  setBuild(appVersion, channel);
   vi.resetModules();
   const layout = await import("../../src/app/(dashboard)/layout.js");
   expect(layout.dynamic).toBe("force-dynamic");
@@ -121,8 +127,7 @@ describe("build version wiring", () => {
   });
 
   it("keeps the update check of a prerelease build on package.json", () => {
-    setEnv("APP_VERSION", "102.11.0+5.abc1234");
-    setEnv("REGENT_RELEASE_VERSION", undefined);
+    setBuild("102.11.0+5.abc1234", "canary");
 
     expect(getAppVersion()).toBe(pkg.version);
     const sameStable = [{ tag: `v${pkg.version}`, url: "https://example.invalid/same" }];
@@ -142,7 +147,7 @@ describe("build version wiring", () => {
 
   it("offers a released image only versions newer than its release version", async () => {
     setEnv("REGENT_UPDATE_CHECK", "true");
-    setEnv("REGENT_RELEASE_VERSION", "900.12.0");
+    setBuild("900.12.0", "release");
     const own = { tag: "v900.12.0", url: "https://example.invalid/own" };
     const newer = { tag: "v900.13.0", url: "https://example.invalid/newer" };
     let published = [own];
@@ -194,36 +199,25 @@ describe("build version wiring", () => {
 
   it("sends the release version of a released image to GitHub and providers", async () => {
     setEnv("REGENT_UPDATE_CHECK", "true");
-    setEnv("REGENT_RELEASE_VERSION", "102.12.0");
+    setBuild("102.12.0", "release");
     expect(await sentVersions()).toEqual(sentAs("102.12.0"));
   });
 
-  it.each(NOT_RELEASE_VERSIONS)(
-    "sends the package version for release version %j",
-    async (value) => {
+  it.each(NOT_RELEASES)(
+    "sends the package version for version %j on channel %j",
+    async (appVersion, channel) => {
       setEnv("REGENT_UPDATE_CHECK", "true");
-      setEnv("REGENT_RELEASE_VERSION", value);
+      setBuild(appVersion, channel);
       expect(await sentVersions()).toEqual(sentAs(pkg.version));
     },
   );
 
-  it("exposes APP_VERSION in next.config.mjs and passes it into the Docker builder stage", async () => {
-    process.env.APP_VERSION = "102.11.0+5.abc1234";
+  it("leaves the version and the channel to be read when the server runs", async () => {
+    setBuild("102.11.0+5.abc1234", "nightly");
     vi.resetModules();
     const { default: nextConfig } = await import("../../next.config.mjs");
-    expect(nextConfig.env.APP_VERSION).toBe("102.11.0+5.abc1234");
-
-    const dockerfile = readFileSync(new URL("../../Dockerfile", import.meta.url), "utf8");
-    const stages = dockerfile.split(/^FROM\s+/m).slice(1);
-    const builderStage = stages.find((stage) => /^[^\n]*\bAS\s+builder\b/i.test(stage));
-    expect(builderStage, "Dockerfile must define a builder stage").toBeDefined();
-    const argIndex = builderStage.search(/^ARG\s+APP_VERSION\b/m);
-    const buildIndex = builderStage.search(/^RUN\s+bun\s+run\s+build\b/m);
-    expect(argIndex, "builder stage must declare ARG APP_VERSION").toBeGreaterThan(-1);
-    expect(
-      buildIndex,
-      "builder stage must run bun run build after ARG APP_VERSION",
-    ).toBeGreaterThan(argIndex);
+    expect(nextConfig.env ?? {}).not.toHaveProperty("APP_VERSION");
+    expect(nextConfig.env ?? {}).not.toHaveProperty("APP_CHANNEL");
   });
 });
 
@@ -271,33 +265,15 @@ describe.each([
     return document.body.textContent ?? "";
   }
 
-  it("shows the release version untagged on a nightly released as stable", async () => {
-    const text = await renderBuild({
-      appVersion: "102.11.0+5.abc1234",
-      channel: "nightly",
-      releaseVersion: "102.12.0",
-    });
-    expect(text).toContain("v102.12.0");
-    expect(text).not.toContain("102.11.0");
+  it("shows a release's own version untagged", async () => {
+    const text = await renderBuild({ appVersion: "900.12.0", channel: "release" });
+    expect(text).toContain("v900.12.0");
     expect(text).not.toContain("Canary");
     expect(text).not.toContain("Nightly");
   });
 
-  it("keeps the nightly version and tag when the release version isn't one", async () => {
-    for (const releaseVersion of NOT_RELEASE_VERSIONS) {
-      const text = await renderBuild({
-        appVersion: "102.11.0+5.abc1234",
-        channel: "nightly",
-        releaseVersion,
-      });
-      expect(text).toContain("v102.11.0+5.abc1234");
-      expect(text).toContain("Nightly");
-      await dom.remount();
-    }
-  });
-
   it("shows the full canary version and the Canary tag on a canary build", async () => {
-    const text = await renderBuild({ appVersion: "102.11.0+5.abc1234" });
+    const text = await renderBuild({ appVersion: "102.11.0+5.abc1234", channel: "canary" });
     expect(text).toContain("v102.11.0+5.abc1234");
     expect(text).toContain("Canary");
     expect(text).not.toContain("Nightly");
