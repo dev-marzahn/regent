@@ -106,7 +106,7 @@ New code reads and writes the database through `@/lib/db/index.js` (`src/lib/loc
 
 ## Releasing
 
-A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit first.
+A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit first.
 
 1. **Pick the nightly.** This lists the commits of the green nightlies that still have an image to release, newest first:
    ```bash
@@ -117,9 +117,9 @@ A release is a nightly that people have already run, [promoted](https://github.c
          --jq ".artifacts[] | select(.expired | not) | \"$created $commit\""
      done
    ```
-   - It leaves out a nightly without the artifact `docker-images`, which names the image to release and [expires](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#promoting-an-image).
+   - It leaves out a nightly without the artifact `docker-images`, which names the image to release and [expires](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#promoting-an-image).
    - If the list is empty or no nightly in it has the changes you want, start one (`gh workflow run nightly.yml --ref master`) and wait until it is green.
-   - If `master` has changed or removed a workflow file since the nightly's commit, the run stops at the tag, after the approval, and you [create it yourself](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#when-github-refuses-the-tag).
+   - If `master` has changed or removed a workflow file since the nightly's commit, the run stops at the tag, after the approval, and you [create it yourself](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#when-github-refuses-the-tag).
 2. **Run the workflow** from the **Actions** tab (**Promote a nightly** → **Run workflow**, on `master`) or a checkout:
    ```bash
    gh workflow run release.yml --ref master -f version=<x.y.z> -f nightly=<commit>
@@ -141,13 +141,13 @@ A release is a nightly that people have already run, [promoted](https://github.c
 
 The job `Publish the release` runs in the GitHub environment `release` and waits until a required reviewer of that environment approves it. Until then there is no git tag, GitHub release or image tag. The release's image is already in the registry, only under its digest.
 
-Before you approve, read the release notes in the run's summary, under `Prepare the release`. Check that they list the changes you mean to release. Then choose **Review deployments** on the run's page, select `release`, and choose **Approve and deploy** or **Reject**. The conventions describe [the review](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#the-review-before-a-release) and what to do [after a rejected or expired one](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#when-a-release-is-rejected-or-expires).
+Before you approve, read the release notes in the run's summary, under `Prepare the release`. Check that they list the changes you mean to release. Then choose **Review deployments** on the run's page, select `release`, and choose **Approve and deploy** or **Reject**. The conventions describe [the review](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#the-review-before-a-release) and what to do [after a rejected or expired one](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#when-a-release-is-rejected-or-expires).
 
 ### When a release stops
 
 If you rerun a failed `Publish the release`, it waits for approval again, even if you approved it before.
 
-The conventions list each message and what to do about it: for the jobs `check`, `images` and `release` under [When a promotion is refused](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#when-a-promotion-is-refused), for `image-tags` under [When an image run fails](https://github.com/dev-marzahn/conventions/blob/108.0.0/docs/workflows.md#when-an-image-run-fails).
+The conventions list each message and what to do about it: for the jobs `check`, `images` and `release` under [When a promotion is refused](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#when-a-promotion-is-refused), for `image-tags` under [When an image run fails](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#when-an-image-run-fails).
 
 ### Correcting a released image
 
