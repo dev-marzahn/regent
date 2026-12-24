@@ -70,7 +70,7 @@ Run the local check before you hand over a change. It leaves the other fast test
 - **When a nightly suite fails:** its job summary [names the failed and skipped tests](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#failed-and-skipped-tests), for the UI smoke each new finding. A failed UI smoke also keeps the artifact `UI smoke`, with the screenshots and the details in `report.md`.
 - **Retry** (`.github/workflows/retry.yml`): reruns a canary or nightly that failed only because [GitHub had no runner](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#when-github-has-no-runner) for its jobs.
 - **Retrying a failed canary or nightly by hand:** the conventions say [what to rerun for each failure](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#when-an-image-run-fails). Rerun only the newest run of that workflow: rerunning an older one cancels a newer one that is waiting.
-- **Promote a nightly** (`.github/workflows/release.yml`): by hand, turns a green nightly into a release. See [Releasing](#releasing).
+- **Promote a nightly** (`.github/workflows/release.yml`): by hand, turns a green nightly into a release once a reviewer approves it. See [Releasing](#releasing).
 - **Tagging a heavy test:** untagged tests run in the PR fast tier (`!kind/*`). Tag every heavy test in its `describe(...)` or `it(...)` options with one `kind/*` tag and one `feature/*` tag — e.g. `describe("...", { tags: ["kind/e2e", "feature/rtk"] }, () => { ... })`. Never tag by release. `vite.config.ts` sets `strictTags: true`, so every tag must be registered in `test.tags`:
   - **Kinds:** `kind/docker` (Docker / Docker Compose), `kind/e2e` (live running server), `kind/live` (real external networks or upstream providers), `kind/slow` (>5s per file, spawning git/npm repeatedly, or a test over the [slow-test limit](tests/README.md#slow-tests)), `kind/ui` (heavy UI / browser-driven), `kind/screenshot` (screenshot capture / visual regression).
   - **Features:** `feature/docker`, `feature/providers`, `feature/proxy`, `feature/pxpipe`, `feature/rtk`, `feature/translator`, `feature/ui` (add new `feature/<area>` entries to `vite.config.ts` `test.tags` when needed).
@@ -105,7 +105,7 @@ New code reads and writes the database through `@/lib/db/index.js` (`src/lib/loc
 
 ## Releasing
 
-A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/107.2.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, and publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit first.
+A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit first.
 
 1. **Pick the nightly.** This lists the commits of the green nightlies that still have an image to release, newest first:
    ```bash
@@ -116,9 +116,9 @@ A release is a nightly that people have already run, [promoted](https://github.c
          --jq ".artifacts[] | select(.expired | not) | \"$created $commit\""
      done
    ```
-   - It leaves out a nightly without the artifact `docker-images`, which names the image to release and [expires](https://github.com/dev-marzahn/conventions/blob/107.2.0/docs/workflows.md#promoting-an-image).
+   - It leaves out a nightly without the artifact `docker-images`, which names the image to release and [expires](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#promoting-an-image).
    - If the list is empty or no nightly in it has the changes you want, start one (`gh workflow run nightly.yml --ref master`) and wait until it is green.
-   - If `master` has changed or removed a workflow file since the nightly's commit, the run stops at the tag and you [create it yourself](https://github.com/dev-marzahn/conventions/blob/107.2.0/docs/workflows.md#when-github-refuses-the-tag).
+   - If `master` has changed or removed a workflow file since the nightly's commit, the run stops at the tag, after the approval, and you [create it yourself](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#when-github-refuses-the-tag).
 2. **Run the workflow** from the **Actions** tab (**Promote a nightly** → **Run workflow**, on `master`) or a checkout:
    ```bash
    gh workflow run release.yml --ref master -f version=<x.y.z> -f nightly=<commit>
@@ -126,18 +126,27 @@ A release is a nightly that people have already run, [promoted](https://github.c
    - `version`: three numbers without a suffix, higher than the last stable release in the nightly's history.
    - `nightly`: the nightly's commit, at least its first 7 digits. Empty takes the current nightly, which can be newer than the one people ran.
 
-   Start one release at a time. While one runs, only one more can wait: a third cancels the waiting one.
-3. **Check the release.** When the run is green, `gh release view v<x.y.z>` shows the release, and this prints `<x.y.z>` and `release`:
+   Start one release at a time. While one runs or waits for approval, only one more can queue: a third cancels the queued one.
+3. **[Approve the release](#approving-a-release)** when the run waits at the job `Publish the release`.
+4. **Check the release.** When the run is green, `gh release view v<x.y.z>` shows the release, and this prints `<x.y.z>` and `release`:
    ```bash
    docker run --rm --pull always --entrypoint printenv ghcr.io/dev-marzahn/regent:<x.y.z> APP_VERSION APP_CHANNEL
    ```
    Repeat it with each of the tags `<x.y>`, `<x>` and `latest` that [should be on this release](docs/UPDATES.md#docker-image-tags).
-4. **Add the upgrade notes.** Append `## Upgrade notes` to the generated notes. List the manual steps operators must take, or write "none". Pass the **full body** to `gh release edit v<x.y.z> --notes-file <file>` for this and any later edits. [Upgrading](docs/UPDATES.md#upgrading) directs operators there.
-5. **Open the [PR after the release](#after-the-release).**
+5. **Add the upgrade notes.** Append `## Upgrade notes` to the generated notes. List the manual steps operators must take, or write "none". Pass the **full body** to `gh release edit v<x.y.z> --notes-file <file>` for this and any later edits. [Upgrading](docs/UPDATES.md#upgrading) directs operators there.
+6. **Open the [PR after the release](#after-the-release).**
+
+### Approving a release
+
+The job `Publish the release` runs in the GitHub environment `release` and waits until a required reviewer of that environment approves it. Until then there is no git tag, GitHub release or image tag. The release's image is already in the registry, only under its digest.
+
+Before you approve, read the release notes in the run's summary, under `Prepare the release`. Check that they list the changes you mean to release. Then choose **Review deployments** on the run's page, select `release`, and choose **Approve and deploy** or **Reject**. The conventions describe [the review](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#the-review-before-a-release) and what to do [after a rejected or expired one](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#when-a-release-is-rejected-or-expires).
 
 ### When a release stops
 
-The conventions list each message and what to do about it: for the jobs `check`, `images` and `release` under [When a promotion is refused](https://github.com/dev-marzahn/conventions/blob/107.2.0/docs/workflows.md#when-a-promotion-is-refused), for `image-tags` under [When an image run fails](https://github.com/dev-marzahn/conventions/blob/107.2.0/docs/workflows.md#when-an-image-run-fails).
+If you rerun a failed `Publish the release`, it waits for approval again, even if you approved it before.
+
+The conventions list each message and what to do about it: for the jobs `check`, `images` and `release` under [When a promotion is refused](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#when-a-promotion-is-refused), for `image-tags` under [When an image run fails](https://github.com/dev-marzahn/conventions/blob/107.3.0/docs/workflows.md#when-an-image-run-fails).
 
 ### Correcting a released image
 
