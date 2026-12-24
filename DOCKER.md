@@ -95,25 +95,13 @@ docker build \
 
 ### Publishing
 
-A [release](CLAUDE.md#releasing) publishes a tested nightly's image with the release version added. It isn't rebuilt: its layers are the nightly's.
+The [canary and nightly workflows](CLAUDE.md#ci-tiers-and-test-tagging) build and publish the image from this Dockerfile. A [release](CLAUDE.md#releasing) is a nightly's image with the release version set on it, and is [corrected by a new release](CLAUDE.md#correcting-a-released-image).
 
-To rebuild the image of an existing release, run [`Republish a release image`](.github/workflows/docker-publish.yml) by hand:
+### Pull by digest
 
-```bash
-gh workflow run docker-publish.yml --ref master -f release_tag=v102.11.0 -f promote_latest=false
-```
-
-It builds each platform image on a native runner from the tagged commit and its Dockerfile, health-checks it, then publishes and checks the multi-platform manifest.
-
-- **What it replaces:** the `X.Y.Z` image tag, even when that release came from a nightly. The rebuilt image has its own layers and digest.
-- **`promote_latest`:** when `true`, `latest`, `X` and `X.Y` can move to the rebuilt image too: `latest` if this is the highest stable release overall, `X` if it is the highest in that major, `X.Y` if it is the highest in that minor. When `false` (the default), they stay on the image they have, so they can differ from `X.Y.Z`.
-- **What it refuses:** a tag whose commit isn't on `master` or has no green nightly run.
-- **What it leaves alone:** the git tag and the GitHub release.
-
-To pull by digest, set `REGENT_DIGEST` to the verified digest including `sha256:`:
+A digest always names the same image. Look up the digest of a tag, then pull it:
 
 ```bash
-docker pull "ghcr.io/dev-marzahn/regent@${REGENT_DIGEST:?Set REGENT_DIGEST}"
+REGENT_DIGEST=$(docker buildx imagetools inspect ghcr.io/dev-marzahn/regent:102.12.0 --format '{{.Manifest.Digest}}')
+docker pull "ghcr.io/dev-marzahn/regent@$REGENT_DIGEST"
 ```
-
-GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission; no extra secrets are needed. Optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` override the package mirrors of the CI Docker build.

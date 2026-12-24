@@ -1,37 +1,48 @@
 name: Canary
-
+run-name: Canary of ${{ github.sha }}
 on:
   push:
     branches: [master]
-
-permissions:
-  contents: read
-
 concurrency:
-  group: canary-docker-${{ github.repository }}
-
+  group: canary
+  cancel-in-progress: false
+permissions: {}
 jobs:
   version:
+    permissions:
+      contents: read
     uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@107.2.0
-
-  image:
+  images:
     needs: version
-    uses: ./.github/workflows/docker-image.yml
     permissions:
       contents: read
       packages: write
+    uses: dev-marzahn/conventions/.github/workflows/docker-images.yml@107.2.0
     with:
-      commit: ${{ github.sha }}
-      tag: canary
       version: ${{ needs.version.outputs.version }}
-
+      channel: canary
+      images: |
+        [
+          {
+            "name": "regent",
+            "build-args": {"FORKED_FROM_VERSION": "0.6.3"},
+            "port": 20128,
+            "health-path": "/api/health"
+          }
+        ]
   publish:
-    needs: [version, image]
+    needs: [version, images]
     permissions:
       contents: write
     uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@107.2.0
     with:
       channel: canary
       built-version: ${{ needs.version.outputs.version }}
-      assets-artifact: canary-notes
-      extra-notes: canary.md
+  image-tags:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: dev-marzahn/conventions/.github/workflows/tag-docker-images.yml@107.2.0
+    with:
+      channel: canary

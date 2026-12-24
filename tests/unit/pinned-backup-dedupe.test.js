@@ -218,7 +218,8 @@ describe("release lines and metadata", () => {
   it("records a released image's version over the one that last ran the database", async () => {
     const older = await olderDb(5);
     older.run("UPDATE _meta SET value = '102.11.0' WHERE key = 'appVersion'");
-    vi.stubEnv("REGENT_RELEASE_VERSION", "102.12.0");
+    vi.stubEnv("APP_VERSION", "102.12.0");
+    vi.stubEnv("APP_CHANNEL", "release");
     try {
       const db = await boot();
       expect(db.get("SELECT value FROM _meta WHERE key = 'appVersion'").value).toBe("102.12.0");

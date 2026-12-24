@@ -28,12 +28,12 @@ Images are published to `ghcr.io/dev-marzahn/regent`. Versions use [epoch semver
 
 | Tag | Tracks |
 | --- | --- |
-| `100.2.3` | that release version; a republish can change its manifest. For immutable contents, [pin a digest](../DOCKER.md#publishing). |
+| `100.2.3` | that release. To pin the exact image, [use its digest](../DOCKER.md#pull-by-digest). |
 | `100.2` | the newest patch of 100.2 |
 | `100` | the newest release within major 100: new features, no breaking changes (recommended) |
 | `latest` | the newest stable release, including new majors that may need manual steps |
-| `nightly` | the last image that passed the nightly tests; the Git prerelease can be ahead if no matching canary image was available |
-| `canary` | the latest published `master` build, without a nightly test requirement |
+| `nightly` | the newest published build that passed the nightly tests |
+| `canary` | the newest published build of `master`, without the nightly tests |
 
 To update automatically, pin a floating tag (`:100`) and let a watcher pull it:
 
@@ -50,9 +50,11 @@ The running version and build tag appear in two places under **Elizabeth's Proxy
 What each build shows in both places:
 
 - A `canary` image shows its full build version (for example `v102.11.0+5.<sha>`) beside a **Canary** tag.
-- A `nightly` image adds a `REGENT_CHANNEL=nightly` layer on top of the tested `canary` image, so it shows the same build version beside a **Nightly** tag (with its own manifest digest).
-- A release image shows its release version (`v102.11.0`) untagged, also when it was made from a nightly. The version comes from `REGENT_RELEASE_VERSION`, which the image sets: leave it out of your own environment. The app also uses it for the update check, backups and the version it sends to providers. A value that isn't a plain `x.y.z` is ignored.
-- A source checkout, or an image you build yourself, shows the `version` in `package.json` untagged if you set neither `APP_VERSION` nor `REGENT_RELEASE_VERSION`. A checkout of a release tag can show an older version than the tag, because `package.json` gets the version [after the release](../CLAUDE.md#after-the-release).
+- A `nightly` image shows its full build version beside a **Nightly** tag.
+- A release image shows its release version (`v102.11.0`) untagged. The app also uses it for the update check, backups and the version it sends to providers.
+- A source checkout, or an image you build yourself, shows the `version` in `package.json` untagged. A checkout of a release tag can show an older version than the tag, because `package.json` gets the version [after the release](../CLAUDE.md#after-the-release).
+
+The published images set `APP_VERSION` and `APP_CHANNEL`, which the app reads when it starts. Leave both out of your own environment: a value you set replaces the image's.
 
 ## Redeploy webhook
 
