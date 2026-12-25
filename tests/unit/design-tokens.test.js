@@ -76,6 +76,54 @@ function createFakeFetch(fixturesByRef, { failSource = "" } = {}) {
   };
 }
 
+const httpStatus = (status) => () => new Response("", { status });
+
+function connectionReset() {
+  throw new TypeError("fetch failed", {
+    cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+  });
+}
+
+function droppedWhileReadingTheBody() {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3]));
+      controller.error(new TypeError("terminated", { cause: new Error("other side closed") }));
+    },
+  });
+  return new Response(body, { status: 200 });
+}
+
+function stalledUntilAborted({ signal } = {}) {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason));
+  });
+}
+
+function createUnreliableDownload(source, failures) {
+  const rootDir = createTempRoot();
+  seedLocalFiles(rootDir, "2e489ba", SAMPLE_CSS_V1);
+  const serveFixture = createFakeFetch(buildFixtures("2e489ba", SAMPLE_CSS_V1));
+  const remainingFailures = [...failures];
+  const requests = [];
+  const pauses = [];
+  return {
+    rootDir,
+    requests,
+    pauses,
+    tryLimitMs: 1,
+    fetchImpl: async (url, options) => {
+      if (!url.endsWith(`/${source}`)) return serveFixture(url);
+      requests.push(url);
+      const fail = remainingFailures.shift();
+      return fail ? fail(options) : serveFixture(url);
+    },
+    pauseImpl: async (ms) => {
+      pauses.push(ms);
+    },
+  };
+}
+
 function seedLocalFiles(rootDir, ref, css) {
   writeFileSync(join(rootDir, PIN_FILE), `${JSON.stringify({ repo: REPO, ref }, null, 2)}\n`);
   const tokensPath = join(rootDir, TOKENS_ASSET.local);
@@ -195,6 +243,77 @@ describe("design tokens sync and drift check", () => {
     expect(missing.ok).toBe(false);
     expect(missing.message).toContain(fontAsset.local);
     expect(missing.message).toContain("2e489ba");
+  });
+
+  it.each([
+    ["HTTP 503", httpStatus(503)],
+    ["HTTP 429", httpStatus(429)],
+    ["a reset connection", connectionReset],
+    ["a connection dropped while reading the body", droppedWhileReadingTheBody],
+    ["a server that never answers", stalledUntilAborted],
+  ])("passes when a download succeeds after %s", async (_failure, fail) => {
+    const download = createUnreliableDownload(FONT_ASSETS[1].source, [fail, fail]);
+
+    const result = await checkDesignAssets(download);
+
+    expect(result).toEqual({ ok: true, ref: "2e489ba" });
+    expect(download.requests).toHaveLength(3);
+    expect(download.pauses).toHaveLength(2);
+    expect(Math.min(...download.pauses)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["status", httpStatus(502), "HTTP 502"],
+    ["connection error", connectionReset, "ECONNRESET"],
+    ["error while reading the body", droppedWhileReadingTheBody, "other side closed"],
+    ["timeout", stalledUntilAborted, "aborted due to timeout"],
+  ])("fails naming the file, pin and last %s when every try fails", async (_kind, last, reason) => {
+    const { source } = FONT_ASSETS[1];
+    const download = createUnreliableDownload(source, [
+      httpStatus(503),
+      httpStatus(503),
+      httpStatus(503),
+      last,
+    ]);
+
+    const error = await checkDesignAssets(download).catch((failure) => failure);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain(`${source} at 2e489ba`);
+    expect(error.message).toContain(reason);
+    expect(error.message).not.toContain("503");
+  });
+
+  it.each([404, 403])("fails on HTTP %i without a second try", async (status) => {
+    const download = createUnreliableDownload(FONT_ASSETS[1].source, [httpStatus(status)]);
+
+    await expect(checkDesignAssets(download)).rejects.toThrow(`HTTP ${status}`);
+
+    expect(download.requests).toHaveLength(1);
+    expect(download.pauses).toEqual([]);
+  });
+
+  it("downloads a file that differs from the local one only once", async () => {
+    const { source, local } = FONT_ASSETS[1];
+    const download = createUnreliableDownload(source, []);
+    writeFileSync(join(download.rootDir, local), "tampered-font");
+
+    const result = await checkDesignAssets(download);
+
+    expect(result.ok).toBe(false);
+    expect(download.requests).toHaveLength(1);
+    expect(download.pauses).toEqual([]);
+  });
+
+  it("updates when a download succeeds after HTTP 503", async () => {
+    const download = createUnreliableDownload(FONT_ASSETS[1].source, [httpStatus(503)]);
+
+    await expect(updateDesignAssets("2e489ba", download)).resolves.toEqual({
+      repo: REPO,
+      ref: "2e489ba",
+    });
+
+    expect(download.pauses).toHaveLength(1);
   });
 
   it("updates tokens, fonts, licences, and pin together on success", async () => {
