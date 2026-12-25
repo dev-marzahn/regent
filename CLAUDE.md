@@ -101,12 +101,12 @@ New code reads and writes the database through `@/lib/db/index.js` (`src/lib/loc
 - Match the surrounding JavaScript module system (`cli/cli.js` and `custom-server.js` use CommonJS). Write **new UI code in TypeScript**: `src/ui/` holds the design system and app frame, and dashboard pages live under `src/app/`, built from the `src/ui/` components and tokens as `docs/DESIGN.md` says. This UI diverges from upstream on purpose. The backend, `open-sse/` and the remaining legacy pages are JS. `@/*` → `src/*` (`tsconfig.json`, `allowJs`). TypeScript is `typescript@7` (tsgo). Typecheck with `bun run typecheck`; `next build` also type-checks, including Next's route-export rules (route files may only export handlers/config).
 - `custom-server.js` wraps the Next server to derive the client IP from the TCP socket and ignore attacker-controlled `X-Forwarded-For` — trusting forwarding headers only from loopback or `TRUSTED_PROXIES`. Preserve this when touching request/IP/rate-limit code.
 - **Security first**: authentication, credential/token storage and leaks, header manipulation (`X-Forwarded-For`) and SSRF come before functional logic in every change ([REVIEW.md](REVIEW.md#1-security-always-first)), and every PR carries a security note.
-- Versioning: [epoch semver](https://antfu.me/posts/epoch-semver), `{epoch*100+major}.minor.patch`, starting at 100.0.0. Releases come only from `master` (no support branches or backports). A release's version is the one you [type when you promote the nightly](#releasing), not the one in `package.json`. Root and `cli/` share a version. A release with an upstream sync raises at least the minor version (the major if it breaks things). When syncing, update `forkedFrom` in `package.json` (9router version + commit) and set `FORKED_FROM_VERSION` in `canary.yml` and `nightly.yml` to the same 9router version: it becomes the image's label `dev.regent.forked-from`, and a fast test fails when the three differ. Fetch `decolua` with `--no-tags` so upstream `v0.5.x` tags don't mix with ours. Changes are logged in `CHANGELOG.md`. `renovate.json` configures Renovate to update only the conventions refs in the workflows, grouping them in one PR per conventions release. In that PR, set the conventions links under [Releasing](#releasing) to the same version and check that the steps there still match: they describe the version `release.yml` pins.
-- Commit style is Conventional Commits (`fix(translator): …`, `feat(...)`). Name upstream sync merges `chore(sync): 9router <version>`. Use `chore(release)` only for the [PR after a release](#after-the-release): git-cliff leaves that prefix out of the changelog and release notes. Changes to the release tooling are `ci(release)`.
+- Versioning: [epoch semver](https://antfu.me/posts/epoch-semver), `{epoch*100+major}.minor.patch`, starting at 100.0.0. Releases come only from `master` (no support branches or backports). You [type a release's version when you promote the nightly](#releasing), and the run publishes it as the git tag `v<x.y.z>`. The app and the CLI [take their version from the release tag](docs/UPDATES.md#checking-the-running-version): no file is bumped, and neither `package.json` nor `cli/package.json` has a `version`. What changed is on the [releases page](https://github.com/dev-marzahn/regent/releases). A release with an upstream sync raises at least the minor version (the major if it breaks things). When syncing, update `forkedFrom` in `package.json` (9router version + commit) and set `FORKED_FROM_VERSION` in `canary.yml` and `nightly.yml` to the same 9router version: it becomes the image's label `dev.regent.forked-from`, and a fast test fails when the three differ. If the sync brings back upstream's `CHANGELOG.md` or a top-level `version` in `package.json` or `cli/package.json`, drop them. Fetch `decolua` with `--no-tags` so upstream `v0.5.x` tags don't mix with ours. `renovate.json` configures Renovate to update only the conventions refs in the workflows, grouping them in one PR per conventions release. In that PR, set the conventions links under [Releasing](#releasing) to the same version and check that the steps there still match: they describe the version `release.yml` pins.
+- Commit style is Conventional Commits (`fix(translator): …`, `feat(...)`). Name upstream sync merges `chore(sync): 9router <version>`. Changes to the release tooling are `ci(release)`, not `chore(release)`, which git-cliff leaves out of the release notes.
 
 ## Releasing
 
-A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit first.
+A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/108.1.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit, before or after.
 
 1. **Pick the nightly.** This lists the commits of the green nightlies that still have an image to release, newest first:
    ```bash
@@ -134,8 +134,7 @@ A release is a nightly that people have already run, [promoted](https://github.c
    docker run --rm --pull always --entrypoint printenv ghcr.io/dev-marzahn/regent:<x.y.z> APP_VERSION APP_CHANNEL
    ```
    Repeat it with each of the tags `<x.y>`, `<x>` and `latest` that [should be on this release](docs/UPDATES.md#docker-image-tags).
-5. **Add the upgrade notes.** Append `## Upgrade notes` to the generated notes. List the manual steps operators must take, or write "none". Pass the **full body** to `gh release edit v<x.y.z> --notes-file <file>` for this and any later edits. [Upgrading](docs/UPDATES.md#upgrading) directs operators there.
-6. **Open the [PR after the release](#after-the-release).**
+5. **Add the upgrade notes.** Append `## Upgrade notes` to the generated notes. List the manual steps operators must take, or write "none". Pass the **full body** to `gh release edit v<x.y.z> --notes-file <file>` for this and any later edits. [Upgrading](docs/UPDATES.md#upgrading) directs operators there. That finishes the release.
 
 ### Approving a release
 
@@ -152,15 +151,3 @@ The conventions list each message and what to do about it: for the jobs `check`,
 ### Correcting a released image
 
 The workflows never rebuild or replace the image of a released version. Merge the fix to `master`, let a nightly pass on it and release that nightly under a higher version.
-
-### After the release
-
-`package.json`, `cli/package.json` and `CHANGELOG.md` catch up in an ordinary PR to `master`. Until it merges, canary and nightly images and source checkouts still [compare updates with the old version](docs/UPDATES.md#update-notice).
-
-1. On a branch from `master`, set `version` in `package.json` and `cli/package.json` to `<x.y.z>`.
-2. Fetch the tag and add the changelog entry, where `v<prev>` is the stable release before this one:
-   ```bash
-   git fetch origin tag v<x.y.z>
-   bunx git-cliff@2.14.2 v<prev>..v<x.y.z> --prepend CHANGELOG.md
-   ```
-3. Title the PR `chore(release): v<x.y.z>`.

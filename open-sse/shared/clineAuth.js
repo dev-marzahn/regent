@@ -1,4 +1,4 @@
-import { getAppVersion } from "../../src/lib/appVersion.js";
+import { getClientVersion } from "../../src/lib/appVersion.js";
 
 export function getClineAccessToken(token) {
   if (typeof token !== "string") return "";
@@ -21,16 +21,16 @@ export function getClineAuthorizationHeader(token) {
 
 export function buildClineHeaders(token, extraHeaders = {}) {
   const authorization = getClineAuthorizationHeader(token);
-  const appVersion = getAppVersion();
+  const clientVersion = getClientVersion();
   const headers = {
     "HTTP-Referer": "https://cline.bot",
     "X-Title": "Cline",
-    "User-Agent": `Regent/${appVersion}`,
+    "User-Agent": `Regent/${clientVersion}`,
     "X-PLATFORM": process.platform || "unknown",
     "X-PLATFORM-VERSION": process.version || "unknown",
     "X-CLIENT-TYPE": "regent",
-    "X-CLIENT-VERSION": appVersion,
-    "X-CORE-VERSION": appVersion,
+    "X-CLIENT-VERSION": clientVersion,
+    "X-CORE-VERSION": clientVersion,
     "X-IS-MULTIROOT": "false",
     ...extraHeaders,
   };

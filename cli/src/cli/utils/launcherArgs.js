@@ -1,7 +1,7 @@
-const { version } = require("../../../package.json");
 const { TOOL_IDS } = require("../commands/connectTools");
 const { APP_NAME } = require("./appDir");
 const { DISPLAY_NAME } = require("./brand");
+const { describeVersion, readBundledVersion } = require("./launcherVersion");
 
 const DEFAULT_PORT = 20128;
 const DEFAULT_HOST = "0.0.0.0";
@@ -64,7 +64,7 @@ function parseLauncherArgs(argv, { hasTerminal }) {
         return { output: HELP };
       case "-v":
       case "--version":
-        return { output: version };
+        return { output: describeVersion(readBundledVersion()).printed };
     }
   }
   if (relaunched && !hasTerminal) options.trayMode = true;
