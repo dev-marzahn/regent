@@ -80,16 +80,10 @@ export function Updates() {
                   <span>
                     Calls <code className="font-mono text-text">{hook.host}</code>
                   </span>
-                  <Button
-                    size="sm"
-                    icon="send"
-                    loading={busy === "test"}
-                    onClick={() => void test()}
-                  >
+                  <Button icon="send" loading={busy === "test"} onClick={() => void test()}>
                     Send test
                   </Button>
                   <Button
-                    size="sm"
                     variant="ghost"
                     icon="delete"
                     loading={busy === "remove"}
@@ -130,7 +124,6 @@ export function Updates() {
                 </Field>
                 <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                   <Button
-                    size="sm"
                     variant="primary"
                     icon="check"
                     disabled={!url.trim() && !(hook.set && token.trim())}

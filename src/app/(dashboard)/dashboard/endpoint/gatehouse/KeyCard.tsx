@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Button, CopyButton, IconButton, Panel, ResultNote, Select, Switch, Tag } from "@/ui";
+import {
+  AddButton,
+  Button,
+  CopyButton,
+  IconButton,
+  Panel,
+  ResultNote,
+  Select,
+  Switch,
+  Tag,
+} from "@/ui";
 import { cn } from "@/ui/cn";
 import { useEditorRequests } from "@/ui/EditorFooter";
 import { ModelSelectModal } from "@/shared/components";
@@ -73,7 +83,9 @@ export function KeyCard({
   };
 
   return (
-    <Panel className={cn("flex min-w-0 flex-col gap-3 p-4", !k.isActive && "opacity-70")}>
+    <Panel
+      className={cn("flex min-w-0 flex-col gap-3 p-4 max-lg:gap-4", !k.isActive && "opacity-70")}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-[13px] font-medium">{k.name}</div>
@@ -100,16 +112,17 @@ export function KeyCard({
         />
       </div>
 
-      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1">
+      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1 max-lg:gap-4">
         <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-muted">
           {show ? k.key : mask(k.key)}
         </code>
         <IconButton
           icon={show ? "visibility_off" : "visibility"}
           label={show ? "Hide key" : "Show key"}
+          size="xs"
           onClick={() => setShow(!show)}
         />
-        <CopyButton value={k.key} label="Copy key" />
+        <CopyButton value={k.key} label="Copy key" size="xs" />
       </div>
 
       <div className="space-y-2">
@@ -135,31 +148,24 @@ export function KeyCard({
           />
         </div>
         {access.restricted && (
-          <div className="flex flex-wrap items-center gap-1">
-            {access.allow.length === 0 && <Tag tone="danger">Nothing allowed yet</Tag>}
-            {access.allow.map((m) => (
-              <Tag key={m} tone="accent" className="gap-0.5 pe-1">
-                <span className="font-mono tabular-nums">{m}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${m}`}
-                  onClick={() => setAllow(access.allow.filter((x) => x !== m))}
-                  className="grid size-4 place-items-center rounded hover:bg-accent/15"
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 12 }}>
-                    close
-                  </span>
-                </button>
-              </Tag>
-            ))}
-            <button
-              type="button"
-              onClick={() => void openPicker()}
-              className="rounded-md border border-dashed border-border-strong px-1.5 py-0.5 text-[11px] text-text-muted hover:border-accent hover:text-accent-text"
-            >
-              Add…
-            </button>
-          </div>
+          <>
+            <div className="flex flex-wrap items-center gap-x-(--space-8)">
+              {access.allow.length === 0 && <Tag tone="danger">Nothing allowed yet</Tag>}
+              {access.allow.map((m) => (
+                <Tag
+                  key={m}
+                  tone="accent"
+                  mono
+                  name={m}
+                  remove={{
+                    label: `Remove ${m}`,
+                    onClick: () => setAllow(access.allow.filter((x) => x !== m)),
+                  }}
+                />
+              ))}
+            </div>
+            <AddButton onClick={() => void openPicker()}>Add model or combo</AddButton>
+          </>
         )}
       </div>
 
@@ -168,7 +174,6 @@ export function KeyCard({
           <span className="text-text-muted">Price plan</span>
           <Button
             variant="ghost"
-            size="sm"
             disabled={!plan || !!assigning}
             onClick={() => setEditPlan("current")}
           >
@@ -198,20 +203,16 @@ export function KeyCard({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-[12px]">
           <span className="text-text-muted">{budget ? "Budget" : "No budget"}</span>
-          <button
-            type="button"
-            onClick={() => setEditBudget(true)}
-            className="rounded-md px-2 py-1 text-[12px] text-text-muted hover:bg-surface-2 hover:text-text max-md:min-h-10 max-md:px-3"
-          >
+          <Button variant="ghost" onClick={() => setEditBudget(true)}>
             {budget ? "Edit" : "Set budget"}
-          </button>
+          </Button>
         </div>
         {budget && <BudgetMeter entry={budget} />}
       </div>
 
       <div className="mt-auto flex justify-end border-t border-border pt-2">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() =>
             confirm({
               title: `Delete ${k.name}?`,
@@ -221,10 +222,9 @@ export function KeyCard({
               run: onDelete,
             })
           }
-          className="rounded-md px-2 py-1 text-[12px] text-text-muted hover:bg-danger-soft hover:text-danger-text max-md:min-h-10 max-md:px-3"
         >
           Delete
-        </button>
+        </Button>
       </div>
 
       {editBudget && (

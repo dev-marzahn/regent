@@ -37,10 +37,10 @@ describe(
         h(
           "div",
           { style: { display: "flex", gap: "16px", padding: "32px", alignItems: "center" } },
-          h(Button, { id: "xs", variant: "primary", size: "sm" }, "XS"),
-          h(Button, { id: "s-sq", variant: "tonal", size: "md", shape: "square" }, "S"),
-          h(Button, { id: "m", variant: "dangerTonal", size: "lg" }, "M"),
-          h(Button, { id: "m-sq", variant: "secondary", size: "lg", shape: "square" }, "MSq"),
+          h(Button, { id: "xs", variant: "primary", size: "xs" }, "XS"),
+          h(Button, { id: "s-sq", variant: "tonal", size: "s", shape: "square" }, "S"),
+          h(Button, { id: "m", variant: "dangerTonal", size: "m" }, "M"),
+          h(Button, { id: "m-sq", variant: "secondary", size: "m", shape: "square" }, "MSq"),
         ),
       );
 
@@ -92,45 +92,45 @@ describe(
           "div",
           { style: { display: "flex", gap: "24px", padding: "32px", alignItems: "center" } },
           h(IconButton, {
-            id: "sm-narrow",
+            id: "xs-narrow",
             icon: "close",
             label: "Close",
-            size: "sm",
+            size: "xs",
             width: "narrow",
           }),
           h(IconButton, {
-            id: "sm-uniform",
+            id: "xs-uniform",
             icon: "edit",
             label: "Edit",
-            size: "sm",
+            size: "xs",
             width: "uniform",
           }),
           h(IconButton, {
-            id: "sm-wide",
+            id: "xs-wide",
             icon: "tune",
             label: "Filter",
-            size: "sm",
+            size: "xs",
             width: "wide",
           }),
           h(IconButton, {
-            id: "md-narrow",
+            id: "s-narrow",
             icon: "close",
             label: "Close",
-            size: "md",
+            size: "s",
             width: "narrow",
           }),
           h(IconButton, {
-            id: "md-wide",
+            id: "s-wide",
             icon: "tune",
             label: "Filter",
-            size: "md",
+            size: "s",
             width: "wide",
           }),
           h(IconButton, {
-            id: "lg-narrow",
+            id: "m-narrow",
             icon: "close",
             label: "Close",
-            size: "lg",
+            size: "m",
             width: "narrow",
           }),
           h(IconButton, {
@@ -174,12 +174,12 @@ describe(
           }, id);
 
         const expectedWidths = {
-          "sm-narrow": 28,
-          "sm-uniform": 32,
-          "sm-wide": 40,
-          "md-narrow": 32,
-          "md-wide": 52,
-          "lg-narrow": 48,
+          "xs-narrow": 28,
+          "xs-uniform": 32,
+          "xs-wide": 40,
+          "s-narrow": 32,
+          "s-wide": 52,
+          "m-narrow": 48,
         };
         for (const [id, expectedW] of Object.entries(expectedWidths)) {
           const m = await measure(id);
@@ -189,7 +189,7 @@ describe(
         }
 
         const iconSizes = await page.evaluate(() =>
-          ["sm-uniform", "md-narrow", "lg-narrow"].map((id) => {
+          ["xs-uniform", "s-narrow", "m-narrow"].map((id) => {
             const btn = document.getElementById(id);
             const glyph = btn.querySelector(".material-symbols-outlined");
             return {
@@ -208,14 +208,14 @@ describe(
         const on = await measure("primary-on");
         expect(off.glyphs).toEqual(["star"]);
         expect(on.glyphs).toEqual(["star"]);
-        expect(off.radius).toBe("16px");
+        expect(off.radius).toBe("20px");
         expect(on.radius).toBe("12px");
         await page.context().close();
       }
     });
 
     it("keeps Button Loading width and arc placement across every size, mode and density", async () => {
-      const sizes = ["sm", "md", "lg"];
+      const sizes = ["xs", "s", "m"];
       const markup = renderToStaticMarkup(
         h(
           "div",

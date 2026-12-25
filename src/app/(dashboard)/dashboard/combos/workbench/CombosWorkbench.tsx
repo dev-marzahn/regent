@@ -117,7 +117,7 @@ export function CombosWorkbench() {
                   shortcut="/"
                 />
               </div>
-              <Button size="sm" icon="add" onClick={() => setNaming({ mode: "new" })}>
+              <Button icon="add" onClick={() => setNaming({ mode: "new" })}>
                 New
               </Button>
             </div>
@@ -177,7 +177,7 @@ export function CombosWorkbench() {
               (needle ? (
                 <div className="grid justify-items-center pb-6 [overflow-wrap:anywhere]">
                   <NoMatches query={q.trim()} />
-                  <Button size="sm" variant="ghost" onClick={() => setQ("")}>
+                  <Button variant="ghost" onClick={() => setQ("")}>
                     Clear search
                   </Button>
                 </div>

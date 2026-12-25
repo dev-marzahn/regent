@@ -1,6 +1,7 @@
 export function runPageChecks({ selector = null, minTap = 0 } = {}) {
   const INTERACTIVE =
     'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=radio], [tabindex]:not([tabindex="-1"])';
+  const WITH_HIT_AREA = ":is(a, button):has(> [data-hit-area])";
   const CLIPS = /(auto|scroll|hidden|clip)/;
   const SCROLLS = /(auto|scroll)/;
   const out = [];
@@ -80,14 +81,15 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
   const hitArea = (el) => {
     const b = el.getBoundingClientRect();
     const elStyle = getComputedStyle(el);
-    let best = { width: b.width, height: b.height };
+    let best = b;
     const consider = (box) => {
       if (box.right <= box.left || box.bottom <= box.top) return;
       if (!coversControl(box, b, elStyle)) return;
-      const candidate = {
-        width: Math.max(b.width, box.right - box.left),
-        height: Math.max(b.height, box.bottom - box.top),
-      };
+      const left = Math.min(b.left, box.left);
+      const top = Math.min(b.top, box.top);
+      const right = Math.max(b.right, box.right);
+      const bottom = Math.max(b.bottom, box.bottom);
+      const candidate = { left, top, right, bottom, width: right - left, height: bottom - top };
       const bestMin = Math.min(best.width, best.height);
       const candMin = Math.min(candidate.width, candidate.height);
       if (
@@ -140,6 +142,21 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
     }
 
     return best;
+  };
+
+  const clipToAncestors = (area, el) => {
+    let box = area;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      box = clampBox(box, p);
+    }
+    return box;
+  };
+
+  const layerOf = (el) => {
+    for (let p = el; p; p = p.parentElement) {
+      if (/(fixed|sticky)/.test(getComputedStyle(p).position)) return p;
+    }
+    return null;
   };
 
   const doc = document.documentElement;
@@ -247,6 +264,23 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
             check: "tap",
             detail: describe(el),
             extra: `${Math.round(r.width)}x${Math.round(r.height)}`,
+          });
+        }
+      }
+
+      const controls = [...tapRoot.querySelectorAll(WITH_HIT_AREA)]
+        .filter((el) => visible(el) && !el.closest("nextjs-portal"))
+        .map((el) => ({ el, layer: layerOf(el), area: clipToAncestors(hitArea(el), el) }));
+      for (const [i, a] of controls.entries()) {
+        for (const b of controls.slice(i + 1)) {
+          if (a.layer !== b.layer) continue;
+          const width = Math.min(a.area.right, b.area.right) - Math.max(a.area.left, b.area.left);
+          const height = Math.min(a.area.bottom, b.area.bottom) - Math.max(a.area.top, b.area.top);
+          if (width <= 1 || height <= 1) continue;
+          out.push({
+            check: "tap-overlap",
+            detail: `${describe(a.el)} and ${describe(b.el)}`,
+            extra: `share ${Math.round(width)}x${Math.round(height)}`,
           });
         }
       }

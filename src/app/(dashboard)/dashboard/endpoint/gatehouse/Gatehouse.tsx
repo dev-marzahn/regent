@@ -198,7 +198,7 @@ export function Gatehouse() {
             title="Keys"
             count={ep.keys?.length}
             action={
-              <Button variant="primary" size="sm" icon="add" onClick={() => setCreating(true)}>
+              <Button variant="primary" icon="add" onClick={() => setCreating(true)}>
                 New key
               </Button>
             }
@@ -332,7 +332,7 @@ function UrlLine({ url }: { url: string }) {
       ) : (
         <Skeleton className="h-4 flex-1" />
       )}
-      <CopyButton value={url} label="Copy URL" />
+      <CopyButton value={url} label="Copy URL" size="xs" />
     </div>
   );
 }
@@ -365,7 +365,7 @@ function TunnelWay({
         t.phase === "checking" ? (
           <Skeleton className="h-5 w-9 rounded-full" />
         ) : busy ? (
-          <Button size="sm" variant="ghost" onClick={onStop}>
+          <Button variant="ghost" onClick={onStop}>
             Stop
           </Button>
         ) : (
@@ -394,7 +394,6 @@ function TunnelWay({
           <StatusLabel status="pending" label={t.progress || "Starting…"} />
           {t.auth && (
             <Button
-              size="sm"
               variant="primary"
               icon="open_in_new"
               onClick={() =>

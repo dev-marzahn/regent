@@ -309,7 +309,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
                 hint="Leave blank to keep the current API key."
                 className="flex-1"
               />
-              <div className="pt-6">
+              <div className="pt-5.5 md:pt-5">
                 <Button onClick={handleValidate} disabled={!formData.apiKey || validating || saving} variant="secondary">
                   {validating ? "Checking..." : "Check"}
                 </Button>

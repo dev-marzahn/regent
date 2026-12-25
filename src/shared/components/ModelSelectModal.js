@@ -5,7 +5,10 @@ import { applyQoderModelNames } from "@/shared/utils/providerCustomModels";
 
 import { useState, useMemo, useEffect } from "react";
 import PropTypes from "prop-types";
+import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
+import { SearchInput } from "@/ui/Field";
+import { Tag } from "@/ui/Tag";
 import ProviderIcon from "./ProviderIcon";
 import CapacityBadges from "./CapacityBadges";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
@@ -672,75 +675,33 @@ export default function ModelSelectModal({
 
       {/* Search & batch actions */}
       <div className="mb-3 space-y-2">
-        <div className="relative">
-          <span className="material-symbols-outlined absolute start-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[16px]">
-            search
-          </span>
-          <input
-            type="text"
-            placeholder={
-              allowProviderWildcard
-                ? "Search models (e.g. claude -haiku, oc/*, /regex/)..."
-                : "Search models (e.g. claude -haiku, !embed, /regex/)..."
-            }
-            aria-label="Search models"
-            data-autofocus
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full ps-8 pe-20 py-1.5 bg-surface border border-border rounded text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
-          />
-          <div className="absolute end-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            {parsedQuery.isRegex && (
-              <span className="text-[10px] px-1 py-0.2 rounded bg-primary/10 text-primary font-mono font-medium">
-                regex
-              </span>
-            )}
-            {parsedQuery.negativeTerms.length > 0 && !parsedQuery.isRegex && (
-              <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-500 font-mono font-medium">
-                !exclude
-              </span>
-            )}
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="text-text-muted hover:text-text-main cursor-pointer p-0.5 rounded"
-                title="Clear search"
-              >
-                <span className="material-symbols-outlined text-[14px] leading-none">close</span>
-              </button>
-            )}
-          </div>
-        </div>
+        <SearchInput
+          placeholder="Search models"
+          data-autofocus
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+        {parsedQuery.isRegex && <Tag tone="accent" mono>regex</Tag>}
+        {parsedQuery.negativeTerms.length > 0 && !parsedQuery.isRegex && <Tag tone="warning" mono>!exclude</Tag>}
 
         {!closeOnSelect && visibleModels.length > 0 && (
-          <div className="flex items-center justify-between px-1 text-[11px] text-text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-text-muted">
             <span className="flex items-center gap-1.5">
               <span>{visibleModels.length} models</span>
               {addedModelValues.length > 0 && (
                 <span className="text-primary font-medium">({addedModelValues.length} selected)</span>
               )}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="ms-auto flex flex-wrap justify-end gap-2">
               {visibleUnadded.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSelectAllVisible}
-                  className="px-2 py-0.5 rounded text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"
-                  title="Select all filtered models"
-                >
+                <Button variant="ghost" onClick={handleSelectAllVisible} title="Select all filtered models">
                   Select All ({visibleUnadded.length})
-                </button>
+                </Button>
               )}
               {visibleAdded.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleDeselectAllVisible}
-                  className="px-2 py-0.5 rounded text-[11px] font-medium bg-border/40 text-text-muted hover:text-text-main hover:bg-border/60 transition-colors cursor-pointer"
-                  title="Deselect all filtered models"
-                >
+                <Button variant="ghost" onClick={handleDeselectAllVisible} title="Deselect all filtered models">
                   Deselect All ({visibleAdded.length})
-                </button>
+                </Button>
               )}
             </div>
           </div>

@@ -29,8 +29,8 @@ const HARNESS = `
         <Segmented label="Period" value={period} onChange={setPeriod} options={options} />
         {search}
         <AddButton>Add</AddButton>
-        <AddButton size="M">Add</AddButton>
-        <AddButton size="M">Add another provider account to this pool</AddButton>
+        <AddButton size="m">Add</AddButton>
+        <AddButton size="m">Add another provider account to this pool</AddButton>
         <Field label="Resets">
           <Segmented
             label="Resets"

@@ -47,7 +47,6 @@ export function Cooldowns({
               </div>
             </div>
             <Button
-              size="sm"
               variant="ghost"
               loading={clearing === c.model}
               onClick={async () => {

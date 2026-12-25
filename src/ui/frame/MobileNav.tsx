@@ -85,7 +85,7 @@ function Drawer({ onClose, menuRef, flags }: DrawerProps) {
           <h2 id={titleId} className="text-title-large min-w-0 flex-1 truncate">
             Elizabeth&rsquo;s Proxy
           </h2>
-          <IconButton icon="close" label="Close" size="md" onClick={onClose} />
+          <IconButton icon="close" label="Close" onClick={onClose} />
         </div>
         <nav aria-label="Main" className="flex-1">
           {NAV.map((g) => (

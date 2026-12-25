@@ -70,7 +70,7 @@ function RevealKeyDialog({ newKey, onDone }: { newKey: string; onDone: () => voi
       <div className="space-y-3">
         <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
           <span className="min-w-0 flex-1 font-mono break-all">{newKey}</span>
-          <CopyButton value={newKey} label="Copy new key" />
+          <CopyButton value={newKey} label="Copy new key" size="xs" />
         </div>
         <Note tone="warning">
           Your old key has stopped working. Replace it in every tool that uses it.

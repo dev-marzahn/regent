@@ -74,11 +74,11 @@ export function PastePanel({ toolId }: { toolId: string }) {
       <Panel className="space-y-3 p-4">
         <div className="flex items-center justify-between">
           <div className="text-[13px] font-medium">Paste these into {tool?.name}</div>
-          <Button size="sm" variant="ghost" icon={reveal ? "visibility_off" : "visibility"} onClick={() => setReveal(!reveal)}>
+          <Button variant="ghost" icon={reveal ? "visibility_off" : "visibility"} onClick={() => setReveal(!reveal)}>
             {reveal ? "Hide key" : "Show key"}
           </Button>
         </div>
-        <dl className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[12px]">
+        <dl className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[12px] max-lg:gap-y-4">
           {(
             [
               ["Base URL", base, base],
@@ -89,7 +89,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
             <div key={k} className="contents">
               <dt className="text-text-muted">{k}</dt>
               <dd className="wrap-anywhere font-mono">{shown}</dd>
-              <dd>{real ? <CopyButton value={real} /> : null}</dd>
+              <dd>{real ? <CopyButton value={real} size="xs" /> : null}</dd>
             </div>
           ))}
         </dl>
@@ -109,7 +109,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
                     {s.value && (
                       <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
                         <span className="min-w-0 flex-1 wrap-anywhere font-mono">{fill(s.value)}</span>
-                        {s.copyable && <CopyButton value={fill(s.value, true)} />}
+                        {s.copyable && <CopyButton value={fill(s.value, true)} size="xs" />}
                       </div>
                     )}
                   </div>

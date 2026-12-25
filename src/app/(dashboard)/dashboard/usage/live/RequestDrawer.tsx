@@ -96,7 +96,7 @@ export function RequestDrawer({
               icon="keyboard_arrow_down"
               label="Next"
               onClick={() => onStep(1)}
-              className="max-lg:ms-4"
+              className="max-lg:ms-2"
             />
           </div>
         </div>

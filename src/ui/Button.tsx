@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import {
   useId,
   useImperativeHandle,
   useRef,
+  type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -15,7 +17,7 @@ import { Icon } from "./Icon";
 
 const BASE =
   "ui-button text-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent";
-const HIT =
+export const HIT_AREA =
   "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
 const CENTER_IDLE =
   "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
@@ -23,24 +25,24 @@ const SHIFT_IDLE =
   "ltr:translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)] rtl:-translate-x-[calc((var(--icon-inline)+var(--ui-btn-gap))/2)]";
 
 export const BUTTON_SIZES = {
-  sm: {
-    cls: "ui-button-sm px-3",
+  xs: {
+    cls: "ui-button-xs px-3",
     chip: "size-6",
     pad: "pe-1",
     phonePad: "max-sm:ps-1",
     icon: 20,
     iconOnly: 20,
   },
-  md: {
-    cls: "ui-button-md px-4",
+  s: {
+    cls: "ui-button-s px-4",
     chip: "size-7",
     pad: "pe-1.5",
     phonePad: "max-sm:ps-1.5",
     icon: 20,
     iconOnly: 24,
   },
-  lg: {
-    cls: "ui-button-lg px-6 text-title-medium",
+  m: {
+    cls: "ui-button-m px-6 text-title-medium",
     chip: "size-10",
     pad: "pe-2",
     phonePad: "max-sm:ps-2",
@@ -49,9 +51,9 @@ export const BUTTON_SIZES = {
   },
 } as const;
 export const ICON_WIDTHS = {
-  sm: { uniform: "w-8", narrow: "w-7", wide: "w-10" },
-  md: { uniform: "w-10", narrow: "w-8", wide: "w-13" },
-  lg: { uniform: "w-14", narrow: "w-12", wide: "w-18" },
+  xs: { uniform: "w-8", narrow: "w-7", wide: "w-10" },
+  s: { uniform: "w-10", narrow: "w-8", wide: "w-13" },
+  m: { uniform: "w-14", narrow: "w-12", wide: "w-18" },
 } as const;
 const VARIANTS = {
   primary: "bg-accent text-accent-fg ui-disabled-contained",
@@ -93,17 +95,33 @@ function resolveToggle(
   };
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ref?: Ref<HTMLButtonElement>;
+interface ButtonLook {
   variant?: ButtonVariant;
   size?: ButtonSize;
   shape?: "round" | "square";
   icon?: string;
   trailingIcon?: string;
   phoneIcon?: true | string;
-  loading?: boolean;
   iconOnly?: boolean;
   children?: ReactNode;
+}
+
+export interface ButtonProps extends ButtonLook, ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
+  loading?: boolean;
+  href?: undefined;
+}
+
+type LinkAttributes = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  ref?: Ref<HTMLAnchorElement>;
+  href: string;
+};
+export type ButtonLinkProps = ButtonLook &
+  LinkAttributes & { loading?: undefined; disabled?: undefined };
+
+function PageOrFileLink({ children, ...props }: LinkAttributes) {
+  const staysInApp = props.target === undefined && props.download === undefined;
+  return staysInApp ? <Link {...props}>{children}</Link> : <a {...props}>{children}</a>;
 }
 
 export function ProgressArc({ spinning }: { spinning: boolean }) {
@@ -207,7 +225,7 @@ function resolveSlot({
 function ButtonBase({
   iconPosition,
   variant = "secondary",
-  size = "sm",
+  size = "s",
   iconSize = BUTTON_SIZES[size].icon,
   shape = "round",
   icon,
@@ -218,9 +236,8 @@ function ButtonBase({
   disabled,
   className,
   children,
-  type = "button",
   ...rest
-}: ButtonProps & { iconPosition: "start" | "end"; iconSize?: number }) {
+}: (ButtonProps | ButtonLinkProps) & { iconPosition: "start" | "end"; iconSize?: number }) {
   const labelId = useId();
   const spec = BUTTON_SIZES[size];
   const hasLabel = !iconOnly && !!children;
@@ -256,23 +273,38 @@ function ButtonBase({
       {slot.content}
     </BusySlot>
   );
+  const lookAndName = {
+    className: cn(sCls, className),
+    "aria-labelledby": phoneName && labelId,
+  };
+  const content = (
+    <>
+      <span aria-hidden data-hit-area className={HIT_AREA} />
+      {iconPosition === "start" && iconSlot}
+      {label}
+      {iconPosition === "end" && iconSlot}
+    </>
+  );
+  if (rest.href !== undefined) {
+    return (
+      <PageOrFileLink {...lookAndName} {...rest}>
+        {content}
+      </PageOrFileLink>
+    );
+  }
   return (
     <button
-      type={type}
       disabled={disabled}
-      className={cn(sCls, className)}
-      aria-labelledby={phoneName && labelId}
+      {...lookAndName}
       {...rest}
+      type={rest.type ?? "button"}
       aria-busy={busy || undefined}
       aria-disabled={busy && !disabled ? true : rest["aria-disabled"]}
       onClick={guardActivation(rest.onClick)}
       onPointerDown={guardActivation(rest.onPointerDown)}
       onKeyDown={guardKeyActivation(rest.onKeyDown)}
     >
-      <span aria-hidden className={HIT} />
-      {iconPosition === "start" && iconSlot}
-      {label}
-      {iconPosition === "end" && iconSlot}
+      {content}
       <span className="sr-only" aria-live="polite">
         {busy ? "Working" : ""}
       </span>
@@ -280,7 +312,7 @@ function ButtonBase({
   );
 }
 
-export function Button(props: ButtonProps) {
+export function Button(props: ButtonProps | ButtonLinkProps) {
   return <ButtonBase {...props} iconPosition="end" />;
 }
 
@@ -297,7 +329,7 @@ export type IconButtonProps =
   | (IconBase & { variant: Exclude<ButtonVariant, ToggleVariant>; pressed?: never });
 
 export function IconButton(props: IconButtonProps) {
-  const { icon, label, variant = "ghost", size = "sm", shape = "round", ...p } = props;
+  const { icon, label, variant = "ghost", size = "s", shape = "round", ...p } = props;
   const { width = "uniform", pressed, className, ref, ...rest } = p;
   const toggle = resolveToggle(variant, pressed, shape, rest["aria-pressed"]);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -326,17 +358,15 @@ export function IconButton(props: IconButtonProps) {
   );
 }
 
-const ADD_SIZES = { S: "md", M: "lg" } as const;
 type ActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> &
   Pick<ButtonProps, "ref" | "loading">;
 
-export type AddButtonProps = ActionProps & { size?: keyof typeof ADD_SIZES };
+export type AddButtonProps = ActionProps & Pick<ButtonProps, "size">;
 
-export function AddButton({ size = "S", className, children, ...rest }: AddButtonProps) {
+export function AddButton({ className, children, ...rest }: AddButtonProps) {
   return (
     <ButtonBase
       {...rest}
-      size={ADD_SIZES[size]}
       icon="add"
       iconPosition="start"
       className={cn(
@@ -356,12 +386,11 @@ export type BackButtonProps = Omit<ActionProps, "children"> & {
 
 export function BackButton({ destination, iconOnly, ...rest }: BackButtonProps) {
   const label = `Back to ${destination}`;
-  if (iconOnly) return <IconButton {...rest} size="md" icon="arrow_back" label={label} />;
+  if (iconOnly) return <IconButton {...rest} icon="arrow_back" label={label} />;
   return (
     <ButtonBase
       {...rest}
       variant="ghost"
-      size="md"
       icon="arrow_back"
       iconSize={16}
       iconPosition="start"

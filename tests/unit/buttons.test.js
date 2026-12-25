@@ -4,6 +4,10 @@ import { mountHappyDom } from "./helpers/happyDom.js";
 
 const h = React.createElement;
 
+vi.mock("next/link", () => ({
+  default: (props) => React.createElement("a", { "data-app-router": "", ...props }),
+}));
+
 let dom;
 let container;
 let reducedMotion = false;
@@ -32,7 +36,7 @@ function installDom() {
 
 const render = (el) => act(async () => dom.root.render(el));
 
-const { Button, IconButton } = await import("@/ui/Button");
+const { AddButton, Button, IconButton } = await import("@/ui/Button");
 const { CodeBlock } = await import("@/ui/CodeBlock");
 const { CopyButton } = await import("@/ui/CopyButton");
 const { FileButton } = await import("@/ui/FileButton");
@@ -96,7 +100,7 @@ describe("Button structure, primary chip and FileButton", () => {
         "div",
         null,
         h(Button, { variant: "primary", icon: "add", "aria-label": "Add" }),
-        h(FileButton, { variant: "tonal", size: "md", onSelect }, "Import"),
+        h(FileButton, { variant: "tonal", size: "s", onSelect }, "Import"),
       ),
     );
     const [iconOnlyBtn, fileBtn] = container.querySelectorAll("button");
@@ -106,6 +110,37 @@ describe("Button structure, primary chip and FileButton", () => {
     expect(iconOnlyBtn.querySelector(".bg-accent-chip")).toBeNull();
     expect(fileBtn.textContent).toContain("Import");
   });
+});
+
+describe("Button as a link", () => {
+  it("is a real link, not a button, that looks like the Button", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h(Button, { icon: "add" }, "Open"),
+        h(Button, { icon: "add", href: "/a" }, "Open"),
+      ),
+    );
+    const [button, link] = container.firstChild.children;
+    expect(link.tagName).toBe("A");
+    expect(link.className).toBe(button.className);
+  });
+
+  it.each([
+    ["a page of the app", { href: "/dashboard/token-saver" }, true],
+    ["a new tab", { href: "/report", target: "_blank", rel: "noreferrer" }, false],
+    ["a file", { href: "blob:http://localhost:20137/1", download: "speech.mp3" }, false],
+  ])(
+    "to %s keeps its attributes, and only the app's pages go through its router",
+    async (_, attributes, loadedByRouter) => {
+      await render(h(Button, attributes, "Open"));
+      const link = container.querySelector("a");
+      expect(link.hasAttribute("data-app-router")).toBe(loadedByRouter);
+      for (const [name, value] of Object.entries(attributes))
+        expect(link.getAttribute(name)).toBe(value);
+    },
+  );
 });
 
 describe("IconButton labels, toggles and primary chip exclusion", () => {
@@ -143,22 +178,36 @@ describe("IconButton labels, toggles and primary chip exclusion", () => {
       h(
         "div",
         null,
-        h(IconButton, { icon: "star", label: "Pin", size: "sm" }),
-        h(IconButton, { icon: "star", label: "Pin", size: "md" }),
-        h(IconButton, { icon: "star", label: "Pin", size: "lg" }),
-        h(Button, { variant: "secondary", icon: "star", size: "sm" }, "Pin"),
-        h(Button, { variant: "secondary", icon: "star", size: "md" }, "Pin"),
-        h(Button, { variant: "secondary", icon: "star", size: "lg" }, "Pin"),
+        h(IconButton, { icon: "star", label: "Pin", size: "xs" }),
+        h(IconButton, { icon: "star", label: "Pin", size: "s" }),
+        h(IconButton, { icon: "star", label: "Pin", size: "m" }),
+        h(Button, { variant: "secondary", icon: "star", size: "xs" }, "Pin"),
+        h(Button, { variant: "secondary", icon: "star", size: "s" }, "Pin"),
+        h(Button, { variant: "secondary", icon: "star", size: "m" }, "Pin"),
       ),
     );
-    const [iconSm, iconMd, iconLg, btnSm, btnMd, btnLg] = [
-      ...container.querySelectorAll("button"),
-    ].map((btn) => parseFloat(btn.querySelector(".material-symbols-outlined").style.fontSize));
-    expect(iconMd).toBeGreaterThan(iconSm);
-    expect(iconMd).toBe(iconLg);
-    expect(iconMd).toBeGreaterThan(btnMd);
-    expect(iconSm).toBe(btnSm);
-    expect(iconLg).toBe(btnLg);
+    const [iconXs, iconS, iconM, btnXs, btnS, btnM] = [...container.querySelectorAll("button")].map(
+      (btn) => parseFloat(btn.querySelector(".material-symbols-outlined").style.fontSize),
+    );
+    expect(iconS).toBeGreaterThan(iconXs);
+    expect(iconS).toBe(iconM);
+    expect(iconS).toBeGreaterThan(btnS);
+    expect(iconXs).toBe(btnXs);
+    expect(iconM).toBe(btnM);
+  });
+});
+
+describe("Default size", () => {
+  it.each([
+    ["Button", Button, { children: "Save" }],
+    ["IconButton", IconButton, { icon: "star", label: "Pin" }],
+    ["CopyButton", CopyButton, { value: "token-123" }],
+    ["FileButton", FileButton, { onSelect: vi.fn(), children: "Import" }],
+    ["AddButton", AddButton, { children: "Add key" }],
+  ])("%s is S when no size is given", async (_name, Component, props) => {
+    await render(h("div", null, h(Component, props), h(Component, { ...props, size: "s" })));
+    const [unsized, s] = container.querySelectorAll("button");
+    expect(unsized.className).toBe(s.className);
   });
 });
 
@@ -215,7 +264,7 @@ describe("Busy button activation guards and announcements", () => {
   });
 
   it("keeps the label visible and places the loading arc in the trailing slot across sizes and modes", async () => {
-    for (const size of ["sm", "md", "lg"]) {
+    for (const size of ["xs", "s", "m"]) {
       await render(
         h(
           "div",

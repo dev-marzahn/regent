@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BackButton,
   Button,
   Dialog,
   Icon,
@@ -67,7 +68,10 @@ function ServerIcon({ server, size = 28 }: { server: MarketServer; size?: number
       />
     );
   return (
-    <span style={box} className="grid shrink-0 place-items-center rounded-lg bg-surface-2 text-text-muted">
+    <span
+      style={box}
+      className="grid shrink-0 place-items-center rounded-lg bg-surface-2 text-text-muted"
+    >
       <Icon name="extension" size={Math.round(size * 0.6)} />
     </span>
   );
@@ -141,7 +145,10 @@ export function McpMarketplace({
       const tools: { name: string }[] = d.tools || [];
       const fallback = Array.isArray(server.toolNames) ? server.toolNames : [];
       const names = tools.length > 0 ? tools.map((t) => t.name) : fallback;
-      setProbes((p) => ({ ...p, [server.url]: { tools, requiresAuth: !!d.requiresAuth, error: d.error } }));
+      setProbes((p) => ({
+        ...p,
+        [server.url]: { tools, requiresAuth: !!d.requiresAuth, error: d.error },
+      }));
       // Default: all checked
       setToolSel((p) => ({ ...p, [server.url]: Object.fromEntries(names.map((t) => [t, true])) }));
     } catch (e) {
@@ -197,7 +204,9 @@ export function McpMarketplace({
       onClick={() => select(s)}
       trailing={
         <span className="flex shrink-0 items-center gap-1.5">
-          {!!s.toolCount && <span className="text-[11px] tabular-nums text-text-subtle">{s.toolCount} tools</span>}
+          {!!s.toolCount && (
+            <span className="text-[11px] tabular-nums text-text-subtle">{s.toolCount} tools</span>
+          )}
           {s.oauth ? <Tag tone="warning">OAuth</Tag> : <Tag tone="success">Authless</Tag>}
         </span>
       }
@@ -271,18 +280,13 @@ export function McpMarketplace({
     const selectedCount = toolKeys.filter((t) => sel[t]).length;
     detail = (
       <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => setSelUrl(null)}
-          className="-ms-1 flex items-center gap-1 rounded-lg px-1 text-[13px] text-text-muted transition-colors hover:text-text"
-        >
-          <Icon name="arrow_back" size={16} />
-          All servers
-        </button>
+        <BackButton destination="All servers" onClick={() => setSelUrl(null)} />
         <div className="flex items-start gap-3">
           <ServerIcon server={current} size={44} />
           <div className="min-w-0 flex-1">
-            <div className="font-display text-2xl leading-tight tracking-tight">{current.title}</div>
+            <div className="font-display text-2xl leading-tight tracking-tight">
+              {current.title}
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {current.oauth ? <Tag tone="warning">OAuth</Tag> : <Tag tone="success">Authless</Tag>}
               {current.transport && <Tag mono>{current.transport}</Tag>}
@@ -295,7 +299,9 @@ export function McpMarketplace({
           <span className="min-w-0 flex-1 truncate font-mono">{current.url}</span>
         </div>
         {isAdded ? (
-          <Note tone="success">Already added. Remove it from the MCP servers list to change its tools.</Note>
+          <Note tone="success">
+            Already added. Remove it from the MCP servers list to change its tools.
+          </Note>
         ) : isProbing ? (
           <div className="space-y-2" aria-busy="true">
             <div className="text-[12px] text-text-muted">Probing server for tools…</div>
@@ -309,10 +315,13 @@ export function McpMarketplace({
           <>
             {probe?.requiresAuth && (
               <Note tone="warning">
-                OAuth required. Add it now and sign in after you connect; its tools are discovered on the first connect.
+                OAuth required. Add it now and sign in after you connect; its tools are discovered
+                on the first connect.
               </Note>
             )}
-            {probe?.error && !probe.requiresAuth && <Note tone="danger">Probe failed: {probe.error}</Note>}
+            {probe?.error && !probe.requiresAuth && (
+              <Note tone="danger">Probe failed: {probe.error}</Note>
+            )}
             {toolKeys.length === 0 && !probe?.requiresAuth && !probe?.error && (
               <p className="text-[12px] text-text-muted">The server advertises no tools.</p>
             )}
@@ -323,10 +332,10 @@ export function McpMarketplace({
                     {selectedCount}/{toolKeys.length} tools enabled
                   </span>
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setAllTools(current.url, true)}>
+                    <Button variant="ghost" onClick={() => setAllTools(current.url, true)}>
                       All
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAllTools(current.url, false)}>
+                    <Button variant="ghost" onClick={() => setAllTools(current.url, false)}>
                       None
                     </Button>
                   </div>
@@ -362,7 +371,12 @@ export function McpMarketplace({
           Back
         </Button>
         {!isAdded && (
-          <Button variant="primary" icon="add" disabled={isProbing} onClick={() => confirmAdd(current)}>
+          <Button
+            variant="primary"
+            icon="add"
+            disabled={isProbing}
+            onClick={() => confirmAdd(current)}
+          >
             Add server
           </Button>
         )}

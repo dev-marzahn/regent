@@ -16,15 +16,15 @@
     gap: var(--ui-btn-gap);
   }
 
-  .ui-button-sm {
+  .ui-button-xs {
     --ui-btn-gap: var(--space-4);
   }
 
-  .ui-button-md {
+  .ui-button-s {
     --ui-btn-h: var(--button-s);
   }
 
-  .ui-button-lg {
+  .ui-button-m {
     --ui-btn-h: var(--button-m);
     --ui-press-radius: var(--radius-brand-lg);
   }
@@ -34,7 +34,7 @@
     --ui-press-radius: var(--radius-small);
   }
 
-  .ui-button-square.ui-button-lg {
+  .ui-button-square.ui-button-m {
     --ui-rest-radius: var(--radius-brand-lg);
     --ui-press-radius: var(--radius-medium);
   }
@@ -46,7 +46,7 @@
     min-height: var(--ui-btn-h);
   }
 
-  .ui-button-add.ui-button-lg {
+  .ui-button-add.ui-button-m {
     --ui-btn-gap: var(--space-12);
     --ui-rest-radius: var(--radius-brand-lg);
   }

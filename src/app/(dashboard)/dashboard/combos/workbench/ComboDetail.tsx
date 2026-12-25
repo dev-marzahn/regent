@@ -130,7 +130,7 @@ export function ComboDetail({
             <code className="font-mono">combo/{combo.name}</code> to always mean this combo.
           </p>
         </div>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 max-lg:gap-2">
           <CopyButton value={combo.name} label="Copy model name" />
           <IconButton ref={menuRef} icon="more_horiz" label="More" onClick={() => setMenu(!menu)} />
         </span>
@@ -269,7 +269,6 @@ export function ComboDetail({
               <span className="flex shrink-0 gap-1">
                 {settings.routerModel && (
                   <Button
-                    size="sm"
                     variant="ghost"
                     onClick={() => void api.setSettings(combo.name, { routerModel: undefined })}
                   >
@@ -358,14 +357,13 @@ export function ComboDetail({
             <span className="flex gap-1">
               {settings.judgeModel && (
                 <Button
-                  size="sm"
                   variant="ghost"
                   onClick={() => void api.setSettings(combo.name, { judgeModel: undefined })}
                 >
                   Use first step
                 </Button>
               )}
-              <Button size="sm" icon="gavel" onClick={() => setPicker("judge")}>
+              <Button icon="gavel" onClick={() => setPicker("judge")}>
                 Choose
               </Button>
             </span>
@@ -379,7 +377,7 @@ export function ComboDetail({
             Steps <span className="text-text-subtle">{models.length}</span>
           </h2>
           {models.length > 0 && (
-            <Button size="sm" icon="add" onClick={() => setPicker("steps")}>
+            <Button icon="add" onClick={() => setPicker("steps")}>
               Add step
             </Button>
           )}
@@ -491,7 +489,7 @@ function StepRow({
         <Button
           iconOnly
           variant="ghost"
-          size="sm"
+          size="xs"
           icon="drag_indicator"
           aria-label="Drag to reorder"
           data-pressed={isDragging || undefined}

@@ -96,15 +96,12 @@ export function ProviderOverview({
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       variant="inverse"
-                      size="sm"
                       loading={testing === p.id}
                       onClick={() => onTest(p.id)}
                     >
                       Re-test
                     </Button>
-                    <Button size="sm" onClick={() => onSelect(p.id)}>
-                      Inspect accounts
-                    </Button>
+                    <Button onClick={() => onSelect(p.id)}>Inspect accounts</Button>
                   </div>
                 </div>
               </div>

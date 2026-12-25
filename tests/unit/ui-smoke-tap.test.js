@@ -1,5 +1,12 @@
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { Window } from "happy-dom";
+import LegacyButton from "@/shared/components/Button";
+import { Button, IconButton } from "@/ui/Button";
+import { FilterChip } from "@/ui/Filter";
+import { Switch } from "@/ui/Switch";
+import { Tag } from "@/ui/Tag";
 import { runPageChecks } from "../../scripts/ui-smoke/page-checks.mjs";
 
 const GLOBAL_KEYS = ["window", "document", "getComputedStyle"];
@@ -244,5 +251,65 @@ describe("ui-smoke mobile tap check", () => {
     document.body.appendChild(button);
 
     expect(runPageChecks({ minTap: 40, selector: null })).toEqual([]);
+  });
+
+  function control(label, left, { size = 40, reach = 48, parent = document.body } = {}) {
+    const button = document.createElement("button");
+    button.setAttribute("aria-label", label);
+    box(button, rect(left, 100, size, size));
+    const span = document.createElement("span");
+    span.setAttribute("data-hit-area", "true");
+    const spare = (reach - size) / 2;
+    box(span, rect(left - spare, 100 - spare, reach, reach), { position: "absolute" });
+    button.append(span);
+    parent.append(button);
+  }
+
+  it("reports neighbours whose tap areas overlap, not ones that meet", () => {
+    control("Edit", 100);
+    control("Delete", 142);
+    control("Copy", 190);
+
+    expect(runPageChecks({ minTap: 40 })).toEqual([
+      {
+        check: "tap-overlap",
+        detail: 'button "Edit" and button "Delete"',
+        extra: "share 6x48",
+      },
+    ]);
+  });
+
+  it.each([
+    ["Button", h(Button, null, "Save")],
+    ["Button as a link", h(Button, { href: "/file", download: "file" }, "Download")],
+    [
+      "the × of a Tag",
+      h(Tag, { name: "demo", remove: { label: "Remove demo", onClick: () => {} } }),
+    ],
+    ["IconButton", h(IconButton, { icon: "edit", label: "Edit" })],
+    ["the legacy Button", h(LegacyButton, null, "Save")],
+    ["Switch", h(Switch, { checked: false, onChange: () => {}, label: "Enable" })],
+    ["FilterChip", h(FilterChip, { label: "Status", picker: true })],
+  ])("reports an overlap between two of %s", (_, element) => {
+    document.body.innerHTML = renderToStaticMarkup(element).repeat(2);
+    for (const control of document.querySelectorAll("a, button"))
+      box(control, rect(100, 100, 48, 48));
+
+    expect(runPageChecks({ minTap: 40 })).toEqual([
+      expect.objectContaining({ check: "tap-overlap", extra: "share 48x48" }),
+    ]);
+  });
+
+  it("allows a control scrolled out of sight or below a fixed layer", () => {
+    const scroller = box(document.createElement("div"), rect(0, 0, 300, 90), {
+      overflowY: "auto",
+    });
+    const layer = box(document.createElement("div"), rect(0, 100, 300, 60), { position: "fixed" });
+    document.body.append(scroller, layer);
+    control("On the page", 100);
+    control("Scrolled away", 100, { parent: scroller });
+    control("On the layer", 100, { parent: layer });
+
+    expect(runPageChecks({ minTap: 40 })).toEqual([]);
   });
 });

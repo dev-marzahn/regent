@@ -293,31 +293,30 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             <div className="text-[13px] font-medium">{spec.multi ? "Models" : "Model"}</div>
             <div className="flex gap-1.5">
               {spec.comboShortcut && (
-                <Button size="sm" variant="ghost" icon="add" disabled={!!busy} onClick={() => setCombo(true)}>
+                <Button variant="ghost" icon="add" disabled={!!busy} onClick={() => setCombo(true)}>
                   New combo
                 </Button>
               )}
               {spec.addAllModels && (
-                <Button size="sm" variant="ghost" icon="playlist_add" loading={addingAll} disabled={!!busy || addingAll} onClick={() => void addAllActive()}>
+                <Button variant="ghost" icon="playlist_add" loading={addingAll} disabled={!!busy || addingAll} onClick={() => void addAllActive()}>
                   {addingAll ? "Adding…" : "Add all active"}
                 </Button>
               )}
-              <Button size="sm" icon={spec.multi ? "add" : "swap_horiz"} onClick={() => setPicking(true)}>
+              <Button icon={spec.multi ? "add" : "swap_horiz"} onClick={() => setPicking(true)}>
                 {spec.multi ? "Add model" : models.length ? "Change" : "Choose"}
               </Button>
             </div>
           </div>
           {models.length ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-(--space-8)">
               {models.map((m, i) => (
-                <Tag key={m} tone={i === 0 ? "accent" : "neutral"} className="gap-0.5 pe-1">
-                  <span className="font-mono tabular-nums">{m}</span>
-                  {spec.multi && (
-                    <button type="button" aria-label={`Remove ${m}`} onClick={() => setModels(models.filter((x) => x !== m))} className="grid size-4 place-items-center rounded hover:bg-surface-3">
-                      <Icon name="close" size={12} />
-                    </button>
-                  )}
-                </Tag>
+                <Tag
+                  key={m}
+                  tone={i === 0 ? "accent" : "neutral"}
+                  mono
+                  name={m}
+                  remove={spec.multi ? { label: `Remove ${m}`, onClick: () => setModels(models.filter((x) => x !== m)) } : undefined}
+                />
               ))}
             </div>
           ) : (
@@ -341,7 +340,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
               ))}
             </div>
             {shownSlots.length < slotList.length && (
-              <Button size="sm" variant="ghost" icon="expand_more" onClick={() => setAllSlots(true)}>
+              <Button variant="ghost" icon="expand_more" onClick={() => setAllSlots(true)}>
                 Show all {slotList.length}
               </Button>
             )}

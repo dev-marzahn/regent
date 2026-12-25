@@ -52,8 +52,8 @@ describe(
       const noop = () => {};
       const markup = renderContainer(
         "controls",
-        h(Button, { size: "sm", variant: "primary" }, "Save"),
-        h(IconButton, { size: "sm", icon: "edit", label: "Edit" }),
+        h(Button, { size: "s", variant: "primary" }, "Save"),
+        h(IconButton, { size: "s", icon: "edit", label: "Edit" }),
         h(Switch, { checked: false, onChange: noop, label: "Enable provider" }),
         h(Checkbox, { checked: false, onChange: noop, "aria-label": "Select row" }),
         h(Checkbox, { checked: true, onChange: noop, label: "With label" }),
@@ -72,10 +72,10 @@ describe(
     it("reports real Buttons when their touch span ignores pointer events or is clipped", async () => {
       const markup = renderContainer(
         "broken",
-        h(Button, { id: "no-pointer", size: "sm", variant: "secondary" }, "No ptr"),
+        h(Button, { id: "no-pointer", size: "s", variant: "secondary" }, "No ptr"),
         h(
           Button,
-          { id: "clipped-btn", size: "sm", variant: "secondary", className: "overflow-hidden" },
+          { id: "clipped-btn", size: "s", variant: "secondary", className: "overflow-hidden" },
           "Clipped",
         ),
       );

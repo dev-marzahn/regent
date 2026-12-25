@@ -216,10 +216,9 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         <ResultNote result={saveFailure} />
 
         <div className="flex gap-2 pt-1">
-          <Button onClick={onClose} variant="ghost" size="sm" className="min-w-0 flex-1">Cancel</Button>
+          <Button onClick={onClose} variant="ghost" className="min-w-0 flex-1">Cancel</Button>
           <Button
             onClick={handleSave}
-            size="sm"
             className="min-w-0 flex-1"
             disabled={!modelId.trim() || saving}
           >

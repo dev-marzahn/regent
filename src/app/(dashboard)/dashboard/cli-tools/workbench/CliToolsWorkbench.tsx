@@ -144,9 +144,7 @@ export function CliToolsWorkbench() {
               />
             </div>
             {connectable.length > 1 && (
-              <Button size="sm" onClick={() => setConnectAll(true)}>
-                Connect all
-              </Button>
+              <Button onClick={() => setConnectAll(true)}>Connect all</Button>
             )}
           </div>
         }

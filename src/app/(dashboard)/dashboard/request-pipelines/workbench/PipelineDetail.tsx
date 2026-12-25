@@ -95,7 +95,6 @@ export function PipelineDetail({
             icon="more_horiz"
             label="More"
             variant="secondary"
-            size="md"
             onClick={() => setMenu(true)}
           />
           <Popover
@@ -152,46 +151,39 @@ export function PipelineDetail({
 
       <section className="space-y-2">
         <Eyebrow>Runs for</Eyebrow>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-(--space-8) empty:hidden">
           {attach.keys.map((id) => (
-            <Tag key={id} tone="accent">
-              <Icon name="key" size={13} />
-              {keyName(id)}
-              <button
-                type="button"
-                aria-label={`Detach ${keyName(id)}`}
-                onClick={() => setAttach({ ...attach, keys: attach.keys.filter((k) => k !== id) })}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </Tag>
+            <Tag
+              key={id}
+              tone="accent"
+              icon="key"
+              name={keyName(id)}
+              remove={{
+                label: `Detach ${keyName(id)}`,
+                onClick: () => setAttach({ ...attach, keys: attach.keys.filter((k) => k !== id) }),
+              }}
+            />
           ))}
           {attach.combos.map((c) => (
-            <Tag key={c} tone="accent">
-              <Icon name="layers" size={13} />
-              {c}
-              <button
-                type="button"
-                aria-label={`Detach ${c}`}
-                onClick={() =>
-                  setAttach({ ...attach, combos: attach.combos.filter((x) => x !== c) })
-                }
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </Tag>
+            <Tag
+              key={c}
+              tone="accent"
+              icon="layers"
+              name={c}
+              remove={{
+                label: `Detach ${c}`,
+                onClick: () =>
+                  setAttach({ ...attach, combos: attach.combos.filter((x) => x !== c) }),
+              }}
+            />
           ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Tag title="Clients can also pick this pipeline per request with this header">
             <Icon name="http" size={13} />
             <span className="font-mono tabular-nums">X-Regent-Pipeline: {p.name}</span>
           </Tag>
-          <Button
-            ref={attachRef}
-            size="sm"
-            variant="ghost"
-            icon="add"
-            onClick={() => setAttaching(true)}
-          >
+          <Button ref={attachRef} variant="ghost" icon="add" onClick={() => setAttaching(true)}>
             Attach to key or combo
           </Button>
           <Popover
@@ -265,7 +257,6 @@ export function PipelineDetail({
         </p>
         <Button
           ref={addRef}
-          size="sm"
           variant="secondary"
           icon="add"
           disabled={p.rules.length >= 50}

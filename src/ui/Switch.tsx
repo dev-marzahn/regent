@@ -89,6 +89,7 @@ export function Switch({
     >
       <span
         aria-hidden
+        data-hit-area
         className="absolute -inset-x-[max(0px,calc((var(--target)-var(--switch-width))/2))] -inset-y-[max(0px,calc((var(--target)-var(--switch-height))/2))]"
       />
       <SwitchThumb

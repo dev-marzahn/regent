@@ -136,7 +136,6 @@ export function Overview({
               </Eyebrow>
               <div className="ms-auto flex flex-wrap items-center gap-2">
                 <Button
-                  size="sm"
                   variant="secondary"
                   icon="health_and_safety"
                   loading={!!api.health}
@@ -154,7 +153,6 @@ export function Overview({
                 {selected.length > 0 && (
                   <>
                     <Button
-                      size="sm"
                       variant="secondary"
                       icon="toggle_on"
                       disabled={busy}
@@ -163,7 +161,6 @@ export function Overview({
                       Activate
                     </Button>
                     <Button
-                      size="sm"
                       variant="secondary"
                       icon="toggle_off"
                       disabled={busy}
@@ -172,7 +169,6 @@ export function Overview({
                       Deactivate
                     </Button>
                     <Button
-                      size="sm"
                       variant="dangerTonal"
                       icon="delete"
                       disabled={busy}
@@ -184,7 +180,7 @@ export function Overview({
                     >
                       Delete
                     </Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={clear}>
+                    <Button variant="ghost" disabled={busy} onClick={clear}>
                       Clear
                     </Button>
                   </>

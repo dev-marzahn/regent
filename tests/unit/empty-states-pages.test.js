@@ -166,6 +166,31 @@ describe("Console Log", () => {
     expect(log().textContent).toBe("listening on 20127");
     expect(host.querySelector("input[aria-label='Filter lines']").value).toBe("");
   });
+
+  it("holds still while scrolled up, and follows again after a jump to the latest line", async () => {
+    const contentHeight = (height) =>
+      Object.defineProperty(log(), "scrollHeight", { value: height, configurable: true });
+    await act(async () => stream.onopen());
+    contentHeight(500);
+    await send({ type: "init", logs: ["first"] });
+    expect(log().scrollTop).toBe(500);
+    expect(button("Jump to latest")).toBeUndefined();
+
+    log().scrollTop = 0;
+    await act(async () => log().dispatchEvent(new Event("scroll")));
+    contentHeight(600);
+    await send({ type: "line", line: "second" });
+    expect(log().scrollTop).toBe(0);
+    expect(button("Jump to latest").textContent).toContain("1 new line · Jump to latest");
+
+    await click(button("Jump to latest"));
+    expect(log().scrollTop).toBe(600);
+    expect(button("Jump to latest")).toBeUndefined();
+
+    contentHeight(700);
+    await send({ type: "line", line: "third" });
+    expect(log().scrollTop).toBe(700);
+  });
 });
 
 describe("Providers", () => {

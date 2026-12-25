@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Card from "@/shared/components/Card";
+import { Button } from "@/ui";
 import PricingDialog from "./PricingDialog";
 
 async function fetchPricing() {
@@ -52,19 +53,16 @@ export default function PricingSettingsPage() {
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Pricing Settings</h1>
           <p className="text-text-muted mt-1">
             Configure pricing rates for cost tracking and calculations
           </p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-primary text-white rounded hover:bg-primary/90 transition-colors"
-        >
+        <Button variant="primary" icon="edit" onClick={() => setShowModal(true)}>
           Edit Pricing
-        </button>
+        </Button>
       </div>
 
       {/* Quick Stats */}
@@ -126,14 +124,11 @@ export default function PricingSettingsPage() {
 
       {/* Current Pricing Preview */}
       <Card className="p-6">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between gap-4 mb-4">
           <h2 className="text-xl font-semibold">Current Pricing Overview</h2>
-          <button
-            onClick={() => setShowModal(true)}
-            className="text-primary hover:underline text-sm"
-          >
+          <Button variant="ghost" onClick={() => setShowModal(true)}>
             View Full Details
-          </button>
+          </Button>
         </div>
 
         {loading ? (

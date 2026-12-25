@@ -97,7 +97,7 @@ export function VisionAdapter() {
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-[13px] font-medium">Models</h2>
-          <Button size="sm" icon="add" onClick={() => setPicking(true)}>
+          <Button icon="add" onClick={() => setPicking(true)}>
             Add model
           </Button>
         </div>

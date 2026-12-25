@@ -53,6 +53,7 @@ export function FilterChip({
     >
       <span
         aria-hidden
+        data-hit-area
         className="absolute inset-x-0 -inset-y-[max(0px,calc((var(--target)-100%)/2))]"
       />
       {icon && <Icon name={icon} size={16} filled={on} />}

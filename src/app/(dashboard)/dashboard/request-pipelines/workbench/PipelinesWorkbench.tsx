@@ -75,17 +75,10 @@ export function PipelinesWorkbench() {
       {api.dirty && (
         <TopBarActions>
           <span className="hidden text-[12px] text-text-muted sm:inline">Unsaved changes</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            phoneIcon="undo"
-            onClick={api.discard}
-            disabled={api.saving}
-          >
+          <Button variant="ghost" phoneIcon="undo" onClick={api.discard} disabled={api.saving}>
             Discard
           </Button>
           <Button
-            size="sm"
             variant="primary"
             icon="check"
             phoneIcon
@@ -118,7 +111,7 @@ export function PipelinesWorkbench() {
               shortcut="/"
               className="min-w-0 flex-1"
             />
-            <Button size="sm" icon="add" disabled={atLimit} onClick={createBlank}>
+            <Button icon="add" disabled={atLimit} onClick={createBlank}>
               New
             </Button>
           </div>

@@ -277,12 +277,11 @@ function CustomPrompt({
             </span>
             <span className="flex gap-1">
               {dirty && (
-                <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                <Button variant="ghost" onClick={() => setDraft(null)}>
                   Discard
                 </Button>
               )}
               <Button
-                size="sm"
                 icon="save"
                 loading={saving}
                 disabled={!dirty || tooLong}
@@ -537,15 +536,15 @@ function Headroom({
               )
             )}
             {status.running && (
-              <a
+              <Button
+                variant="ghost"
+                icon="open_in_new"
                 href="/api/headroom/proxy/dashboard"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-text-muted hover:bg-surface-2 hover:text-text"
               >
                 Headroom dashboard
-                <Icon name="open_in_new" size={14} />
-              </a>
+              </Button>
             )}
           </div>
         </SettingRow>
@@ -557,7 +556,7 @@ function Headroom({
           >
             <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
               <code className="min-w-0 flex-1 break-all font-mono">{PIP_INSTALL}</code>
-              <CopyButton value={PIP_INSTALL} />
+              <CopyButton value={PIP_INSTALL} size="xs" />
             </div>
           </SettingRow>
         )}

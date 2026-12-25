@@ -196,7 +196,6 @@ function PasswordForm({ api }: { api: SettingsApi }) {
           <Button
             type="submit"
             variant="primary"
-            size="sm"
             icon="check"
             loading={busy}
             disabled={!f.next || f.next !== f.again || (has && !f.current)}

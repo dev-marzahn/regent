@@ -253,7 +253,7 @@ export function MediaComboDetail({
             {kind.label} combo. Send <code className="font-mono">{combo.name}</code> as the model.
           </p>
         </div>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 max-lg:gap-2">
           <CopyButton value={combo.name} label="Copy model name" />
           <IconButton icon="delete" label="Delete combo" onClick={() => setConfirmDelete(true)} />
         </span>

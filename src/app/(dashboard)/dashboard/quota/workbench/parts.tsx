@@ -111,34 +111,22 @@ export function WindowBar({
   w,
   now,
   size = "md",
-  onHide,
 }: {
   w: QuotaWindow;
   now: number;
   size?: "sm" | "md";
-  onHide?: () => void;
 }) {
   const pct = w.remaining;
   return (
-    <div className={cn("group/w", size === "sm" ? "space-y-1" : "space-y-1.5")}>
+    <div className={size === "sm" ? "space-y-1" : "space-y-1.5"}>
       <div className="flex items-baseline justify-between gap-3">
         <span
           className={cn(
-            "flex min-w-0 items-center gap-1 truncate",
+            "min-w-0 truncate",
             size === "sm" ? "text-[11px] text-text-muted" : "text-[13px]",
           )}
         >
           {windowLabel(w.name)}
-          {onHide && (
-            <button
-              type="button"
-              onClick={onHide}
-              title="Hide this limit for every account of this provider"
-              className="invisible text-[10px] text-text-subtle hover:text-text group-hover/w:visible"
-            >
-              hide
-            </button>
-          )}
         </span>
         <span
           className={cn(
@@ -219,7 +207,7 @@ export function AccountActions({
   };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 max-lg:gap-2">
       {note && (
         <span
           className={cn(
@@ -238,12 +226,7 @@ export function AccountActions({
           disabled={a.loading}
         />
       ) : (
-        <Button
-          size="sm"
-          icon="refresh"
-          loading={a.loading}
-          onClick={() => actions.refreshOne(a.id)}
-        >
+        <Button icon="refresh" loading={a.loading} onClick={() => actions.refreshOne(a.id)}>
           Refresh
         </Button>
       )}

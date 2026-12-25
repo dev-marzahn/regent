@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Card, Button, Badge, Input } from "@/shared/components";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
+import { Button as UiButton } from "@/ui";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 
@@ -215,34 +216,25 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
           {/* Action buttons */}
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-i18n-skip="true">
             {status?.certExists && !status?.certTrusted && (
-              <button
-                onClick={() => handleAction("trust-cert")}
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 text-xs font-medium text-yellow-600 transition-colors hover:bg-yellow-500/20 disabled:opacity-50 sm:w-auto sm:py-1.5"
-              >
-                <span className="material-symbols-outlined text-[16px]">verified_user</span>
+              <UiButton icon="verified_user" onClick={() => handleAction("trust-cert")} disabled={loading} className="max-sm:w-full">
                 Trust Cert
-              </button>
+              </UiButton>
             )}
             {isRunning ? (
-              <button
-                onClick={() => handleAction("stop")}
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-4 py-2 text-xs font-medium text-danger-text transition-colors hover:bg-danger/15 disabled:opacity-50 sm:w-auto sm:py-1.5"
-              >
-                <span className="material-symbols-outlined text-[16px]">stop_circle</span>
+              <UiButton variant="dangerTonal" icon="stop_circle" onClick={() => handleAction("stop")} disabled={loading} className="max-sm:w-full">
                 Stop Server
-              </button>
+              </UiButton>
             ) : (
-              <button
+              <UiButton
+                variant="primary"
+                icon="play_circle"
                 onClick={() => handleAction("start")}
                 disabled={loading || !status || (serverIsWindows && !isAdmin)}
                 title={serverIsWindows && !isAdmin ? "Administrator required" : undefined}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="max-sm:w-full"
               >
-                <span className="material-symbols-outlined text-[16px]">play_circle</span>
                 Start Server
-              </button>
+              </UiButton>
             )}
             {isRunning && (
               <p className="text-xs text-text-muted">Enable DNS per tool below to activate interception</p>
@@ -290,10 +282,10 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
               </div>
             )}
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => { setShowPasswordModal(false); setSudoPassword(""); setModalError(null); }} disabled={loading}>
+              <Button variant="ghost" onClick={() => { setShowPasswordModal(false); setSudoPassword(""); setModalError(null); }} disabled={loading}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={handleConfirmPassword} loading={loading}>
+              <Button variant="primary" onClick={handleConfirmPassword} loading={loading}>
                 Confirm
               </Button>
             </div>
@@ -317,10 +309,10 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
               </div>
             </div>
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => { setPort443Conflict(null); setLoading(false); }} disabled={loading}>
+              <Button variant="ghost" onClick={() => { setPort443Conflict(null); setLoading(false); }} disabled={loading}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={handleKillAndStart} loading={loading}>
+              <Button variant="primary" onClick={handleKillAndStart} loading={loading}>
                 Kill & Start
               </Button>
             </div>

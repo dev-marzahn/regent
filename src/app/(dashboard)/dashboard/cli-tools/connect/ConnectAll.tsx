@@ -76,7 +76,7 @@ export function ConnectAll({ connectable, onClose, onDone }: { connectable: Tool
             <div className="text-[13px] font-medium">Model</div>
             <div className="truncate font-mono text-[12px] text-text-muted">{model || "Pick a model or combo"}</div>
           </div>
-          <Button size="sm" icon="swap_horiz" disabled={running} onClick={() => setPicking(true)}>
+          <Button icon="swap_horiz" disabled={running} onClick={() => setPicking(true)}>
             {model ? "Change" : "Choose"}
           </Button>
         </div>

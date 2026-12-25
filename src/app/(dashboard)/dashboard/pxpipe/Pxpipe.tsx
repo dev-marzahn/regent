@@ -15,7 +15,6 @@ import {
   Button,
   CodeBlock,
   EmptyState,
-  Icon,
   Note,
   Panel,
   SectionTitle,
@@ -234,14 +233,15 @@ export function Pxpipe() {
         <StatusLabel status={overall.status} label={overall.label} />
       </TopBarContent>
       <TopBarActions>
-        <Link
+        <Button
+          variant="ghost"
+          icon="arrow_forward"
           href="/dashboard/token-saver"
-          className="hidden h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-text-muted hover:bg-surface-2 hover:text-text sm:inline-flex"
+          className="max-sm:hidden"
         >
           Token Saver settings
-          <Icon name="arrow_forward" size={16} />
-        </Link>
-        <Button size="sm" variant="secondary" icon="refresh" onClick={refresh} loading={loading}>
+        </Button>
+        <Button variant="secondary" icon="refresh" onClick={refresh} loading={loading}>
           Refresh
         </Button>
       </TopBarActions>
@@ -412,7 +412,6 @@ export function Pxpipe() {
                 hint={`Installs pxpipe-proxy v${health.pinnedVersion} from registry.npmjs.org with install scripts disabled, then verifies it.`}
               >
                 <Button
-                  size="sm"
                   variant="secondary"
                   icon="download"
                   onClick={installPinned}

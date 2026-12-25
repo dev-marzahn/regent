@@ -47,7 +47,7 @@ Open <http://localhost:20128/dashboard>, enter the `INITIAL_PASSWORD` you set ab
 
 1. Open **Providers** in the sidebar.
 2. **Built-in provider:** click **Connect another provider** (or switch the list toggle to **All**), select a provider such as **OpenAI** or **Anthropic**, click **Add API key** (or **Sign in to connect** for an OAuth account), paste your credential, and save.
-3. **Custom or local upstream:** click **OpenAI-compatible** (or **Anthropic-compatible**), enter a **Name**, **Model prefix**, **Base URL** (for example `http://host.docker.internal:11434/v1`), and **API key**, then click **Create endpoint**.
+3. **Custom or local upstream:** with the list toggle on **In use**, click **Add OpenAI-compatible endpoint** (or **Add Anthropic-compatible endpoint**), enter a **Name**, **Model prefix**, **Base URL** (for example `http://host.docker.internal:11434/v1`), and **API key**, then click **Create endpoint**.
 
 ### 4. Create an API key
 

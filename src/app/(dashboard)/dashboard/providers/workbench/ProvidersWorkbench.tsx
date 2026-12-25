@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  AddButton,
   Button,
   Icon,
   InlineStat,
@@ -255,23 +256,12 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
               {scope === "live" && !searching && (
                 <div className="mt-2 space-y-2 px-2">
                   <ListAddRow onClick={() => setScope("all")}>Connect another provider</ListAddRow>
-                  <div className="grid grid-cols-2 gap-2">
-                    {TEMPLATES.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => select(t.id)}
-                        className={cn(
-                          "flex items-center justify-center gap-1.5 rounded-lg border py-2 text-[11px] max-md:min-h-10",
-                          sel === t.id
-                            ? "border-accent-ring bg-accent-soft text-accent-text"
-                            : "border-border text-text-muted hover:text-text",
-                        )}
-                      >
-                        <ProviderLogo src={t.icon} name={t.name} size={14} /> {t.name}
-                      </button>
-                    ))}
-                  </div>
+                  {TEMPLATES.map((t) => (
+                    <AddButton
+                      key={t.id}
+                      onClick={() => select(t.id)}
+                    >{`Add ${t.name} endpoint`}</AddButton>
+                  ))}
                 </div>
               )}
             </>

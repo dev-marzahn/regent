@@ -216,7 +216,6 @@ export function CustomEndpointForm({
           <Button
             type="submit"
             variant="primary"
-            size="md"
             icon="add"
             loading={busy === "create"}
             disabled={!canSubmit || !!busy}
@@ -224,7 +223,6 @@ export function CustomEndpointForm({
             Create endpoint
           </Button>
           <Button
-            size="md"
             icon="play_arrow"
             loading={busy === "test"}
             disabled={!baseUrl.trim() || !!busy}

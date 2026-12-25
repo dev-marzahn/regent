@@ -44,7 +44,6 @@ export function TopBar({
         ref={menuRef}
         icon="menu"
         label="Open menu"
-        size="md"
         onClick={onMenu}
         className="-ms-1 md:hidden"
       />

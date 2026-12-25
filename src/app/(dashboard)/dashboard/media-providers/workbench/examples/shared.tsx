@@ -283,12 +283,8 @@ export function ResponseBlock({
 
 export function DownloadLink({ href, filename }: { href: string; filename: string }) {
   return (
-    <a
-      href={href}
-      download={filename}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-text-muted hover:bg-surface-2 hover:text-text"
-    >
-      Download <Icon name="download" size={16} />
-    </a>
+    <Button variant="ghost" icon="download" href={href} download={filename}>
+      Download
+    </Button>
   );
 }
