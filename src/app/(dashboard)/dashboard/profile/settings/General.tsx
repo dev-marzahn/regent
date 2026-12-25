@@ -364,40 +364,96 @@ export function RequestLogging({ api }: { api: SettingsApi }) {
 
 type BackupKind = "archive" | "json";
 type BackupAction = { kind: BackupKind; direction: "export" | "import" };
+type RequestErrors = Record<"signedOut" | "overProxyLimit" | "noReason" | "noReply", string>;
+type Reply = { error?: string; restored?: boolean; success?: boolean };
+
+const DOWNLOAD_WITHOUT_REASON =
+  "The download failed, and the reply gave no reason. Try again. If it fails again, see the log of Regent or your reverse proxy.";
+
+function portableErrors(message: string): RequestErrors {
+  return {
+    signedOut: "Unauthorized",
+    overProxyLimit: message,
+    noReason: message,
+    noReply: message,
+  };
+}
 
 const BACKUP_SPECS: Record<
   BackupKind,
   {
     endpoint: string;
     accept: string;
-    exportError: string;
+    exportErrors: RequestErrors;
     exportSuccess: string;
-    importError: string;
+    importErrors: RequestErrors;
     importSuccess: string;
+    confirmsImport: (reply: Reply) => boolean;
     confirmMessage: (name: string) => string;
   }
 > = {
   archive: {
     endpoint: "/api/settings/backup",
     accept: ".tar.gz,.tgz,application/gzip,application/x-gzip",
-    exportError: "Couldn't create the backup",
+    exportErrors: {
+      signedOut: "You're signed out, so no backup was made. Sign in, then try again.",
+      overProxyLimit: DOWNLOAD_WITHOUT_REASON,
+      noReason: DOWNLOAD_WITHOUT_REASON,
+      noReply: "The connection to Regent broke off. Check that it's running, then try again.",
+    },
     exportSuccess: "Backup downloaded",
-    importError: "Couldn't restore the backup",
+    importErrors: {
+      signedOut: "You're signed out, so nothing was restored. Sign in, then try again.",
+      overProxyLimit:
+        "This file is over the upload limit of a proxy in front of Regent, so nothing was restored. Raise that limit, or open Regent without the proxy.",
+      noReason:
+        "Regent didn't confirm the restore. Reload the page and check your data before you try again. If you use a reverse proxy, see its log.",
+      noReply:
+        "The connection broke off, so the backup may not be restored. Reload the page and check your data before you try again.",
+    },
     importSuccess: "Backup restored",
+    confirmsImport: (reply) => reply.restored === true,
     confirmMessage: (name) =>
       `Restoring ${name} replaces the database and credentials key here. Download a backup first if you might want them back.`,
   },
   json: {
     endpoint: "/api/settings/database",
     accept: ".json,application/json",
-    exportError: "Couldn't create the portable export",
+    exportErrors: portableErrors("Couldn't create the portable export"),
     exportSuccess: "Portable export downloaded",
-    importError: "Couldn't restore the portable export",
+    importErrors: portableErrors("Couldn't restore the portable export"),
     importSuccess: "Portable export restored",
+    confirmsImport: (reply) => reply.success === true,
     confirmMessage: (name) =>
       `Restoring ${name} replaces all providers, accounts, keys, combos and settings here, except the redeploy hook, SMTP password and Resend key. Download a backup first if you might want them back.`,
   },
 };
+
+async function orThrow<T>(result: Promise<T>, message: string): Promise<T> {
+  try {
+    return await result;
+  } catch {
+    throw new Error(message);
+  }
+}
+
+async function readReply(res: Response, errors: RequestErrors): Promise<Reply> {
+  const text = await orThrow(res.text(), errors.noReply);
+  try {
+    return JSON.parse(text) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function fetchOk(url: string, init: RequestInit, errors: RequestErrors) {
+  const res = await orThrow(fetch(url, init), errors.noReply);
+  if (res.ok) return res;
+  const { error } = await readReply(res, errors);
+  if (res.status === 401 && error === "Unauthorized") throw new Error(errors.signedOut);
+  if (error) throw new Error(error);
+  throw new Error(res.status === 413 ? errors.overProxyLimit : errors.noReason);
+}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -430,14 +486,14 @@ export function Backup({ api }: { api: SettingsApi }) {
     setBusyAction(action);
     try {
       if (action.direction === "export") {
-        const res = await fetch(spec.endpoint, { headers: { "x-9r-password": pw } });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || spec.exportError);
-        }
+        const res = await fetchOk(
+          spec.endpoint,
+          { headers: { "x-9r-password": pw } },
+          spec.exportErrors,
+        );
         if (action.kind === "archive") {
           downloadBlob(
-            await res.blob(),
+            await orThrow(res.blob(), spec.exportErrors.noReply),
             filenameFromDisposition(res.headers.get("content-disposition")),
           );
         } else {
@@ -452,8 +508,8 @@ export function Backup({ api }: { api: SettingsApi }) {
         let init: RequestInit;
         if (action.kind === "archive") {
           const form = new FormData();
-          form.append("file", pending.current);
           form.append("password", pw);
+          form.append("file", pending.current);
           init = { method: "POST", body: form };
         } else {
           let payload: unknown;
@@ -468,9 +524,10 @@ export function Backup({ api }: { api: SettingsApi }) {
             body: JSON.stringify({ ...(payload as object), password: pw }),
           };
         }
-        const res = await fetch(spec.endpoint, init);
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || spec.importError);
+        const res = await fetchOk(spec.endpoint, init, spec.importErrors);
+        if (!spec.confirmsImport(await readReply(res, spec.importErrors))) {
+          throw new Error(spec.importErrors.noReason);
+        }
         await api.reload();
         notify().success(spec.importSuccess);
       }

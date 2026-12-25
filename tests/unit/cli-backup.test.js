@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -8,6 +9,7 @@ import backupCmd from "../../cli/src/cli/commands/backup.js";
 import cliTokenMod from "../../cli/src/cli/utils/cliToken.js";
 import apiClient from "../../cli/src/cli/api/client.js";
 
+const CLI_PATH = path.resolve(import.meta.dirname, "../../cli/cli.js");
 const MACHINE_ID = "test-machine-id-secret-value";
 const CLI_SECRET = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 const EXPECTED_TOKEN = "4fd314b046a63dc9";
@@ -20,7 +22,11 @@ function startMockServer(handler) {
       resolve({
         port,
         origin: `http://127.0.0.1:${port}`,
-        close: () => new Promise((done) => server.close(done)),
+        close: () =>
+          new Promise((done) => {
+            server.close(done);
+            server.closeAllConnections();
+          }),
       });
     });
   });
@@ -141,6 +147,125 @@ describe("regent backup and restore CLI", () => {
       expect(combined).not.toContain(EXPECTED_TOKEN);
       expect(combined).not.toContain(CLI_SECRET);
       expect(combined).not.toContain(MACHINE_ID);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("keeps the earlier backup and leaves no partial file when the download breaks off", async () => {
+    const server = await startMockServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/gzip" });
+      res.write("first half of the archive", () => res.destroy());
+    });
+    const saveDir = path.join(tmpDir, "saved");
+    fs.mkdirSync(saveDir);
+    const outFile = path.join(saveDir, "backup.tar.gz");
+    fs.writeFileSync(outFile, "earlier backup");
+
+    try {
+      expect(await backupCmd.run("backup", [outFile, "-p", String(server.port)])).toBe(1);
+      expect(fs.readdirSync(saveDir)).toEqual(["backup.tar.gz"]);
+      expect(fs.readFileSync(outFile, "utf8")).toBe("earlier backup");
+      expect(stderr.join("\n")).toContain("No backup was saved");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it.each(["SIGINT", "SIGTERM", "SIGHUP"])(
+    "leaves no partial file when %s interrupts the download",
+    async (signal) => {
+      const server = await startMockServer((_req, res) => {
+        res.writeHead(200, { "content-type": "application/gzip" });
+        res.write("first half of the archive");
+      });
+      const saveDir = path.join(tmpDir, "saved");
+      fs.mkdirSync(saveDir);
+      const cli = spawn(
+        process.execPath,
+        [CLI_PATH, "backup", path.join(saveDir, "backup.tar.gz"), "-p", String(server.port)],
+        { stdio: "ignore" },
+      );
+      const exited = once(cli, "exit");
+
+      try {
+        await vi.waitFor(() => expect(fs.readdirSync(saveDir)).toHaveLength(1), { timeout: 4000 });
+        cli.kill(signal);
+        expect(await exited).toEqual([1, null]);
+        expect(fs.readdirSync(saveDir)).toEqual([]);
+      } finally {
+        cli.kill("SIGKILL");
+        await server.close();
+      }
+    },
+  );
+
+  it("ends the restore when the archive shrinks while it is being sent", async () => {
+    const inFile = path.join(tmpDir, "shrinking.tar.gz");
+    fs.writeFileSync(inFile, "");
+    fs.truncateSync(inFile, 32 * 1024 * 1024);
+    const server = await startMockServer((req) => {
+      req.on("error", () => {});
+      req.once("data", () => fs.truncateSync(inFile, 1));
+      req.resume();
+    });
+
+    try {
+      expect(await backupCmd.run("restore", [inFile, "-p", String(server.port)])).toBe(1);
+      expect(stderr.join("\n")).toContain("The backup file changed while it was being sent");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("sends exactly Content-Length bytes when the archive grows while it is being sent", async () => {
+    const announcedSize = 32 * 1024 * 1024 + 1;
+    const inFile = path.join(tmpDir, "growing.tar.gz");
+    fs.writeFileSync(inFile, "");
+    fs.truncateSync(inFile, announcedSize);
+    let contentLength = 0;
+    let bodyBytes = 0;
+    const surplusErrors = [];
+    const server = await startMockServer((req, res) => {
+      contentLength = Number(req.headers["content-length"]);
+      req.socket.server.on("clientError", (err, socket) => {
+        surplusErrors.push(err.code);
+        socket.destroy();
+      });
+      req.once("data", () => fs.appendFileSync(inFile, Buffer.alloc(1024 * 1024)));
+      req.on("data", (chunk) => {
+        bodyBytes += chunk.length;
+      });
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ restored: true }));
+      });
+    });
+
+    try {
+      const code = await backupCmd.run("restore", [inFile, "-p", String(server.port)]);
+      expect(fs.statSync(inFile).size).toBeGreaterThan(announcedSize);
+      expect(contentLength).toBe(announcedSize);
+      expect(bodyBytes).toBe(announcedSize);
+      expect(surplusErrors).toEqual([]);
+      expect(code).toBe(0);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("prints the server's reason when it refuses an archive before the upload ends", async () => {
+    const inFile = path.join(tmpDir, "large.tar.gz");
+    fs.writeFileSync(inFile, "");
+    fs.truncateSync(inFile, 32 * 1024 * 1024);
+    const server = await startMockServer((_req, res) => {
+      res.writeHead(413, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "The backup is too large" }));
+    });
+
+    try {
+      expect(await backupCmd.run("restore", [inFile, "-p", String(server.port)])).toBe(1);
+      expect(stderr.join("\n")).toContain("Restore failed: The backup is too large");
     } finally {
       await server.close();
     }
@@ -305,13 +430,12 @@ describe("regent backup and restore CLI", () => {
     expect(await backupCmd.run("restore", ["--help"])).toBe(0);
     expect(stdout.join("\n")).toContain("Usage: regent restore");
 
-    const cliPath = path.resolve(import.meta.dirname, "../../cli/cli.js");
-    const backupHelp = execFileSync(process.execPath, [cliPath, "backup", "--help"], {
+    const backupHelp = execFileSync(process.execPath, [CLI_PATH, "backup", "--help"], {
       encoding: "utf8",
     });
     expect(backupHelp).toContain("Usage: regent backup");
 
-    const restoreHelp = execFileSync(process.execPath, [cliPath, "restore", "--help"], {
+    const restoreHelp = execFileSync(process.execPath, [CLI_PATH, "restore", "--help"], {
       encoding: "utf8",
     });
     expect(restoreHelp).toContain("Usage: regent restore");

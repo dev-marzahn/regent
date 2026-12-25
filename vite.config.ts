@@ -91,6 +91,7 @@ export default defineConfig({
       },
       { name: "kind/ui", description: "Heavy UI or browser-driven tests" },
       { name: "kind/screenshot", description: "Screenshot capture or visual regression tests" },
+      { name: "feature/backup", description: "Full backup and restore" },
       { name: "feature/docker", description: "Docker and Docker Compose configuration" },
       { name: "feature/providers", description: "Upstream provider integrations" },
       { name: "feature/proxy", description: "Proxy and TLS transport" },

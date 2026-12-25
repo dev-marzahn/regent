@@ -69,6 +69,14 @@ async function selectFile(file, selector = 'input[type="file"]') {
   });
 }
 
+const failToConnect = async () => Promise.reject(new TypeError("Failed to fetch"));
+const refuseSignIn = async () => Response.json({ error: "Unauthorized" }, { status: 401 });
+const answerWithPage = (status) => async () => new Response("<h1>Proxy</h1>", { status });
+const breakOff = async () =>
+  new Response(
+    new ReadableStream({ start: (stream) => stream.error(new TypeError("network error")) }),
+  );
+
 describe("Settings Backup section", () => {
   it("downloads the full backup archive after password confirmation", async () => {
     const fetchMock = vi.fn(async () => ({
@@ -95,10 +103,7 @@ describe("Settings Backup section", () => {
   });
 
   it("restores a full backup archive via multipart POST /api/settings/backup", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ restored: true }),
-    }));
+    const fetchMock = vi.fn(async () => Response.json({ restored: true }));
     vi.stubGlobal("fetch", fetchMock);
 
     await renderBackup();
@@ -120,23 +125,60 @@ describe("Settings Backup section", () => {
     expect(url).toBe("/api/settings/backup");
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
+    expect([...init.body.keys()]).toEqual(["password", "file"]);
     expect(init.body.get("password")).toBe("secret-pass");
     expect(init.body.get("file").name).toBe("regent-backup.tar.gz");
     expect(api.reload).toHaveBeenCalledTimes(1);
     expect(notifications.success).toEqual(["Backup restored"]);
   });
 
+  it.each([
+    ["the connection fails", failToConnect, /^The connection to Regent broke off\./],
+    ["the download breaks off", breakOff, /^The connection to Regent broke off\./],
+    ["the sign-in expired", refuseSignIn, /^You're signed out, so no backup was made\./],
+    ["a proxy answers with a page", answerWithPage(502), /the reply gave no reason\./],
+    ["a proxy refuses the size", answerWithPage(413), /the reply gave no reason\./],
+  ])("says why no backup was saved when %s", async (_name, fetchMock, message) => {
+    vi.stubGlobal("fetch", vi.fn(fetchMock));
+    await renderBackup();
+    await click(buttonByText(container, "Download"));
+    await typePassword("secret-pass");
+    await click(buttonByText(document.querySelector('[role="dialog"]'), "Download"));
+
+    expect(downloads).toEqual([]);
+    expect(notifications.success).toEqual([]);
+    expect(notifications.error).toEqual([expect.stringMatching(message)]);
+  });
+
+  it.each([
+    ["the connection fails", failToConnect, /^The connection broke off, so the backup may not/],
+    ["the reply breaks off", breakOff, /^The connection broke off, so the backup may not/],
+    ["the sign-in expired", refuseSignIn, /^You're signed out, so nothing was restored\./],
+    ["a proxy times out", answerWithPage(504), /^Regent didn't confirm the restore\./],
+    ["a proxy refuses the size", answerWithPage(413), /over the upload limit of a proxy/],
+    ["a proxy shows its sign-in page", answerWithPage(200), /^Regent didn't confirm the restore\./],
+    [
+      "Regent gives a reason",
+      async () => Response.json({ error: "This backup is damaged." }, { status: 400 }),
+      /^This backup is damaged\.$/,
+    ],
+  ])("never calls a backup restored when %s", async (_name, fetchMock, message) => {
+    vi.stubGlobal("fetch", vi.fn(fetchMock));
+    await renderBackup();
+    await selectFile(new File(["x"], "b.tar.gz"), 'input[type="file"][accept*="tar.gz"]');
+    await click(buttonByText(document.querySelector('[role="alertdialog"]'), "Restore"));
+    await typePassword("secret-pass");
+    await click(buttonByText(document.querySelector('[role="dialog"]'), "Restore"));
+
+    expect(notifications.success).toEqual([]);
+    expect(notifications.error).toEqual([expect.stringMatching(message)]);
+  });
+
   it("keeps the existing JSON export and import under Portable export", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ settings: { theme: "dark" } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ success: true }),
-      });
+      .mockResolvedValueOnce(Response.json({ settings: { theme: "dark" } }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
     vi.stubGlobal("fetch", fetchMock);
 
     await renderBackup();
@@ -171,10 +213,9 @@ describe("Settings Backup section", () => {
   });
 
   it("reports server errors and invalid JSON portable imports cleanly", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: false,
-      json: async () => ({ error: "Invalid password" }),
-    }));
+    const fetchMock = vi.fn(async () =>
+      Response.json({ error: "Invalid password" }, { status: 401 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     await renderBackup();

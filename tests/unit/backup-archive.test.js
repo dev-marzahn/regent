@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import zlib from "node:zlib";
-import { packTar } from "@/lib/db/tar.js";
+import { packTar, readAll, readTar } from "@/lib/db/tar.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 let tempRoots = [];
@@ -36,8 +37,67 @@ async function bootIn(dataDir, env = {}) {
   return { adapter, db, archive };
 }
 
-function buildTarGz(entries) {
-  return zlib.gzipSync(packTar(entries));
+async function downloadedArchive({ archive }) {
+  return readAll(await archive.createBackupArchive());
+}
+
+async function buildTarGz(entries) {
+  const sized = entries.map(({ name, data }) => ({ name, size: data.length, content: [data] }));
+  return zlib.gzipSync(await readAll(packTar(sized)));
+}
+
+function fakeFreeSpace(bytes) {
+  vi.spyOn(fs, "statfsSync").mockReturnValue({ bavail: bytes, bsize: 1 });
+}
+
+function stagesIn(dataDir) {
+  return fs.readdirSync(path.join(dataDir, "db")).filter((name) => name.startsWith("restore-"));
+}
+
+function fakeDisk(dataDir, room) {
+  vi.spyOn(fs, "statfsSync").mockImplementation(() => {
+    const staged = stagesIn(dataDir).map((stage) =>
+      fs.statSync(path.join(dataDir, "db", stage, "data.sqlite"), { throwIfNoEntry: false }),
+    );
+    const used = staged.reduce((sum, file) => sum + (file?.size ?? 0), 0);
+    return { bavail: room - used, bsize: 1 };
+  });
+}
+
+function addUsageRows({ adapter }, count) {
+  adapter.exec(`
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+    INSERT INTO usageHistory(timestamp, provider, model, connectionId, apiKey)
+    SELECT '2026-01-01T00:00:00.' || i, 'openai', 'gpt-4o-mini', hex(zeroblob(18)), 'key:' || i FROM n`);
+}
+
+async function unpackedDbSize(archiveBuf) {
+  const tar = Readable.from([zlib.gunzipSync(archiveBuf)]);
+  for await (const { name, size, content } of readTar(tar)) {
+    if (name === "data.sqlite") return size;
+    await readAll(content);
+  }
+}
+
+function safetyCopiesIn(dataDir) {
+  return fs
+    .readdirSync(path.join(dataDir, "db", "backups"))
+    .filter((name) => name.startsWith("pre-restore-"));
+}
+
+async function bootWithConnection(dataDir, name, env) {
+  const instance = await bootIn(dataDir, env);
+  await instance.db.createProviderConnection({
+    provider: "openai",
+    authType: "apikey",
+    name,
+    apiKey: "sk-live-FAKE-untouched-01",
+  });
+  return instance;
+}
+
+async function connectionNames({ db }) {
+  return (await db.getProviderConnections()).map((connection) => connection.name);
 }
 
 function buildSignedArchive(filesMap, manifestOverrides = {}) {
@@ -66,6 +126,24 @@ function buildSignedArchive(filesMap, manifestOverrides = {}) {
   ]);
 }
 
+async function buildUnopenableArchive({ adapter }) {
+  const brokenDb = path.join(makeTempDir("regent-bak-broken-"), "broken.sqlite");
+  adapter.exec(`ATTACH DATABASE '${brokenDb}' AS broken`);
+  adapter.exec(`
+    CREATE TABLE broken._meta(key TEXT, value TEXT);
+    CREATE VIEW broken.usageHistory AS SELECT 1 AS id;
+    CREATE TABLE broken.settings(id INTEGER, data TEXT);
+    CREATE TABLE broken.providerConnections(id TEXT, data TEXT);
+    CREATE TABLE broken.apiKeys(id TEXT);
+    CREATE TABLE broken.combos(id TEXT);
+  `);
+  adapter.exec("DETACH DATABASE broken");
+  return buildSignedArchive({
+    "data.sqlite": fs.readFileSync(brokenDb),
+    "credentials.key": `${crypto.randomBytes(32).toString("base64")}\n`,
+  });
+}
+
 function fileMode(filePath) {
   return fs.statSync(filePath).mode & 0o777;
 }
@@ -75,6 +153,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   closeActiveDb();
   delete process.env.CREDENTIALS_KEY;
   delete process.env.CREDENTIALS_KEY_PREVIOUS;
@@ -89,8 +168,6 @@ describe("backup archive create and restore", () => {
   it("restores providers, keys, combos, budgets, settings, the redeploy hook, email secrets and usage into an empty instance with 0600 permissions", async () => {
     const sourceDir = makeTempDir("regent-bak-src-");
     const targetDir = makeTempDir("regent-bak-dst-");
-    const outDir = makeTempDir("regent-bak-out-");
-    const archivePath = path.join(outDir, "backup.tar.gz");
 
     const src = await bootIn(sourceDir);
     const hookAndEmailSecrets = {
@@ -146,15 +223,10 @@ describe("backup archive create and restore", () => {
     const sourceDaily = src.adapter.all("SELECT dateKey, data FROM usageDaily ORDER BY dateKey");
     const sourceBudgets = src.adapter.all("SELECT scope, data FROM budgets ORDER BY scope");
 
-    const archiveBuf = await src.archive.createBackupArchive(archivePath);
-    expect(Buffer.isBuffer(archiveBuf)).toBe(true);
-    expect(fs.readFileSync(archivePath).equals(archiveBuf)).toBe(true);
-    if (process.platform !== "win32") {
-      expect(fileMode(archivePath)).toBe(0o600);
-    }
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootIn(targetDir);
-    const res = await dst.archive.restoreBackupArchive(archiveBuf);
+    const res = await dst.archive.restoreBackupArchive([archiveBuf]);
     expect(res).toEqual({ restored: true });
 
     const reopened = await bootIn(targetDir);
@@ -200,7 +272,7 @@ describe("backup archive create and restore", () => {
       name: "From Backup",
       apiKey: "sk-live-FAKE-from-backup-01",
     });
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootIn(targetDir);
     await dst.db.createProviderConnection({
@@ -214,7 +286,7 @@ describe("backup archive create and restore", () => {
       ["rd-1", new Date().toISOString(), "anthropic", "claude", "c1", "ok", "{}"],
     );
 
-    await dst.archive.restoreBackupArchive(archiveBuf);
+    await dst.archive.restoreBackupArchive([archiveBuf]);
 
     const conns = await dst.db.getProviderConnections();
     expect(conns.map((c) => c.name)).toEqual(["From Backup"]);
@@ -255,7 +327,8 @@ describe("backup archive create and restore", () => {
       name: "Source Conn",
       apiKey: "sk-live-FAKE-source-conn-01",
     });
-    const validArchive = await src.archive.createBackupArchive();
+    const validArchive = await downloadedArchive(src);
+    src.adapter.checkpoint();
     const srcDbBytes = fs.readFileSync(path.join(sourceDir, "db", "data.sqlite"));
 
     const live = await bootIn(liveDir);
@@ -266,12 +339,18 @@ describe("backup archive create and restore", () => {
       apiKey: "sk-live-FAKE-untouched-01",
     });
 
-    const foreignTar = buildTarGz([
+    const foreignTar = await buildTarGz([
       { name: "hello.txt", data: Buffer.from("not a regent backup") },
     ]);
-    const traversalTar = buildTarGz([{ name: "../credentials.key", data: Buffer.from("evil") }]);
-    const wrongFormat = buildSignedArchive({ "data.sqlite": srcDbBytes }, { format: "other-app" });
-    const tamperedChecksum = buildTarGz([
+    const traversal = await buildSignedArchive({
+      "data.sqlite": srcDbBytes,
+      "../credentials.key": "evil",
+    });
+    const wrongFormat = await buildSignedArchive(
+      { "data.sqlite": srcDbBytes },
+      { format: "other-app" },
+    );
+    const tamperedChecksum = await buildTarGz([
       {
         name: "manifest.json",
         data: Buffer.from(
@@ -286,15 +365,15 @@ describe("backup archive create and restore", () => {
       },
       { name: "data.sqlite", data: srcDbBytes },
     ]);
-    const nonSqliteDb = buildSignedArchive({
-      "data.sqlite": Buffer.from("definitely not a sqlite file"),
+    const nonSqliteDb = await buildSignedArchive({
+      "data.sqlite": crypto.randomBytes(8192),
     });
     const wrongKey = crypto.randomBytes(32).toString("base64");
-    const mismatchedKeyArchive = buildSignedArchive({
+    const mismatchedKeyArchive = await buildSignedArchive({
       "data.sqlite": srcDbBytes,
       "credentials.key": `${wrongKey}\n`,
     });
-    const corruptKeyArchive = buildSignedArchive({
+    const corruptKeyArchive = await buildSignedArchive({
       "data.sqlite": srcDbBytes,
       "credentials.key": "not-a-valid-key\n",
     });
@@ -303,7 +382,7 @@ describe("backup archive create and restore", () => {
     live.adapter.exec(`ATTACH DATABASE '${foreignDbPath.replace(/'/g, "''")}' AS foreign_db`);
     live.adapter.exec("CREATE TABLE foreign_db.other_app(id INTEGER PRIMARY KEY)");
     live.adapter.exec("DETACH DATABASE foreign_db");
-    const foreignSqliteArchive = buildSignedArchive({
+    const foreignSqliteArchive = await buildSignedArchive({
       "data.sqlite": fs.readFileSync(foreignDbPath),
     });
 
@@ -311,7 +390,7 @@ describe("backup archive create and restore", () => {
     badTarChecksum[10] ^= 0xff;
     const corruptChecksumTar = zlib.gzipSync(badTarChecksum);
 
-    const manifestMissingEntry = buildTarGz([
+    const manifestMissingEntry = await buildTarGz([
       {
         name: "manifest.json",
         data: Buffer.from(
@@ -328,52 +407,223 @@ describe("backup archive create and restore", () => {
       { name: "data.sqlite", data: srcDbBytes },
     ]);
 
-    const newerSchemaArchive = buildSignedArchive(
+    const newerSchemaArchive = await buildSignedArchive(
       { "data.sqlite": srcDbBytes },
       { schemaVersion: 999 },
     );
 
-    const badCases = [
-      Buffer.alloc(0),
-      Buffer.from("plain text garbage"),
-      zlib.gzipSync(Buffer.from("not a tar archive")),
-      corruptChecksumTar,
-      foreignTar,
-      traversalTar,
-      wrongFormat,
-      newerSchemaArchive,
-      manifestMissingEntry,
-      tamperedChecksum,
-      nonSqliteDb,
-      foreignSqliteArchive,
-      mismatchedKeyArchive,
-      corruptKeyArchive,
+    const kindByArchive = [
+      [Buffer.alloc(0), "damaged"],
+      [Buffer.from("plain text garbage"), "foreign"],
+      [zlib.gzipSync(Buffer.from("not a tar archive")), "foreign"],
+      [validArchive.subarray(0, validArchive.length / 2), "damaged"],
+      [corruptChecksumTar, "foreign"],
+      [foreignTar, "foreign"],
+      [traversal, "damaged"],
+      [wrongFormat, "foreign"],
+      [newerSchemaArchive, "newer"],
+      [manifestMissingEntry, "damaged"],
+      [tamperedChecksum, "damaged"],
+      [nonSqliteDb, "damaged"],
+      [foreignSqliteArchive, "foreign"],
+      [mismatchedKeyArchive, "otherKey"],
+      [corruptKeyArchive, "damaged"],
     ];
 
-    await expect(live.archive.restoreBackupArchive(corruptChecksumTar)).rejects.toThrow(
-      "Invalid tar header checksum",
-    );
-    await expect(live.archive.restoreBackupArchive(traversalTar)).rejects.toThrow(
-      "Unrecognized tar entry",
-    );
-
-    for (const bad of badCases) {
-      await expect(live.archive.restoreBackupArchive(bad)).rejects.toThrow(
-        live.archive.BackupArchiveError,
-      );
+    for (const [bad, kind] of kindByArchive) {
+      await expect(live.archive.restoreBackupArchive([bad])).rejects.toMatchObject({ kind });
     }
 
     const conns = await live.db.getProviderConnections();
     expect(conns.map((c) => c.name)).toEqual(["Live Untouched"]);
     expect(conns[0].apiKey).toBe("sk-live-FAKE-untouched-01");
+    expect(safetyCopiesIn(liveDir)).toEqual([]);
+    expect(stagesIn(liveDir)).toEqual([]);
+  });
 
-    const backupsDir = path.join(liveDir, "db", "backups");
-    const preRestoreDirs = fs.existsSync(backupsDir)
-      ? fs.readdirSync(backupsDir).filter((name) => name.startsWith("pre-restore-"))
-      : [];
-    expect(preRestoreDirs).toEqual([]);
+  const slow = { tags: ["kind/slow", "feature/backup"] };
+  it("backs up and restores a database larger than 256 MB", slow, async () => {
+    const src = await bootWithConnection(makeTempDir("regent-bak-large-src-"), "Busy instance");
+    for (let row = 0; row < 5; row++) {
+      src.adapter.run(
+        "INSERT INTO usageHistory(timestamp, provider, endpoint) VALUES(?, ?, hex(zeroblob(?)))",
+        [`2026-01-0${row + 1}T00:00:00.000Z`, "openai", 28 * 1024 * 1024],
+      );
+    }
+    const archiveBuf = await downloadedArchive(src);
 
-    expect(validArchive.length).toBeGreaterThan(0);
+    const dst = await bootIn(makeTempDir("regent-bak-large-dst-"));
+    await dst.archive.restoreBackupArchive([archiveBuf]);
+    expect(await connectionNames(dst)).toEqual(["Busy instance"]);
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const usage = (await getAdapter()).get(
+      "SELECT COUNT(*) AS rows, SUM(length(endpoint)) AS bytes FROM usageHistory",
+    );
+    expect(usage).toEqual({ rows: 5, bytes: 5 * 56 * 1024 * 1024 });
+  });
+
+  it("restores a backup made by 102.12.0 on Node 20, which has no Array.fromAsync", async () => {
+    if (Array.fromAsync) {
+      vi.spyOn(Array, "fromAsync").mockImplementation(() => {
+        throw new TypeError("Array.fromAsync is not a function");
+      });
+    }
+    const madeBy102 = fs.createReadStream(
+      path.join(import.meta.dirname, "fixtures", "backup-102.12.0.tar.gz"),
+    );
+    const dst = await bootIn(makeTempDir("regent-bak-102-"));
+    await dst.archive.restoreBackupArchive(madeBy102);
+
+    const [connection] = await dst.db.getProviderConnections();
+    expect(connection).toMatchObject({ name: "Demo account", apiKey: "sk-live-FAKE-102-12-0" });
+    expect((await dst.db.getApiKeys()).map((key) => key.name)).toEqual(["Demo key"]);
+    expect((await dst.db.getCombos()).map((combo) => combo.name)).toEqual(["demo-route"]);
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const usage = (await getAdapter()).get("SELECT COUNT(*) AS rows FROM usageHistory");
+    expect(usage.rows).toBe(3);
+  });
+
+  it("refuses a backup that unpacks to more than the disk can take before writing it", async () => {
+    const dataDir = makeTempDir("regent-bak-full-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    const archiveBuf = await downloadedArchive(live);
+    const createWriteStream = vi.spyOn(fs, "createWriteStream");
+
+    fakeFreeSpace(10 * 1024 * 1024);
+    const { failureKind } = await import("@/lib/db/backupFailure.js");
+    const error = await live.archive.restoreBackupArchive([archiveBuf]).catch((e) => e);
+
+    expect(failureKind(error)).toBe("diskFull");
+    expect(createWriteStream).not.toHaveBeenCalled();
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
+    expect(stagesIn(dataDir)).toEqual([]);
+  });
+
+  it("refuses a backup that fits only without its indexes before building them", async () => {
+    const src = await bootWithConnection(makeTempDir("regent-bak-index-src-"), "Many rows");
+    addUsageRows(src, 20_000);
+    const archiveBuf = await downloadedArchive(src);
+    const unpacked = await unpackedDbSize(archiveBuf);
+
+    const dataDir = makeTempDir("regent-bak-index-dst-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    live.adapter.checkpoint();
+    const liveDb = path.join(dataDir, "db", "data.sqlite");
+    const roomWithoutIndexes = unpacked + fs.statSync(liveDb).size + 17 * 1024 * 1024;
+    const exec = vi.spyOn(live.adapter, "exec");
+    fakeDisk(dataDir, roomWithoutIndexes);
+
+    await expect(live.archive.restoreBackupArchive([archiveBuf])).rejects.toMatchObject({
+      kind: "diskFull",
+    });
+    expect(exec).not.toHaveBeenCalledWith(expect.stringContaining("INDEX"));
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
+    expect(stagesIn(dataDir)).toEqual([]);
+
+    fakeDisk(dataDir, roomWithoutIndexes + 3 * unpacked);
+    await live.archive.restoreBackupArchive([archiveBuf]);
+    expect(exec).toHaveBeenCalledWith(expect.stringContaining("INDEX"));
+    expect(await connectionNames(live)).toEqual(["Many rows"]);
+  });
+
+  it("refuses a restore when the disk fills up between indexing and the safety copy", async () => {
+    const dataDir = makeTempDir("regent-bak-filling-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    const archiveBuf = await downloadedArchive(live);
+    const exec = vi.spyOn(live.adapter, "exec");
+    const hasIndexed = () => exec.mock.calls.some(([sql]) => sql.includes("INDEX"));
+    vi.spyOn(fs, "statfsSync").mockImplementation(() => ({
+      bavail: hasIndexed() ? 0 : 1024 ** 3,
+      bsize: 1,
+    }));
+
+    await expect(live.archive.restoreBackupArchive([archiveBuf])).rejects.toMatchObject({
+      kind: "diskFull",
+    });
+    expect(hasIndexed()).toBe(true);
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
+    expect(stagesIn(dataDir)).toEqual([]);
+  });
+
+  it("calls the disk full when it fills up during the backup an older database needs first", async () => {
+    const dataDir = makeTempDir("regent-bak-older-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    live.adapter.exec("UPDATE _meta SET value = '4' WHERE key = 'schemaVersion'");
+    const olderArchive = await downloadedArchive(live);
+    live.adapter.exec("UPDATE _meta SET value = '6' WHERE key = 'schemaVersion'");
+    const write = fs.writeFileSync;
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...rest) => {
+      if (String(file).includes("pinned-backups")) {
+        throw Object.assign(new Error("write"), { code: "ENOSPC" });
+      }
+      return write(file, ...rest);
+    });
+
+    const { failureKind } = await import("@/lib/db/backupFailure.js");
+    const error = await live.archive.restoreBackupArchive([olderArchive]).catch((e) => e);
+
+    expect(error).toMatchObject({ name: "BackupRequired" });
+    expect(failureKind(error)).toBe("diskFull");
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
+  });
+
+  it("puts the data and keys back when the restored database doesn't open", async () => {
+    const dataDir = makeTempDir("regent-bak-undo-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    const keyBefore = fs.readFileSync(path.join(dataDir, "credentials.key"), "utf8");
+
+    const unopenable = await buildUnopenableArchive(live);
+    const failureOnOpening = "no such column: provider";
+    await expect(live.archive.restoreBackupArchive([unopenable])).rejects.toThrow(failureOnOpening);
+
+    const [connection] = await live.db.getProviderConnections();
+    expect(connection).toMatchObject({
+      name: "Live Untouched",
+      apiKey: "sk-live-FAKE-untouched-01",
+    });
+    expect(fs.readFileSync(path.join(dataDir, "credentials.key"), "utf8")).toBe(keyBefore);
+    expect(safetyCopiesIn(dataDir)).toEqual([]);
+  });
+
+  it.each([
+    ["database", "data.sqlite"],
+    ["key", "credentials.key"],
+  ])(
+    "keeps the whole safety copy and says where it is when the old %s can't be put back",
+    async (_name, file) => {
+      const dataDir = makeTempDir("regent-bak-stuck-");
+      const live = await bootWithConnection(dataDir, "Live Untouched");
+      const unopenable = await buildUnopenableArchive(live);
+      const rename = fs.renameSync;
+      let writes = 0;
+      vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+        const isPuttingBack = path.basename(to) === file && ++writes === 2;
+        if (isPuttingBack) throw Object.assign(new Error(), { code: "EPERM" });
+        rename(from, to);
+      });
+
+      const failure = await live.archive.restoreBackupArchive([unopenable]).catch((error) => error);
+
+      const [copy] = safetyCopiesIn(dataDir);
+      const copyDir = path.join(dataDir, "db", "backups", copy);
+      expect(failure).toMatchObject({ kind: "notUndone" });
+      expect(failure.message).toContain(copyDir);
+      expect(fs.readdirSync(copyDir).sort()).toEqual(["credentials.key", "data.sqlite"]);
+    },
+  );
+
+  it("refuses to make a backup without the credentials key it would need", async () => {
+    const dataDir = makeTempDir("regent-bak-nokey-");
+    const live = await bootWithConnection(dataDir, "Needs its key");
+    fs.rmSync(path.join(dataDir, "credentials.key"));
+    await expect(live.archive.createBackupArchive()).rejects.toMatchObject({ kind: "ownKey" });
+  });
+
+  it("reads back an entry too large for tar's octal size field", async () => {
+    const size = 9 * 1024 ** 3;
+    const header = await readAll(packTar([{ name: "data.sqlite", size, content: [] }]));
+    const { value } = await readTar(Readable.from([header])).next();
+    expect(value).toMatchObject({ name: "data.sqlite", size });
   });
 
   it("backs up an env-keyed instance and restores it into an empty file-keyed instance", async () => {
@@ -390,10 +640,10 @@ describe("backup archive create and restore", () => {
     });
     expect(fs.existsSync(path.join(sourceDir, "credentials.key"))).toBe(false);
 
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootIn(targetDir);
-    await dst.archive.restoreBackupArchive(archiveBuf);
+    await dst.archive.restoreBackupArchive([archiveBuf]);
     const conns = await dst.db.getProviderConnections();
     expect(conns).toHaveLength(1);
     expect(conns[0].apiKey).toBe("sk-live-FAKE-env-keyed-01");
@@ -414,18 +664,18 @@ describe("backup archive create and restore", () => {
       name: "Rotated",
       apiKey: "sk-live-FAKE-rotated-01",
     });
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const wrongEnvTarget = makeTempDir("regent-bak-wrong-env-");
     const envBoot = await bootIn(wrongEnvTarget, {
       CREDENTIALS_KEY: crypto.randomBytes(32).toString("base64"),
     });
-    await expect(envBoot.archive.restoreBackupArchive(archiveBuf)).rejects.toThrow(
-      envBoot.archive.BackupArchiveError,
-    );
+    await expect(envBoot.archive.restoreBackupArchive([archiveBuf])).rejects.toMatchObject({
+      kind: "otherKey",
+    });
 
     const dst = await bootIn(targetDir);
-    await dst.archive.restoreBackupArchive(archiveBuf);
+    await dst.archive.restoreBackupArchive([archiveBuf]);
     expect(fs.readFileSync(path.join(targetDir, "credentials.key.previous"), "utf8")).toBe(
       `${prevKey}\n`,
     );
@@ -448,10 +698,10 @@ describe("backup archive create and restore", () => {
       apiKey: "sk-live-FAKE-env-wins-01",
     });
 
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootIn(targetDir);
-    await dst.archive.restoreBackupArchive(archiveBuf);
+    await dst.archive.restoreBackupArchive([archiveBuf]);
     const conns = await dst.db.getProviderConnections();
     expect(conns).toHaveLength(1);
     expect(conns[0].apiKey).toBe("sk-live-FAKE-env-wins-01");
@@ -474,10 +724,10 @@ describe("backup archive create and restore", () => {
       name: "Env Target",
       apiKey: "sk-live-FAKE-env-target-01",
     });
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootIn(targetDir, { CREDENTIALS_KEY: envKey });
-    await dst.archive.restoreBackupArchive(archiveBuf);
+    await dst.archive.restoreBackupArchive([archiveBuf]);
     expect(fs.existsSync(path.join(targetDir, "credentials.key"))).toBe(false);
     expect(fs.existsSync(path.join(targetDir, "credentials.key.previous"))).toBe(false);
     const conns = await dst.db.getProviderConnections();
@@ -498,8 +748,9 @@ describe("backup archive create and restore", () => {
       name: "Needs A",
       apiKey: "sk-live-FAKE-needs-a-01",
     });
+    src.adapter.checkpoint();
     const srcDbBytes = fs.readFileSync(path.join(sourceDir, "db", "data.sqlite"));
-    const archiveWithoutPrev = buildSignedArchive({
+    const archiveWithoutPrev = await buildSignedArchive({
       "data.sqlite": srcDbBytes,
       "credentials.key": `${keyB}\n`,
     });
@@ -508,9 +759,9 @@ describe("backup archive create and restore", () => {
     fs.writeFileSync(path.join(targetDir, "credentials.key.previous"), `${keyA}\n`, {
       mode: 0o600,
     });
-    await expect(dst.archive.restoreBackupArchive(archiveWithoutPrev)).rejects.toThrow(
-      dst.archive.BackupArchiveError,
-    );
+    await expect(dst.archive.restoreBackupArchive([archiveWithoutPrev])).rejects.toMatchObject({
+      kind: "otherKey",
+    });
   });
 
   it("creates and restores a backup archive using the sql.js adapter", async () => {
@@ -552,10 +803,10 @@ describe("backup archive create and restore", () => {
       name: "SqlJs Conn",
       apiKey: "sk-live-FAKE-sqljs-01",
     });
-    const archiveBuf = await src.archive.createBackupArchive();
+    const archiveBuf = await downloadedArchive(src);
 
     const dst = await bootSqlJs(targetDir);
-    const res = await dst.archive.restoreBackupArchive(archiveBuf);
+    const res = await dst.archive.restoreBackupArchive([archiveBuf]);
     expect(res).toEqual({ restored: true });
 
     const reopened = await bootIn(targetDir);
