@@ -640,6 +640,7 @@
   "!/tests/unit/translator-concerns-props.test.js",
   "!/tests/unit/tunnel-drop-while-starting.test.js",
   "!/tests/unit/tunnel-failed-start-dashboard.test.js",
+  "!/tests/unit/tunnel-off-during-download.test.js",
   "!/tests/unit/tunnel-pid-store.test.js",
   "!/tests/unit/tunnel-leftover-process.test.js",
   "!/tests/unit/tunnel-reconnect-guard.test.js",
