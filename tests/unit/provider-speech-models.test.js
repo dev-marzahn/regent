@@ -132,13 +132,10 @@ const row = (id) =>
 const rows = () => [...host.querySelectorAll(".group code")].map((code) => code.textContent);
 const action = (id, label) => row(id).querySelector(`button[aria-label="${label}"]`);
 const chips = () =>
-  [...host.querySelectorAll("button[title='Restore model']")].map(
-    (chip) => chip.lastChild.textContent,
+  [...host.querySelectorAll("button[title^='Restore ']")].map((chip) =>
+    chip.title.replace("Restore ", ""),
   );
-const chip = (id) =>
-  [...host.querySelectorAll("button[title='Restore model']")].find(
-    (c) => c.lastChild.textContent === id,
-  );
+const chip = (id) => host.querySelector(`button[title='Restore ${id}']`);
 
 const addInDialog = async (id, name = "") => {
   await click(button("Add model"));

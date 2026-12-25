@@ -174,22 +174,16 @@ export function MediaDetail({
             </>
           )}
           {kinds.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
+            <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
               <span className="text-[11px] text-text-subtle">Also</span>
               {kinds
                 .filter((k) => k !== kind.id)
                 .map((k) => {
                   const mk = kindById(k)!;
                   return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => onSwitchKind(k)}
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-[11px] text-text-muted hover:bg-surface-2 hover:text-text"
-                    >
-                      <Icon name={mk.icon} size={14} />
+                    <Button key={k} icon={mk.icon} onClick={() => onSwitchKind(k)}>
                       {mk.short}
-                    </button>
+                    </Button>
                   );
                 })}
             </div>

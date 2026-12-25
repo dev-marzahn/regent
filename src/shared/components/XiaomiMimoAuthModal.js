@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Button } from "@/shared/components";
+import { IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { translate } from "@/i18n/runtime";
 
@@ -352,13 +353,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                   <span className="material-symbols-outlined text-primary text-lg">public</span>
                   <h3 className="text-sm font-semibold">Select account cluster</h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowClusterModal(false)}
-                  className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-lg">close</span>
-                </button>
+                <IconButton icon="close" label="Close" onClick={() => setShowClusterModal(false)} />
               </div>
 
               <p className="text-xs text-text-muted">Choose the region cluster of your Xiaomi account:</p>

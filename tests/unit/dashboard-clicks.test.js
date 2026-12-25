@@ -3,14 +3,22 @@ import { createElement as h, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { CombosWorkbench } from "@/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench";
 import { KeyCard } from "@/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard";
+import { MediaDetail } from "@/app/(dashboard)/dashboard/media-providers/workbench/MediaDetail";
+import { kindById } from "@/app/(dashboard)/dashboard/media-providers/workbench/model";
 import { About, Appearance, Routing } from "@/app/(dashboard)/dashboard/profile/settings/General";
 import { useSettings } from "@/app/(dashboard)/dashboard/profile/settings/useSettings";
 import { Updates } from "@/app/(dashboard)/dashboard/profile/settings/Updates";
 import AddApiKeyModal from "@/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal";
+import CompatibleModelsSection from "@/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection";
+import ProviderManager from "@/app/(dashboard)/dashboard/providers/[id]/ProviderManager";
 import { ProvidersWorkbench } from "@/app/(dashboard)/dashboard/providers/workbench/ProvidersWorkbench";
 import { ProxyPoolsWorkbench } from "@/app/(dashboard)/dashboard/proxy-pools/workbench/ProxyPoolsWorkbench";
+import { QuotaWorkbench } from "@/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench";
 import { PipelinesWorkbench } from "@/app/(dashboard)/dashboard/request-pipelines/workbench/PipelinesWorkbench";
 import { TokenSaver } from "@/app/(dashboard)/dashboard/token-saver/TokenSaver";
+import { LiveTraffic } from "@/app/(dashboard)/dashboard/usage/live/LiveTraffic";
+import PricingSettingsPage from "@/app/dashboard/settings/pricing/page";
+import ModelSelectModal from "@/shared/components/ModelSelectModal";
 import XiaomiMimoAuthModal from "@/shared/components/XiaomiMimoAuthModal";
 import { BuildInfoProvider } from "@/ui/BuildTag";
 import { FrameSlotsProvider } from "@/ui/frame/slots";
@@ -252,7 +260,248 @@ describe("Providers", () => {
     const choices = page.closestWithButton(clusterChoice(), "Cancel");
     await page.click("Cancel", choices);
     expect(clusterChoice()).toBeUndefined();
+
+    await page.click("Choose cluster & sign in");
+    await page.click("Close", page.closestWithButton(clusterChoice(), "Cancel"));
+    expect(clusterChoice()).toBeUndefined();
     expect(page.requests).toEqual([]);
+  });
+
+  describe("an account row", () => {
+    const accountBoxes = () => [...document.querySelectorAll('input[aria-label^="Select "]')];
+    const names = () => accountBoxes().map((box) => box.getAttribute("aria-label"));
+    const rowOf = (name) =>
+      page.closestWithButton(
+        accountBoxes().find((box) => box.getAttribute("aria-label") === `Select ${name}`),
+        "Delete account",
+      );
+    const saved = (name, body) => ({ method: "PUT", path: `/api/providers/${name}`, body });
+
+    beforeEach(async () => {
+      page.routes["GET /api/providers"] = {
+        connections: ["First", "Second"].map((name, priority) => ({
+          id: name,
+          name,
+          priority,
+          provider: "openai",
+          authType: "apikey",
+        })),
+      };
+      page.routes["GET /api/proxy-pools"] = {
+        proxyPools: [{ id: "p1", name: "Demo pool", isActive: true }],
+      };
+      await page.render(h(ProviderManager, { providerId: "openai", embedded: true }));
+      await page.settle(() => expect(names()).toEqual(["Select First", "Select Second"]));
+    });
+
+    it.each([
+      ["down", "First"],
+      ["up", "Second"],
+    ])("moves %s", async (direction, name) => {
+      await page.click(`Move ${direction}`, rowOf(name));
+      expect(names()).toEqual(["Select Second", "Select First"]);
+      expect(page.requests).toHaveLength(2);
+      expect(page.requests).toContainEqual(saved("Second", { priority: 0 }));
+      expect(page.requests).toContainEqual(saved("First", { priority: 1 }));
+    });
+
+    it("is selected by its checkbox", async () => {
+      await page.press(accountBoxes()[1]);
+      expect(accountBoxes().map((box) => box.checked)).toEqual([false, true]);
+    });
+
+    it("takes a proxy", async () => {
+      await page.click("Proxy", rowOf("Second"));
+      await page.click("Demo pool");
+      expect(page.requests).toEqual([saved("Second", { proxyPoolId: "p1" })]);
+      expect(rowOf("Second").textContent).toContain("Demo pool");
+      expect(rowOf("First").textContent).not.toContain("Demo pool");
+    });
+
+    it("opens the account to edit", async () => {
+      await page.click("Edit account", rowOf("Second"));
+      const fields = [...document.querySelectorAll("[role=dialog] input")];
+      expect(fields.map((field) => field.value)).toContain("Second");
+    });
+
+    it("asks before it deletes the account", async () => {
+      await page.click("Delete account", rowOf("Second"));
+      expect(page.requests).toEqual([]);
+      await page.click("Delete", page.dialog("Delete account?"));
+      expect(page.requests).toEqual([
+        { method: "DELETE", path: "/api/providers/Second", body: undefined },
+      ]);
+      expect(names()).toEqual(["Select First"]);
+    });
+
+    it("turns the account off", async () => {
+      await page.press(rowOf("Second").querySelector('[aria-label="Disable account"]'));
+      expect(page.requests).toEqual([saved("Second", { isActive: false })]);
+      expect(rowOf("Second").querySelector('[aria-label="Enable account"]')).not.toBeNull();
+    });
+  });
+
+  it("describes each suggested model with what is known about it, and adds it", async () => {
+    page.routes["GET /api/providers/suggested-models"] = {
+      data: [
+        { id: "demo/large", name: "Demo Large", contextLength: 262144 },
+        { id: "demo/unnamed" },
+        { id: "demo/same", name: "demo/same", contextLength: 200000 },
+      ],
+    };
+    await page.render(h(ProviderManager, { providerId: "openrouter", embedded: true }));
+    await page.settle(() => expect(page.findButton("Add demo/large")).toBeTruthy());
+    const tooltips = [...document.querySelectorAll('button[title^="Add demo/"]')];
+    expect(tooltips.map((button) => button.title)).toEqual([
+      "Add demo/large · Demo Large · 262k ctx",
+      "Add demo/unnamed",
+      "Add demo/same · 200k ctx",
+    ]);
+    await page.click("Add demo/unnamed");
+    expect(page.requests[0].body).toMatchObject({ id: "demo/unnamed", type: "llm" });
+  });
+
+  it("copies, tests and removes a model of a compatible endpoint", async () => {
+    const onDeleteCustomModel = vi.fn();
+    await page.render(
+      h(CompatibleModelsSection, {
+        providerStorageAlias: "demo",
+        providerDisplayAlias: "demo",
+        modelAliases: {},
+        customModels: [{ providerAlias: "demo", id: "large", name: "large", type: "llm" }],
+        onDeleteAlias: () => {},
+        onAddCustomModel: () => {},
+        onDeleteCustomModel,
+        connections: [{ id: "a1" }],
+      }),
+    );
+    const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await page.click("Copy model id");
+    expect(copied.mock.calls).toEqual([["demo/large"]]);
+    await page.click("Test model");
+    expect(page.requests).toEqual([
+      { method: "POST", path: "/api/models/test", body: { model: "demo/large" } },
+    ]);
+    await page.click("Remove model");
+    expect(onDeleteCustomModel).toHaveBeenCalledWith("large");
+  });
+});
+
+describe("Media Providers", () => {
+  it("switches to another kind of the provider", async () => {
+    const onSwitchKind = vi.fn();
+    const openai = {
+      id: "openai",
+      name: "OpenAI",
+      connections: [],
+      stats: { total: 0 },
+      status: "none",
+    };
+    await page.render(h(MediaDetail, { p: openai, kind: kindById("tts"), onSwitchKind }));
+    await page.click(kindById("embedding").short);
+    expect(onSwitchKind).toHaveBeenCalledWith("embedding");
+  });
+});
+
+describe("Usage", () => {
+  it("shows every request in flight and folds them again", async () => {
+    const models = ["demo-1", "demo-2", "demo-3", "demo-4", "demo-5"];
+    page.routes["GET /api/usage/stats"] = {
+      activeRequests: models.map((model) => ({ model, provider: "openai", count: 1 })),
+    };
+    await page.render(h(FrameSlotsProvider, null, h(LiveTraffic)));
+    const shown = () => models.filter((model) => document.body.textContent.includes(model));
+
+    await page.settle(() => expect(shown()).toEqual(["demo-1", "demo-2", "demo-3"]));
+    await page.click("+2 more");
+    expect(shown()).toEqual(models);
+    await page.click("Show less");
+    expect(shown()).toEqual(["demo-1", "demo-2", "demo-3"]);
+    expect(page.findButton("+2 more")).toBeTruthy();
+  });
+});
+
+describe("Quota", () => {
+  it("hides a limit and shows it again", async () => {
+    nav.search = "account=a1";
+    const setHidden = vi.fn();
+    const limit = (name) => ({ key: name, name, remaining: 50 });
+    const account = {
+      id: "a1",
+      provider: "groq",
+      label: "Demo",
+      isActive: true,
+      status: "ok",
+      sortStatus: "ok",
+      worst: 50,
+      windows: [limit("Requests / day")],
+      hidden: [limit("Tokens / day")],
+    };
+    await page.render(
+      h(
+        FrameSlotsProvider,
+        null,
+        h(QuotaWorkbench, {
+          accounts: [account],
+          actions: { autoPingFor: () => ({}), setHidden },
+          onRefreshAll: async () => {},
+          onRetryList: () => {},
+        }),
+      ),
+    );
+    await page.click("Hide this limit for every account of this provider");
+    await page.click("Show Tokens / day");
+    expect(setHidden.mock.calls).toEqual([
+      ["groq", "Requests / day", true],
+      ["groq", "Tokens / day", false],
+    ]);
+  });
+});
+
+describe("Pricing", () => {
+  it.each(["Edit Pricing", "View Full Details"])("opens the prices with %s", async (name) => {
+    await page.render(h(PricingSettingsPage));
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    await page.click(name);
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  });
+});
+
+describe("the model picker", () => {
+  it("selects and deselects every model the search leaves", async () => {
+    const onSelectBatch = vi.fn();
+    const onDeselectBatch = vi.fn();
+    page.routes["GET /api/providers"] = { connections: [{ id: "a1", provider: "openai" }] };
+    page.routes["GET /api/models/custom"] = {
+      models: ["demo-pick-added", "demo-pick-new", "demo-pick-hidden"].map((id) => ({
+        id,
+        name: id,
+        providerAlias: "openai",
+        type: "llm",
+      })),
+    };
+    await page.render(
+      h(ModelSelectModal, {
+        isOpen: true,
+        title: "Pick models",
+        closeOnSelect: false,
+        addedModelValues: ["openai/demo-pick-added"],
+        onClose: () => {},
+        onSelect: () => {},
+        onSelectBatch,
+        onDeselectBatch,
+      }),
+    );
+    await page.type(
+      document.querySelector('input[placeholder="Search models"]'),
+      "demo-pick -hidden",
+    );
+    expect(page.dialog("Pick models").textContent).toContain("!exclude");
+    await page.click("Select All (1)");
+    await page.click("Deselect All (1)");
+    const values = (batch) => batch.mock.calls.map(([models]) => models.map((m) => m.value));
+    expect(values(onSelectBatch)).toEqual([["openai/demo-pick-new"]]);
+    expect(values(onDeselectBatch)).toEqual([["openai/demo-pick-added"]]);
   });
 });
 

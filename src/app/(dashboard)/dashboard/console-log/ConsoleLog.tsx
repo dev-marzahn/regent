@@ -271,16 +271,19 @@ export function ConsoleLog() {
           )}
         </div>
         {!following && (
-          <button
-            type="button"
-            onClick={jumpToLatest}
-            className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-inverse px-3 py-1.5 text-xs font-medium text-inverse-fg shadow-elev"
-          >
-            <span>
-              {unseen > 0 ? `${unseen} new line${unseen === 1 ? "" : "s"}` : "Paused"} ·{" "}
-              <bdi>Jump to latest</bdi>
-            </span>
-          </button>
+          <span className="absolute bottom-3 left-1/2 -translate-x-1/2">
+            <Button
+              variant="inverse"
+              icon="arrow_downward"
+              onClick={jumpToLatest}
+              className="shadow-elev"
+            >
+              <span>
+                {unseen > 0 ? `${unseen} new line${unseen === 1 ? "" : "s"}` : "Paused"} ·{" "}
+                <bdi>Jump to latest</bdi>
+              </span>
+            </Button>
+          </span>
         )}
       </Panel>
     </div>

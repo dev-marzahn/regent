@@ -567,17 +567,17 @@ function InFlight({ active }: { active: Usage["active"] }) {
   const slots = Math.max(SLOTS, rows.length);
   return (
     <Panel className="overflow-hidden border-accent-ring">
-      <div className="flex h-8 items-center gap-2 bg-accent-soft px-4 text-[11px] font-medium uppercase tracking-wider text-accent-text">
+      <div className="flex h-12 items-center gap-2 bg-accent-soft px-4 text-[11px] font-medium uppercase tracking-wider text-accent-text">
         <StatusDot status={active.length ? "pending" : "none"} /> In flight
         <span className="tabular-nums normal-case tracking-normal opacity-70">{active.length}</span>
         {(extra > 0 || expanded) && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={() => setExpanded(!expanded)}
-            className="ms-auto normal-case tracking-normal hover:underline"
+            className="ms-auto normal-case"
           >
             {expanded ? "Show less" : `+${extra} more`}
-          </button>
+          </Button>
         )}
       </div>
       {Array.from({ length: slots }, (_, i) => {

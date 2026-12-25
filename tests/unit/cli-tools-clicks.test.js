@@ -139,6 +139,8 @@ describe("Cowork's MCP servers", () => {
     expect(enabled()).toContain("0/2 tools enabled");
     await page.click("All");
     expect(enabled()).toContain("2/2 tools enabled");
+    await page.click("Back to All servers");
+    expect(document.querySelector('[data-id="https://mcp.example.test"]')).not.toBeNull();
   });
 });
 
@@ -179,6 +181,50 @@ describe("the MITM cards", () => {
     expect(document.body.textContent).not.toContain("Port 443 Already In Use");
     expect(page.requests).toHaveLength(1);
     expect(page.requests[0].body.forceKillPort443).toBe(false);
+  });
+
+  it("trusts the certificate and stops the server", async () => {
+    page.routes[`GET ${MITM}`] = { running: true, certExists: true, needsSudoPassword: false };
+    await page.render(h(MitmServerCard, { apiKeys: [] }));
+    await page.click("Trust Cert");
+    await page.settle(() => expect(page.findButton("Stop Server").disabled).toBe(false));
+    await page.click("Stop Server");
+    expect(page.requests).toEqual([
+      { method: "PATCH", path: MITM, body: { action: "trust-cert", sudoPassword: "" } },
+      { method: "DELETE", path: MITM, body: { sudoPassword: "" } },
+    ]);
+  });
+
+  it("clears a tool's model and picks another", async () => {
+    const tool = {
+      id: "demo",
+      name: "Demo tool",
+      image: "/demo.png",
+      defaultModels: [{ name: "Demo model", alias: "demo-model" }],
+    };
+    page.routes[`GET ${MITM}/alias`] = { aliases: { "demo-model": "openai/gpt-old" } };
+    await page.render(
+      h(MitmToolCard, {
+        tool,
+        isExpanded: true,
+        serverRunning: true,
+        dnsActive: true,
+        hasActiveProviders: true,
+      }),
+    );
+    const field = () => document.querySelector('input[aria-label="Demo model"]');
+    await page.settle(() => expect(field().value).toBe("openai/gpt-old"));
+    await page.click("Clear");
+    expect(field().value).toBe("");
+    expect(page.findButton("Clear")).toBeUndefined();
+
+    await page.click("Select");
+    await page.click("Pick the demo model");
+    expect(field().value).toBe(PICKED_MODEL);
+    expect(page.requests.map(({ body }) => body.mappings)).toEqual([
+      { "demo-model": "" },
+      { "demo-model": PICKED_MODEL },
+    ]);
   });
 
   it("forgets the password when starting a tool's DNS is cancelled", async () => {

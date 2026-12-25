@@ -5,6 +5,7 @@ import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/component
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
 import Image from "next/image";
 import { DISPLAY_NAME } from "@/shared/constants/brand.js";
+import { Button as UiButton, IconButton, Input as UiInput } from "@/ui";
 
 /**
  * Per-tool MITM card — shows DNS status + model mappings.
@@ -196,39 +197,36 @@ export default function MitmToolCard({
             {tool.defaultModels?.length > 0 && (
               <div className="flex flex-col gap-2">
                 {tool.defaultModels.map((model) => (
-                  <div key={model.alias} className="grid grid-cols-1 gap-1.5 sm:grid-cols-[9rem_auto_1fr_auto] sm:items-center sm:gap-2">
+                  <div key={model.alias} className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_auto_1fr_auto] sm:items-center">
                     <span className="text-xs font-semibold text-text-main sm:text-end">{model.name}</span>
                     <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline rtl:-scale-x-100">arrow_forward</span>
                     <div className="relative w-full min-w-0">
-                      <input
-                        type="text"
+                      <UiInput
+                        aria-label={model.name}
                         value={modelMappings[model.alias] || ""}
                         onChange={(e) => handleModelMappingChange(model.alias, e.target.value)}
                         onBlur={(e) => handleMappingBlur(model.alias, e.target.value)}
                         placeholder="provider/model-id"
                         disabled={!dnsActive}
-                        className={`w-full min-w-0 ps-2 pe-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5 ${!dnsActive ? "opacity-50 cursor-not-allowed" : ""}`}
+                        className="pe-12"
                       />
                       {modelMappings[model.alias] && (
-                        <button
-                          onClick={() => {
-                            handleModelMappingChange(model.alias, "");
-                            saveMappings({ ...modelMappings, [model.alias]: "" });
-                          }}
-                          className="absolute end-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
-                          title="Clear"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">close</span>
-                        </button>
+                        <span className="absolute inset-y-0 end-2 grid place-items-center">
+                          <IconButton
+                            icon="close"
+                            label="Clear"
+                            size="xs"
+                            onClick={() => {
+                              handleModelMappingChange(model.alias, "");
+                              saveMappings({ ...modelMappings, [model.alias]: "" });
+                            }}
+                          />
+                        </span>
                       )}
                     </div>
-                    <button
-                      onClick={() => openModelSelector(model.alias)}
-                      disabled={!hasActiveProviders || !dnsActive}
-                      className={`rounded border px-2 py-2 text-xs transition-colors sm:py-1.5 ${hasActiveProviders && dnsActive ? "bg-surface border-border hover:border-primary cursor-pointer" : "opacity-50 cursor-not-allowed border-border"}`}
-                    >
+                    <UiButton onClick={() => openModelSelector(model.alias)} disabled={!hasActiveProviders || !dnsActive}>
                       Select
-                    </button>
+                    </UiButton>
                   </div>
                 ))}
               </div>
@@ -241,23 +239,13 @@ export default function MitmToolCard({
             {/* Start / Stop DNS button */}
             <div className="flex flex-col gap-2 sm:items-start">
               {dnsActive ? (
-                <button
-                  onClick={handleDnsToggle}
-                  disabled={!serverRunning || loading}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-danger-soft px-4 py-2 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
-                >
-                  <span className="material-symbols-outlined text-[16px]">stop_circle</span>
+                <UiButton variant="dangerTonal" icon="stop_circle" onClick={handleDnsToggle} disabled={!serverRunning || loading} className="max-sm:w-full">
                   Stop DNS
-                </button>
+                </UiButton>
               ) : (
-                <button
-                  onClick={handleDnsToggle}
-                  disabled={!serverRunning || loading}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
-                >
-                  <span className="material-symbols-outlined text-[16px]">play_circle</span>
+                <UiButton icon="play_circle" onClick={handleDnsToggle} disabled={!serverRunning || loading} className="max-sm:w-full">
                   Start DNS
-                </button>
+                </UiButton>
               )}
 
               {/* Warning below button */}

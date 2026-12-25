@@ -17,7 +17,7 @@ import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
-import PassthroughModelsSection from "./PassthroughModelsSection";
+import { DisabledModelButton, SuggestedModelButton } from "./ModelAddButtons";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import ConnectionRow from "./ConnectionRow";
 import AddApiKeyModal from "./AddApiKeyModal";
@@ -1111,58 +1111,56 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     <div className="flex min-w-0 flex-col divide-y divide-border">
       {connections
         .map((conn, index) => (
-          <div key={conn.id} className={cn("group flex min-w-0 items-stretch transition-colors", isSelected(conn.id) ? "bg-accent-soft" : "hover:bg-surface-2/60")}>
-            <div className="flex shrink-0 items-center ps-3">
-              <Checkbox
-                aria-label={`Select ${conn.name || conn.email || "account"}`}
-                checked={isSelected(conn.id)}
-                onChange={() => toggleSelectConnection(conn.id)}
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <ConnectionRow
-                connection={conn}
-                proxyPools={proxyPools}
-                isOAuth={isOAuth}
-                isFirst={index === 0}
-                isLast={index === connections.length - 1}
-                onMoveUp={() => handleSwapPriority(index, index - 1)}
-                onMoveDown={() => handleSwapPriority(index, index + 1)}
-                onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
-                autoPing={AUTO_PING_SETTINGS_KEYS[providerId] && conn.authType === "oauth" ? {
-                  isActive: autoPing.connections[conn.id] === true || autoPing.schedules?.[conn.id]?.enabled === true,
-                  reactiveOn: autoPing.connections[conn.id] === true,
-                  provider: providerId,
-                  scheduleOn: autoPing.schedules?.[conn.id]?.enabled === true,
-                  scheduleSummary: getScheduleSlotLabels(autoPing.schedules?.[conn.id]).join(" / "),
-                  onConfigure: () => setScheduleConnection(conn),
-                } : null}
-                onUpdateProxy={async (proxyPoolId) => {
-                  try {
-                    const res = await fetch(`/api/providers/${conn.id}`, {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
-                    });
-                    if (res.ok) {
-                      setConnections(prev => prev.map(c =>
-                        c.id === conn.id
-                          ? { ...c, providerSpecificData: { ...c.providerSpecificData, proxyPoolId: proxyPoolId || null } }
-                          : c
-                      ));
-                    }
-                  } catch (error) {
-                    console.log("Error updating proxy:", error);
+          <div key={conn.id} className={cn("transition-colors", isSelected(conn.id) ? "bg-accent-soft" : "hover:bg-surface-2/60")}>
+            <ConnectionRow
+              checkbox={
+                <Checkbox
+                  aria-label={`Select ${conn.name || conn.email || "account"}`}
+                  checked={isSelected(conn.id)}
+                  onChange={() => toggleSelectConnection(conn.id)}
+                />
+              }
+              connection={conn}
+              proxyPools={proxyPools}
+              isOAuth={isOAuth}
+              isFirst={index === 0}
+              isLast={index === connections.length - 1}
+              onMoveUp={() => handleSwapPriority(index, index - 1)}
+              onMoveDown={() => handleSwapPriority(index, index + 1)}
+              onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
+              autoPing={AUTO_PING_SETTINGS_KEYS[providerId] && conn.authType === "oauth" ? {
+                isActive: autoPing.connections[conn.id] === true || autoPing.schedules?.[conn.id]?.enabled === true,
+                reactiveOn: autoPing.connections[conn.id] === true,
+                provider: providerId,
+                scheduleOn: autoPing.schedules?.[conn.id]?.enabled === true,
+                scheduleSummary: getScheduleSlotLabels(autoPing.schedules?.[conn.id]).join(" / "),
+                onConfigure: () => setScheduleConnection(conn),
+              } : null}
+              onUpdateProxy={async (proxyPoolId) => {
+                try {
+                  const res = await fetch(`/api/providers/${conn.id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
+                  });
+                  if (res.ok) {
+                    setConnections(prev => prev.map(c =>
+                      c.id === conn.id
+                        ? { ...c, providerSpecificData: { ...c.providerSpecificData, proxyPoolId: proxyPoolId || null } }
+                        : c
+                    ));
                   }
-                }}
-                onEdit={() => {
-                  setSelectedConnection(conn);
-                  setShowEditModal(true);
-                }}
-                onDelete={() => handleDelete(conn.id)}
-                oneByOneStatus={oneByOneResults[conn.id] || null}
-              />
-            </div>
+                } catch (error) {
+                  console.log("Error updating proxy:", error);
+                }
+              }}
+              onEdit={() => {
+                setSelectedConnection(conn);
+                setShowEditModal(true);
+              }}
+              onDelete={() => handleDelete(conn.id)}
+              oneByOneStatus={oneByOneResults[conn.id] || null}
+            />
           </div>
         ))}
     </div>
@@ -1280,8 +1278,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           providerDisplayAlias={providerDisplayAlias}
           modelAliases={modelAliases}
           customModels={customModels}
-          copied={copied}
-          onCopy={copy}
           onSetAlias={handleSetAlias}
           onDeleteAlias={handleDeleteAlias}
           onAddCustomModel={(modelId) => handleAddCustomModel(modelId, "llm", providerStorageAlias)}
@@ -1384,17 +1380,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               <Eyebrow className="mb-2">Suggested free models · ≥200k context</Eyebrow>
               <div className="flex flex-wrap gap-2">
                 {notAdded.map((m) => (
-                  <button
+                  <SuggestedModelButton
                     key={m.id}
-                    onClick={async () => {
-                      await handleAddCustomModel(m.id, "llm", providerStorageAlias);
-                    }}
-                    className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] text-text-muted transition-colors hover:border-accent-ring hover:text-accent-text"
-                    title={`${m.name} · ${(m.contextLength / 1000).toFixed(0)}k ctx`}
-                  >
-                    <Icon name="add" size={13} />
-                    <span className="font-mono">{m.id.split("/").pop()}</span>
-                  </button>
+                    model={m}
+                    onAdd={() => handleAddCustomModel(m.id, "llm", providerStorageAlias)}
+                  />
                 ))}
               </div>
             </div>
@@ -1407,15 +1397,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             <Eyebrow className="mb-2">Disabled models · {disabledDisplayModels.length}</Eyebrow>
             <div className="flex flex-wrap gap-2">
               {disabledDisplayModels.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => handleEnableModels([m.id])}
-                  className="flex items-center gap-1 rounded-lg border border-dashed border-border-strong px-2.5 py-1.5 text-[11px] text-text-muted transition-colors max-md:min-h-10 hover:border-accent-ring hover:text-accent-text dark:border-border"
-                  title="Restore model"
-                >
-                  <Icon name="add" size={13} />
-                  <span className="font-mono">{m.id}</span>
-                </button>
+                <DisabledModelButton key={m.id} id={m.id} onRestore={() => handleEnableModels([m.id])} />
               ))}
             </div>
           </div>

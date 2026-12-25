@@ -25,7 +25,7 @@ export function ProviderDetail({
   const routing = !p.stats.allDisabled;
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8 lg:px-8">
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex items-start gap-3 sm:gap-4">
         <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="tile" />
         <div className="min-w-0 flex-1">

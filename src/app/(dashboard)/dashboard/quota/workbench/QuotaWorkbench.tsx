@@ -801,12 +801,18 @@ function AccountDetail({
       ) : (
         <Panel className="grid gap-x-8 gap-y-6 p-6 sm:grid-cols-2">
           {a.windows.map((w) => (
-            <WindowBar
-              key={w.name}
-              w={w}
-              now={now}
-              onHide={w.key ? () => void actions.setHidden(a.provider, w.key, true) : undefined}
-            />
+            <div key={w.name} className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <WindowBar w={w} now={now} />
+              </div>
+              {w.key && (
+                <IconButton
+                  icon="visibility_off"
+                  label="Hide this limit for every account of this provider"
+                  onClick={() => void actions.setHidden(a.provider, w.key, true)}
+                />
+              )}
+            </div>
           ))}
           {!a.windows.length &&
             (a.loading ? (
@@ -828,14 +834,13 @@ function AccountDetail({
         <p className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
           Hidden for all {providerName(a.provider)} accounts:
           {a.hidden.map((w) => (
-            <button
+            <Button
               key={w.key}
-              type="button"
+              icon="visibility"
               onClick={() => void actions.setHidden(a.provider, w.key, false)}
-              className="rounded-full bg-surface-2 px-2 py-0.5 hover:bg-surface-3 hover:text-text"
             >
-              {windowLabel(w.name)} · show
-            </button>
+              Show {windowLabel(w.name)}
+            </Button>
           ))}
         </p>
       )}
