@@ -74,7 +74,7 @@ Run the local check before you hand over a change. It leaves the other fast test
 - **Tagging a heavy test:** untagged tests run in the PR fast tier (`!kind/*`). Tag every heavy test in its `describe(...)` or `it(...)` options with one `kind/*` tag and one `feature/*` tag — e.g. `describe("...", { tags: ["kind/e2e", "feature/rtk"] }, () => { ... })`. Never tag by release. `vite.config.ts` sets `strictTags: true`, so every tag must be registered in `test.tags`:
   - **Kinds:** `kind/docker` (Docker / Docker Compose), `kind/e2e` (opt-in: a running Regent), `kind/live` (opt-in: real external networks or upstream providers), `kind/slow` (>5s per file, spawning git/npm repeatedly, or a test over the [slow-test limit](tests/README.md#slow-tests)), `kind/ui` (heavy UI / browser-driven), `kind/screenshot` (screenshot capture / visual regression).
   - **File names:** the file of an opt-in test (`kind/live`, `kind/e2e`) must end in `.real.test.js`, `.live.test.js` or `.e2e.test.js`: `bun run test:heavy` leaves those files out by name, and lists an opt-in test in any other file as skipped. Never give another heavy test's file one of these endings, or the nightly doesn't run it.
-  - **Features:** `feature/docker`, `feature/providers`, `feature/proxy`, `feature/pxpipe`, `feature/rtk`, `feature/translator`, `feature/ui` (add new `feature/<area>` entries to `vite.config.ts` `test.tags` when needed).
+  - **Features:** `feature/backup`, `feature/docker`, `feature/providers`, `feature/proxy`, `feature/pxpipe`, `feature/rtk`, `feature/translator`, `feature/ui` (add new `feature/<area>` entries to `vite.config.ts` `test.tags` when needed).
 
 ## Architecture
 
