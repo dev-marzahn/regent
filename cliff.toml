@@ -1,5 +1,3 @@
-# git-cliff: generates the newest CHANGELOG.md entry from Conventional Commits.
-
 [changelog]
 header = ""
 body = """

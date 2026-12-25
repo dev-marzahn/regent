@@ -1,7 +1,7 @@
 import { platform, arch, hostname } from "os";
 import { PROVIDERS, PROVIDER_OAUTH } from "./providers.js";
 import { ANTIGRAVITY_IDE_USER_AGENT } from "../providers/shared.js";
-import { getAppVersion } from "../../src/lib/appVersion.js";
+import { getClientVersion } from "../../src/lib/appVersion.js";
 
 // Nous Portal requires attribution for some API-key models. Use a neutral
 // router identity rather than exposing a credential or claiming another client.
@@ -219,7 +219,7 @@ export function buildKimiHeaders(deviceId) {
 
   return {
     "X-Msh-Platform": "regent",
-    "X-Msh-Version": getAppVersion(),
+    "X-Msh-Version": getClientVersion(),
     "X-Msh-Device-Name": deviceName,
     "X-Msh-Device-Model": deviceModel,
     "X-Msh-Device-Id": resolvedId,

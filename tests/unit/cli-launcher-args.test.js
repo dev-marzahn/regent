@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 const require = createRequire(import.meta.url);
 const { parseLauncherArgs } = require("../../cli/src/cli/utils/launcherArgs.js");
 const { TOOL_IDS } = require("../../cli/src/cli/commands/connectTools.js");
-const { version } = require("../../cli/package.json");
 
+const VERSION_LINE = /^(\d+\.\d+\.\d+|development build)\n$/;
 const CLI_PATH = path.resolve(import.meta.dirname, "../../cli/cli.js");
 const inTerminal = (...argv) => parseLauncherArgs(argv, { hasTerminal: true });
 const withoutTerminal = (...argv) => parseLauncherArgs(argv, { hasTerminal: false });
@@ -52,7 +52,8 @@ describe("regent launcher arguments", () => {
   });
 
   it("prints the version even after other options", () => {
-    expect(inTerminal("--tray", "--version")).toEqual({ output: version });
+    const { output } = inTerminal("--tray", "--version");
+    expect(`${output}\n`).toMatch(VERSION_LINE);
   });
 });
 
@@ -71,17 +72,17 @@ describe("regent --help and --version", () => {
   });
 
   it.each([
-    ["--help", "Usage: regent [options]"],
-    ["-h", "Usage: regent [options]"],
-    ["--version", version],
-    ["-v", version],
+    ["--help", /Usage: regent \[options\]/],
+    ["-h", /Usage: regent \[options\]/],
+    ["--version", VERSION_LINE],
+    ["-v", VERSION_LINE],
   ])("%s prints and leaves the home and data folders empty", (flag, text) => {
     const stdout = execFileSync(process.execPath, [CLI_PATH, flag], {
       encoding: "utf8",
       env: { HOME: home, USERPROFILE: home, APPDATA: home, DATA_DIR: dataDir, PATH: "" },
     });
 
-    expect(stdout).toContain(text);
+    expect(stdout).toMatch(text);
     expect(fs.readdirSync(home)).toEqual([]);
     expect(fs.readdirSync(dataDir)).toEqual([]);
   });

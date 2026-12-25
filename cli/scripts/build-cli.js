@@ -3,6 +3,8 @@
 const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
+const { newestReleaseVersion } = require("../../scripts/release-tag.cjs");
+const { writeBundledVersion } = require("../src/cli/utils/launcherVersion");
 
 const cliDir = path.resolve(__dirname, "..");
 const appDir = path.resolve(cliDir, "..");
@@ -155,19 +157,6 @@ function buildCliPackage() {
   fs.mkdirSync(path.join(buildHomeDir, "AppData", "Roaming"), { recursive: true });
   fs.mkdirSync(path.join(buildHomeDir, "AppData", "Local"), { recursive: true });
 
-  // Step 0: Sync version from app/cli/package.json to app/package.json
-  console.log("0️⃣  Syncing version to app/package.json...");
-  const cliPkg = JSON.parse(fs.readFileSync(path.join(cliDir, "package.json"), "utf8"));
-  const appPkgPath = path.join(appDir, "package.json");
-  const appPkg = JSON.parse(fs.readFileSync(appPkgPath, "utf8"));
-  if (appPkg.version !== cliPkg.version) {
-    appPkg.version = cliPkg.version;
-    fs.writeFileSync(appPkgPath, JSON.stringify(appPkg, null, 2) + "\n");
-    console.log(`✅ Version synced: ${cliPkg.version}\n`);
-  } else {
-    console.log(`✅ Version already synced: ${cliPkg.version}\n`);
-  }
-
   // Step 1: Build app with Next.js (workspace tracing root → traced node_modules in standalone).
   console.log("1️⃣  Building Next.js app...");
   try {
@@ -208,6 +197,7 @@ function buildCliPackage() {
     console.error("Expected either .next/standalone/server.js or .next/standalone/app/");
     process.exit(1);
   }
+  writeBundledVersion(cliAppDir, newestReleaseVersion(appDir));
   console.log("✅ Copied standalone build\n");
 
   // Step 3a: Copy custom server (injects real socket IP, strips spoofable XFF).

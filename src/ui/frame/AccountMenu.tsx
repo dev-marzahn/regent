@@ -54,7 +54,7 @@ export function AccountMenu({ auth, active }: { auth: AuthInfo; active: boolean 
         <div className="px-(--space-12) py-(--space-8)">
           <div className="text-label-medium">{APP_CONFIG.name}</div>
           <div>
-            <VersionWithTag versionClassName="font-mono text-body-small text-text-muted" />
+            <VersionWithTag mono className="text-body-small text-text-muted" />
           </div>
           {update && (
             <a

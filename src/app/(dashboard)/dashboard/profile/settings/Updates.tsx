@@ -19,6 +19,11 @@ function describe(r: HookResult) {
   return r.ok ? `${what}: accepted (${r.status}) · ${when}` : `${what}: ${r.error} · ${when}`;
 }
 
+function sameMajorReleases(current: string | null) {
+  if (current === null) return "Only releases with the same major version";
+  return `Only releases in v${current.split(".")[0]}.x`;
+}
+
 /** Settings → Updates: the optional redeploy hook. Its URL is write-only. */
 export function Updates() {
   const { info, setInfo } = useUpdate();
@@ -164,7 +169,7 @@ export function Updates() {
             title="Follow"
             hint={
               hook.channel === "major"
-                ? `Only releases in v${info.current.split(".")[0]}.x. A new major version can need manual steps, so you update to it yourself.`
+                ? `${sameMajorReleases(info.current)}. A new major version can need manual steps, so you update to it yourself.`
                 : "Every newer release, including new major versions."
             }
           >
@@ -178,11 +183,18 @@ export function Updates() {
               ]}
             />
           </SettingRow>
-          {!info.checkEnabled && (
+          {(info.current === null || !info.checkEnabled) && (
             <div className="py-3">
               <Note tone="warning">
-                Update checks are off (<code className="font-mono">REGENT_UPDATE_CHECK=false</code>
-                ), so the hook is never called.
+                {info.current === null ? (
+                  "This is a development build, so new releases never call the hook."
+                ) : (
+                  <>
+                    Update checks are off (
+                    <code className="font-mono">REGENT_UPDATE_CHECK=false</code>), so the hook is
+                    never called.
+                  </>
+                )}
               </Note>
             </div>
           )}

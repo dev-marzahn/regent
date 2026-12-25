@@ -25,5 +25,5 @@ export function createScratchRepo() {
   };
 
   git("init", "-q");
-  return { cwd, write, executable, commitAll };
+  return { cwd, git, write, executable, commitAll };
 }

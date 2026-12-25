@@ -1,17 +1,21 @@
-import pkg from "../../package.json" with { type: "json" };
 import { resolveBuildInfo } from "./buildVersion.js";
+import { parseVersion } from "./updates/version.js";
 
-const PLAIN_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const FIRST_REGENT_RELEASE = "100.0.0";
 
-function getReleaseVersion() {
-  const { APP_CHANNEL, APP_VERSION = "" } = process.env;
-  return APP_CHANNEL === "release" && PLAIN_VERSION.test(APP_VERSION) ? APP_VERSION : null;
+export function getBuildInfo() {
+  return resolveBuildInfo(
+    process.env.APP_VERSION,
+    process.env.REGENT_CHECKOUT_VERSION,
+    process.env.APP_CHANNEL,
+  );
 }
 
 export function getAppVersion() {
-  return getReleaseVersion() ?? pkg.version;
+  const release = parseVersion(getBuildInfo().version);
+  return release && `${release.major}.${release.minor}.${release.patch}`;
 }
 
-export function getBuildInfo() {
-  return resolveBuildInfo(process.env.APP_VERSION, pkg.version, process.env.APP_CHANNEL);
+export function getClientVersion() {
+  return getAppVersion() ?? FIRST_REGENT_RELEASE;
 }

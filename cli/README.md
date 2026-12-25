@@ -14,6 +14,8 @@ npm install -g ./regent-*.tgz
 regent
 ```
 
+`<version>` is the newest release tag in the checkout's history, and `regent --version` prints it. Without one, the file is `regent-0.0.0-development.tgz` and `regent --version` prints `development build`: [fetch the tags](../docs/UPDATES.md#giving-a-development-build-a-version) before you build.
+
 Or run the server in Docker (see [DOCKER.md](../DOCKER.md)).
 
 ## Starting the server

@@ -76,6 +76,7 @@ const {
 const { ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime");
 const { ensureTrayRuntime } = require("./hooks/trayRuntime");
 const { DEFAULT_HOST, backgroundLauncherArgs, parseLauncherArgs } = require("./src/cli/utils/launcherArgs");
+const { describeVersion, readBundledVersion } = require("./src/cli/utils/launcherVersion");
 const args = process.argv.slice(2);
 
 // Subcommands (`regent xai video …`) run against an already-running gateway
@@ -129,6 +130,7 @@ try { ensureTrayRuntime({ silent: true }); } catch {}
 
 // Configuration constants
 const APP_NAME = pkg.name; // Use from package.json
+const VERSION = describeVersion(readBundledVersion());
 const INSTALL_CMD_LATEST = `npm i -g ${APP_NAME}@latest --prefer-online`;
 
 // First non-internal IPv4 — the address remote peers actually reach when bound to 0.0.0.0.
@@ -346,7 +348,7 @@ function stopPreviousInstance(appPort) {
 }
 
 // Show progress immediately; run update check in parallel (not on the critical path).
-const startupSpinner = createSpinner(`Starting ${APP_NAME} v${pkg.version}...`).start();
+const startupSpinner = createSpinner(`Starting ${VERSION.withName}...`).start();
 const updatePromise = checkForUpdate();
 stopPreviousInstance(port).then(() => {
   startupSpinner.stop();
@@ -377,7 +379,7 @@ async function showInterfaceMenu(latestVersion) {
   const menuItems = [];
 
   if (latestVersion) {
-    menuItems.push({ label: `Update to v${latestVersion} (current: v${pkg.version})`, icon: "⬆" });
+    menuItems.push({ label: `Update to v${latestVersion} (current: ${VERSION.short})`, icon: "⬆" });
   }
 
   menuItems.push(
@@ -387,7 +389,7 @@ async function showInterfaceMenu(latestVersion) {
     { label: "Exit", icon: "🚪" }
   );
 
-  const selected = await selectMenu(`Choose Interface (v${pkg.version})`, menuItems, 0, subtitle);
+  const selected = await selectMenu(`Choose Interface (${VERSION.short})`, menuItems, 0, subtitle);
 
   const offset = latestVersion ? 1 : 0;
 
@@ -531,7 +533,7 @@ function startServer(updatePromise) {
     process.removeAllListeners("SIGHUP");
     process.on("SIGHUP", () => {});
 
-    console.log(`\n🚀 ${pkg.name} v${pkg.version}`);
+    console.log(`\n🚀 ${VERSION.withName}`);
     console.log(`Server: http://${displayHost}:${port}`);
 
     bootSpinner.start();
@@ -563,7 +565,7 @@ function startServer(updatePromise) {
           isShuttingDown = true;
           const { clearScreen } = require("./src/cli/utils/display");
           clearScreen();
-          console.log(`\n⬆  Update v${pkg.version} → v${latestVersion}\n`);
+          console.log(`\n⬆  Update ${VERSION.short} → v${latestVersion}\n`);
           console.log(`Run this after exit:\n`);
           console.log(`   \x1b[33m${INSTALL_CMD_LATEST}\x1b[0m\n`);
           cleanup();
