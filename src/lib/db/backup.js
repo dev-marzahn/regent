@@ -10,6 +10,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { BackupFailure } from "./backupFailure.js";
 import { BACKUPS_DIR, PINNED_BACKUPS_DIR, ensureDirs } from "./paths.js";
 import { getAppVersion } from "../appVersion.js";
 import { timestampSlug } from "./version.js";
@@ -153,7 +154,7 @@ export function lockDownBackup(dir) {
  */
 function checkCopy(adapter, tables, { copyScalar, ref, columnsSql }) {
   const integrity = copyScalar("integrity");
-  if (integrity !== "ok") throw new Error(`backup integrity_check: ${integrity}`);
+  if (integrity !== "ok") throw new BackupFailure("copyCheck", `backup integrity_check: ${integrity}`);
   const live = (sql) => {
     const row = adapter.get(sql);
     return row ? Object.values(row)[0] : undefined;
@@ -167,7 +168,9 @@ function checkCopy(adapter, tables, { copyScalar, ref, columnsSql }) {
     for (const [name, sql] of probes(t)) {
       const want = live(sql(`main.${t}`));
       const got = copyScalar(sql(ref(t)));
-      if (String(want) !== String(got)) throw new Error(`backup ${t} ${name}: ${got}, live DB has ${want}`);
+      if (String(want) !== String(got)) {
+        throw new BackupFailure("copyCheck", `backup ${t} ${name}: ${got}, live DB has ${want}`);
+      }
     }
   }
 }
@@ -190,7 +193,9 @@ const backedUpTables = (adapter, excluded) =>
     .filter((n) => !excluded.has(n));
 
 function verifyTables(adapter, dest, excluded) {
-  if (!fs.existsSync(dest) || fs.statSync(dest).size === 0) throw new Error(`backup file missing: ${dest}`);
+  if (!fs.existsSync(dest) || fs.statSync(dest).size === 0) {
+    throw new BackupFailure("copyCheck", `backup file missing: ${dest}`);
+  }
   const escaped = dest.replace(/'/g, "''");
   adapter.exec(`ATTACH DATABASE '${escaped}' AS chk`);
   try {
@@ -274,6 +279,6 @@ export function requiredBackup(adapter, labels, { heal = false } = {}) {
     return dir;
   } catch (e) {
     if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
-    throw new Error(`backup "${label}" failed: ${e.message}`);
+    throw new Error(`backup "${label}" failed: ${e.message}`, { cause: e });
   }
 }

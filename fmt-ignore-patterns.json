@@ -101,6 +101,7 @@
   "!/src/lib/db",
   "/src/lib/db/*",
   "!/src/lib/db/archive.js",
+  "!/src/lib/db/backupFailure.js",
   "!/src/lib/db/modelChanges.js",
   "!/src/lib/db/tar.js",
   "!/src/lib/db/pinnedBackups.js",

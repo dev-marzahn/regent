@@ -2,12 +2,15 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { text } = require("node:stream/consumers");
+const { pipeline } = require("node:stream/promises");
 const { DISPLAY_NAME } = require("../utils/brand");
 const { CLI_TOKEN_HEADER, ensureCliToken, resolveDataDir } = require("../utils/cliToken");
 
 const LOOPBACK_HOST = "127.0.0.1";
 const DEFAULT_PORT = 20128;
-const IDLE_TIMEOUT_MS = 60_000;
+const CONNECTION_LOST_CODES = new Set(["ECONNRESET", "EPIPE", "ERR_STREAM_PREMATURE_CLOSE"]);
+const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 const BACKUP_API_PATH = "/api/settings/backup";
 const FALLBACK_FILENAME = "regent-backup.tar.gz";
 
@@ -78,17 +81,17 @@ function sanitizeMessage(text, token) {
   return out;
 }
 
-function extractErrorMessage(res, token) {
-  if (res.status === 401) {
+function extractErrorMessage(status, reply, token) {
+  if (status === 401) {
     return `Authentication failed (HTTP 401). Make sure DATA_DIR matches the running ${DISPLAY_NAME} instance.`;
   }
   try {
-    const parsed = JSON.parse(res.body.toString("utf8"));
+    const parsed = JSON.parse(reply);
     if (typeof parsed?.error === "string" && parsed.error.trim()) {
       return sanitizeMessage(parsed.error.trim(), token);
     }
   } catch {}
-  return `HTTP ${res.status}`;
+  return `HTTP ${status}`;
 }
 
 function filenameFromHeader(contentDisposition) {
@@ -102,75 +105,67 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function writeOwnerOnlyAtomic(targetPath, data) {
+async function saveOwnerOnly(download, targetPath) {
   const resolved = path.resolve(targetPath);
   const tmpPath = `${resolved}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  const file = fs.createWriteStream(tmpPath, { flags: "wx", mode: 0o600 });
+  const interruption = new AbortController();
+  const interrupt = () => interruption.abort(new Error("Interrupted. No backup was saved."));
+  for (const signal of INTERRUPT_SIGNALS) process.on(signal, interrupt);
   try {
-    fs.writeFileSync(tmpPath, data, { mode: 0o600 });
+    await pipeline(download, file, { signal: interruption.signal });
     fs.renameSync(tmpPath, resolved);
+    return file.bytesWritten;
   } catch (err) {
-    try {
-      fs.rmSync(tmpPath, { force: true });
-    } catch {}
+    fs.rmSync(tmpPath, { force: true });
+    interruption.signal.throwIfAborted();
     throw err;
+  } finally {
+    for (const signal of INTERRUPT_SIGNALS) process.off(signal, interrupt);
   }
 }
 
-function requestBackupApi({ port, token, method, body }) {
+function describeError(err, { port, isRestore }) {
+  if (err.code === "ECONNREFUSED") {
+    return `Could not connect to ${DISPLAY_NAME} at http://${LOOPBACK_HOST}:${port}. Make sure the server is running.`;
+  }
+  if (CONNECTION_LOST_CODES.has(err.code)) {
+    return isRestore
+      ? "The connection to the server was lost. The restore outcome is unknown; check the dashboard before retrying."
+      : "The connection to the server was lost. No backup was saved.";
+  }
+  return err.message;
+}
+
+async function sendArchive(archive, req) {
+  const file = fs.createReadStream(archive.path, { end: archive.size - 1 });
+  await pipeline(file, req);
+  if (file.bytesRead < archive.size) {
+    req.destroy(new Error("The backup file changed while it was being sent."));
+  }
+}
+
+function requestBackupApi({ port, token, method, archive }) {
   return new Promise((resolve, reject) => {
-    const origin = `http://${LOOPBACK_HOST}:${port}`;
     const headers = { [CLI_TOKEN_HEADER]: token };
-    if (body) {
+    if (archive) {
       headers["Content-Type"] = "application/gzip";
-      headers["Content-Length"] = body.length;
+      headers["Content-Length"] = archive.size;
     }
-
     const req = http.request(
-      {
-        hostname: LOOPBACK_HOST,
-        port,
-        path: BACKUP_API_PATH,
-        method,
-        headers,
-      },
-      (res) => {
-        const chunks = [];
-        res.on("data", (chunk) => chunks.push(chunk));
-        res.on("end", () => {
-          resolve({
-            status: res.statusCode ?? 0,
-            headers: res.headers,
-            body: Buffer.concat(chunks),
-          });
-        });
-      },
+      { hostname: LOOPBACK_HOST, port, path: BACKUP_API_PATH, method, headers },
+      resolve,
     );
-
-    req.setTimeout(IDLE_TIMEOUT_MS, () => {
-      const msg =
-        method === "POST"
-          ? "Request timed out waiting for the server. The restore outcome is unknown; check the dashboard before retrying."
-          : "Request timed out due to inactivity.";
-      req.destroy(new Error(msg));
-    });
-    req.on("error", (err) => {
-      if (err?.code === "ECONNREFUSED") {
-        reject(
-          new Error(
-            `Could not connect to ${DISPLAY_NAME} at ${origin}. Make sure the server is running.`,
-          ),
-        );
-        return;
-      }
-      reject(new Error(`Request failed: ${err?.message || String(err)}`));
-    });
-
-    if (body) req.write(body);
-    req.end();
+    req.on("error", reject);
+    if (archive) {
+      sendArchive(archive, req).catch(reject);
+    } else {
+      req.end();
+    }
   });
 }
 
-function readArchiveFile(filePath) {
+function findArchive(filePath) {
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -180,11 +175,10 @@ function readArchiveFile(filePath) {
   if (!stat.isFile()) {
     throw new Error(`Not a file: ${filePath}`);
   }
-  const buf = fs.readFileSync(filePath);
-  if (buf.length === 0) {
+  if (stat.size === 0) {
     throw new Error(`Backup file is empty: ${filePath}`);
   }
-  return buf;
+  return { path: filePath, size: stat.size };
 }
 
 async function run(command, argv = []) {
@@ -222,10 +216,11 @@ async function run(command, argv = []) {
     token = ensureCliToken(dataDir);
 
     if (isRestore) {
-      const archive = readArchiveFile(opts.file);
-      const res = await requestBackupApi({ port: opts.port, token, method: "POST", body: archive });
-      if (res.status !== 200) {
-        console.error(`❌ Restore failed: ${extractErrorMessage(res, token)}`);
+      const archive = findArchive(opts.file);
+      const res = await requestBackupApi({ port: opts.port, token, method: "POST", archive });
+      const reply = await text(res);
+      if (res.statusCode !== 200) {
+        console.error(`❌ Restore failed: ${extractErrorMessage(res.statusCode, reply, token)}`);
         return 1;
       }
       console.log(`✅ Backup restored from ${opts.file}`);
@@ -233,16 +228,19 @@ async function run(command, argv = []) {
     }
 
     const res = await requestBackupApi({ port: opts.port, token, method: "GET" });
-    if (res.status !== 200) {
-      console.error(`❌ Backup failed: ${extractErrorMessage(res, token)}`);
+    if (res.statusCode !== 200) {
+      const reply = await text(res);
+      console.error(`❌ Backup failed: ${extractErrorMessage(res.statusCode, reply, token)}`);
       return 1;
     }
     const outputPath = opts.file || filenameFromHeader(res.headers["content-disposition"]);
-    writeOwnerOnlyAtomic(outputPath, res.body);
-    console.log(`✅ Backup saved to ${outputPath} (${formatBytes(res.body.length)})`);
+    const size = await saveOwnerOnly(res, outputPath);
+    console.log(`✅ Backup saved to ${outputPath} (${formatBytes(size)})`);
     return 0;
   } catch (err) {
-    console.error(`❌ ${sanitizeMessage(err?.message || String(err), token)}`);
+    console.error(
+      `❌ ${sanitizeMessage(describeError(err, { port: opts.port, isRestore }), token)}`,
+    );
     return 1;
   }
 }

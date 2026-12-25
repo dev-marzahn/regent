@@ -3,7 +3,7 @@
 ## Upgrading
 
 1. **Read the [GitHub release notes](https://github.com/dev-marzahn/regent/releases)** for the target version and each intervening release. Check **Upgrade notes** for manual steps.
-2. **Back up.** Use **Settings → Backup → Download full backup** or the [local CLI](../cli/README.md#backup-and-restore). Keep the archive private: it holds your encrypted secrets, including the redeploy hook URL and token, SMTP password and Resend key, and can hold the keys that decrypt them. What a JSON export leaves out is under [Security](SECURITY.md#what-is-not-encrypted-at-rest).
+2. **Back up.** Use **Settings → Backup → Download full backup** or the [local CLI](../cli/README.md#backup-and-restore). Keep the archive private: it holds your encrypted secrets, including the redeploy hook URL and token, SMTP password and Resend key, and the keys that decrypt them. What a JSON export leaves out is under [Security](SECURITY.md#what-is-not-encrypted-at-rest).
 3. **Update.** [Replace the Docker container](../DOCKER.md#image-tags-and-updates) or [reinstall the CLI](#cli-and-tray).
 4. **Check.** Open the dashboard, look at **Providers** and **Usage** in the sidebar, and send one test request.
 
@@ -12,6 +12,24 @@ To roll back, stop the updated instance and run the previous version. To revert 
 Neither `regent restore` nor **Restore full backup** signs you out of the dashboard. If you changed `JWT_SECRET` when you switched versions, sign in again.
 
 In file mode, restore reinstates the archived key files. If you set `CREDENTIALS_KEY` on the target, restore leaves your keys alone. Supply the [matching keys](SECURITY.md#encryption-at-rest) before restoring or the server rejects an archive that needs them.
+
+### Large backups
+
+The database grows with your usage history. Without enough free space on the server, a backup or restore stops and changes nothing:
+
+| Action | Where | Room for |
+| --- | --- | --- |
+| Backup | temp folder (`/tmp` on Linux, also in the Docker container) | a copy of the database |
+| Restore | [data folder](ARCHITECTURE.md#persistence) | the unpacked backup, its indexes, the largest index a second time, a copy of the current database and some spare room |
+| Restore | temp folder (`/var/tmp` on Linux, also in the Docker container) | the largest index |
+
+Unpacked, a backup can be four times the size of its archive. On Linux and macOS, `TMPDIR` in the server's environment replaces both temp folders.
+
+The copy of the current database stays in `db/backups/` until [pruning](ARCHITECTURE.md#persistence) removes it. If the server's `CREDENTIALS_KEY` differs from the key the backup was made with, leave room in the data folder for one more copy of the restored database.
+
+A reverse proxy in front of Regent can refuse a large upload, and an upload that takes over 5 minutes can be cut off. [`regent restore`](../cli/README.md#backup-and-restore) on the server avoids the proxy and the slow connection. The Docker image doesn't include that command. To avoid the proxy with Docker, restore in the dashboard through the container's published port: run `ssh -N -L 20128:127.0.0.1:20128 <server>` on your computer and open `http://localhost:20128/dashboard`. The 5 minutes still apply.
+
+Regent 102.12.1 and older can't make or restore a backup over 256 MB unpacked or 128 MB as an archive. To back up a larger database there, stop the server and copy the whole data folder.
 
 ## Update notice
 

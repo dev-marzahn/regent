@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
 
 // src/proxy.js is the Next.js middleware entry: it gates the Xiaomi login
@@ -22,7 +23,7 @@ vi.mock("../../src/lib/mimoLoginSession", async (orig) => ({
   attachSessionCookie: (res) => res,
 }));
 
-const { default: proxy } = await import("../../src/proxy.js");
+const { default: proxy, config } = await import("../../src/proxy.js");
 
 const CLEAR = "9r_mimo_login=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 
@@ -94,5 +95,21 @@ describe("src/proxy.js middleware", () => {
     expect(await res.text()).toBe("guard");
     expect(mocks.proxyAccountRequest).not.toHaveBeenCalled();
     expect(mocks.runTakeover).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/api/settings/backup", false],
+    ["/api/settings/backup?x=1", false],
+    ["/api/settings/backup/", true],
+    ["/api/settings/%62ackup", true],
+    ["/api/settings%2Fbackup", true],
+    ["/API/settings/backup", true],
+    ["/api/settings/backup/x", true],
+    ["/api/settings/backups", true],
+    ["/api/settings/database", true],
+    ["/x/api/settings/backup", true],
+    ["/v1/chat/completions", true],
+  ])("leaves only the backup route, which calls the guard itself, out: %s", (url, matches) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(matches);
   });
 });

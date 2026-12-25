@@ -119,6 +119,8 @@ See `regent connect --help` for the full list.
 
 Run `regent backup [file]` to download a full backup or `regent restore <file>` to restore one. Use the same [data folder](../docs/ARCHITECTURE.md#persistence) as the running local server. Both commands take `-p <port>`. When to use them: [`docs/UPDATES.md`](../docs/UPDATES.md#upgrading).
 
+`regent backup` saves to the current folder unless you name a file, and needs room for the archive there. The server needs [free space of its own](../docs/UPDATES.md#large-backups) for both commands.
+
 ## Other tools
 
 The dashboard's **CLI Tools** page configures more tools than `connect`; the full list and a guide per tool are in [`docs/clients/`](../docs/clients/README.md).
