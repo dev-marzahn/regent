@@ -157,7 +157,7 @@ For Docker, remote servers and tools that show setup instructions, follow the [c
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): request lifecycle, fallback, OAuth and token refresh, data model.
 - [`docs/DESIGN.md`](docs/DESIGN.md): the dashboard's design system.
 - [`docs/UPDATES.md`](docs/UPDATES.md): upgrading, image tags, update notices, the redeploy webhook.
-- [`CHANGELOG.md`](CHANGELOG.md): what changed in each release.
+- [Releases page](https://github.com/dev-marzahn/regent/releases): what changed in each release.
 - [`CLAUDE.md`](CLAUDE.md): commands, tests and conventions for contributors.
 
 ## Credits

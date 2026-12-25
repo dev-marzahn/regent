@@ -15,10 +15,9 @@ In file mode, restore reinstates the archived key files. If you set `CREDENTIALS
 
 ## Update notice
 
-The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list and compares it with one version, the only thing about your install it sends (in its `User-Agent`):
+The dashboard checks GitHub for a newer release about once a day and shows a quiet "vX available" line in the account menu and in **Settings → About**. The check fetches the release list and compares it with the [release the build is based on](#checking-the-running-version). That version is the only thing about your install it sends (in its `User-Agent`).
 
-- A release image uses its [release version](#checking-the-running-version).
-- Any other build uses the `version` in its `package.json`. `master` gets a release's version there [after the release](../CLAUDE.md#after-the-release), so a canary, nightly or source build from before that change can offer a release whose changes it already has.
+A canary, nightly or source build from before a release was tagged can offer that release even if it already has its changes.
 
 Set `REGENT_UPDATE_CHECK=false` to turn the check (and the redeploy hook below) off.
 
@@ -47,18 +46,33 @@ The running version and build tag appear in two places under **Elizabeth's Proxy
 - **Settings → About**, available at every window size (on a phone, tap the menu button in the top bar and open **Settings**).
 - **Settings & account** (the gear icon at the bottom of the left rail), available in windows at least 768px wide.
 
-What each build shows in both places:
+What each build shows in both places, and the version its [update check](#update-notice) compares:
 
-- A `canary` image shows its full build version (for example `v102.11.0+5.<sha>`) beside a **Canary** tag.
-- A `nightly` image shows its full build version beside a **Nightly** tag.
-- A release image shows its release version (`v102.11.0`) untagged. The app also uses it for the update check, backups and the version it sends to providers.
-- A source checkout, or an image you build yourself, shows the `version` in `package.json` untagged. A checkout of a release tag can show an older version than the tag, because `package.json` gets the version [after the release](../CLAUDE.md#after-the-release).
+| Build | Shows | Compares |
+| --- | --- | --- |
+| Release image | `v102.12.0` | `102.12.0` |
+| `canary` image | `v102.12.0+5.<sha>` and a **Canary** tag | `102.12.0` |
+| `nightly` image | `v102.12.0+5.<sha>` and a **Nightly** tag | `102.12.0` |
+| Source checkout, or a [CLI package](../cli/README.md#install) built from one | the newest release tag in the checkout's history (`v102.12.0`) | `102.12.0` |
+| Build without a release tag | `Development build` | nothing, so it offers no update |
 
-The published images set `APP_VERSION` and `APP_CHANNEL`, which the app reads when it starts. Leave both out of your own environment: a value you set replaces the image's.
+Backups note the compared version too, and the update check and requests to Kimi, Cline and ClinePass send it. In a development build, backups note no version and those requests send `100.0.0`.
+
+The published images set `APP_VERSION` and `APP_CHANNEL`, which the app reads when it starts. Leave both out of their environment: a value you set replaces the image's.
+
+### Giving a development build a version
+
+- **Shallow clone, or a clone without tags:** fetch the tags, then build again or restart the dev server. In a shallow clone, `git fetch --tags` alone isn't enough, because the tag must be in the checkout's history:
+  ```bash
+  git fetch --tags                 # full clone
+  git fetch --unshallow --tags     # shallow clone
+  ```
+- **Downloaded source archive:** it has no Git history. Clone the repo instead.
+- **Image you build yourself:** the build can't read the tags. Pass the release it is based on when you run it, for example `-e APP_VERSION=102.12.0`.
 
 ## Redeploy webhook
 
-If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow (**Same major** or **Any newer**), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one the [update check](#update-notice) compares with. "Send test" calls it with `"event":"regent.test"`.
+If your platform redeploys from a webhook (Coolify, Portainer, CapRover, Dokploy…), paste its deploy-hook URL in **Settings → Updates**. When the daily check finds a newer release on the channel you follow (**Same major** or **Any newer**), the dashboard sends one `POST` to the hook with a small JSON body (`{"event":"regent.update","version":"…","current":"…"}`), then shows the result. It calls the hook at most once per version and never for a version older than or equal to the one the [update check](#update-notice) compares with. A [development build](#giving-a-development-build-a-version) never calls it for a release. "Send test" calls it with `"event":"regent.test"`.
 
 ### Example: Coolify
 
