@@ -411,7 +411,7 @@ function TunnelWay({
       ) : (
         <p className="mt-1 text-[12px] text-text-subtle">{blurb}</p>
       )}
-      {t.error && <p className="mt-1.5 text-[12px] text-danger-text">{t.error}</p>}
+      {t.error && <p className="mt-1.5 text-[12px] text-danger-text">{t.error.message}</p>}
     </Way>
   );
 }
