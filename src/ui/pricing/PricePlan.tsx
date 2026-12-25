@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, IconButton } from "../Button";
+import { AddButton, Button, IconButton } from "../Button";
 import { Dialog } from "../Dialog";
 import { EditorFooter, useEditorRequests } from "../EditorFooter";
 import { Field, Input } from "../Field";
@@ -233,13 +233,11 @@ function PlanFields({
             )}
           </div>
         ))}
-        <button
-          type="button"
+        <AddButton
           onClick={() => setRates([...rates, { model: "", input: "", output: "", cached: "" }])}
-          className="rounded-md border border-dashed border-border-strong px-2 py-1 text-[12px] text-text-muted hover:border-accent hover:text-accent-text max-md:min-h-10 max-md:w-full"
         >
-          Add rate…
-        </button>
+          Add rate
+        </AddButton>
       </div>
 
       <p className="text-[11px] text-text-subtle">

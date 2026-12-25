@@ -57,6 +57,7 @@ const labelIs = (b, text) => {
   return t === text || (t.startsWith(text) && /^[a-z_]+$/.test(t.slice(text.length)));
 };
 const button = (text, scope = "") => all(`${scope} button`).find((b) => labelIs(b, text));
+const addButton = (text) => all("button").find((b) => b.textContent.trim() === `add${text}`);
 const byLabel = (label) => document.body.querySelector(`[aria-label="${label}"]`);
 const openAlert = () => container.querySelector("[role=alert][data-open=true]");
 const fieldInput = (label) =>
@@ -109,7 +110,7 @@ describe("PlanEditor", () => {
     await type(fieldInput("Name"), "Pro 2");
     await type(fieldInput("Markup"), "25%");
     await type(fieldInput("Minimum"), "");
-    await click(button("Add rate…"));
+    await click(addButton("Add rate"));
     const models = all('input[aria-label="Model"]');
     expect(models).toHaveLength(2);
     await type(models[1], "bare-1");
@@ -118,7 +119,7 @@ describe("PlanEditor", () => {
     const outputs = all('input[aria-label="output price per 1M"]');
     await type(inputs[1], "$3");
     await type(outputs[1], "4");
-    await click(button("Add rate…"));
+    await click(addButton("Add rate"));
     await type(all('input[aria-label="Model"]')[2], "x/y");
     expect(document.body.textContent).toContain("Checked when saved");
     await click(byLabel("Remove x/y"));

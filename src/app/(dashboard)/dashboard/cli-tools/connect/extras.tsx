@@ -37,9 +37,7 @@ export function ModelPick({
       {free ? (
         <Input mono className="min-w-0 flex-1" value={value} placeholder="provider/model-id" aria-label={title} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       ) : value ? (
-        <Tag mono tone="neutral" className="min-w-0 truncate">
-          {value}
-        </Tag>
+        <Tag mono name={value} />
       ) : (
         <span className="text-[12px] text-text-subtle">{placeholder}</span>
       )}

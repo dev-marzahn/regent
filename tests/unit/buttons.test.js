@@ -4,6 +4,10 @@ import { mountHappyDom } from "./helpers/happyDom.js";
 
 const h = React.createElement;
 
+vi.mock("next/link", () => ({
+  default: (props) => React.createElement("a", { "data-app-router": "", ...props }),
+}));
+
 let dom;
 let container;
 let reducedMotion = false;
@@ -106,6 +110,37 @@ describe("Button structure, primary chip and FileButton", () => {
     expect(iconOnlyBtn.querySelector(".bg-accent-chip")).toBeNull();
     expect(fileBtn.textContent).toContain("Import");
   });
+});
+
+describe("Button as a link", () => {
+  it("is a real link, not a button, that looks like the Button", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h(Button, { icon: "add" }, "Open"),
+        h(Button, { icon: "add", href: "/a" }, "Open"),
+      ),
+    );
+    const [button, link] = container.firstChild.children;
+    expect(link.tagName).toBe("A");
+    expect(link.className).toBe(button.className);
+  });
+
+  it.each([
+    ["a page of the app", { href: "/dashboard/token-saver" }, true],
+    ["a new tab", { href: "/report", target: "_blank", rel: "noreferrer" }, false],
+    ["a file", { href: "blob:http://localhost:20137/1", download: "speech.mp3" }, false],
+  ])(
+    "to %s keeps its attributes, and only the app's pages go through its router",
+    async (_, attributes, loadedByRouter) => {
+      await render(h(Button, attributes, "Open"));
+      const link = container.querySelector("a");
+      expect(link.hasAttribute("data-app-router")).toBe(loadedByRouter);
+      for (const [name, value] of Object.entries(attributes))
+        expect(link.getAttribute(name)).toBe(value);
+    },
+  );
 });
 
 describe("IconButton labels, toggles and primary chip exclusion", () => {

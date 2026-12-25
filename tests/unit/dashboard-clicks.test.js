@@ -2,6 +2,7 @@
 import { createElement as h, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { CombosWorkbench } from "@/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench";
+import { KeyCard } from "@/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard";
 import { About, Appearance, Routing } from "@/app/(dashboard)/dashboard/profile/settings/General";
 import { useSettings } from "@/app/(dashboard)/dashboard/profile/settings/useSettings";
 import { Updates } from "@/app/(dashboard)/dashboard/profile/settings/Updates";
@@ -127,6 +128,18 @@ describe("Token Saver", () => {
     expect(document.querySelector("textarea").value).toBe("Answer in British English.");
     expect(page.requests).toEqual([]);
   });
+
+  it("opens the running Headroom's dashboard in a new tab", async () => {
+    page.routes["GET /api/headroom/status"] = { installed: true, running: true };
+    await page.render(h(TokenSaver));
+    const link = await page.settle(() => {
+      const found = document.querySelector('a[href="/api/headroom/proxy/dashboard"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noreferrer");
+  });
 });
 
 describe("Combos", () => {
@@ -202,6 +215,17 @@ describe("Providers", () => {
     expect(document.querySelector("h1").textContent).toBe("OpenAI");
   });
 
+  it.each(["OpenAI-compatible", "Anthropic-compatible"])(
+    "starts a new %s endpoint",
+    async (kind) => {
+      await page.render(h(FrameSlotsProvider, null, h(ProvidersWorkbench)));
+      await page.click(`Add ${kind} endpoint`);
+      await page.settle(() =>
+        expect(document.querySelector("h1").textContent).toBe(`New ${kind} endpoint`),
+      );
+    },
+  );
+
   it("switches between adding one key and many", async () => {
     await page.render(
       h(AddApiKeyModal, {
@@ -249,5 +273,74 @@ describe("Request Pipelines", () => {
     await page.click("Attach to key or combo");
     await page.click("Demo key");
     expect(page.findButton("Detach Demo key")).toBeTruthy();
+  });
+
+  it("detaches the key or combo whose × is pressed", async () => {
+    nav.search = "pipeline=demo";
+    page.routes["GET /api/settings"] = {
+      requestPipelines: [
+        { name: "demo", rules: [], attach: { keys: ["k1", "k2"], combos: ["fast", "smart"] } },
+      ],
+    };
+    page.routes["GET /api/keys"] = {
+      keys: [
+        { id: "k1", name: "First key" },
+        { id: "k2", name: "Second key" },
+      ],
+    };
+    await page.render(h(FrameSlotsProvider, null, h(PipelinesWorkbench)));
+    await page.click("Detach First key");
+    await page.click("Detach smart");
+    const attached = [...document.querySelectorAll('[aria-label^="Detach "]')];
+    expect(attached.map((el) => el.getAttribute("aria-label"))).toEqual([
+      "Detach Second key",
+      "Detach fast",
+    ]);
+  });
+});
+
+describe("An API key's card", () => {
+  const openCard = async (allow) => {
+    const handlers = { onAccess: vi.fn(), onDelete: vi.fn(), confirm: vi.fn() };
+    const k = {
+      id: "k1",
+      name: "Demo key",
+      key: "demo-key-0123456789",
+      isActive: true,
+      createdAt: "2026-01-01T00:00:00Z",
+      access: { restricted: true, allow },
+    };
+    await page.render(h(KeyCard, { k, plans: null, planId: "default", ...handlers }));
+    return handlers;
+  };
+
+  it("removes the model whose × is pressed", async () => {
+    const { onAccess } = await openCard(["openai/gpt-first", "openai/gpt-second"]);
+    await page.click("Remove openai/gpt-first");
+    expect(onAccess).toHaveBeenCalledWith({ restricted: true, allow: ["openai/gpt-second"] });
+  });
+
+  it("allows another model", async () => {
+    const { onAccess } = await openCard(["openai/gpt-first"]);
+    await page.click("Add model or combo");
+    await page.click("Pick the demo model");
+    expect(onAccess).toHaveBeenCalledWith({
+      restricted: true,
+      allow: ["openai/gpt-first", PICKED_MODEL],
+    });
+  });
+
+  it("opens the budget", async () => {
+    await openCard([]);
+    await page.click("Set budget");
+    expect(page.dialog('Budget for "Demo key"')).toBeTruthy();
+  });
+
+  it("asks before it deletes the key", async () => {
+    const { confirm, onDelete } = await openCard([]);
+    await page.click("Delete");
+    expect(onDelete).not.toHaveBeenCalled();
+    confirm.mock.calls[0][0].run();
+    expect(onDelete).toHaveBeenCalledOnce();
   });
 });

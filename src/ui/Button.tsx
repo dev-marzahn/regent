@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import {
   useId,
   useImperativeHandle,
   useRef,
+  type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -93,17 +95,33 @@ function resolveToggle(
   };
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ref?: Ref<HTMLButtonElement>;
+interface ButtonLook {
   variant?: ButtonVariant;
   size?: ButtonSize;
   shape?: "round" | "square";
   icon?: string;
   trailingIcon?: string;
   phoneIcon?: true | string;
-  loading?: boolean;
   iconOnly?: boolean;
   children?: ReactNode;
+}
+
+export interface ButtonProps extends ButtonLook, ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
+  loading?: boolean;
+  href?: undefined;
+}
+
+type LinkAttributes = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  ref?: Ref<HTMLAnchorElement>;
+  href: string;
+};
+export type ButtonLinkProps = ButtonLook &
+  LinkAttributes & { loading?: undefined; disabled?: undefined };
+
+function PageOrFileLink({ children, ...props }: LinkAttributes) {
+  const staysInApp = props.target === undefined && props.download === undefined;
+  return staysInApp ? <Link {...props}>{children}</Link> : <a {...props}>{children}</a>;
 }
 
 export function ProgressArc({ spinning }: { spinning: boolean }) {
@@ -218,9 +236,8 @@ function ButtonBase({
   disabled,
   className,
   children,
-  type = "button",
   ...rest
-}: ButtonProps & { iconPosition: "start" | "end"; iconSize?: number }) {
+}: (ButtonProps | ButtonLinkProps) & { iconPosition: "start" | "end"; iconSize?: number }) {
   const labelId = useId();
   const spec = BUTTON_SIZES[size];
   const hasLabel = !iconOnly && !!children;
@@ -256,23 +273,38 @@ function ButtonBase({
       {slot.content}
     </BusySlot>
   );
+  const lookAndName = {
+    className: cn(sCls, className),
+    "aria-labelledby": phoneName && labelId,
+  };
+  const content = (
+    <>
+      <span aria-hidden data-hit-area className={HIT_AREA} />
+      {iconPosition === "start" && iconSlot}
+      {label}
+      {iconPosition === "end" && iconSlot}
+    </>
+  );
+  if (rest.href !== undefined) {
+    return (
+      <PageOrFileLink {...lookAndName} {...rest}>
+        {content}
+      </PageOrFileLink>
+    );
+  }
   return (
     <button
-      type={type}
       disabled={disabled}
-      className={cn(sCls, className)}
-      aria-labelledby={phoneName && labelId}
+      {...lookAndName}
       {...rest}
+      type={rest.type ?? "button"}
       aria-busy={busy || undefined}
       aria-disabled={busy && !disabled ? true : rest["aria-disabled"]}
       onClick={guardActivation(rest.onClick)}
       onPointerDown={guardActivation(rest.onPointerDown)}
       onKeyDown={guardKeyActivation(rest.onKeyDown)}
     >
-      <span aria-hidden data-hit-area className={HIT_AREA} />
-      {iconPosition === "start" && iconSlot}
-      {label}
-      {iconPosition === "end" && iconSlot}
+      {content}
       <span className="sr-only" aria-live="polite">
         {busy ? "Working" : ""}
       </span>
@@ -280,7 +312,7 @@ function ButtonBase({
   );
 }
 
-export function Button(props: ButtonProps) {
+export function Button(props: ButtonProps | ButtonLinkProps) {
   return <ButtonBase {...props} iconPosition="end" />;
 }
 

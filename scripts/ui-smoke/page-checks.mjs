@@ -1,7 +1,7 @@
 export function runPageChecks({ selector = null, minTap = 0 } = {}) {
   const INTERACTIVE =
     'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=radio], [tabindex]:not([tabindex="-1"])';
-  const WITH_HIT_AREA = "button:has(> [data-hit-area])";
+  const WITH_HIT_AREA = ":is(a, button):has(> [data-hit-area])";
   const CLIPS = /(auto|scroll|hidden|clip)/;
   const SCROLLS = /(auto|scroll)/;
   const out = [];

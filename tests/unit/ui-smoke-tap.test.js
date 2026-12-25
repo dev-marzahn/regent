@@ -6,6 +6,7 @@ import LegacyButton from "@/shared/components/Button";
 import { Button, IconButton } from "@/ui/Button";
 import { FilterChip } from "@/ui/Filter";
 import { Switch } from "@/ui/Switch";
+import { Tag } from "@/ui/Tag";
 import { runPageChecks } from "../../scripts/ui-smoke/page-checks.mjs";
 
 const GLOBAL_KEYS = ["window", "document", "getComputedStyle"];
@@ -280,13 +281,19 @@ describe("ui-smoke mobile tap check", () => {
 
   it.each([
     ["Button", h(Button, null, "Save")],
+    ["Button as a link", h(Button, { href: "/file", download: "file" }, "Download")],
+    [
+      "the × of a Tag",
+      h(Tag, { name: "demo", remove: { label: "Remove demo", onClick: () => {} } }),
+    ],
     ["IconButton", h(IconButton, { icon: "edit", label: "Edit" })],
     ["the legacy Button", h(LegacyButton, null, "Save")],
     ["Switch", h(Switch, { checked: false, onChange: () => {}, label: "Enable" })],
     ["FilterChip", h(FilterChip, { label: "Status", picker: true })],
   ])("reports an overlap between two of %s", (_, element) => {
     document.body.innerHTML = renderToStaticMarkup(element).repeat(2);
-    for (const button of document.querySelectorAll("button")) box(button, rect(100, 100, 48, 48));
+    for (const control of document.querySelectorAll("a, button"))
+      box(control, rect(100, 100, 48, 48));
 
     expect(runPageChecks({ minTap: 40 })).toEqual([
       expect.objectContaining({ check: "tap-overlap", extra: "share 48x48" }),

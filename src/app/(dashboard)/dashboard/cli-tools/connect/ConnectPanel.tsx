@@ -308,16 +308,15 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             </div>
           </div>
           {models.length ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-(--space-8)">
               {models.map((m, i) => (
-                <Tag key={m} tone={i === 0 ? "accent" : "neutral"} className="gap-0.5 pe-1">
-                  <span className="font-mono tabular-nums">{m}</span>
-                  {spec.multi && (
-                    <button type="button" aria-label={`Remove ${m}`} onClick={() => setModels(models.filter((x) => x !== m))} className="grid size-4 place-items-center rounded hover:bg-surface-3">
-                      <Icon name="close" size={12} />
-                    </button>
-                  )}
-                </Tag>
+                <Tag
+                  key={m}
+                  tone={i === 0 ? "accent" : "neutral"}
+                  mono
+                  name={m}
+                  remove={spec.multi ? { label: `Remove ${m}`, onClick: () => setModels(models.filter((x) => x !== m)) } : undefined}
+                />
               ))}
             </div>
           ) : (

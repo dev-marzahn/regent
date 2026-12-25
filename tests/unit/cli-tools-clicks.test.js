@@ -42,7 +42,8 @@ describe("connecting a tool", () => {
         body: { name: "demo-combo", models: [PICKED_MODEL] },
       },
     ]);
-    await page.settle(() => expect(page.findButton("Remove demo-combo")).toBeTruthy());
+    await page.click("Remove demo-combo");
+    expect(page.findButton("Remove demo-combo")).toBeUndefined();
   });
 
   it("adds every active model", async () => {
