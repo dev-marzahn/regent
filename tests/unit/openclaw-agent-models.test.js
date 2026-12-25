@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import fs from "node:fs";
@@ -7,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import * as openclaw from "../../src/app/api/cli-tools/openclaw-settings/route.js";
 import { manualFiles } from "@/app/(dashboard)/dashboard/cli-tools/connect/manual.ts";
+import { ReferenceThatSurvivesGarbageCollection } from "./helpers/heldReference.js";
 
 let nextPick;
 vi.mock("@/shared/components", () => ({
@@ -31,7 +33,7 @@ const EMPTY = "Not set";
 let home;
 let container;
 let root;
-let updates;
+let saves;
 
 const settingsFile = () => path.join(home, ".openclaw", "openclaw.json");
 const read = () => JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
@@ -42,11 +44,10 @@ const writeAgents = (agents) => {
 };
 const modelOf = (id) => read().agents.list.find((agent) => agent.id === id).model;
 
-async function applySettings({ body }) {
-  const response = await openclaw.POST({
-    json: async () => ({ ...JSON.parse(body), apiKey: KEY }),
-  });
-  updates.push({ status: response.status, body: JSON.parse(body) });
+function applySettings(options) {
+  const body = JSON.parse(options.body);
+  const response = openclaw.POST({ json: async () => ({ ...body, apiKey: KEY }) });
+  saves.push({ body, response });
   return response;
 }
 
@@ -55,7 +56,16 @@ const answers = {
     options.method === "POST" ? applySettings(options) : openclaw.GET(),
 };
 
-const soon = (check) => vi.waitFor(check, { interval: 5 });
+const click = (element) => flushSync(() => element.click());
+const buttonAppears = (text) =>
+  new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (!button(text)) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(container, { childList: true, subtree: true });
+  });
 const buttons = (scope) => [...scope.querySelectorAll("button")];
 const button = (text) => buttons(container).find((el) => el.textContent.includes(text));
 const agentRow = (id) =>
@@ -64,11 +74,12 @@ const agentRow = (id) =>
 const agentPicker = (id) => agentRow(id).lastElementChild;
 const agentPick = (id) => agentPicker(id).firstElementChild.textContent;
 
-async function pick(opener, model) {
+const openPick = () => container.querySelector("[data-testid=pick]");
+function pick(opener, model) {
   nextPick = model;
-  opener.click();
-  (await soon(() => container.querySelector("[data-testid=pick]") ?? expect.fail())).click();
-  await soon(() => expect(container.querySelector("[data-testid=pick]")).toBeNull());
+  click(opener);
+  click(openPick());
+  expect(openPick()).toBeNull();
 }
 const pickDefault = (model) =>
   pick(
@@ -77,30 +88,31 @@ const pickDefault = (model) =>
   );
 const pickForAgent = (id, model) => pick(agentPicker(id).querySelector("button"), model);
 
-async function clearAgent(id) {
-  agentPicker(id).querySelector("[aria-label=Clear]").click();
-  await soon(() => expect(agentPick(id)).toBe(EMPTY));
+function clearAgent(id) {
+  click(agentPicker(id).querySelector("[aria-label=Clear]"));
+  expect(agentPick(id)).toBe(EMPTY);
 }
 
 async function loadPage() {
   root?.unmount();
   root = createRoot(container);
+  const loaded = buttonAppears("Manual config");
   root.render(
     createElement(ConnectPanel, { toolId: "openclaw", toolName: "Open Claw", onChanged() {} }),
   );
-  await soon(() => expect(button("Manual config")).toBeTruthy());
+  await loaded;
 }
 
 async function saveAndReload() {
-  const earlier = updates.length;
-  (button("Update") ?? button("Connect")).click();
-  await soon(() => expect(updates.length).toBe(earlier + 1));
-  expect(updates.at(-1).status).toBe(200);
+  const earlier = saves.length;
+  click(button("Update") ?? button("Connect"));
+  expect(saves.length).toBe(earlier + 1);
+  expect((await saves.at(-1).response).status).toBe(200);
   await loadPage();
 }
 
 async function updateDefault(model) {
-  await pickDefault(model);
+  pickDefault(model);
   await saveAndReload();
   expect(read().agents.defaults.model.primary).toBe(`regent/${model}`);
 }
@@ -110,7 +122,8 @@ beforeEach(() => {
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
   vi.stubEnv("DATA_DIR", path.join(home, "data"));
-  updates = [];
+  saves = [];
+  vi.stubGlobal("WeakRef", ReferenceThatSurvivesGarbageCollection);
   vi.stubGlobal("fetch", async (url, options = {}) =>
     answers[url] ? answers[url](options) : Response.json({}),
   );
@@ -119,7 +132,8 @@ beforeEach(() => {
   root = undefined;
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.allSettled(saves.map(({ response }) => response));
   root.unmount();
   container.remove();
   vi.unstubAllGlobals();
@@ -141,8 +155,8 @@ it("an agent without a pick follows the default through an Update", async () => 
 it("an agent's pick shows after a reload and an Update keeps it", async () => {
   writeAgents([{ id: "main" }, { id: "writer", model: { fallbacks: ["mine/small"] } }]);
   await loadPage();
-  await pickForAgent("main", "demo/agent");
-  await pickForAgent("writer", "demo/agent");
+  pickForAgent("main", "demo/agent");
+  pickForAgent("writer", "demo/agent");
   await updateDefault("demo/large");
   await updateDefault("demo/mini");
 
@@ -156,7 +170,7 @@ it("an agent pinned by an earlier version shows its model and can be freed", asy
   await loadPage();
   expect(agentPick("main")).toBe("demo/large");
 
-  await clearAgent("main");
+  clearAgent("main");
   await updateDefault("demo/mini");
   expect(modelOf("main")).toBeUndefined();
   expect(agentPick("main")).toBe(EMPTY);
@@ -183,10 +197,10 @@ it.each([
 ])("Manual config lists the models Connect allows with %s", async (_name, picks) => {
   writeAgents([{ id: "main" }, { id: "writer" }]);
   await loadPage();
-  for (const [id, model] of Object.entries(picks)) await pickForAgent(id, model);
+  for (const [id, model] of Object.entries(picks)) pickForAgent(id, model);
   await updateDefault("demo/large");
 
-  const { baseUrl, model, agentModels } = updates[0].body;
+  const { baseUrl, model, agentModels } = saves[0].body;
   const values = { baseUrl, models: [model], slots: agentModels };
   const [{ content }] = manualFiles("openclaw", values, KEY);
   const pasted = JSON.parse(content);
