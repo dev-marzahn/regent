@@ -55,8 +55,6 @@ const g = global.__appSingleton ??= {
 
 export async function initializeApp() {
   try {
-    // Register cleanup + exit-respawn callback immediately so signals and
-    // unexpected cloudflared exits are handled even during the deferred window.
     if (!g.signalHandlersRegistered) {
       const cleanup = () => {
         try { removeAllDNSEntriesSync(); } catch { /* best effort */ }
@@ -69,10 +67,6 @@ export async function initializeApp() {
       process.on("exit", () => { try { removeAllDNSEntriesSync(); } catch { /* ignore */ } });
       g.signalHandlersRegistered = true;
     }
-
-    setTunnelUnexpectedExitCallback(() => {
-      safeRestartTunnel("unexpected-exit").catch(() => {});
-    });
 
     // Defer the heavy work — nothing here blocks incoming requests.
     setTimeout(() => {
@@ -171,9 +165,12 @@ async function autoStartMitm(settings) {
   }
 }
 
-// Cooldown only applies to repeating watchdog ticks (anti hammer-loop).
-// Network/exit events are one-shot transitions → bypass to recover fast.
-const FORCE_RESTART_REASONS = /^(startup|netchange|sleep|sleep\+netchange|online|unexpected-exit)$/;
+const TUNNEL_DROPPED = "unexpected-exit";
+setTunnelUnexpectedExitCallback(() => {
+  safeRestartTunnel(TUNNEL_DROPPED).catch(() => {});
+});
+
+const FORCE_RESTART_REASONS = /^(startup|netchange|sleep|sleep\+netchange|online)$/;
 
 async function safeRestartTunnel(reason) {
   const svc = getTunnelService();
@@ -182,18 +179,24 @@ async function safeRestartTunnel(reason) {
   if (svc.cancelToken.cancelled) return;
   if (svc.spawnInProgress) return;
 
+  const lastStart = svc.cancelToken;
+  const dropped = reason === TUNNEL_DROPPED;
   const force = FORCE_RESTART_REASONS.test(reason);
+  const cooldownStartedAt = dropped ? svc.lastDropRestartAt : svc.lastRestartAt;
 
   // Process alive = trust cloudflared (self-reconnects via --retries 99, keeps same URL).
   // Killing a live process on network change drops the tunnel and rotates the quick-tunnel URL.
   if (!await g.tunnelGuard.enforceThenAskToStart(isCloudflaredRunning())) return;
 
-  if (!force && Date.now() - svc.lastRestartAt < RESTART_COOLDOWN_MS) {
+  if (!force && Date.now() - cooldownStartedAt < RESTART_COOLDOWN_MS) {
     console.log(`[Tunnel] degraded but cooldown active, skip (${reason})`);
     return;
   }
   if (!await checkInternet()) return;
+  const turnedOffOrStartedMeanwhile = lastStart.cancelled || svc.cancelToken !== lastStart;
+  if (turnedOffOrStartedMeanwhile) return;
 
+  if (dropped) svc.lastDropRestartAt = Date.now();
   console.log(`[Tunnel] safeRestart (${reason}) — tunnel unreachable${force ? " [force]" : ""}`);
   try {
     await enableTunnel();

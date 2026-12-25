@@ -5,6 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type TunnelKind = "cloudflare" | "tailscale";
 export type Phase = "checking" | "off" | "starting" | "on";
 
+export interface TunnelError {
+  action: "start" | "stop";
+  message: string;
+}
+
 export interface TunnelState {
   phase: Phase;
   url: string;
@@ -12,7 +17,7 @@ export interface TunnelState {
   reachable: boolean | null;
   everReachable: boolean;
   progress: string;
-  error: string | null;
+  error: TunnelError | null;
   /** Tailscale login / Funnel page the user has to open to continue. */
   auth: { url: string; label: string } | null;
 }
@@ -30,7 +35,7 @@ const IDLE: TunnelState = {
 const PING_TIMEOUT_MS = 5000;
 const READY_PING_MS = 2000;
 const READY_MAX_MS = 5 * 60_000;
-const DEGRADED_POLL_MS = 10_000;
+const UNSETTLED_POLL_MS = 10_000;
 const MISSES_BEFORE_DOWN = 5;
 const AUTH_POLL_MS = 3000;
 const AUTH_POLL_TRIES = 40;
@@ -69,6 +74,7 @@ export function useTunnels() {
     tailscale: IDLE,
   });
   const run = useRef<Record<TunnelKind, number>>({ cloudflare: 0, tailscale: 0 });
+  const turnOffRun = useRef<Partial<Record<TunnelKind, number>>>({});
   const misses = useRef<Record<TunnelKind, number>>({ cloudflare: 0, tailscale: 0 });
 
   const patch = useCallback(
@@ -79,17 +85,22 @@ export function useTunnels() {
   const live = (kind: TunnelKind, id: number) => run.current[kind] === id;
 
   const sync = useCallback(async () => {
+    const askedDuring = { ...run.current };
     try {
       const res = await fetch("/api/tunnel/status", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
+      const answeredDuring = { ...run.current };
+      const turningOffDuring = { ...turnOffRun.current };
+      const outdated = (kind: TunnelKind) =>
+        askedDuring[kind] !== answeredDuring[kind] || askedDuring[kind] === turningOffDuring[kind];
       setState((s) => {
         const next = { ...s };
         for (const [kind, raw] of [
           ["cloudflare", data.tunnel],
           ["tailscale", data.tailscale],
         ] as const) {
-          if (s[kind].phase === "starting") continue;
+          if (s[kind].phase === "starting" || outdated(kind)) continue;
           const enabled = raw?.settingsEnabled ?? raw?.enabled ?? false;
           next[kind] = {
             ...s[kind],
@@ -110,7 +121,12 @@ export function useTunnels() {
       const ok = await pingUrl(url);
       if (ok) {
         misses.current[kind] = 0;
-        patch(kind, { reachable: true, everReachable: true });
+        setState((s) => {
+          const t = s[kind];
+          if (t.url !== url) return s;
+          const error = t.error?.action === "start" ? null : t.error;
+          return { ...s, [kind]: { ...t, reachable: true, everReachable: true, error } };
+        });
       } else if (++misses.current[kind] >= MISSES_BEFORE_DOWN) {
         // One miss is often a DNS hiccup; only show it as down after several.
         patch(kind, { reachable: false });
@@ -125,9 +141,9 @@ export function useTunnels() {
     return () => clearTimeout(first);
   }, [sync]);
 
-  // While a tunnel is on but not answering, re-check it (and the server's view) every 10s.
   const cf = state.cloudflare;
   const ts = state.tailscale;
+  const startFailed = [cf, ts].some((t) => t.error?.action === "start");
   useEffect(() => {
     const targets = (
       [
@@ -135,7 +151,7 @@ export function useTunnels() {
         ["tailscale", ts],
       ] as const
     ).filter(([, t]) => t.phase === "on" && t.url);
-    if (!targets.length) return;
+    if (!targets.length && !startFailed) return;
     const tick = () => {
       if (document.hidden) return;
       for (const [kind, t] of targets) void ping(kind, t.url);
@@ -145,18 +161,18 @@ export function useTunnels() {
       if (!document.hidden) void sync();
     };
     document.addEventListener("visibilitychange", onVisible);
-    const degraded = targets.some(([, t]) => t.reachable !== true);
-    const id = degraded
+    const unsettled = startFailed || targets.some(([, t]) => t.reachable !== true);
+    const id = unsettled
       ? setInterval(() => {
           tick();
           void sync();
-        }, DEGRADED_POLL_MS)
+        }, UNSETTLED_POLL_MS)
       : undefined;
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cf.phase, cf.url, cf.reachable, ts.phase, ts.url, ts.reachable, ping, sync]);
+  }, [cf.phase, cf.url, cf.reachable, ts.phase, ts.url, ts.reachable, startFailed, ping, sync]);
 
   /** Ping until the new URL answers, the run is stopped, or 5 minutes pass. */
   const waitReady = async (kind: TunnelKind, id: number, url: string) => {
@@ -179,11 +195,13 @@ export function useTunnels() {
       everReachable: ok,
       progress: "",
       auth: null,
-      error: ok ? null : "Started, but the URL isn't answering yet.",
+      error: ok ? null : { action: "start", message: "Started, but the URL isn't answering yet." },
     });
   };
-  const fail = (kind: TunnelKind, id: number, error: string) => {
-    if (live(kind, id)) patch(kind, { phase: "off", progress: "", auth: null, error });
+  const fail = (kind: TunnelKind, id: number, message: string) => {
+    if (!live(kind, id)) return;
+    patch(kind, { phase: "off", progress: "", auth: null, error: { action: "start", message } });
+    void sync();
   };
 
   const startCloudflare = async () => {
@@ -269,12 +287,16 @@ export function useTunnels() {
 
   /** Turn off, or cancel a start in progress. */
   const stop = async (kind: TunnelKind) => {
-    run.current[kind]++;
+    const id = ++run.current[kind];
+    turnOffRun.current[kind] = id;
     patch(kind, { phase: "off", progress: "", auth: null, error: null, url: "", reachable: null });
     const { ok, data } = await post(
       kind === "cloudflare" ? "/api/tunnel/disable" : "/api/tunnel/tailscale-disable",
     ).catch((e: Error) => ({ ok: false, data: { error: e.message } }));
-    if (!ok) patch(kind, { error: data.error || "Couldn't turn it off" });
+    if (!live(kind, id)) return;
+    run.current[kind]++;
+    if (!ok)
+      patch(kind, { error: { action: "stop", message: data.error || "Couldn't turn it off" } });
     void sync();
   };
 

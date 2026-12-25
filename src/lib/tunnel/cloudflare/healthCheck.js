@@ -18,11 +18,13 @@ export async function probeUrlAlive(url) {
   }
 }
 
-export async function waitForHealth(url, cancelToken = { cancelled: false }) {
+export async function waitForHealth(url, throwIfStopped) {
   const start = Date.now();
   while (Date.now() - start < HEALTH_CHECK.timeoutMs) {
-    if (cancelToken.cancelled) throw new Error("cancelled");
-    if (await probeUrlAlive(url)) return true;
+    throwIfStopped();
+    const alive = await probeUrlAlive(url);
+    throwIfStopped();
+    if (alive) return true;
     await new Promise((r) => setTimeout(r, HEALTH_CHECK.intervalMs));
   }
   throw new Error(`Health check timeout after ${HEALTH_CHECK.timeoutMs}ms`);

@@ -7,6 +7,8 @@ const svc = {
   cancelToken: { cancelled: false },
   spawnInProgress: false,
   lastRestartAt: 0,
+  lastDropRestartAt: 0,
+  tunnelGeneration: 0,
   activeLocalPort: null,
 };
 
@@ -17,33 +19,37 @@ export function isTunnelReconnecting() { return svc.spawnInProgress; }
 let onUnexpectedExit = null;
 export function setTunnelUnexpectedExitCallback(cb) { onUnexpectedExit = cb; }
 
-function throwIfCancelled(token) {
-  if (token.cancelled) throw new Error("tunnel cancelled");
-}
-
 export async function enableTunnel(localPort = 20128) {
   console.log(`[Tunnel] enable start (port=${localPort})`);
   svc.cancelToken = { cancelled: false };
   svc.activeLocalPort = localPort;
   svc.spawnInProgress = true;
   const token = svc.cancelToken;
+  let ourGeneration = svc.tunnelGeneration;
+  const throwIfStopped = () => {
+    if (isTunnelManuallyDisabled()) throw new Error("tunnel cancelled");
+    if (svc.tunnelGeneration !== ourGeneration) throw new Error("The tunnel was stopped or replaced while it was starting.");
+  };
 
   try {
     if (isCloudflaredRunning()) {
       const existing = loadState();
       if (existing?.tunnelUrl && existing?.shortId) {
         // Reuse only if the URL still answers (avoid stale socket after network change)
-        if (await probeUrlAlive(existing.tunnelUrl)) {
+        const alive = await probeUrlAlive(existing.tunnelUrl);
+        throwIfStopped();
+        if (alive) {
           console.log(`[Tunnel] already running, reuse: ${existing.tunnelUrl}`);
-          return { success: true, tunnelUrl: existing.tunnelUrl, shortId: existing.shortId, publicUrl: existing.tunnelUrl, alreadyRunning: true };
+          const tunnel = { success: true, tunnelUrl: existing.tunnelUrl, shortId: existing.shortId, publicUrl: existing.tunnelUrl, alreadyRunning: true };
+          return { tunnel, throwIfStopped };
         }
         console.log("[Tunnel] stale, respawn");
       }
     }
 
     killCloudflared(localPort);
+    ourGeneration = ++svc.tunnelGeneration;
     console.log("[Tunnel] killed existing cloudflared");
-    throwIfCancelled(token);
 
     const existing = loadState();
     const shortId = existing?.shortId || generateShortId();
@@ -58,23 +64,25 @@ export async function enableTunnel(localPort = 20128) {
     // Register exit handler BEFORE spawn so it fires even on early exit
     setUnexpectedExitHandler(() => {
       console.warn("[Tunnel] cloudflared exited unexpectedly, scheduling respawn");
+      svc.tunnelGeneration++;
+      svc.spawnInProgress = false;
       if (onUnexpectedExit) onUnexpectedExit();
     });
 
     const { tunnelUrl } = await spawnQuickTunnel(localPort, onUrlUpdate);
     console.log(`[Tunnel] spawned: ${tunnelUrl}`);
-    throwIfCancelled(token);
+    throwIfStopped();
 
     saveState({ shortId, tunnelUrl });
     await updateSettings({ tunnelEnabled: true, tunnelUrl });
 
     // The quick-tunnel URL is the public URL. (Upstream also registered it with a
     // 9router-run relay for a stable address; regent doesn't send traffic there.)
-    await waitForHealth(tunnelUrl, token);
+    await waitForHealth(tunnelUrl, throwIfStopped);
     console.log("[Tunnel] URL healthy");
 
     console.log("[Tunnel] enable success");
-    return { success: true, tunnelUrl, shortId, publicUrl: tunnelUrl };
+    return { tunnel: { success: true, tunnelUrl, shortId, publicUrl: tunnelUrl }, throwIfStopped };
   } catch (e) {
     // Suppress noise when spawn was deliberately killed (restart/disable superseded it)
     if (!/cloudflared killed|tunnel cancelled/.test(e.message)) {
@@ -82,7 +90,7 @@ export async function enableTunnel(localPort = 20128) {
     }
     throw e;
   } finally {
-    svc.spawnInProgress = false;
+    if (svc.cancelToken === token) svc.spawnInProgress = false;
   }
 }
 
@@ -93,6 +101,7 @@ export async function disableTunnel() {
   }
   // Abort any in-flight enable so it cannot resurrect state after we clear it
   svc.cancelToken.cancelled = true;
+  svc.tunnelGeneration++;
   setUnexpectedExitHandler(null);
 
   const state = loadState();
