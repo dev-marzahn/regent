@@ -1,6 +1,5 @@
 import { loadState, saveState, generateShortId } from "../shared/state.js";
 import { spawnQuickTunnel, killCloudflared, isCloudflaredRunning, setUnexpectedExitHandler } from "./cloudflared.js";
-import { clearPid } from "./pid.js";
 import { waitForHealth, probeUrlAlive } from "./healthCheck.js";
 import { getSettings, updateSettings } from "@/lib/localDb";
 
@@ -89,12 +88,12 @@ export async function enableTunnel(localPort = 20128) {
 
 export async function disableTunnel() {
   console.log("[Tunnel] disable");
+  if (!killCloudflared(svc.activeLocalPort)) {
+    throw new Error("Regent couldn't check the tunnel's process, so the tunnel may still be running. Try again.");
+  }
   // Abort any in-flight enable so it cannot resurrect state after we clear it
   svc.cancelToken.cancelled = true;
   setUnexpectedExitHandler(null);
-
-  try { killCloudflared(svc.activeLocalPort); } catch (e) { console.warn(`[Tunnel] kill warn: ${e.message}`); }
-  clearPid();
 
   const state = loadState();
   if (state) saveState({ shortId: state.shortId, tunnelUrl: null });

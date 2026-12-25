@@ -26,7 +26,6 @@ function createFakeChild(pid) {
   child.pid = pid;
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
-  child.kill = vi.fn();
   return child;
 }
 
@@ -89,8 +88,6 @@ describe("cloudflared PID store and child exit ownership", () => {
     expect(loadPid()).toBe(2002);
 
     killCloudflared();
-    expect(child2.kill).toHaveBeenCalledOnce();
-    expect(child1.kill).not.toHaveBeenCalled();
     expect(killProcess).toHaveBeenCalledExactlyOnceWith(2002);
     expect(loadPid()).toBeNull();
   });
@@ -126,5 +123,106 @@ describe("cloudflared PID store and child exit ownership", () => {
 
     child2.emit("exit", 0, null);
     expect(loadPid()).toBeNull();
+  });
+
+  describe.each([
+    ["quick", "spawnQuickTunnel", "https://first-hop.trycloudflare.com\n"],
+    ["token", "spawnCloudflared", "Registered tunnel connection\n".repeat(4)],
+  ])("a %s tunnel's exit", (_, spawnName, connectedLog) => {
+    let tunnel;
+    let onDrop;
+    let log;
+
+    beforeEach(async () => {
+      seedFakeCloudflaredBinary(tempDirHandle.tempDir);
+      vi.spyOn(process, "kill").mockReturnValue(true);
+      log = vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.doMock("child_process", () => ({ spawn: vi.fn(), execSync: vi.fn() }));
+      tunnel = await import("../../src/lib/tunnel/cloudflare/cloudflared.js");
+      onDrop = vi.fn();
+      tunnel.setUnexpectedExitHandler(onDrop);
+    });
+
+    async function replaceWithConnectedTunnel(pid) {
+      const child = createFakeChild(pid);
+      const { spawn } = await import("child_process");
+      spawn.mockReturnValueOnce(child);
+      tunnel.killCloudflared();
+      const started = tunnel[spawnName]("20128");
+      await vi.waitFor(() => expect(child.listenerCount("exit")).toBe(1));
+      child.stderr.emit("data", Buffer.from(connectedLog));
+      await started;
+      log.mockClear();
+      return child;
+    }
+
+    it("is a drop when the first tunnel exits by itself", async () => {
+      const child = await replaceWithConnectedTunnel(1001);
+
+      child.emit("exit", 1, null);
+
+      expect(onDrop).toHaveBeenCalledOnce();
+    });
+
+    it("is deliberate and silent after the tunnel was turned off", async () => {
+      const child = await replaceWithConnectedTunnel(1001);
+
+      tunnel.killCloudflared();
+      child.emit("exit", null, "SIGTERM");
+
+      expect(onDrop).not.toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("is deliberate for a replaced tunnel, whichever of the two exits first", async () => {
+      const first = await replaceWithConnectedTunnel(1001);
+      const second = await replaceWithConnectedTunnel(2002);
+      const third = await replaceWithConnectedTunnel(3003);
+
+      first.emit("exit", null, "SIGTERM");
+      expect(onDrop).not.toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+
+      third.emit("exit", 1, null);
+      expect(onDrop).toHaveBeenCalledOnce();
+      log.mockClear();
+
+      second.emit("exit", null, "SIGTERM");
+      expect(onDrop).toHaveBeenCalledOnce();
+      expect(log).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a quick tunnel that exits while starting", () => {
+    async function startFirstTunnel() {
+      seedFakeCloudflaredBinary(tempDirHandle.tempDir);
+      const child = createFakeChild(1001);
+      vi.spyOn(process, "kill").mockReturnValue(true);
+      vi.doMock("child_process", () => ({ spawn: () => child, execSync: vi.fn() }));
+      const { killCloudflared, spawnQuickTunnel } =
+        await import("../../src/lib/tunnel/cloudflare/cloudflared.js");
+      killCloudflared();
+      const started = spawnQuickTunnel(20128);
+      await vi.waitFor(() => expect(child.listenerCount("exit")).toBe(1));
+      return { child, killCloudflared, started };
+    }
+
+    it("gives cloudflared's reason when it failed by itself", async () => {
+      const { child, started } = await startFirstTunnel();
+
+      child.stderr.emit("data", Buffer.from("failed to request quick Tunnel: 429"));
+      child.emit("exit", 1, null);
+
+      await expect(started).rejects.toThrow("failed to request quick Tunnel: 429");
+    });
+
+    it("is reported as killed when it was turned off", async () => {
+      const { child, killCloudflared, started } = await startFirstTunnel();
+
+      killCloudflared();
+      child.emit("exit", null, "SIGTERM");
+
+      await expect(started).rejects.toThrow("cloudflared killed");
+    });
   });
 });

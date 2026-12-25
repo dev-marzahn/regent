@@ -3,7 +3,8 @@ import path from "path";
 import https from "https";
 import os from "os";
 import { execSync, spawn } from "child_process";
-import { savePid, loadPid, clearPid } from "./pid.js";
+import { savePid, clearPid } from "./pid.js";
+import { isStoredCloudflaredRunning, stopProcess, stopStoredCloudflared } from "./storedProcess.js";
 import { DATA_DIR } from "@/lib/dataDir.js";
 
 const BIN_DIR = path.join(DATA_DIR, "bin");
@@ -185,7 +186,13 @@ async function _ensureCloudflared() {
 
 let cloudflaredProcess = null;
 let unexpectedExitHandler = null;
-let intentionalKill = false; // suppress unexpected-exit callback during deliberate kill
+
+function forgetExitedProcess(child) {
+  const droppedByItself = cloudflaredProcess === child;
+  if (droppedByItself) cloudflaredProcess = null;
+  clearPid(child.pid);
+  return { droppedByItself };
+}
 
 /** Register a callback to be called when cloudflared exits unexpectedly after connecting */
 export function setUnexpectedExitHandler(handler) {
@@ -239,9 +246,7 @@ export async function spawnCloudflared(tunnelToken) {
     });
 
     child.on("exit", (code, signal) => {
-      if (cloudflaredProcess === child) cloudflaredProcess = null;
-      clearPid(child.pid);
-      const wasConnected = resolved; // true = already connected successfully
+      const { droppedByItself } = forgetExitedProcess(child);
       if (!resolved) {
         resolved = true;
         clearTimeout(timeout);
@@ -261,9 +266,7 @@ export async function spawnCloudflared(tunnelToken) {
         }
         return;
       }
-      // Watchdog (initializeApp) handles recovery — no auto-reconnect here
-      if (intentionalKill) { intentionalKill = false; return; }
-      if (wasConnected && unexpectedExitHandler) unexpectedExitHandler();
+      if (droppedByItself && unexpectedExitHandler) unexpectedExitHandler();
     });
   });
 }
@@ -372,11 +375,8 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
     });
 
     child.on("exit", (code, signal) => {
-      if (cloudflaredProcess === child) cloudflaredProcess = null;
-      clearPid(child.pid);
-      // Deliberate kill (restart/disable) — exit silently, no error noise
-      if (intentionalKill) {
-        intentionalKill = false;
+      const { droppedByItself } = forgetExitedProcess(child);
+      if (!droppedByItself) {
         clearTimeout(timeout);
         cleanup();
         if (!resolved) { resolved = true; reject(new Error("cloudflared killed")); }
@@ -418,32 +418,15 @@ function killCloudflaredByPort(port) {
 }
 
 export function killCloudflared(localPort) {
-  intentionalKill = true;
-  if (cloudflaredProcess) {
-    try {
-      cloudflaredProcess.kill();
-    } catch (e) { /* ignore */ }
-    cloudflaredProcess = null;
-  }
-
-  const pid = loadPid();
-  if (pid) {
-    try {
-      process.kill(pid);
-    } catch (e) { /* ignore */ }
-    clearPid();
-  }
+  const childPid = cloudflaredProcess?.pid;
+  const stopped = childPid ? stopProcess(childPid) : stopStoredCloudflared();
+  cloudflaredProcess = null;
+  if (stopped) clearPid();
 
   killCloudflaredByPort(localPort);
+  return stopped;
 }
 
 export function isCloudflaredRunning() {
-  const pid = loadPid();
-  if (!pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return false;
-  }
+  return Boolean(cloudflaredProcess?.pid) || isStoredCloudflaredRunning();
 }
