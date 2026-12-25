@@ -186,7 +186,13 @@ async function _ensureCloudflared() {
 
 let cloudflaredProcess = null;
 let unexpectedExitHandler = null;
-let intentionalKill = false; // suppress unexpected-exit callback during deliberate kill
+
+function forgetExitedProcess(child) {
+  const droppedByItself = cloudflaredProcess === child;
+  if (droppedByItself) cloudflaredProcess = null;
+  clearPid(child.pid);
+  return { droppedByItself };
+}
 
 /** Register a callback to be called when cloudflared exits unexpectedly after connecting */
 export function setUnexpectedExitHandler(handler) {
@@ -240,9 +246,7 @@ export async function spawnCloudflared(tunnelToken) {
     });
 
     child.on("exit", (code, signal) => {
-      if (cloudflaredProcess === child) cloudflaredProcess = null;
-      clearPid(child.pid);
-      const wasConnected = resolved; // true = already connected successfully
+      const { droppedByItself } = forgetExitedProcess(child);
       if (!resolved) {
         resolved = true;
         clearTimeout(timeout);
@@ -262,9 +266,7 @@ export async function spawnCloudflared(tunnelToken) {
         }
         return;
       }
-      // Watchdog (initializeApp) handles recovery — no auto-reconnect here
-      if (intentionalKill) { intentionalKill = false; return; }
-      if (wasConnected && unexpectedExitHandler) unexpectedExitHandler();
+      if (droppedByItself && unexpectedExitHandler) unexpectedExitHandler();
     });
   });
 }
@@ -373,11 +375,8 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
     });
 
     child.on("exit", (code, signal) => {
-      if (cloudflaredProcess === child) cloudflaredProcess = null;
-      clearPid(child.pid);
-      // Deliberate kill (restart/disable) — exit silently, no error noise
-      if (intentionalKill) {
-        intentionalKill = false;
+      const { droppedByItself } = forgetExitedProcess(child);
+      if (!droppedByItself) {
         clearTimeout(timeout);
         cleanup();
         if (!resolved) { resolved = true; reject(new Error("cloudflared killed")); }
@@ -419,7 +418,6 @@ function killCloudflaredByPort(port) {
 }
 
 export function killCloudflared(localPort) {
-  intentionalKill = true;
   const childPid = cloudflaredProcess?.pid;
   const stopped = childPid ? stopProcess(childPid) : stopStoredCloudflared();
   cloudflaredProcess = null;
