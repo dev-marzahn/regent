@@ -6,7 +6,7 @@ import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { hasValidCliToken } from "@/lib/auth/cliToken";
 import { isDemoMode } from "@/lib/demo/mode.js";
-import { handleDemoLlmRequest, handleDemoRequest } from "@/lib/demo/guard.js";
+import { decideDemoLlmRequest, decideDemoRequest } from "@/lib/demo/guard.js";
 
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
 const PUBLIC_API_PATHS = [
@@ -283,7 +283,28 @@ export const __test__ = {
   canAccessLocalOnlyRoute,
 };
 
+function decideDemo(request) {
+  return isPublicLlmApi(request.nextUrl.pathname)
+    ? decideDemoLlmRequest(request)
+    : decideDemoRequest(request);
+}
+
 export async function proxy(request) {
+  const refusal = await accessRefusal(request);
+  if (refusal) return refusal;
+  if (isDemoMode()) return decideDemo(request).answer();
+
+  const { pathname } = request.nextUrl;
+
+  // Redirect / to /dashboard if logged in, or /dashboard if it's the root
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  return NextResponse.next();
+}
+
+export async function accessRefusal(request) {
   const { pathname } = request.nextUrl;
 
   // DNS-rebinding gate for everything but the LLM API (key-authenticated; its keyless
@@ -293,16 +314,12 @@ export async function proxy(request) {
   }
 
   if (isDemoMode()) {
-    if (isPublicLlmApi(pathname)) {
-      if (String(request.method || "GET").toUpperCase() === "OPTIONS") {
-        return handleDemoLlmRequest(request);
-      }
-      if (!(await canAccessPublicLlmApi(request))) {
-        return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
-      }
-      return handleDemoLlmRequest(request);
+    const isPreflight = String(request.method || "GET").toUpperCase() === "OPTIONS";
+    const needsKey = isPublicLlmApi(pathname) && !isPreflight;
+    if (needsKey && !(await canAccessPublicLlmApi(request))) {
+      return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
     }
-    return handleDemoRequest(request);
+    return decideDemo(request).refusal;
   }
 
   // Local-only gate for spawn-capable / host-secret routes.
@@ -315,7 +332,7 @@ export async function proxy(request) {
   // Always protected - require valid JWT or local CLI token (machineId-based)
   if (isAlwaysProtectedPath(pathname)) {
     if (await hasValidCliToken(request) || await hasValidToken(request))
-      return NextResponse.next();
+      return null;
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -328,15 +345,15 @@ export async function proxy(request) {
         headers: KEY_EXPIRED_REFUSAL.headers,
       });
     }
-    if (allowed) return NextResponse.next();
+    if (allowed) return null;
     return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
   }
 
   // Deny-by-default for /api/* — public allow-list bypasses, everything else requires auth.
   if (pathname.startsWith("/api/")) {
-    if (isPublicApi(pathname)) return NextResponse.next();
+    if (isPublicApi(pathname)) return null;
     if (await hasValidCliToken(request) || await isAuthenticated(request))
-      return NextResponse.next();
+      return null;
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -366,13 +383,13 @@ export async function proxy(request) {
     }
 
     // Login not required: only for a browser on this machine (see isAuthenticated).
-    if (!requireLogin && isLocalRequest(request)) return NextResponse.next();
+    if (!requireLogin && isLocalRequest(request)) return null;
 
     // Verify JWT token
     const token = request.cookies.get("auth_token")?.value;
     if (token) {
       if (await verifyDashboardAuthToken(token)) {
-        return NextResponse.next();
+        return null;
       } else {
         return NextResponse.redirect(new URL("/login", request.url));
       }
@@ -381,10 +398,5 @@ export async function proxy(request) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Redirect / to /dashboard if logged in, or /dashboard if it's the root
-  if (pathname === "/") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
-  return NextResponse.next();
+  return null;
 }
