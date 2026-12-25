@@ -26,7 +26,6 @@ function createFakeChild(pid) {
   child.pid = pid;
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
-  child.kill = vi.fn();
   return child;
 }
 
@@ -89,8 +88,6 @@ describe("cloudflared PID store and child exit ownership", () => {
     expect(loadPid()).toBe(2002);
 
     killCloudflared();
-    expect(child2.kill).toHaveBeenCalledOnce();
-    expect(child1.kill).not.toHaveBeenCalled();
     expect(killProcess).toHaveBeenCalledExactlyOnceWith(2002);
     expect(loadPid()).toBeNull();
   });

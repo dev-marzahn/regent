@@ -93,15 +93,31 @@ function lookupExeName(pid) {
     const match = out.match(/^"([^"]+)","(\d+)"/m);
     return match && Number(match[2]) === pid ? match[1] : "";
   }
+  return lookupExePath(pid);
+}
+
+function lookupExePath(pid) {
+  return process.platform === "darwin" ? lookupMacExePath(pid) : lookupLinuxExePath(pid);
+}
+
+function lookupMacExePath(pid) {
+  return execFileSync("/bin/ps", ["-p", String(pid), "-o", "comm="], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { LC_ALL: "en_US.UTF-8" },
+    killSignal: "SIGKILL",
+    timeout: EXE_LOOKUP_TIMEOUT_MS,
+  }).trim();
+}
+
+function lookupLinuxExePath(pid) {
   // /proc/<pid>/comm is rewritten by process.title (Next sets "next-server (v…)"),
   // so resolve the real executable instead.
   try {
-    return fs.readlinkSync(`/proc/${pid}/exe`);
+    return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, "");
   } catch {
-    return execFileSync("ps", ["-p", String(pid), "-o", "comm="], {
-      encoding: "utf8",
-      timeout: EXE_LOOKUP_TIMEOUT_MS,
-    });
+    const [startedAs] = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+    return startedAs;
   }
 }
 
@@ -394,6 +410,7 @@ module.exports = {
   readPidRecord,
   removePidRecordIfOwner,
   isPidAlive,
+  lookupExePath,
   processMatchesExe,
   stopRecordedInstance,
   isPortInUse,

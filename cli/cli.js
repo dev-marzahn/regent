@@ -73,6 +73,7 @@ const {
   stopPreviousInstance: stopRecordedLauncher,
   trayStatusCallbacks,
 } = require("./src/cli/utils/launcherProcess");
+const { killLeftoverCloudflared } = require("./src/cli/utils/cloudflaredProcess");
 const { ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime");
 const { ensureTrayRuntime } = require("./hooks/trayRuntime");
 const { DEFAULT_HOST, backgroundLauncherArgs, parseLauncherArgs } = require("./src/cli/utils/launcherArgs");
@@ -198,7 +199,7 @@ function killByPidFile(pidFile) {
 // Kill tunnel processes (cloudflared/tailscale) by their PID files
 function killTunnelByPidFile() {
   const tunnelDir = path.join(getAppDataDir(), "tunnel");
-  killByPidFile(path.join(tunnelDir, "cloudflared.pid"));
+  try { killLeftoverCloudflared(getAppDataDir()); } catch { }
   killByPidFile(path.join(tunnelDir, "tailscale.pid"));
 }
 
