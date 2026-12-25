@@ -14,7 +14,7 @@ Give a teammate their own Elizabeth's Proxy (`regent`) API key with a budget cap
 4. Enter a **Name** that identifies your teammate (for example `Team share`), then click **Create key**.
 5. Click the copy button on the new key card to copy the key.
 
-_(Optional)_ To restrict which models or combos this key can call, toggle **Limit models** on the key card, confirm **Limit models**, and click **Add…** to pick the allowed models or combos. Requests for any unlisted model fail with HTTP `403`.
+_(Optional)_ To restrict which models or combos this key can call, toggle **Limit models** on the key card, confirm **Limit models**, and click **Add model or combo** to pick the allowed models or combos. Requests for any unlisted model fail with HTTP `403`.
 
 ## 2. Set a budget
 

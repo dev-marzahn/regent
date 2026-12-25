@@ -28,17 +28,33 @@ To add a class for a slot, define its utility in `type.css` and list its name in
 
 ## Controls
 
-The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant and size names:
+The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant names:
 
-- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). `size` is `sm` (XS; the default), `md` (S) or `lg` (M). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
-- **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle.
-- **`CopyButton`**: `value` to copy, `label` for its name, `size` as on `Button`.
+- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). For `size`, see [Button sizes](#button-sizes). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
+- **`Button` as a link**: with an `href`, a `Button` is a real link (`<a>`) with the same look. It passes on a link's attributes, such as `target`, `rel` and `download`, and takes no `loading` or `disabled`. With `href` alone, Next's router opens the page. For a new tab or a file, set `target` or `download`, which makes it a plain link that Next doesn't load ahead.
+- **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle. It takes no `href`.
+- **`CopyButton`**: `value` to copy, `label` for its name and `size`.
+- **`FileButton`**: a `Button` that opens the file picker. `onSelect` gets the chosen file and `accept` limits the types. It takes no `onClick`. The other props are those of a `Button` without an `href`.
 - **`Checkbox`**: `indeterminate` shows the mixed mark and `invalid` the error colour. **`Switch`**: `checked`, `onChange` and `label`. For an on/off setting in a `SettingRow`, use a [switch row](#settings-rows).
 - **`FilterChip`** has three modes: a toggle (`selected`), a clearable filter (`onClear`) or a picker (`picker`, with `expanded` while its list is open).
-- **`AddButton`**: creates the first or next item of a collection. Put the verb and item in `children` ("Add proxy pool"). `size` is `S` (the default) or `M`. In a workbench list, use [`ListAddRow`](#workbench-list--detail).
+- **`AddButton`**: creates the first or next item of a collection. Put the verb and item in `children` ("Add proxy pool"). In a workbench list, use [`ListAddRow`](#workbench-list--detail).
 - **`BackButton`**: `destination` names where it goes ("All providers"). It is the visible label, and the accessible name is "Back to All providers". `iconOnly` leaves only the arrow and keeps that name. Navigate in `onClick`. `WorkbenchDetail` brings its own back button.
 - **`Segmented`**: one choice from a few short `options` (`value` and `label`), with `value` and `onChange`. It has one size. When the segments don't fit, the track scrolls sideways and keeps the chosen one in view.
 - **`Kbd`**: pass the keys as one string. Each symbol gets its own cap and a word shares one: `⌃⇧K` draws three caps, `esc` one. Screen readers hear ⌘, ⌃, ⌥ and ⇧ by name.
+
+### Button sizes
+
+`Button`, `IconButton`, `CopyButton`, `FileButton` and `AddButton` take the same `size`. Use one size at every screen width:
+
+| `size` | Use it for |
+| --- | --- |
+| `s` (S; the default) | every button the other two rows don't name, in forms, dialogs, the top bar, settings rows and empty states alike; also a copy button among the actions of a row, heading or toolbar, in a code block's header or on a chat message |
+| `xs` (XS) | Clear inside a `SearchInput` (built in) or an `Input`; a `CopyButton` right after the value it copies, and the icon buttons beside it on that line, such as Show key; the drag handle of a combo step |
+| `m` (M) | the `AddButton` in a [`ListAddRow`](#workbench-list--detail), which sets it itself |
+
+`BackButton` is always S and takes no `size`.
+
+**Tap areas:** a button's tap area is at least 48px wide and high below `lg`, and 32px from there up, even when the button is smaller. So that they don't overlap below `lg`, put `uniform` icon buttons at least 8px apart at S and 16px apart at XS (`max-lg:gap-2` and `max-lg:gap-4`). `bun run smoke` reports an overlap at mobile width as `tap-overlap`.
 
 ### Fields
 
@@ -77,7 +93,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 ### Facts and figures
 
-- **`Tag`**: a compact fact. `tone` is `neutral` (the default), `accent`, `success`, `warning`, `danger`, `info`, `paused` or `solid-danger`. `mono` is for codes and numbers.
+- **`Tag`**: a compact fact. `tone` is `neutral` (the default), `accent`, `success`, `warning`, `danger`, `info`, `paused` or `solid-danger`. `mono` is for codes and numbers. Pass a short, fixed text as `children`.
+- **`Tag` with a `name`**: for text that can be too long for its place, such as a model id or a key's name, pass `name` instead of `children`. The tag then shortens it with an ellipsis and shows it whole in the tooltip. Only a tag with a `name` takes `icon`, shown before it, and `remove`.
+- **`Tag` with a ×**: pass `remove` when the reader can take the item off, such as a model a key may call. Its `label` names the action and the item (“Remove gpt-4o”) and its `onClick` removes it. The tag keeps room for the tap area of its ×, so wrapped rows need no gap between them.
 - **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. Give each `StatGrid` cell at least 152px, which fits six digits; a narrower cell can cut its value. `compactOnMobile` is for drawers and narrow panels: below `md` it tightens the cells, shrinks the value and its `sub` line, and ends either with an ellipsis when it is too long.
 - **`Sentence`**: a line with numbers in it, translated whole. Pass it as one string in `text`, such as `"<b>{count} {count|key|keys}</b> of {total}"` (the first word is for exactly 1), with the numbers in `values` and a renderer for each tag in `marks`, and add that exact string as a key to every file in `public/i18n/literals/`; a language without it shows the line in English.
 - **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. For a custom OpenAI-compatible provider, pass its current `apiType` beside `providerId`; without it, the icon shows the type the provider was created with. `name` is the alternative text, and its first letter replaces a missing or failed image.
