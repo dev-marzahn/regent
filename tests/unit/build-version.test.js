@@ -1,6 +1,5 @@
 import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import pkg from "../../package.json" with { type: "json" };
 import { resolveBuildInfo } from "../../src/lib/buildVersion.js";
 import { getAppVersion } from "../../src/lib/appVersion.js";
 import { buildKimiHeaders } from "../../open-sse/config/appConstants.js";
@@ -13,25 +12,21 @@ vi.mock("@/shared/components/LanguageSwitcher", () => ({
   default: () => null,
 }));
 
+const updateHook = vi.hoisted(() => ({ info: null }));
 vi.mock("../../src/ui/frame/useUpdate", () => ({
-  useUpdate: () => ({ info: null }),
+  useUpdate: () => updateHook,
 }));
 
 const h = React.createElement;
-const ENV_KEYS = ["APP_VERSION", "APP_CHANNEL", "REGENT_UPDATE_CHECK"];
-const NOT_RELEASES = [
-  [undefined, "release"],
-  ["", "release"],
-  ["latest", "release"],
-  ["102.12", "release"],
-  ["v102.12.0", "release"],
-  ["102.12.0-rc.1", "release"],
-  ["102.12.0+5.abc1234", "release"],
-  ["102.12.0\n", "release"],
-  ["102.12.0", undefined],
-  ["102.12.0", "nightly"],
-  ["102.12.0+5.abc1234", "nightly"],
-  ["102.12.0+5.abc1234", "canary"],
+const ENV_KEYS = ["APP_VERSION", "APP_CHANNEL", "REGENT_UPDATE_CHECK", "REGENT_CHECKOUT_VERSION"];
+const CHECKOUT_VERSION = "102.10.0";
+const NOT_VERSIONS = [undefined, "", "latest", "102.12"];
+const VERSIONS_ON_102_12_0 = [
+  "102.12.0",
+  "v102.12.0",
+  "102.12.0\n",
+  "102.12.0-rc.1",
+  "102.12.0+5.abc1234",
 ];
 const ORIGINAL_ENV = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
@@ -52,8 +47,9 @@ function setBuild(appVersion, channel) {
   setEnv("APP_CHANNEL", channel);
 }
 
-async function resolveLayoutBuildInfo({ appVersion, channel }) {
+async function resolveLayoutBuildInfo({ appVersion, channel, checkoutVersion }) {
   setBuild(appVersion, channel);
+  setEnv("REGENT_CHECKOUT_VERSION", checkoutVersion);
   vi.resetModules();
   const layout = await import("../../src/app/(dashboard)/layout.js");
   expect(layout.dynamic).toBe("force-dynamic");
@@ -102,20 +98,19 @@ describe("resolveBuildInfo", () => {
     });
   });
 
-  it("falls back to package.json version when APP_VERSION is absent or invalid", () => {
+  it("falls back to the checkout's version when APP_VERSION is absent or invalid", () => {
     for (const invalid of [undefined, null, "", "   ", "unknown", "not-a-version", "102.11.0+"]) {
       expect(resolveBuildInfo(invalid, "102.11.0")).toEqual({
         version: "102.11.0",
         buildKind: "stable",
       });
     }
-    expect(resolveBuildInfo("unknown", "102.11.0+local.1", "nightly")).toEqual({
-      version: "102.11.0",
-      buildKind: "stable",
-    });
-    expect(resolveBuildInfo("unknown", "not-a-version")).toEqual({
-      version: "not-a-version",
-      buildKind: "stable",
+  });
+
+  it("calls a build with neither version a development build, whatever its channel", () => {
+    expect(resolveBuildInfo("unknown", "", "nightly")).toEqual({
+      version: null,
+      buildKind: "development",
     });
   });
 });
@@ -126,23 +121,43 @@ describe("build version wiring", () => {
     vi.resetModules();
   });
 
-  it("keeps the update check of a prerelease build on package.json", () => {
-    setBuild("102.11.0+5.abc1234", "canary");
+  it.each(["canary", "nightly"])("offers a %s only releases newer than its own", (channel) => {
+    setBuild("102.12.0+5.abc1234", channel);
+    const own = { tag: "v102.12.0", url: "https://example.invalid/own" };
+    const next = { tag: "v102.13.0", url: "https://example.invalid/next" };
 
-    expect(getAppVersion()).toBe(pkg.version);
-    const sameStable = [{ tag: `v${pkg.version}`, url: "https://example.invalid/same" }];
-    expect(findUpdate(sameStable, getAppVersion())).toBeNull();
-
-    const [major, minor] = pkg.version.split(".").map(Number);
-    const nextStable = `${major}.${minor + 1}.0`;
-    const releases = [
-      { tag: `v${pkg.version}`, url: "https://example.invalid/same" },
-      { tag: `v${nextStable}`, url: "https://example.invalid/next" },
-    ];
-    expect(findUpdate(releases, getAppVersion())).toEqual({
-      version: nextStable,
-      url: "https://example.invalid/next",
+    expect(findUpdate([own], getAppVersion())).toBeNull();
+    expect(findUpdate([own, next], getAppVersion())).toEqual({
+      version: "102.13.0",
+      url: next.url,
     });
+  });
+
+  it("offers a development build nothing and never calls its redeploy hook", async () => {
+    setBuild(undefined, undefined);
+    const releases = [{ tag: "v102.13.0", url: "https://example.invalid/next" }];
+    expect(findUpdate(releases, getAppVersion())).toBeNull();
+
+    vi.resetModules();
+    vi.doMock("@/lib/db/index.js", () => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
+    try {
+      const { runUpdateCheck } = await import("../../src/lib/updates/service.js");
+      const send = vi.fn();
+      await runUpdateCheck({
+        deps: {
+          getReleasesFn: async () => releases,
+          getSettingsFn: async () => ({
+            updateWebhookUrl: "https://example.invalid/hook",
+            updateWebhookChannel: "any",
+          }),
+          updateSettingsFn: async () => {},
+          send,
+        },
+      });
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("@/lib/db/index.js");
+    }
   });
 
   it("offers a released image only versions newer than its release version", async () => {
@@ -197,28 +212,48 @@ describe("build version wiring", () => {
     cline: [`Regent/${version}`, version, version],
   });
 
-  it("sends the release version of a released image to GitHub and providers", async () => {
-    setEnv("REGENT_UPDATE_CHECK", "true");
-    setBuild("102.12.0", "release");
-    expect(await sentVersions()).toEqual(sentAs("102.12.0"));
-  });
-
-  it.each(NOT_RELEASES)(
-    "sends the package version for version %j on channel %j",
-    async (appVersion, channel) => {
+  it.each(VERSIONS_ON_102_12_0)(
+    "sends 102.12.0 to GitHub and providers for %j",
+    async (version) => {
       setEnv("REGENT_UPDATE_CHECK", "true");
-      setBuild(appVersion, channel);
-      expect(await sentVersions()).toEqual(sentAs(pkg.version));
+      setEnv("REGENT_CHECKOUT_VERSION", CHECKOUT_VERSION);
+      setBuild(version, "canary");
+      expect(await sentVersions()).toEqual(sentAs("102.12.0"));
     },
   );
 
-  it("leaves the version and the channel to be read when the server runs", async () => {
-    setBuild("102.11.0+5.abc1234", "nightly");
-    vi.resetModules();
-    const { default: nextConfig } = await import("../../next.config.mjs");
-    expect(nextConfig.env ?? {}).not.toHaveProperty("APP_VERSION");
-    expect(nextConfig.env ?? {}).not.toHaveProperty("APP_CHANNEL");
+  it.each(NOT_VERSIONS)("sends the checkout's version when APP_VERSION is %j", async (version) => {
+    setEnv("REGENT_UPDATE_CHECK", "true");
+    setEnv("REGENT_CHECKOUT_VERSION", CHECKOUT_VERSION);
+    setBuild(version, "release");
+    expect(await sentVersions()).toEqual(sentAs(CHECKOUT_VERSION));
   });
+
+  it("sends the first Regent release from a development build", async () => {
+    setEnv("REGENT_UPDATE_CHECK", "true");
+    setBuild(undefined, undefined);
+    expect(await sentVersions()).toEqual(sentAs("100.0.0"));
+  });
+
+  it.each([
+    [CHECKOUT_VERSION, CHECKOUT_VERSION],
+    [null, ""],
+  ])(
+    "builds in only the checkout's version, %j, and leaves the rest to the running server",
+    async (releaseVersion, builtIn) => {
+      setBuild("102.11.0+5.abc1234", "nightly");
+      vi.resetModules();
+      vi.doMock("../../scripts/release-tag.cjs", () => ({
+        newestReleaseVersion: () => releaseVersion,
+      }));
+      try {
+        const { default: nextConfig } = await import("../../next.config.mjs");
+        expect(nextConfig.env).toEqual({ REGENT_CHECKOUT_VERSION: builtIn });
+      } finally {
+        vi.doUnmock("../../scripts/release-tag.cjs");
+      }
+    },
+  );
 });
 
 async function renderOpenAccountMenu(dom, buildInfo) {
@@ -293,13 +328,65 @@ describe.each([
     expect(text).not.toContain("Nightly");
   });
 
-  it("falls back to package.json untagged when APP_VERSION is unknown or absent", async () => {
+  it("shows a checkout's version untagged when APP_VERSION is unknown or absent", async () => {
     for (const appVersion of ["unknown", undefined]) {
-      const text = await renderBuild({ appVersion, channel: "nightly" });
-      expect(text).toContain(`v${pkg.version}`);
+      const text = await renderBuild({
+        appVersion,
+        channel: "nightly",
+        checkoutVersion: CHECKOUT_VERSION,
+      });
+      expect(text).toContain(`v${CHECKOUT_VERSION}`);
       expect(text).not.toContain("Canary");
       expect(text).not.toContain("Nightly");
       await dom.remount();
     }
+  });
+
+  it("shows a development build without a version or a tag", async () => {
+    const text = await renderBuild({ channel: "nightly" });
+    expect(text).toMatch(/Development build( · )?based on 9router/);
+    expect(text).not.toContain("Nightly");
+  });
+});
+
+describe("Settings › Updates", () => {
+  let dom;
+
+  beforeEach(() => {
+    dom = mountHappyDom();
+  });
+
+  afterEach(async () => {
+    updateHook.info = null;
+    await dom.cleanup();
+  });
+
+  async function renderUpdates(info) {
+    updateHook.info = { update: null, webhook: { set: true, channel: "major" }, ...info };
+    const { Updates } =
+      await import("../../src/app/(dashboard)/dashboard/profile/settings/Updates.tsx");
+    await act(async () => {
+      dom.root.render(h(Updates));
+    });
+    return dom.container.textContent;
+  }
+
+  it("says that a development build never calls the hook, also with the check off", async () => {
+    for (const checkEnabled of [true, false]) {
+      const text = await renderUpdates({ current: null, checkEnabled });
+      expect(text).toContain("Only releases with the same major version. A new major version");
+      expect(text).toContain("This is a development build, so new releases never call the hook.");
+      expect(text).not.toContain("Update checks are off");
+    }
+  });
+
+  it("names the followed major version, and says when the check is off", async () => {
+    const on = await renderUpdates({ current: "102.12.0", checkEnabled: true });
+    expect(on).toContain("Only releases in v102.x. A new major version");
+    expect(on).not.toContain("the hook is never called");
+    const off = await renderUpdates({ current: "102.12.0", checkEnabled: false });
+    expect(off).toContain(
+      "Update checks are off (REGENT_UPDATE_CHECK=false), so the hook is never called.",
+    );
   });
 });

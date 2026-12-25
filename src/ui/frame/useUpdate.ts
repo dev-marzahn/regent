@@ -12,7 +12,7 @@ export type HookResult = {
 };
 
 export type UpdateInfo = {
-  current: string;
+  current: string | null;
   checkEnabled: boolean;
   update: { version: string; url: string } | null;
   webhook: {

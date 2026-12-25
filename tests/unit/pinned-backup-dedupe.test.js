@@ -10,9 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 let tempDir;
 const RAW = "sk-dedupe-test-raw-client-key-000000";
 const SECRET = "sk-live-FAKE-dedupe-provider-000001";
-const APP_VERSION = JSON.parse(
-  fs.readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8"),
-).version;
+const APP_VERSION = "102.12.0";
 
 async function boot() {
   try {
@@ -80,9 +78,11 @@ beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-dedupe-"));
   process.env.DATA_DIR = tempDir;
   delete process.env.CREDENTIALS_KEY;
+  vi.stubEnv("APP_VERSION", APP_VERSION);
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   try {
     global._dbAdapter?.instance?.close?.();
   } catch {}
@@ -215,18 +215,18 @@ describe("release lines and metadata", () => {
     expect(describeBackup("/x/pre-usage-key-heal-schema6-1").heal).toBe(true);
   });
 
-  it("records a released image's version over the one that last ran the database", async () => {
+  it.each([
+    ["a release", "102.12.0", { noted: "102.12.0", createdBy: "102.12.0" }],
+    ["a canary", "102.12.0+5.abc1234", { noted: "102.12.0", createdBy: "102.12.0" }],
+    ["a development build", "", { noted: "102.11.0", createdBy: null }],
+  ])("notes the version of %s in the database and its backup", async (_build, version, expected) => {
     const older = await olderDb(5);
     older.run("UPDATE _meta SET value = '102.11.0' WHERE key = 'appVersion'");
-    vi.stubEnv("APP_VERSION", "102.12.0");
-    vi.stubEnv("APP_CHANNEL", "release");
-    try {
-      const db = await boot();
-      expect(db.get("SELECT value FROM _meta WHERE key = 'appVersion'").value).toBe("102.12.0");
-      expect(list(pinnedDir()).map((dir) => readMeta(dir).createdBy)).toEqual(["102.12.0"]);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    vi.stubEnv("APP_VERSION", version);
+    const db = await boot();
+    const noted = db.get("SELECT value FROM _meta WHERE key = 'appVersion'").value;
+    const [createdBy] = list(pinnedDir()).map((dir) => readMeta(dir).createdBy);
+    expect({ noted, createdBy }).toEqual(expected);
   });
 
   it("the heal's encrypt backup at boot is flagged heal in backup.json", async () => {

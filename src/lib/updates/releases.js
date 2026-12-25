@@ -1,6 +1,6 @@
 // Latest-release lookup on GitHub, cached in memory. Fails silent: offline or
 // rate-limited just means "no update known".
-import { getAppVersion } from "../appVersion.js";
+import { getClientVersion } from "../appVersion.js";
 import { pickUpdate } from "./version.js";
 
 export const RELEASES_REPO = "dev-marzahn/regent";
@@ -22,7 +22,10 @@ export function updateCheckEnabled(env = process.env) {
 
 async function fetchReleases(fetchImpl) {
   const res = await fetchImpl(RELEASES_API, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": `regent/${getAppVersion()}` },
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": `regent/${getClientVersion()}`,
+    },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);

@@ -37,7 +37,7 @@ export function makeBackupDir(label, { schemaVersion } = {}) {
   ensureDirs();
   const slug =
     schemaVersion == null
-      ? `${label}-${getAppVersion()}-${timestampSlug()}`
+      ? `${label}-${getAppVersion() ?? "development"}-${timestampSlug()}`
       : backupName(label, schemaVersion, timestampSlug());
   const dir = path.join(isPinnedName(slug) ? PINNED_BACKUPS_DIR : BACKUPS_DIR, slug);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

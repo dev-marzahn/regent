@@ -446,7 +446,7 @@ export async function runMigrationOnce(adapter) {
         importLegacyDetails(adapter, legacyDetails);
         backfillUsageKeyRefs(adapter, { allRaw: true });
         sealAllCredentials(adapter, ring);
-        setMetaSync(adapter, "appVersion", getAppVersion());
+        recordAppVersion(adapter);
         setMetaSync(adapter, "backupSchemaVersion", SCHEMA_VERSION);
         setMetaSync(adapter, "migratedAt", new Date().toISOString());
       });
@@ -468,7 +468,10 @@ export async function runMigrationOnce(adapter) {
 
   // Track app version for informational purposes only. App version bumps no
   // longer trigger a DB backup — only real schema changes (SCHEMA_VERSION) do.
-  const newVer = getAppVersion();
-  const oldVer = getMetaSync(adapter, "appVersion", null);
-  if (oldVer !== newVer) setMetaSync(adapter, "appVersion", newVer);
+  recordAppVersion(adapter);
+}
+
+function recordAppVersion(adapter) {
+  const version = getAppVersion();
+  if (version && getMetaSync(adapter, "appVersion") !== version) setMetaSync(adapter, "appVersion", version);
 }

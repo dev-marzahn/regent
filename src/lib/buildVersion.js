@@ -4,12 +4,9 @@ function prereleaseKind(channel) {
   return channel === "nightly" ? "nightly" : "canary";
 }
 
-export function resolveBuildInfo(appVersion, packageVersion, channel) {
-  const parsedApp = parseVersion(appVersion);
-  if (parsedApp) {
-    const version = parsedApp.build ? `${parsedApp.raw}+${parsedApp.build}` : parsedApp.raw;
-    return { version, buildKind: parsedApp.build ? prereleaseKind(channel) : "stable" };
-  }
-  const parsedPkg = parseVersion(packageVersion);
-  return { version: parsedPkg ? parsedPkg.raw : packageVersion, buildKind: "stable" };
+export function resolveBuildInfo(imageVersion, checkoutVersion, channel) {
+  const parsed = parseVersion(imageVersion) ?? parseVersion(checkoutVersion);
+  if (!parsed) return { version: null, buildKind: "development" };
+  if (!parsed.build) return { version: parsed.raw, buildKind: "stable" };
+  return { version: `${parsed.raw}+${parsed.build}`, buildKind: prereleaseKind(channel) };
 }

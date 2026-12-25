@@ -4,10 +4,13 @@ import { createContext, useContext, type ReactNode } from "react";
 import { cn } from "./cn";
 import { Tag } from "./Tag";
 
-export type BuildKind = "canary" | "nightly" | "stable";
-type TaggedBuildKind = Exclude<BuildKind, "stable">;
+type TaggedBuildKind = "canary" | "nightly";
+type ReleasedBuildKind = TaggedBuildKind | "stable";
+export type BuildKind = ReleasedBuildKind | "development";
 
-export type BuildInfo = { version: string; buildKind: BuildKind };
+export type BuildInfo =
+  | { version: string; buildKind: ReleasedBuildKind }
+  | { version: null; buildKind: "development" };
 
 const BuildInfoContext = createContext<BuildInfo | null>(null);
 
@@ -39,15 +42,11 @@ export function BuildTag({ kind, className }: { kind: TaggedBuildKind; className
   );
 }
 
-export function VersionWithTag({ versionClassName }: { versionClassName?: string }) {
+export function VersionWithTag({ className, mono }: { className?: string; mono?: boolean }) {
   const { version, buildKind } = useBuildInfo();
-  if (!hasBuildTag(buildKind)) {
-    return versionClassName ? (
-      <span className={versionClassName}>v{version}</span>
-    ) : (
-      <>v{version}</>
-    );
-  }
+  if (buildKind === "development") return <span className={className}>Development build</span>;
+  const versionClassName = cn(className, mono && "font-mono");
+  if (!hasBuildTag(buildKind)) return <span className={versionClassName}>v{version}</span>;
   return (
     <bdi dir="ltr">
       <span className={cn(versionClassName, "break-all")}>v{version.slice(0, -1)}</span>
