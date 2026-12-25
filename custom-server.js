@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const net = require("net");
+const { once } = require("events");
 const { pathToFileURL } = require("url");
 
 const origCreate = http.createServer.bind(http);
@@ -112,7 +113,7 @@ function startBackgroundTokenRefreshFromCustomServer() {
     });
 }
 
-const downgradedSockets = new WeakSet();
+const UNCHECKED_BODY_LIMIT = 1024 * 1024;
 const UPGRADE_HEADERS = new Set(["connection", "upgrade", "http2-settings"]);
 const REFUSAL_DELIVERY_MS = 1000;
 
@@ -130,26 +131,58 @@ function installedRefusalCheck() {
   const check = globalThis[Symbol.for("regent.refusalBeforeBody")];
   if (!check && !warnedAboutMissingCheck) {
     warnedAboutMissingCheck = true;
-    console.warn("[custom-server] h2c request served before the early access check was installed: its body is taken in before the normal check");
+    console.warn("[custom-server] large request served before the early access check was installed: its body is taken in before the normal check");
   }
   return check;
 }
 
+function isChunked(req) {
+  return req.headers["transfer-encoding"] !== undefined;
+}
+
+function statesSmallBody(req) {
+  return !isChunked(req) && Number(req.headers["content-length"] ?? 0) <= UNCHECKED_BODY_LIMIT;
+}
+
+function endsWithinLimit(req) {
+  return new Promise((resolve) => {
+    const held = Buffer.allocUnsafeSlow(UNCHECKED_BODY_LIMIT);
+    let size = 0;
+    req.push = (chunk) => {
+      const ended = chunk === null;
+      if (!ended && size + chunk.length <= held.length) {
+        size += chunk.copy(held, size);
+        return true;
+      }
+      delete req.push;
+      if (size > 0) req.push(Buffer.from(held.subarray(0, size)));
+      resolve(ended);
+      return req.push(chunk);
+    };
+  });
+}
+
 async function serveUnlessRefused(req, res, handler) {
   try {
-    const refusal = await installedRefusalCheck()?.(req);
+    const arrivedWhole = isChunked(req) && (await endsWithinLimit(req));
+    const refusal = arrivedWhole ? null : await installedRefusalCheck()?.(req);
     if (req.destroyed) return;
     if (refusal) await refuseAndDiscardBody(req, res, refusal);
     else await handler(req, res);
   } catch (error) {
-    console.error("Failed to serve h2c request", error);
+    console.error("Failed to serve a large request", error);
     req.socket.destroy();
   }
 }
 
 async function refuseAndDiscardBody(req, res, refusal) {
   const answer = Buffer.from(await refusal.arrayBuffer());
-  res.writeHead(refusal.status, { ...Object.fromEntries(refusal.headers), "content-length": answer.length });
+  if (!res.socket) await once(res, "socket");
+  res.writeHead(refusal.status, {
+    ...Object.fromEntries(refusal.headers),
+    "content-length": answer.length,
+    connection: "close",
+  });
   res.flushHeaders();
   res.write(answer);
   const { socket } = req;
@@ -182,7 +215,7 @@ http.createServer = (...args) => {
     req.headers["x-9r-real-ip"] = ip;
     req.headers["x-9r-peer-token"] = PEER_TOKEN;
     if (viaProxy) req.headers["x-9r-via-proxy"] = "1";
-    return downgradedSockets.has(req.socket) ? serveUnlessRefused(req, res, handler) : handler(req, res);
+    return statesSmallBody(req) ? handler(req, res) : serveUnlessRefused(req, res, handler);
   };
   const server = origCreate(...rest, wrapped);
   server.once("listening", () => {
@@ -196,7 +229,6 @@ http.createServer = (...args) => {
       return origEmit.call(this, event, ...eventArgs);
     }
 
-    downgradedSockets.add(socket);
     socket.unshift(Buffer.concat([http1RequestHead(req), head]));
     return origEmit.call(this, "connection", socket);
   };
