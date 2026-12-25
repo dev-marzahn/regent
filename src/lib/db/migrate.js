@@ -33,8 +33,8 @@ const ENCRYPT_CREDENTIALS_VERSION = 6;
 
 /** Thrown when a backup required before rewriting usage keys can't be taken or verified. */
 export class BackupRequired extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message, options) {
+    super(message, options);
     this.name = "BackupRequired";
   }
 }
@@ -52,7 +52,7 @@ function requiredStepBackup(adapter, steps, opts) {
       `[DB][migrate] ${e.message}. Refusing to ${what} without a verified backup; nothing was changed. ` +
       `Fix permissions or disk space on DATA_DIR/db (incl. db/pinned-backups) and restart.`;
     console.error(msg);
-    throw new BackupRequired(msg);
+    throw new BackupRequired(msg, { cause: e });
   }
 }
 import { getAppVersion } from "../appVersion.js";
