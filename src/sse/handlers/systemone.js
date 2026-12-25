@@ -7,7 +7,7 @@ import {
 } from "../services/auth.js";
 import { getSettings, getCustomModels } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessResolved, stripRestrictedKeyFields } from "../services/keyAccess.js";
 import { handleSystemoneCore, validateSystemonePayload } from "open-sse/handlers/systemoneCore.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -96,8 +96,10 @@ export async function handleSystemone(request) {
   }
 
   // Per-key access control: checked before any credential lookup.
-  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model);
+  const keyAccess = await getKeyAccessContext(request);
+  const keyAccessDenied = await enforceKeyAccessResolved(keyAccess, modelStr, provider, model);
   if (keyAccessDenied) return keyAccessDenied;
+  body = stripRestrictedKeyFields(keyAccess, body);
   // Spend budget (hard stop): refused before any upstream call; fail-open.
   const overBudget = await enforceBudget(request);
   if (overBudget) return overBudget;

@@ -1,4 +1,4 @@
-import { afterAll, describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterAll, afterEach, describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import * as fc from "fast-check";
 import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
@@ -462,6 +462,45 @@ describe.each(handlers)("%s handler is wired", (_name, call, allowed, denied) =>
   it("denies everything for the empty-list key", async () => {
     expect((await call(allowed, "sk-empty")).status).toBe(403);
     expect(mocks.getProviderCredentials).not.toHaveBeenCalled();
+  });
+});
+
+describe("System One fields that can name other models", () => {
+  const model = "openrouter/typesafe/jev-1.13";
+  const request = {
+    state: { step: 1 },
+    questions: { q: "?" },
+    provider: { order: ["typesafe"] },
+    models: ["openai/gpt-4o"],
+    route: "fallback",
+    plugins: [{ id: "auto-router" }],
+  };
+  const bodySentUpstream = async (key) => {
+    const upstream = vi.fn(async () => Response.json({ answers: {} }));
+    vi.stubGlobal("fetch", upstream);
+    const response = await handleSystemone(post("/v1/systemone", { model, ...request }, key));
+    expect(response.status).toBe(200);
+    return JSON.parse(upstream.mock.calls[0][1].body);
+  };
+
+  beforeEach(() => {
+    mocks.getProviderCredentials.mockResolvedValue({ connectionId: "or", apiKey: "upstream-key" });
+    fx.keys["sk-jev"] = {
+      id: "j",
+      name: "jev",
+      isActive: true,
+      access: { restricted: true, allow: [model] },
+    };
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are dropped from a restricted key's request", async () => {
+    const { models: _models, route: _route, plugins: _plugins, ...allowed } = request;
+    expect(await bodySentUpstream("sk-jev")).toEqual({ model: "typesafe/jev-1.13", ...allowed });
+  });
+
+  it("reach the provider unchanged for an unrestricted key", async () => {
+    expect(await bodySentUpstream("sk-open")).toEqual({ model: "typesafe/jev-1.13", ...request });
   });
 });
 

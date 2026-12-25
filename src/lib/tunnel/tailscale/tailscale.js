@@ -39,6 +39,7 @@ const UNIX_TAILSCALE_CANDIDATES = [
 // ─── Cache + background refresh (avoid blocking event loop on dead daemon) ──
 const PROBE_TTL_MS = 10000;
 const PROBE_TIMEOUT_MS = 1500;
+const FUNNEL_RESET_TIMEOUT_MS = 5000;
 
 const binCache = { value: undefined, fetchedAt: 0, refreshing: false };
 const runningCache = { value: false, fetchedAt: 0, refreshing: false };
@@ -742,8 +743,7 @@ export async function startFunnel(port) {
   const bin = getTailscaleBin();
   if (!bin) throw new Error("Tailscale not installed");
 
-  // Reset any existing funnel
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) { /* ignore */ }
+  stopFunnel();
 
   return new Promise((resolve, reject) => {
     const child = spawn(bin, tsArgs("funnel", "--bg", `${port}`), {
@@ -838,7 +838,13 @@ export async function provisionCert(hostname) {
 export function stopFunnel() {
   const bin = getTailscaleBin();
   if (!bin) return;
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) { /* ignore */ }
+  try {
+    execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, {
+      stdio: "ignore", windowsHide: true, timeout: FUNNEL_RESET_TIMEOUT_MS,
+    });
+  } catch (e) {
+    console.log(`[Tailscale] funnel reset failed: ${e.message}`);
+  }
 }
 
 /** Kill tailscaled daemon (runs as root, needs sudo) */
