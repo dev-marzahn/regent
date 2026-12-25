@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 export const PIN_FILE = "elizabeth-design.json";
@@ -50,6 +51,8 @@ export const ALL_ASSETS = [TOKENS_ASSET, ...FONT_ASSETS];
 
 const DEFAULT_ROOT = resolve(import.meta.dirname, "..");
 const RAW_BASE_URL = "https://raw.githubusercontent.com";
+const RETRY_PAUSES_MS = [1_000, 2_000, 4_000];
+const TRY_LIMIT_MS = 15_000;
 const VALID_REF = /^[A-Za-z0-9._/-]+$/;
 const VALID_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -81,19 +84,40 @@ function buildRawUrl(repo, ref, sourcePath) {
   return `${RAW_BASE_URL}/${repo}/${encodedRef}/${sourcePath}`;
 }
 
-async function fetchAllAssets(pin, fetchImpl) {
+function describeConnectionError({ message, cause }) {
+  return cause ? `${message} (${cause.code ?? cause.message})` : message;
+}
+
+async function tryDownload(url, { fetchImpl, tryLimitMs }) {
+  try {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(tryLimitMs) });
+    if (response.ok) return { bytes: Buffer.from(await response.arrayBuffer()) };
+    return {
+      failure: `HTTP ${response.status}`,
+      isTransient: response.status === 429 || response.status >= 500,
+    };
+  } catch (error) {
+    return { failure: describeConnectionError(error), isTransient: true };
+  }
+}
+
+async function downloadAsset(asset, pin, network) {
+  const url = buildRawUrl(pin.repo, pin.ref, asset.source);
+  let attempt = await tryDownload(url, network);
+  for (const pauseMs of RETRY_PAUSES_MS) {
+    if (!attempt.isTransient) break;
+    await network.pauseImpl(pauseMs);
+    attempt = await tryDownload(url, network);
+  }
+  if (attempt.failure) {
+    throw new Error(`Failed to fetch ${asset.source} at ${pin.ref}: ${attempt.failure} (${url})`);
+  }
+  return attempt.bytes;
+}
+
+async function fetchAllAssets(pin, network) {
   const entries = await Promise.all(
-    ALL_ASSETS.map(async (asset) => {
-      const url = buildRawUrl(pin.repo, pin.ref, asset.source);
-      const response = await fetchImpl(url);
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch ${asset.source} at ${pin.ref}: HTTP ${response.status} (${url})`,
-        );
-      }
-      const bytes = Buffer.from(await response.arrayBuffer());
-      return [asset.local, bytes];
-    }),
+    ALL_ASSETS.map(async (asset) => [asset.local, await downloadAsset(asset, pin, network)]),
   );
   return new Map(entries);
 }
@@ -161,9 +185,14 @@ function findFirstCssDiff(expectedCss, actualCss) {
   return "content differs";
 }
 
-export async function checkDesignAssets({ rootDir = DEFAULT_ROOT, fetchImpl = fetch } = {}) {
+export async function checkDesignAssets({
+  rootDir = DEFAULT_ROOT,
+  fetchImpl = fetch,
+  pauseImpl = sleep,
+  tryLimitMs = TRY_LIMIT_MS,
+} = {}) {
   const pin = readPin(rootDir);
-  const fetched = await fetchAllAssets(pin, fetchImpl);
+  const fetched = await fetchAllAssets(pin, { fetchImpl, pauseImpl, tryLimitMs });
 
   for (const asset of ALL_ASSETS) {
     const localPath = join(rootDir, asset.local);
@@ -253,12 +282,18 @@ function commitFilesAtomically(entries, renameImpl = renameSync) {
 
 export async function updateDesignAssets(
   newRef,
-  { rootDir = DEFAULT_ROOT, fetchImpl = fetch, renameImpl = renameSync } = {},
+  {
+    rootDir = DEFAULT_ROOT,
+    fetchImpl = fetch,
+    pauseImpl = sleep,
+    tryLimitMs = TRY_LIMIT_MS,
+    renameImpl = renameSync,
+  } = {},
 ) {
   assertValidRef(newRef);
   const currentPin = readPin(rootDir);
   const nextPin = { repo: currentPin.repo, ref: newRef };
-  const fetched = await fetchAllAssets(nextPin, fetchImpl);
+  const fetched = await fetchAllAssets(nextPin, { fetchImpl, pauseImpl, tryLimitMs });
 
   const writes = ALL_ASSETS.map((asset) => ({
     targetPath: join(rootDir, asset.local),
