@@ -16,6 +16,7 @@ import {
   vi,
 } from "vite-plus/test";
 import cloudflaredProcess from "../../cli/src/cli/utils/cloudflaredProcess.js";
+import launcherProcess from "../../cli/src/cli/utils/launcherProcess.js";
 import { createTempDataDir } from "./helpers/libSharedDb.js";
 
 const REPO_DIR = path.resolve(import.meta.dirname, "../..");
@@ -56,6 +57,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.doUnmock("@/lib/localDb");
   for (const child of started) child.kill("SIGKILL");
   vi.unstubAllEnvs();
   dataDir.restore();
@@ -73,6 +76,12 @@ function start(binary) {
 }
 
 const startLeftoverTunnel = () => start(installedBinary());
+
+function downloadBinaryAgain() {
+  fs.unlinkSync(installedBinary());
+  fs.writeFileSync(installedBinary(), "newer download");
+}
+
 const strangers = [
   ["another program", () => start(process.execPath)],
   ["a cloudflared installed elsewhere", () => start(path.join(programs, BINARY_NAME))],
@@ -84,6 +93,24 @@ async function survived(child) {
   const exited = once(child, "exit").then(() => false);
   child.stdin.write("still there?");
   return Promise.race([answered, exited]);
+}
+
+async function loadManagerWithTunnelOn() {
+  const settings = { tunnelEnabled: true };
+  vi.doMock("@/lib/localDb", () => ({
+    getSettings: async () => settings,
+    updateSettings: async (changes) => Object.assign(settings, changes),
+  }));
+  const manager = await import("../../src/lib/tunnel/cloudflare/manager.js");
+  return { settings, ...manager };
+}
+
+function denyStopping({ pid }) {
+  const kill = process.kill.bind(process);
+  vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+    if (target !== pid || signal === 0) return kill(target, signal);
+    throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+  });
 }
 
 describe("the server after a crash left a cloudflared process id behind", () => {
@@ -113,15 +140,35 @@ describe("the server after a crash left a cloudflared process id behind", () => 
   it("recognises its own cloudflared after the binary was downloaded again", async () => {
     const tunnel = startLeftoverTunnel();
     storePid(tunnel);
-    fs.unlinkSync(installedBinary());
-    fs.writeFileSync(installedBinary(), "newer download");
+    downloadBinaryAgain();
     const { isCloudflaredRunning } = await loadTunnel();
 
     expect(isCloudflaredRunning()).toBe(true);
   });
+
+  it("keeps the tunnel on when it isn't allowed to stop its cloudflared", async () => {
+    const tunnel = startLeftoverTunnel();
+    storePid(tunnel);
+    const { settings, disableTunnel, getTunnelStatus } = await loadManagerWithTunnelOn();
+    denyStopping(tunnel);
+
+    await expect(disableTunnel()).rejects.toThrow("may still be running");
+    expect(await getTunnelStatus()).toMatchObject({ enabled: true, running: true });
+    expect(settings.tunnelEnabled).toBe(true);
+  });
 });
 
 describe("the stored id once the launcher has checked it", () => {
+  it("is gone after stopping a cloudflared whose binary was downloaded again", async () => {
+    const tunnel = startLeftoverTunnel();
+    storePid(tunnel);
+    downloadBinaryAgain();
+    cloudflaredProcess.killLeftoverCloudflared(dataDir.tempDir);
+
+    expect(await survived(tunnel)).toBe(false);
+    expect(fs.existsSync(pidFile())).toBe(false);
+  });
+
   it("stays when nothing was stopped, so the next start checks again", () => {
     storePid(process);
     cloudflaredProcess.killLeftoverCloudflared(dataDir.tempDir);
@@ -213,22 +260,31 @@ describe("the launcher with a stored cloudflared process id", () => {
 describe.skipIf(process.platform === "win32")("a Linux process whose executable is hidden", () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform");
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    Object.defineProperty(process, "platform", platform);
-  });
+  afterEach(() => Object.defineProperty(process, "platform", platform));
 
-  function hideExecutable(commandLine) {
+  function hideExecutable({ pid }, commandLine) {
     const { readlinkSync, readFileSync } = fs;
     Object.defineProperty(process, "platform", { ...platform, value: "linux" });
     vi.spyOn(fs, "readlinkSync").mockImplementation((file, ...rest) => {
-      if (file !== `/proc/${process.pid}/exe`) return readlinkSync(file, ...rest);
+      if (file !== `/proc/${pid}/exe`) return readlinkSync(file, ...rest);
       throw Object.assign(new Error("permission denied"), { code: "EACCES" });
     });
     vi.spyOn(fs, "readFileSync").mockImplementation((file, ...rest) =>
-      file === `/proc/${process.pid}/cmdline` ? commandLine : readFileSync(file, ...rest),
+      file === `/proc/${pid}/cmdline` ? commandLine : readFileSync(file, ...rest),
     );
   }
+
+  it("is stopped when it is the previous Regent, so the next one can start", async () => {
+    const previous = start(process.execPath);
+    hideExecutable(previous, `${process.execPath}\0cli.js\0`);
+
+    launcherProcess.stopRecordedInstance({
+      cliPid: previous.pid,
+      serverPid: null,
+      exe: path.basename(process.execPath),
+    });
+    expect(await survived(previous)).toBe(false);
+  });
 
   it.each([
     ["the installed binary", () => `${installedBinary()}\0tunnel\0`, "cloudflared"],
@@ -245,7 +301,7 @@ describe.skipIf(process.platform === "win32")("a Linux process whose executable 
       "not-cloudflared",
     ],
   ])("identifies %s", (_, commandLine, identity) => {
-    hideExecutable(commandLine());
+    hideExecutable(process, commandLine());
     expect(cloudflaredProcess.identifyCloudflared(process.pid, dataDir.tempDir)).toBe(identity);
   });
 });
@@ -270,7 +326,6 @@ describe.skipIf(process.platform === "win32")("the lookup through PowerShell on 
   afterEach(() => {
     Object.defineProperty(process, "platform", platform);
     vi.useRealTimers();
-    vi.doUnmock("@/lib/localDb");
   });
 
   const identifyOnWindows = (options) =>
@@ -295,15 +350,7 @@ describe.skipIf(process.platform === "win32")("the lookup through PowerShell on 
   });
 
   it("keeps the tunnel on until a lookup that was cut off works again", async () => {
-    let settings = { tunnelEnabled: true };
-    vi.doMock("@/lib/localDb", () => ({
-      getSettings: async () => settings,
-      updateSettings: async (changes) => {
-        settings = { ...settings, ...changes };
-      },
-    }));
-    const { disableTunnel, isTunnelManuallyDisabled } =
-      await import("../../src/lib/tunnel/cloudflare/manager.js");
+    const { settings, disableTunnel, isTunnelManuallyDisabled } = await loadManagerWithTunnelOn();
     const tunnel = start(windowsBinary());
     storePid(tunnel);
     Object.defineProperty(process, "platform", { ...platform, value: "win32" });
