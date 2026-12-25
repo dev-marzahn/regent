@@ -57,7 +57,6 @@ describe("cloudflared PID store and child exit ownership", () => {
   });
 
   it("quick tunnel exit clears only its own PID and active process reference", async () => {
-    seedFakeCloudflaredBinary(tempDirHandle.tempDir);
     const child1 = createFakeChild(1001);
     const child2 = createFakeChild(2002);
     const spawnMock = vi.fn().mockReturnValueOnce(child1).mockReturnValueOnce(child2);
@@ -72,13 +71,13 @@ describe("cloudflared PID store and child exit ownership", () => {
       await import("../../src/lib/tunnel/cloudflare/cloudflared.js");
     const { loadPid } = await import("../../src/lib/tunnel/cloudflare/pid.js");
 
-    const p1 = spawnQuickTunnel(20128);
+    const p1 = spawnQuickTunnel("cloudflared", 20128);
     await new Promise((resolve) => setImmediate(resolve));
     child1.stderr.emit("data", Buffer.from("https://first-hop.trycloudflare.com\n"));
     await p1;
     expect(loadPid()).toBe(1001);
 
-    const p2 = spawnQuickTunnel(20128);
+    const p2 = spawnQuickTunnel("cloudflared", 20128);
     await new Promise((resolve) => setImmediate(resolve));
     child2.stderr.emit("data", Buffer.from("https://second-hop.trycloudflare.com\n"));
     await p2;
@@ -126,9 +125,9 @@ describe("cloudflared PID store and child exit ownership", () => {
   });
 
   describe.each([
-    ["quick", "spawnQuickTunnel", "https://first-hop.trycloudflare.com\n"],
-    ["token", "spawnCloudflared", "Registered tunnel connection\n".repeat(4)],
-  ])("a %s tunnel's exit", (_, spawnName, connectedLog) => {
+    ["quick", "spawnQuickTunnel", ["cloudflared", 20128], "https://first-hop.trycloudflare.com\n"],
+    ["token", "spawnCloudflared", ["tok-1"], "Registered tunnel connection\n".repeat(4)],
+  ])("a %s tunnel's exit", (_, spawnName, spawnArgs, connectedLog) => {
     let tunnel;
     let onDrop;
     let log;
@@ -148,7 +147,7 @@ describe("cloudflared PID store and child exit ownership", () => {
       const { spawn } = await import("child_process");
       spawn.mockReturnValueOnce(child);
       tunnel.killCloudflared();
-      const started = tunnel[spawnName]("20128");
+      const started = tunnel[spawnName](...spawnArgs);
       await vi.waitFor(() => expect(child.listenerCount("exit")).toBe(1));
       child.stderr.emit("data", Buffer.from(connectedLog));
       await started;
@@ -195,14 +194,13 @@ describe("cloudflared PID store and child exit ownership", () => {
 
   describe("a quick tunnel that exits while starting", () => {
     async function startFirstTunnel() {
-      seedFakeCloudflaredBinary(tempDirHandle.tempDir);
       const child = createFakeChild(1001);
       vi.spyOn(process, "kill").mockReturnValue(true);
       vi.doMock("child_process", () => ({ spawn: () => child, execSync: vi.fn() }));
       const { killCloudflared, spawnQuickTunnel } =
         await import("../../src/lib/tunnel/cloudflare/cloudflared.js");
       killCloudflared();
-      const started = spawnQuickTunnel(20128);
+      const started = spawnQuickTunnel("cloudflared", 20128);
       await vi.waitFor(() => expect(child.listenerCount("exit")).toBe(1));
       return { child, killCloudflared, started };
     }

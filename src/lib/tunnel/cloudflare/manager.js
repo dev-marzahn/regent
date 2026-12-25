@@ -1,5 +1,5 @@
 import { loadState, saveState, generateShortId } from "../shared/state.js";
-import { spawnQuickTunnel, killCloudflared, isCloudflaredRunning, setUnexpectedExitHandler } from "./cloudflared.js";
+import { ensureCloudflared, spawnQuickTunnel, killCloudflared, isCloudflaredRunning, setUnexpectedExitHandler } from "./cloudflared.js";
 import { waitForHealth, probeUrlAlive } from "./healthCheck.js";
 import { getSettings, updateSettings } from "@/lib/localDb";
 
@@ -69,7 +69,9 @@ export async function enableTunnel(localPort = 20128) {
       if (onUnexpectedExit) onUnexpectedExit();
     });
 
-    const { tunnelUrl } = await spawnQuickTunnel(localPort, onUrlUpdate);
+    const binaryPath = await ensureCloudflared();
+    throwIfStopped();
+    const { tunnelUrl } = await spawnQuickTunnel(binaryPath, localPort, onUrlUpdate);
     console.log(`[Tunnel] spawned: ${tunnelUrl}`);
     throwIfStopped();
 

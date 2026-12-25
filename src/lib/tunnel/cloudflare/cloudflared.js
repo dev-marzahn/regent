@@ -275,9 +275,7 @@ export async function spawnCloudflared(tunnelToken) {
  * Spawn cloudflared quick tunnel (no account needed)
  * Returns the generated trycloudflare.com URL
  */
-export async function spawnQuickTunnel(localPort, onUrlUpdate) {
-  const binaryPath = await ensureCloudflared();
-
+export async function spawnQuickTunnel(binaryPath, localPort, onUrlUpdate) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "cloudflared-quick-"));
   const configPath = path.join(configDir, "config.yml");
   // Avoid using default ~/.cloudflared/config.yml, which can conflict with quick tunnel behavior.
