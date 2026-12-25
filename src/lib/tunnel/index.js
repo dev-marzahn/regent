@@ -33,6 +33,7 @@ export {
   isSystemDaemonRunning,
   isDaemonAlive,
   startFunnel,
+  stopFunnel,
   getTailscaleBin,
   installTailscale,
   startLogin,

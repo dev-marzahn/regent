@@ -8,11 +8,12 @@ import {
   isTunnelManuallyDisabled, isTunnelReconnecting, isTailscaleReconnecting,
   getTunnelService, getTailscaleService, setTunnelUnexpectedExitCallback,
   killCloudflared, isCloudflaredRunning, ensureCloudflared,
-  isTailscaleRunning, isTailscaleRunningStrict, isDaemonAlive, startFunnel,
+  isTailscaleRunning, isTailscaleRunningStrict, isDaemonAlive, startFunnel, stopFunnel,
   checkInternet,
   RESTART_COOLDOWN_MS, NETWORK_SETTLE_MS,
   WATCHDOG_INTERVAL_MS, NETWORK_CHECK_INTERVAL_MS, VIRTUAL_IFACE_REGEX,
 } from "@/lib/tunnel";
+import { createReconnectGuard } from "@/lib/tunnel/exposureGuard";
 import { getMitmStatus, startMitm, loadEncryptedPassword, initDbHooks, restoreToolDNS, removeAllDNSEntriesSync } from "@/mitm/manager";
 import { syncToJson as syncMitmAliasCache } from "@/lib/mitmAliasCache";
 import { killAllBridges } from "@/lib/mcp/stdioSseBridge";
@@ -48,6 +49,8 @@ const g = global.__appSingleton ??= {
   mitmStartInProgress: false,
   tunnelAutoResumed: false,
   tailscaleAutoResumed: false,
+  tunnelGuard: createReconnectGuard("Tunnel", killCloudflared),
+  tailscaleGuard: createReconnectGuard("Tailscale", stopFunnel),
 };
 
 export async function initializeApp() {
@@ -172,8 +175,6 @@ async function autoStartMitm(settings) {
 // Network/exit events are one-shot transitions → bypass to recover fast.
 const FORCE_RESTART_REASONS = /^(startup|netchange|sleep|sleep\+netchange|online|unexpected-exit)$/;
 
-// ─── Safe restart (4 guards: spawn / cooldown / alive / internet) ────────────
-
 async function safeRestartTunnel(reason) {
   const svc = getTunnelService();
   const settings = await getSettings();
@@ -185,7 +186,7 @@ async function safeRestartTunnel(reason) {
 
   // Process alive = trust cloudflared (self-reconnects via --retries 99, keeps same URL).
   // Killing a live process on network change drops the tunnel and rotates the quick-tunnel URL.
-  if (isCloudflaredRunning()) return;
+  if (!await g.tunnelGuard.enforceThenAskToStart(isCloudflaredRunning())) return;
 
   if (!force && Date.now() - svc.lastRestartAt < RESTART_COOLDOWN_MS) {
     console.log(`[Tunnel] degraded but cooldown active, skip (${reason})`);
@@ -215,7 +216,7 @@ async function safeRestartTailscale(reason) {
   // Tailscale daemon is OS-level with built-in reconnect; trust it when running (even on netchange).
   // Startup uses strict probe — cached state is cold after process/dev reload.
   const running = reason === "startup" ? await isTailscaleRunningStrict() : isTailscaleRunning();
-  if (running) return;
+  if (!await g.tailscaleGuard.enforceThenAskToStart(running)) return;
 
   // Daemon alive but funnel dropped → recover funnel only; never full-restart (preserves login/daemon).
   if (isDaemonAlive() && svc.activeLocalPort) {

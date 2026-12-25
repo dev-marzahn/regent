@@ -12,3 +12,21 @@ export async function tunnelExposureProblem() {
   if (!s.requireApiKey) return 'Turn on "Require API key" before going public.';
   return null;
 }
+
+export function createReconnectGuard(tunnelName, stopTunnel) {
+  let passedLastCheck = false;
+  let loggedProblem = null;
+  return {
+    async enforceThenAskToStart(isRunning) {
+      if (isRunning && passedLastCheck) return false;
+      const problem = await tunnelExposureProblem();
+      if (problem && problem !== loggedProblem) {
+        console.log(`[${tunnelName}] stays off: ${problem}`);
+      }
+      passedLastCheck = !problem;
+      loggedProblem = problem;
+      if (problem && isRunning) stopTunnel();
+      return !problem && !isRunning;
+    },
+  };
+}

@@ -2,14 +2,14 @@
 
 import { NextResponse } from "next/server";
 import { PROVIDER_KEY } from "@/shared/constants/brand.js";
-import { assertPublicUrl } from "@/shared/utils/ssrfGuard.js";
+import { assertPublicUrl, fetchPublic } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 
 const TIMEOUT_MS = 8000;
 
 // Probe MCP server: initialize + tools/list. No auth header — works for authless servers.
 // OAuth servers return 401, signal client to skip tool listing.
-async function probeMcp(url) {
+async function probeMcp(url, fetchMcp) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -19,7 +19,7 @@ async function probeMcp(url) {
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
     // Step 1: initialize
-    const initRes = await fetch(url, {
+    const initRes = await fetchMcp(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -39,9 +39,10 @@ async function probeMcp(url) {
 
     const listHeaders = { ...headers };
     if (sessionId) listHeaders["mcp-session-id"] = sessionId;
+    const sessionUrl = initRes.url || url;
 
     // Step 2: notifications/initialized (required by spec before tools/list)
-    await fetch(url, {
+    await fetchMcp(sessionUrl, {
       method: "POST",
       headers: listHeaders,
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
@@ -49,7 +50,7 @@ async function probeMcp(url) {
     }).catch(() => {});
 
     // Step 3: tools/list
-    const listRes = await fetch(url, {
+    const listRes = await fetchMcp(sessionUrl, {
       method: "POST",
       headers: listHeaders,
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
@@ -91,14 +92,15 @@ export async function POST(request) {
       return NextResponse.json({ error: "url required" }, { status: 400 });
     }
     // SSRF guard for remote callers; local host keeps self-hosted MCP servers.
-    if (!isLocalRequest(request)) {
+    const isLocal = isLocalRequest(request);
+    if (!isLocal) {
       try {
         assertPublicUrl(url);
       } catch {
         return NextResponse.json({ error: "URL not allowed" }, { status: 400 });
       }
     }
-    const result = await probeMcp(url);
+    const result = await probeMcp(url, isLocal ? fetch : fetchPublic);
     return NextResponse.json(result);
   } catch (e) {
     return NextResponse.json({ error: e.message, tools: [] }, { status: 500 });
