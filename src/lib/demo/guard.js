@@ -91,8 +91,14 @@ function matchesPrefix(pathname, prefix) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-function refused(message = DEMO_READ_ONLY_ERROR) {
-  return NextResponse.json({ error: message, code: "DEMO_READ_ONLY" }, { status: 403 });
+function refuseWith(message) {
+  return {
+    refusal: NextResponse.json({ error: message, code: "DEMO_READ_ONLY" }, { status: 403 }),
+  };
+}
+
+function answerWith(answer) {
+  return { refusal: null, answer };
 }
 
 function isAllowedApiReadPath(pathname) {
@@ -102,86 +108,79 @@ function isAllowedApiReadPath(pathname) {
   );
 }
 
-function cannedReadStub(pathname) {
-  if (pathname === "/api/auth/status") return NextResponse.json(buildCannedAuthStatusResponse());
-  if (pathname === "/api/tunnel/status")
-    return NextResponse.json(buildCannedTunnelStatusResponse());
-  if (pathname === "/api/settings/updates") return NextResponse.json(buildCannedUpdatesResponse());
+function readAnswer(pathname) {
+  if (isAllowedApiReadPath(pathname)) return () => NextResponse.next();
+  if (pathname === "/api/auth/status") {
+    return () => NextResponse.json(buildCannedAuthStatusResponse());
+  }
+  if (pathname === "/api/tunnel/status") {
+    return () => NextResponse.json(buildCannedTunnelStatusResponse());
+  }
+  if (pathname === "/api/settings/updates") {
+    return () => NextResponse.json(buildCannedUpdatesResponse());
+  }
 
   const quotaMatch = DEMO_QUOTA_PATH_RE.exec(pathname);
-  if (quotaMatch) return NextResponse.json(buildCannedQuotaResponse(quotaMatch[1]));
+  if (quotaMatch) return () => NextResponse.json(buildCannedQuotaResponse(quotaMatch[1]));
 
   if (DEMO_PROVIDER_MODELS_RE.test(pathname) || pathname === "/api/providers/kilo/free-models") {
-    return NextResponse.json({ models: [] });
+    return () => NextResponse.json({ models: [] });
   }
   if (matchesPrefix(pathname, "/api/media-providers/tts")) {
-    return NextResponse.json({ voices: [], models: [] });
+    return () => NextResponse.json({ voices: [], models: [] });
   }
   return null;
 }
 
-export async function handleDemoLlmRequest(request) {
-  const { pathname } = request.nextUrl;
-  const method = String(request.method || "GET").toUpperCase();
-
-  if (method === "OPTIONS") {
-    if (isCannedLlmPath(pathname) || isCannedModelsListPath(pathname)) {
-      return new Response(null, { status: 204, headers: CORS_PREFLIGHT_HEADERS });
-    }
-    return refused(DEMO_OUTBOUND_DISABLED_ERROR);
-  }
-
-  if (method === "GET" || method === "HEAD") {
-    if (isCannedModelsListPath(pathname)) {
-      return buildCannedModelsResponse(pathname);
-    }
-    return refused(DEMO_OUTBOUND_DISABLED_ERROR);
-  }
-
-  if (method === "POST" && isCannedLlmPath(pathname)) {
-    return await buildCannedLlmResponse(request);
-  }
-
-  return refused(DEMO_OUTBOUND_DISABLED_ERROR);
+function methodOf(request) {
+  return String(request.method || "GET").toUpperCase();
 }
 
-export async function handleDemoRequest(request) {
+function isPlaygroundChat(method, pathname) {
+  return method === "POST" && pathname === "/api/dashboard/chat/completions";
+}
+
+function isDemoApiPath(pathname) {
+  return pathname.startsWith("/api/") || pathname.startsWith("/v0/");
+}
+
+export function decideDemoLlmRequest(request) {
   const { pathname } = request.nextUrl;
-  const method = String(request.method || "GET").toUpperCase();
-  const isRead = method === "GET" || method === "HEAD";
+  const method = methodOf(request);
+  const isLlmPath = isCannedLlmPath(pathname);
+  const isModelsList = isCannedModelsListPath(pathname);
 
-  if (pathname === "/api/dashboard/chat/completions" && method === "POST") {
-    if (!isSameOriginRequest(request)) {
-      return refused("Cross-origin Playground requests are not allowed.");
-    }
-    return await buildCannedLlmResponse(request);
+  if (method === "OPTIONS" && (isLlmPath || isModelsList)) {
+    return answerWith(() => new Response(null, { status: 204, headers: CORS_PREFLIGHT_HEADERS }));
   }
-
-  if (pathname.startsWith("/api/") || pathname.startsWith("/v0/")) {
-    if (method === "OPTIONS") {
-      if (isAllowedApiReadPath(pathname) || cannedReadStub(pathname) !== null) {
-        return new Response(null, { status: 204 });
-      }
-      return refused(DEMO_READ_ONLY_ERROR);
-    }
-
-    if (!isRead) {
-      return refused(DEMO_READ_ONLY_ERROR);
-    }
-
-    if (isAllowedApiReadPath(pathname)) {
-      return NextResponse.next();
-    }
-
-    const stub = cannedReadStub(pathname);
-    if (stub) return stub;
-
-    return refused(DEMO_READ_ONLY_ERROR);
+  if (method === "POST" && isLlmPath) return answerWith(() => buildCannedLlmResponse(request));
+  if ((method === "GET" || method === "HEAD") && isModelsList) {
+    return answerWith(() => buildCannedModelsResponse(pathname));
   }
+  return refuseWith(DEMO_OUTBOUND_DISABLED_ERROR);
+}
 
+function decideDemoApiRequest(method, pathname) {
+  const answer = readAnswer(pathname);
+  if (answer && method === "OPTIONS") {
+    return answerWith(() => new Response(null, { status: 204 }));
+  }
+  if (answer && (method === "GET" || method === "HEAD")) return answerWith(answer);
+  return refuseWith(DEMO_READ_ONLY_ERROR);
+}
+
+export function decideDemoRequest(request) {
+  const { pathname } = request.nextUrl;
+  const method = methodOf(request);
+
+  if (isPlaygroundChat(method, pathname)) {
+    return isSameOriginRequest(request)
+      ? answerWith(() => buildCannedLlmResponse(request))
+      : refuseWith("Cross-origin Playground requests are not allowed.");
+  }
+  if (isDemoApiPath(pathname)) return decideDemoApiRequest(method, pathname);
   if (pathname === "/") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return answerWith(() => NextResponse.redirect(new URL("/dashboard", request.url)));
   }
-
-  return NextResponse.next();
+  return answerWith(() => NextResponse.next());
 }

@@ -112,6 +112,53 @@ function startBackgroundTokenRefreshFromCustomServer() {
     });
 }
 
+const downgradedSockets = new WeakSet();
+const UPGRADE_HEADERS = new Set(["connection", "upgrade", "http2-settings"]);
+const REFUSAL_DELIVERY_MS = 1000;
+
+function http1RequestHead({ method, url, httpVersion, rawHeaders }) {
+  const lines = [`${method} ${url} HTTP/${httpVersion}`];
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    if (!UPGRADE_HEADERS.has(rawHeaders[i].toLowerCase())) lines.push(`${rawHeaders[i]}: ${rawHeaders[i + 1]}`);
+  }
+  return Buffer.from([...lines, "Connection: close", "", ""].join("\r\n"), "latin1");
+}
+
+let warnedAboutMissingCheck = false;
+
+function installedRefusalCheck() {
+  const check = globalThis[Symbol.for("regent.refusalBeforeBody")];
+  if (!check && !warnedAboutMissingCheck) {
+    warnedAboutMissingCheck = true;
+    console.warn("[custom-server] h2c request served before the early access check was installed: its body is taken in before the normal check");
+  }
+  return check;
+}
+
+async function serveUnlessRefused(req, res, handler) {
+  try {
+    const refusal = await installedRefusalCheck()?.(req);
+    if (req.destroyed) return;
+    if (refusal) await refuseAndDiscardBody(req, res, refusal);
+    else await handler(req, res);
+  } catch (error) {
+    console.error("Failed to serve h2c request", error);
+    req.socket.destroy();
+  }
+}
+
+async function refuseAndDiscardBody(req, res, refusal) {
+  const answer = Buffer.from(await refusal.arrayBuffer());
+  res.writeHead(refusal.status, { ...Object.fromEntries(refusal.headers), "content-length": answer.length });
+  res.flushHeaders();
+  res.write(answer);
+  const { socket } = req;
+  socket.end();
+  const closing = setTimeout(() => socket.destroy(), REFUSAL_DELIVERY_MS);
+  socket.once("close", () => clearTimeout(closing));
+  req.resume();
+}
+
 // Wrap Next standalone HTTP server: derive client IP from the TCP socket
 // (unspoofable) and strip client-supplied forwarding headers so downstream
 // rate-limiting keys on the real peer address instead of attacker-controlled XFF.
@@ -135,7 +182,7 @@ http.createServer = (...args) => {
     req.headers["x-9r-real-ip"] = ip;
     req.headers["x-9r-peer-token"] = PEER_TOKEN;
     if (viaProxy) req.headers["x-9r-via-proxy"] = "1";
-    return handler(req, res);
+    return downgradedSockets.has(req.socket) ? serveUnlessRefused(req, res, handler) : handler(req, res);
   };
   const server = origCreate(...rest, wrapped);
   server.once("listening", () => {
@@ -149,43 +196,9 @@ http.createServer = (...args) => {
       return origEmit.call(this, event, ...eventArgs);
     }
 
-    const contentLength = Number(req.headers["content-length"] || 0);
-    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
-      socket.destroy();
-      return true;
-    }
-    const chunks = [head];
-    let received = head.length;
-    const serve = () => {
-      // Replay the upgraded request through the existing HTTP/1.1 handler.
-      const replay = new http.IncomingMessage(socket);
-      Object.assign(replay, { method: req.method, url: req.url, headers: req.headers, complete: true });
-      if (received) replay.push(Buffer.concat(chunks, received).subarray(0, contentLength));
-      replay.push(null);
-      const res = new http.ServerResponse(replay);
-      res.shouldKeepAlive = false;
-      res.assignSocket(socket);
-      res.once("finish", () => socket.end());
-      Promise.resolve().then(() => wrapped(replay, res)).catch((error) => {
-        console.error("Failed to downgrade h2c request", error);
-        socket.destroy();
-      });
-    };
-    if (received >= contentLength) serve();
-    else {
-      socket.on("data", function readBody(chunk) {
-        chunks.push(chunk);
-        received += chunk.length;
-        if (received < contentLength) return;
-        socket.off("data", readBody);
-        serve();
-      });
-      socket.resume();
-    }
-    delete req.headers.upgrade;
-    delete req.headers["http2-settings"];
-    req.headers.connection = "close";
-    return true;
+    downgradedSockets.add(socket);
+    socket.unshift(Buffer.concat([http1RequestHead(req), head]));
+    return origEmit.call(this, "connection", socket);
   };
   return server;
 };
