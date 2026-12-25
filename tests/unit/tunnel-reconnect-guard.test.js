@@ -103,7 +103,7 @@ describe("tunnels coming back after a restart or a drop", () => {
       funnelRunning: false,
       funnelSeenRunning: false,
       daemonAlive: false,
-      cloudflareService: service(),
+      cloudflareService: { ...service(), lastDropRestartAt: 0 },
       tailscaleService: service(),
     });
     tunnels.enableTunnel.mockImplementation(async () => {
