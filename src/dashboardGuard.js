@@ -218,12 +218,27 @@ async function checkRequestKey(request) {
   return apiKey ? await checkApiKey(apiKey) : null;
 }
 
+async function mayCallModelsWithoutKey(request) {
+  return isLocalRequest(request) && isAllowedHost(request, await loadSettings());
+}
+
 async function canAccessPublicLlmApi(request, keyCheck = null) {
   // The keyless loopback bypass also needs an allowed Host, so a rebound page cannot
   // read /v1/models. Requests with an API key or CLI token are unaffected by Host.
-  if (isLocalRequest(request) && isAllowedHost(request, await loadSettings())) return true;
+  if (await mayCallModelsWithoutKey(request)) return true;
+  return hasCliTokenOrValidKey(request, keyCheck);
+}
+
+async function hasCliTokenOrValidKey(request, keyCheck = null) {
   if (await hasValidCliToken(request)) return true;
   return (keyCheck ?? (await checkRequestKey(request)))?.valid === true;
+}
+
+export async function maySendLargeBody(request) {
+  const path = request.nextUrl.pathname.toLowerCase();
+  const isModelPath = isPublicLlmApi(path) || path === "/systemone";
+  if (isModelPath && (await mayCallModelsWithoutKey(request))) return true;
+  return (await hasCliTokenOrValidKey(request)) || (await isAuthenticated(request));
 }
 
 async function canAccessLocalOnlyRoute(request) {
