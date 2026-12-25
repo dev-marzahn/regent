@@ -73,7 +73,9 @@ export function KeyCard({
   };
 
   return (
-    <Panel className={cn("flex min-w-0 flex-col gap-3 p-4", !k.isActive && "opacity-70")}>
+    <Panel
+      className={cn("flex min-w-0 flex-col gap-3 p-4 max-lg:gap-4", !k.isActive && "opacity-70")}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-[13px] font-medium">{k.name}</div>
@@ -100,16 +102,17 @@ export function KeyCard({
         />
       </div>
 
-      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1">
+      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1 max-lg:gap-4">
         <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-muted">
           {show ? k.key : mask(k.key)}
         </code>
         <IconButton
           icon={show ? "visibility_off" : "visibility"}
           label={show ? "Hide key" : "Show key"}
+          size="xs"
           onClick={() => setShow(!show)}
         />
-        <CopyButton value={k.key} label="Copy key" />
+        <CopyButton value={k.key} label="Copy key" size="xs" />
       </div>
 
       <div className="space-y-2">
@@ -168,7 +171,6 @@ export function KeyCard({
           <span className="text-text-muted">Price plan</span>
           <Button
             variant="ghost"
-            size="sm"
             disabled={!plan || !!assigning}
             onClick={() => setEditPlan("current")}
           >

@@ -1,5 +1,6 @@
 "use client";
 
+import { HIT_AREA } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { Icon } from "@/ui/Icon";
 
@@ -14,19 +15,9 @@ const variants = {
   success: "bg-success text-white hover:bg-success/90",
 };
 
-const sizes = {
-  xs: "h-7 max-md:h-10 gap-1 rounded-md px-2.5 text-[11px]",
-  sm: "h-8 max-md:h-10 gap-1.5 rounded-lg px-3 text-xs",
-  md: "h-9 max-md:h-10 gap-2 rounded-lg px-4 text-[13px]",
-  lg: "h-10 gap-2 rounded-lg px-5 text-[13px]",
-};
-
-const iconSize = { xs: 14, sm: 16, md: 18, lg: 18 };
-
 export default function Button({
   children,
   variant = "primary",
-  size = "md",
   icon,
   iconRight,
   disabled = false,
@@ -37,7 +28,7 @@ export default function Button({
   ...props
 }) {
   const glyph = (name, spin) => (
-    <Icon name={name} size={iconSize[size]} className={spin ? "animate-spin" : undefined} />
+    <Icon name={name} size={18} className={spin ? "animate-spin" : undefined} />
   );
   const trailingName = loading ? "progress_activity" : icon || iconRight;
   const trailing = trailingName ? glyph(trailingName, loading) : null;
@@ -47,10 +38,9 @@ export default function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-colors",
+        "relative inline-flex h-(--button-s) shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[13px] font-medium transition-colors",
         "focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
         variants[variant] || variants.primary,
-        sizes[size] || sizes.md,
         pill && "rounded-full !pe-1.5",
         fullWidth && "w-full",
         className,
@@ -58,11 +48,12 @@ export default function Button({
       disabled={disabled || loading}
       {...props}
     >
+      <span aria-hidden data-hit-area className={HIT_AREA} />
       {/* Icons always sit after the label; primary carries one in a chip (arrow by default). */}
       {!children && trailing}
       {children}
       {children && pill && (
-        <span aria-hidden className="inline-flex size-6 items-center justify-center rounded-full bg-accent-fg/20">
+        <span aria-hidden className="inline-flex size-7 items-center justify-center rounded-full bg-accent-fg/20">
           {trailing ?? glyph("arrow_forward")}
         </span>
       )}

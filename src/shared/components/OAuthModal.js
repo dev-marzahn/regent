@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
 import { Button, Input } from "@/shared/components";
+import { IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
@@ -918,15 +919,14 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                 <p className="text-xs text-text-muted mb-1">Login URL</p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 text-sm break-all">{deviceLoginUrl}</code>
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                  <IconButton
+                    size="xs"
+                    label="Copy login URL"
                     icon={copied === "login_url" ? "check" : "content_copy"}
                     onClick={() => copy(deviceLoginUrl, "login_url")}
                     disabled={!deviceLoginUrl}
                   />
                   <Button
-                    size="sm"
                     variant="ghost"
                     icon="open_in_new"
                     onClick={() => window.open(deviceLoginUrl, "_blank", "noopener,noreferrer")}
@@ -941,9 +941,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   <p className="text-xs text-text-muted mb-1">Your Code</p>
                   <div className="flex items-center justify-center gap-2">
                     <p className="text-2xl font-mono font-bold text-primary">{deviceData.user_code}</p>
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    <IconButton
+                      size="xs"
+                      label="Copy code"
                       icon={copied === "user_code" ? "check" : "content_copy"}
                       onClick={() => copy(deviceData.user_code, "user_code")}
                     />

@@ -95,7 +95,6 @@ export function PipelineDetail({
             icon="more_horiz"
             label="More"
             variant="secondary"
-            size="md"
             onClick={() => setMenu(true)}
           />
           <Popover
@@ -185,13 +184,7 @@ export function PipelineDetail({
             <Icon name="http" size={13} />
             <span className="font-mono tabular-nums">X-Regent-Pipeline: {p.name}</span>
           </Tag>
-          <Button
-            ref={attachRef}
-            size="sm"
-            variant="ghost"
-            icon="add"
-            onClick={() => setAttaching(true)}
-          >
+          <Button ref={attachRef} variant="ghost" icon="add" onClick={() => setAttaching(true)}>
             Attach to key or combo
           </Button>
           <Popover
@@ -265,7 +258,6 @@ export function PipelineDetail({
         </p>
         <Button
           ref={addRef}
-          size="sm"
           variant="secondary"
           icon="add"
           disabled={p.rules.length >= 50}

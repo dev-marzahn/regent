@@ -236,7 +236,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 max-md:order-last max-md:-mb-1 max-md:basis-full max-md:justify-end transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+      <div className="flex shrink-0 items-center gap-0.5 max-lg:gap-2 max-md:order-last max-md:-mb-1 max-md:basis-full max-md:justify-end transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
         {hasProxyPools && (
           <>
             <IconButton

@@ -195,7 +195,6 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
           />
           <Button
             type="button"
-            size="sm"
             variant="secondary"
             icon="upload_file"
             onClick={() => fileInputRef.current?.click()}

@@ -136,7 +136,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             onChange={(e) => setCheckKey(e.target.value)}
             className="flex-1"
           />
-          <div className="pt-6">
+          <div className="pt-5.5 md:pt-5">
             <Button onClick={handleValidate} disabled={!checkKey || validating || !formData.baseUrl.trim()} variant="secondary">
               {validating ? "Checking..." : "Check"}
             </Button>

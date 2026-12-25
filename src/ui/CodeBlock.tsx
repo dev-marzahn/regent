@@ -65,7 +65,6 @@ export function CodeBlock({
                 <CopyAction
                   value={copy}
                   label={copyLabel}
-                  size="md"
                   onResult={(ok) => setFailedCopy(ok ? undefined : copy)}
                 />
               )}

@@ -54,7 +54,7 @@ export function CustomerViewSettings({ api }: { api: SettingsApi }) {
             >
               <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
                 <span className="min-w-0 flex-1 truncate font-mono">{url}</span>
-                <CopyButton value={url} label="Copy link" />
+                <CopyButton value={url} label="Copy link" size="xs" />
               </div>
             </SettingRow>
           )}
@@ -70,7 +70,7 @@ export function CustomerViewSettings({ api }: { api: SettingsApi }) {
                   return (
                     <div
                       key={k.id}
-                      className="flex items-center justify-between gap-3 py-2 text-[13px]"
+                      className="flex items-center justify-between gap-3 py-2 text-[13px] max-lg:py-2.5"
                     >
                       <span className="min-w-0 truncate">
                         {k.name}

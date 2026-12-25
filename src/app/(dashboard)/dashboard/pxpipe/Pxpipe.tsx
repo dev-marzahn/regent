@@ -241,7 +241,7 @@ export function Pxpipe() {
           Token Saver settings
           <Icon name="arrow_forward" size={16} />
         </Link>
-        <Button size="sm" variant="secondary" icon="refresh" onClick={refresh} loading={loading}>
+        <Button variant="secondary" icon="refresh" onClick={refresh} loading={loading}>
           Refresh
         </Button>
       </TopBarActions>
@@ -412,7 +412,6 @@ export function Pxpipe() {
                 hint={`Installs pxpipe-proxy v${health.pinnedVersion} from registry.npmjs.org with install scripts disabled, then verifies it.`}
               >
                 <Button
-                  size="sm"
                   variant="secondary"
                   icon="download"
                   onClick={installPinned}

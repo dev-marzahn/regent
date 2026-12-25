@@ -16,7 +16,7 @@ type CopyProps = { value: string; label?: string; size?: ButtonSize };
 export function CopyAction({
   value,
   label = "Copy",
-  size = "sm",
+  size = "s",
   onResult,
   children,
 }: CopyProps & { onResult: (ok: boolean) => void; children?: ReactNode }) {

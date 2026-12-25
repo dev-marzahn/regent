@@ -78,7 +78,6 @@ export default function Pagination({
           <div className="flex items-center gap-1">
             <Button
               variant="outline"
-              size="sm"
               onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage === 1}
               className="w-9 px-0"
@@ -90,7 +89,6 @@ export default function Pagination({
               <>
                 <Button
                   variant="ghost"
-                  size="sm"
                   onClick={() => onPageChange(1)}
                   className="w-9 px-0 hidden sm:inline-flex"
                 >
@@ -106,7 +104,6 @@ export default function Pagination({
               <Button
                 key={page}
                 variant={currentPage === page ? "primary" : "ghost"}
-                size="sm"
                 onClick={() => onPageChange(page)}
                 className={cn(
                   "w-9 px-0",
@@ -124,7 +121,6 @@ export default function Pagination({
                 )}
                 <Button
                   variant="ghost"
-                  size="sm"
                   onClick={() => onPageChange(totalPages)}
                   className="w-9 px-0 hidden sm:inline-flex"
                 >
@@ -135,7 +131,6 @@ export default function Pagination({
 
             <Button
               variant="outline"
-              size="sm"
               onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
               className="w-9 px-0"

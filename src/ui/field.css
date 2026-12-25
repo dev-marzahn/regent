@@ -74,6 +74,7 @@
   }
 
   .ui-search {
+    --field-min-height: var(--target-touch);
     @apply rounded-pill p-0;
   }
 

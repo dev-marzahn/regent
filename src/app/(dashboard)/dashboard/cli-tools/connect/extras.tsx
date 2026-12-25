@@ -43,7 +43,7 @@ export function ModelPick({
       ) : (
         <span className="text-[12px] text-text-subtle">{placeholder}</span>
       )}
-      <Button className="shrink-0" size="sm" variant="ghost" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button className="shrink-0" variant="ghost" disabled={disabled} onClick={() => setOpen(true)}>
         {free ? "Pick" : value ? "Change" : "Choose"}
       </Button>
       {value && !free && <IconButton icon="close" label="Clear" disabled={disabled} onClick={() => onChange("")} />}
@@ -146,7 +146,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
           <div className="text-[13px] font-medium">Profiles</div>
           <p className="text-[12px] text-text-muted">Run Codex on another model with <code className="font-mono">codex -p &lt;name&gt;</code>.</p>
         </div>
-        <Button size="sm" icon="add" disabled={disabled} onClick={() => setAdding(true)}>
+        <Button icon="add" disabled={disabled} onClick={() => setAdding(true)}>
           Add profile
         </Button>
       </div>
@@ -155,13 +155,13 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {profiles.map((p) => (
-            <li key={p.name} className="flex items-center gap-2 px-3 py-2 text-[12px]">
+            <li key={p.name} className="flex items-center gap-2 px-3 py-2 text-[12px] max-lg:gap-4">
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{p.name}</span> <span className="font-mono text-text-muted">{p.model}</span>
               </span>
               <code className="hidden font-mono text-text-muted sm:inline">{p.command}</code>
-              <CopyButton value={p.command} />
-              <IconButton icon="delete" label={`Delete ${p.name}`} loading={busy === p.name} disabled={disabled || !!busy} onClick={() => void send("DELETE", { name: p.name }, p.name)} />
+              <CopyButton value={p.command} size="xs" />
+              <IconButton icon="delete" label={`Delete ${p.name}`} size="xs" loading={busy === p.name} disabled={disabled || !!busy} onClick={() => void send("DELETE", { name: p.name }, p.name)} />
             </li>
           ))}
         </ul>
@@ -247,10 +247,10 @@ export function CoworkPlugins({ status, extra, setExtra, disabled }: ExtrasProps
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[13px] font-medium">MCP servers</div>
           <div className="flex gap-1.5">
-            <Button size="sm" icon="storefront" disabled={disabled} onClick={() => setMarket(true)}>
+            <Button icon="storefront" disabled={disabled} onClick={() => setMarket(true)}>
               Browse
             </Button>
-            <Button size="sm" icon="add" disabled={disabled} onClick={() => setCustom({ name: "", url: "" })}>
+            <Button icon="add" disabled={disabled} onClick={() => setCustom({ name: "", url: "" })}>
               Custom
             </Button>
           </div>
@@ -359,7 +359,7 @@ export function HermesExtras({ extra, setExtra, values, customEndpoint, disabled
         </SettingRow>
       )}
       <SettingRow title="All profiles" hint="Uses the endpoint and key above (regent's own or a saved address, not an unsaved custom one). Writes this endpoint and key to every profile already using regent, and connects profiles without a model to the model above. Each keeps its own models.">
-        <Button size="sm" icon="done_all" loading={busy} disabled={disabled || !values.baseUrl || customEndpoint} title={customEndpoint ? "Pick one of regent's endpoints or save the address first" : undefined} onClick={() => void applyAll()}>
+        <Button icon="done_all" loading={busy} disabled={disabled || !values.baseUrl || customEndpoint} title={customEndpoint ? "Pick one of regent's endpoints or save the address first" : undefined} onClick={() => void applyAll()}>
           Apply to all profiles
         </Button>
       </SettingRow>

@@ -72,7 +72,7 @@ export function PoolDetail({
             {p.strictProxy && <Tag>strict</Tag>}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-lg:gap-2">
           <Switch
             label={p.isActive ? "Disable" : "Enable"}
             checked={p.isActive}
@@ -103,12 +103,11 @@ export function PoolDetail({
       <section className="space-y-3">
         <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
           <span className="min-w-0 flex-1 truncate font-mono">{p.proxyUrl}</span>
-          <CopyButton value={p.proxyUrl} label="Copy proxy URL" />
+          <CopyButton value={p.proxyUrl} label="Copy proxy URL" size="xs" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="secondary"
-            size="sm"
             icon="science"
             loading={testing}
             onClick={() => void api.test(p.id)}

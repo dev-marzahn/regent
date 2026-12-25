@@ -259,7 +259,6 @@ export function PlanEditor({ saveLabel, ...props }: PlanFormProps & { saveLabel:
       <div className="flex flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch">
         <Button
           variant="primary"
-          size="sm"
           icon="save"
           loading={busy === "save"}
           onClick={() => void run("save", () => props.onSave(toPlan()))}

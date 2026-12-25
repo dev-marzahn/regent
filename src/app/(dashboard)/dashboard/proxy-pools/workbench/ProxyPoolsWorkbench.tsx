@@ -119,7 +119,6 @@ export function ProxyPoolsWorkbench() {
       <TopBarActions>
         <Button
           ref={relayRef}
-          size="sm"
           variant="secondary"
           icon="rocket_launch"
           phoneIcon
@@ -148,7 +147,6 @@ export function ProxyPoolsWorkbench() {
           ))}
         </Popover>
         <Button
-          size="sm"
           variant="secondary"
           icon="upload"
           phoneIcon
@@ -178,7 +176,7 @@ export function ProxyPoolsWorkbench() {
               shortcut="/"
               className="min-w-0 flex-1"
             />
-            <Button size="sm" icon="add" onClick={() => setOpen({ kind: "new" })}>
+            <Button icon="add" onClick={() => setOpen({ kind: "new" })}>
               New
             </Button>
           </div>

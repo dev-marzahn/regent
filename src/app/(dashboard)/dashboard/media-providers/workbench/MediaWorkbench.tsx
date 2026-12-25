@@ -358,7 +358,7 @@ function Workbench({
                   className="min-w-0 flex-1"
                 />
                 {kind.combos && (
-                  <Button size="sm" icon="add" onClick={createCombo}>
+                  <Button icon="add" onClick={createCombo}>
                     New
                   </Button>
                 )}

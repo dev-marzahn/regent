@@ -57,7 +57,7 @@ export function StepCard({
           label={`Step ${index + 1} enabled`}
           onChange={(v) => set({ enabled: v ? undefined : false })}
         />
-        <span className="hidden items-center sm:flex">
+        <span className="hidden items-center max-lg:gap-2 sm:flex">
           <IconButton
             icon="arrow_upward"
             label="Move up"

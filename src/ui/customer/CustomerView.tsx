@@ -239,7 +239,6 @@ function KeyForm({ load, onSubmit }: { load: Load; onSubmit: (k: string) => void
         <Button
           type="submit"
           variant="primary"
-          size="md"
           icon="arrow_forward"
           loading={load.kind === "loading"}
           disabled={!value.trim()}

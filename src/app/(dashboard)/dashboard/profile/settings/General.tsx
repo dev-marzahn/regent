@@ -52,7 +52,7 @@ export function Appearance() {
           title="Language"
           hint="Dashboard text only. Requests through the gateway aren't affected."
         >
-          <Button size="sm" icon="translate" onClick={() => setLang(true)}>
+          <Button icon="translate" onClick={() => setLang(true)}>
             Change
           </Button>
         </SettingRow>
@@ -185,7 +185,7 @@ function NumberSave({ value, onSave }: { value: number; onSave: (n: number) => P
         className="w-20"
       />
       {dirty && (
-        <Button size="sm" disabled={!(n >= 1)} onClick={() => void onSave(n).catch(() => {})}>
+        <Button disabled={!(n >= 1)} onClick={() => void onSave(n).catch(() => {})}>
           Save
         </Button>
       )}
@@ -255,7 +255,6 @@ export function Network({ api }: { api: SettingsApi }) {
                 </Field>
                 <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                   <Button
-                    size="sm"
                     icon="network_check"
                     loading={busy}
                     disabled={!proxyUrl.trim()}
@@ -264,7 +263,6 @@ export function Network({ api }: { api: SettingsApi }) {
                     Test
                   </Button>
                   <Button
-                    size="sm"
                     variant="primary"
                     icon="check"
                     onClick={() =>
@@ -496,7 +494,6 @@ export function Backup({ api }: { api: SettingsApi }) {
         hint="Complete archive of your database and credentials key (.tar.gz). Contains your secrets, including the redeploy hook, SMTP password and Resend key, so keep it safe."
       >
         <Button
-          size="sm"
           icon="download"
           loading={isBusy("archive", "export")}
           disabled={busy}
@@ -510,7 +507,6 @@ export function Backup({ api }: { api: SettingsApi }) {
         hint="Replaces the database and credentials key from a .tar.gz backup archive."
       >
         <FileButton
-          size="sm"
           icon="upload"
           accept={BACKUP_SPECS.archive.accept}
           loading={isBusy("archive", "import")}
@@ -526,7 +522,6 @@ export function Backup({ api }: { api: SettingsApi }) {
       >
         <span className="flex flex-wrap items-center gap-2">
           <Button
-            size="sm"
             icon="download"
             loading={isBusy("json", "export")}
             disabled={busy}
@@ -535,7 +530,6 @@ export function Backup({ api }: { api: SettingsApi }) {
             Export JSON
           </Button>
           <FileButton
-            size="sm"
             icon="upload"
             accept={BACKUP_SPECS.json.accept}
             loading={isBusy("json", "import")}
@@ -640,7 +634,6 @@ export function About() {
         }
       >
         <Button
-          size="sm"
           variant="ghost"
           icon="open_in_new"
           onClick={() =>
@@ -655,7 +648,7 @@ export function About() {
         </Button>
       </SettingRow>
       <SettingRow title="Sign out" hint="Ends this dashboard session in this browser.">
-        <Button size="sm" icon="logout" onClick={() => void logout()}>
+        <Button icon="logout" onClick={() => void logout()}>
           Sign out
         </Button>
       </SettingRow>
@@ -663,12 +656,7 @@ export function About() {
         title="Stop Elizabeth's Proxy"
         hint="Shuts down the gateway and this dashboard. Nothing can use it until you start it again."
       >
-        <Button
-          size="sm"
-          variant="dangerTonal"
-          icon="power_settings_new"
-          onClick={() => setStop(true)}
-        >
+        <Button variant="dangerTonal" icon="power_settings_new" onClick={() => setStop(true)}>
           Stop
         </Button>
       </SettingRow>

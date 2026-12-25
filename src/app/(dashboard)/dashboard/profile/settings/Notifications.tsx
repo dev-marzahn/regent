@@ -243,7 +243,6 @@ export function Notifications() {
           <div className="space-y-3 py-4">
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                size="sm"
                 variant="primary"
                 icon="save"
                 loading={busy === "save"}
@@ -252,7 +251,6 @@ export function Notifications() {
                 Save
               </Button>
               <Button
-                size="sm"
                 icon="send"
                 disabled={!state.ready}
                 loading={busy === "test"}

@@ -21,7 +21,7 @@ function Copy({ label, value }: { label: string; value: string }) {
         <code className="min-w-0 flex-1 break-all font-mono md:truncate md:break-normal text-[12px] text-text-muted">
           {value}
         </code>
-        <CopyButton value={value} label={`Copy ${label}`} />
+        <CopyButton value={value} label={`Copy ${label}`} size="xs" />
       </div>
     </div>
   );
@@ -262,7 +262,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
               <Copy label="Entity ID" value={saml.samlIssuer} />
             </div>
             <div className="flex flex-wrap items-baseline gap-3">
-              <Button size="sm" icon="upload_file" onClick={() => metaFile.current?.click()}>
+              <Button icon="upload_file" onClick={() => metaFile.current?.click()}>
                 Load metadata XML
               </Button>
               <a
@@ -347,7 +347,6 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
 
       <div className="flex flex-wrap items-center gap-2 py-4">
         <Button
-          size="sm"
           icon="science"
           loading={busy === "test"}
           disabled={!ready}
@@ -356,7 +355,6 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
           Test
         </Button>
         <Button
-          size="sm"
           variant="primary"
           icon="check"
           loading={busy === "save"}

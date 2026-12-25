@@ -61,7 +61,7 @@ export function ManualConfigDialog({
           <span>API key</span>
           <Tag mono tone="neutral">{apiKey ? apiKey.name : "none"}</Tag>
           {apiKey && (
-            <Button size="sm" variant="ghost" icon={reveal ? "visibility_off" : "visibility"} className="ms-auto" onClick={() => setReveal(!reveal)}>
+            <Button variant="ghost" icon={reveal ? "visibility_off" : "visibility"} className="ms-auto" onClick={() => setReveal(!reveal)}>
               {reveal ? "Hide key" : "Show key"}
             </Button>
           )}
@@ -131,7 +131,7 @@ export function ComboDialog({ open, onClose, onCreated, toolName }: { open: bool
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium">Models, in order</span>
-            <Button size="sm" icon="add" onClick={() => setPicking(true)}>
+            <Button icon="add" onClick={() => setPicking(true)}>
               Add model
             </Button>
           </div>

@@ -263,8 +263,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             Bedrock entry would be saved with no access key id or profile and never work. */}
         {!usesAwsCredentialForm && (
           <div className="flex gap-2">
-            <Button size="sm" variant={mode === "single" ? "primary" : "ghost"} onClick={() => { setMode("single"); setBulkResult(null); }}>Single</Button>
-            <Button size="sm" variant={mode === "bulk" ? "primary" : "ghost"} onClick={() => { setMode("bulk"); setBulkResult(null); }}>Bulk Add</Button>
+            <Button variant={mode === "single" ? "primary" : "ghost"} onClick={() => { setMode("single"); setBulkResult(null); }}>Single</Button>
+            <Button variant={mode === "bulk" ? "primary" : "ghost"} onClick={() => { setMode("bulk"); setBulkResult(null); }}>Bulk Add</Button>
           </div>
         )}
 
@@ -314,7 +314,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               placeholder="http://localhost:11434"
               className="flex-1"
             />
-            <div className="pt-6">
+            <div className="pt-5.5 md:pt-5">
               <Button onClick={handleValidate} disabled={validating || saving} variant="secondary">
                 {validating ? "Checking..." : "Check"}
               </Button>
@@ -329,7 +329,6 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               {cliDetectError && <div className="text-xs text-red-400 mt-1">{cliDetectError}</div>}
             </div>
             <Button
-              size="sm"
               variant="secondary"
               onClick={handleCommandCodeAutoImport}
               disabled={cliDetecting || saving}
@@ -348,7 +347,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               placeholder={credentialPlaceholder}
               className="flex-1"
             />
-            <div className="pt-6">
+            <div className="pt-5.5 md:pt-5">
               <Button onClick={handleValidate} disabled={!apiKeySatisfied() || validating || saving} variant="secondary">
                 {validating ? "Checking..." : "Check"}
               </Button>

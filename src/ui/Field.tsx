@@ -221,6 +221,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
             <IconButton
               icon="close"
               label="Clear search"
+              size="xs"
               disabled={rest.disabled}
               onClick={clearAndFocus}
             />

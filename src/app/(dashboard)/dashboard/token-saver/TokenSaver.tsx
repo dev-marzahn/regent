@@ -277,12 +277,11 @@ function CustomPrompt({
             </span>
             <span className="flex gap-1">
               {dirty && (
-                <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                <Button variant="ghost" onClick={() => setDraft(null)}>
                   Discard
                 </Button>
               )}
               <Button
-                size="sm"
                 icon="save"
                 loading={saving}
                 disabled={!dirty || tooLong}
@@ -557,7 +556,7 @@ function Headroom({
           >
             <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
               <code className="min-w-0 flex-1 break-all font-mono">{PIP_INSTALL}</code>
-              <CopyButton value={PIP_INSTALL} />
+              <CopyButton value={PIP_INSTALL} size="xs" />
             </div>
           </SettingRow>
         )}

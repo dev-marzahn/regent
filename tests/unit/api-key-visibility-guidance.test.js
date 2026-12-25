@@ -28,7 +28,7 @@ describe("API key visibility guidance", () => {
   it("keeps the key card's reveal and copy controls", () => {
     expect(keyCard).toContain("{show ? k.key : mask(k.key)}");
     expect(keyCard).toContain('label={show ? "Hide key" : "Show key"}');
-    expect(keyCard).toContain('<CopyButton value={k.key} label="Copy key" />');
+    expect(keyCard).toContain('<CopyButton value={k.key} label="Copy key"');
   });
 
   it.each(["fa", "id", "km", "pt-BR", "th", "zh-CN"])(

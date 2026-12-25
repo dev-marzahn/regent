@@ -219,7 +219,7 @@ export function AccountActions({
   };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 max-lg:gap-2">
       {note && (
         <span
           className={cn(
@@ -238,12 +238,7 @@ export function AccountActions({
           disabled={a.loading}
         />
       ) : (
-        <Button
-          size="sm"
-          icon="refresh"
-          loading={a.loading}
-          onClick={() => actions.refreshOne(a.id)}
-        >
+        <Button icon="refresh" loading={a.loading} onClick={() => actions.refreshOne(a.id)}>
           Refresh
         </Button>
       )}

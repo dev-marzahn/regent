@@ -160,9 +160,7 @@ export function Note({
       <Icon name={icon} size={20} className={cn("status-fade", mark)} />
       <p className="min-w-0 flex-1 py-(--space-6)">{children}</p>
       {action}
-      {onDismiss && (
-        <IconButton icon="close" label="Dismiss" size="sm" width="narrow" onClick={onDismiss} />
-      )}
+      {onDismiss && <IconButton icon="close" label="Dismiss" width="narrow" onClick={onDismiss} />}
     </div>
   );
 }

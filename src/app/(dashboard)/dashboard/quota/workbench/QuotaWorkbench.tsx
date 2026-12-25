@@ -893,7 +893,6 @@ function RefreshAll({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   return (
     <Button
-      size="sm"
       icon="refresh"
       phoneIcon
       loading={busy}

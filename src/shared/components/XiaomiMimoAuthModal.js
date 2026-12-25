@@ -203,14 +203,13 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       </div>
       {sessPolling ? (
         <div className="flex flex-col gap-1.5">
-          <Button variant="outline" size="sm" fullWidth disabled>
+          <Button variant="outline" fullWidth disabled>
             Waiting for login...
           </Button>
           {sessPageUrl && (
             <Button
               onClick={() => window.open(sessPageUrl, "mimo-session-login", "width=500,height=760")}
               variant="ghost"
-              size="sm"
               fullWidth
             >
               Reopen login window
@@ -218,7 +217,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           )}
         </div>
       ) : (
-        <Button onClick={() => setShowClusterModal(true)} variant="outline" size="sm" fullWidth disabled={sessBusy}>
+        <Button onClick={() => setShowClusterModal(true)} variant="outline" fullWidth disabled={sessBusy}>
           {sessBusy ? "Starting..." : "Choose cluster & sign in"}
         </Button>
       )}
@@ -383,7 +382,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                 ))}
               </div>
 
-              <Button onClick={() => setShowClusterModal(false)} variant="ghost" size="sm" fullWidth>
+              <Button onClick={() => setShowClusterModal(false)} variant="ghost" fullWidth>
                 Cancel
               </Button>
             </div>

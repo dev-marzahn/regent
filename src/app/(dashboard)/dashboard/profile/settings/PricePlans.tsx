@@ -90,7 +90,6 @@ export function PricePlans() {
                   <div className="flex gap-1 max-md:w-full">
                     <Button
                       variant="ghost"
-                      size="sm"
                       className="max-md:flex-1"
                       onClick={() => setEditing({ id, plan: p })}
                     >
@@ -98,7 +97,6 @@ export function PricePlans() {
                     </Button>
                     <Button
                       variant="ghost"
-                      size="sm"
                       className="max-md:flex-1"
                       onClick={() => setDeleting({ id, name: p.name, keys: keysOn(id) })}
                     >
@@ -117,7 +115,6 @@ export function PricePlans() {
               ))}
               <Button
                 variant="secondary"
-                size="sm"
                 icon="add"
                 className="max-md:w-full"
                 onClick={() => setEditing({ id: null, plan: null })}

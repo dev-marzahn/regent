@@ -323,10 +323,10 @@ export function McpMarketplace({
                     {selectedCount}/{toolKeys.length} tools enabled
                   </span>
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setAllTools(current.url, true)}>
+                    <Button variant="ghost" onClick={() => setAllTools(current.url, true)}>
                       All
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAllTools(current.url, false)}>
+                    <Button variant="ghost" onClick={() => setAllTools(current.url, false)}>
                       None
                     </Button>
                   </div>

@@ -122,7 +122,7 @@ function ChatWorkbenchInner() {
               onChange={(e) => setQuery(e.target.value)}
               className="flex-1"
             />
-            <Button size="sm" icon="add" disabled={!chat.activeModel} onClick={startChat}>
+            <Button icon="add" disabled={!chat.activeModel} onClick={startChat}>
               New
             </Button>
             {chat.providerMessage && (
@@ -186,17 +186,12 @@ function ChatWorkbenchInner() {
                 action={
                   chat.providerGroups.length === 0 && !chat.loadingData ? (
                     <Link href="/dashboard/providers">
-                      <Button variant="secondary" size="sm" icon="arrow_forward">
+                      <Button variant="secondary" icon="arrow_forward">
                         Providers
                       </Button>
                     </Link>
                   ) : (
-                    <Button
-                      size="sm"
-                      icon="add"
-                      disabled={!chat.activeModel}
-                      onClick={chat.newChat}
-                    >
+                    <Button icon="add" disabled={!chat.activeModel} onClick={chat.newChat}>
                       New chat
                     </Button>
                   )
@@ -391,13 +386,12 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               </span>
               <div className="ms-auto flex items-center gap-1">
                 {chat.isSending && (
-                  <Button variant="secondary" size="sm" icon="stop" onClick={chat.stop}>
+                  <Button variant="secondary" icon="stop" onClick={chat.stop}>
                     Stop
                   </Button>
                 )}
                 <Button
                   variant="primary"
-                  size="sm"
                   icon="arrow_upward"
                   disabled={!chat.canSend}
                   onClick={() => void chat.send()}

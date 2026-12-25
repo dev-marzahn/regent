@@ -346,13 +346,7 @@ function Feed({
                     {newCount} new
                   </Tag>
                 )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ms-auto"
-                  icon="play_arrow"
-                  onClick={resume}
-                >
+                <Button variant="ghost" className="ms-auto" icon="play_arrow" onClick={resume}>
                   {newCount > 0 ? "Show new" : "Resume"}
                 </Button>
               </>
@@ -364,7 +358,6 @@ function Feed({
                   · <span className="truncate">hover the list to hold it still</span>
                 </span>
                 <Button
-                  size="sm"
                   variant="ghost"
                   className="ms-auto"
                   icon="pause"
@@ -756,7 +749,7 @@ function ScopeChips({
         <FilterChip label="Key" value={keyName} onClear={() => onChange({ ...scope, key: null })} />
       )}
       {scope.model && scope.key && (
-        <Button size="sm" variant="ghost" onClick={() => onChange(NO_SCOPE)}>
+        <Button variant="ghost" onClick={() => onChange(NO_SCOPE)}>
           Clear all
         </Button>
       )}
@@ -810,7 +803,7 @@ export function ByModel({
         <p className="text-xs text-text-muted">No requests in this window.</p>
       )}
       {rows.length > MODEL_ROWS && (
-        <Button variant="ghost" size="sm" className="mt-3" onClick={() => setAll(!all)}>
+        <Button variant="ghost" className="mt-3" onClick={() => setAll(!all)}>
           {all ? "Show less" : `All ${rows.length} models`}
         </Button>
       )}
@@ -866,7 +859,7 @@ export function ByKey({
         })}
       </div>
       {rows.length > 5 && (
-        <Button variant="ghost" size="sm" className="mt-3" onClick={() => setAll(!all)}>
+        <Button variant="ghost" className="mt-3" onClick={() => setAll(!all)}>
           {all ? "Show less" : `All ${rows.length} keys`}
         </Button>
       )}
@@ -879,7 +872,6 @@ function LoadOlder({ onLoad }: { onLoad: () => Promise<void> }) {
   return (
     <div className="border-t border-border px-4 py-2 text-center">
       <Button
-        size="sm"
         variant="ghost"
         icon="expand_more"
         loading={busy}

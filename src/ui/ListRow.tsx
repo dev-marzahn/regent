@@ -95,7 +95,7 @@ export function ListAddRow({
 }) {
   return (
     <AddButton
-      size="M"
+      size="m"
       onClick={onClick}
       disabled={disabled}
       className={cn("ui-list-add flex", className)}
