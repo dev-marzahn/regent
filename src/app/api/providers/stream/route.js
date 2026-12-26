@@ -1,21 +1,17 @@
 import { onLive } from "@/lib/liveEvents";
+import { refuseStream, takeStreamPlace, whenClientLeaves } from "@/lib/streamLimit";
 
 export const dynamic = "force-dynamic";
 
 // Server-sent "providers changed" signals for the dashboard. Lives under
 // /api/providers so dashboardGuard's auth applies. Payload is a timestamp only;
 // the client refetches /api/providers (which strips credentials).
-const MAX_STREAMS = 16;
 const COALESCE_MS = 400;
 const KEEPALIVE_MS = 25_000;
-const KEY = Symbol.for("regent.providerStreams");
-const open = (globalThis[KEY] ??= { count: 0 });
 
 export async function GET(request) {
-  if (open.count >= MAX_STREAMS) {
-    return new Response("Too many live streams", { status: 429 });
-  }
-  open.count += 1;
+  const freePlace = takeStreamPlace("providers");
+  if (!freePlace) return refuseStream();
 
   const encoder = new TextEncoder();
   let cleanup = () => {};
@@ -49,12 +45,12 @@ export async function GET(request) {
         off();
         clearInterval(keepalive);
         clearTimeout(timer);
-        open.count -= 1;
+        freePlace();
         try {
           controller.close();
         } catch {}
       };
-      request.signal.addEventListener("abort", cleanup);
+      whenClientLeaves(request.signal, cleanup);
       write(`retry: 3000\n\n`);
     },
     cancel() {

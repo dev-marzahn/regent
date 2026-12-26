@@ -241,6 +241,25 @@ export function assembleUsage({
   };
 }
 
+const STREAM_RETRY_MS = 5_000;
+
+function followUsageStream(onMessage: (e: MessageEvent<string>) => void): () => void {
+  let stream: EventSource;
+  let retry: ReturnType<typeof setTimeout>;
+  const open = () => {
+    stream = new EventSource("/api/usage/stream");
+    stream.onmessage = onMessage;
+    stream.onerror = () => {
+      if (stream.readyState === EventSource.CLOSED) retry = setTimeout(open, STREAM_RETRY_MS);
+    };
+  };
+  open();
+  return () => {
+    stream.close();
+    clearTimeout(retry);
+  };
+}
+
 interface OlderPages {
   model: string | null;
   page: number;
@@ -288,8 +307,7 @@ export function useUsage(period: Period, scope: Scope) {
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
-    const es = new EventSource("/api/usage/stream");
-    es.onmessage = (e) => {
+    const stopFollowing = followUsageStream((e) => {
       try {
         const s = JSON.parse(e.data);
         setLoaded((prev) =>
@@ -301,9 +319,9 @@ export function useUsage(period: Period, scope: Scope) {
             void load();
           }, 1000);
       } catch {}
-    };
+    });
     return () => {
-      es.close();
+      stopFollowing();
       clearTimeout(first);
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
