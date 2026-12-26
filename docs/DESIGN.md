@@ -147,7 +147,8 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 From `md`, `StandingPanel` stands at the end edge below the top bar, whose height is `--top-bar-height` in `globals.css`. The page stays usable: Tab can leave the panel, a press outside keeps it open, and the [workbench keys](#workbench-list--detail) except Escape work while focus is on the page. Escape calls the panel's `onClose` and never reaches the workbench keys. Below `md` it is a modal bottom sheet. The request details on Usage (`RequestDrawer.tsx`) use it.
 
 - **Opening:** it has no `open`, so mount it while there is something to show. Pass `title`, `onClose` and a fixed `identity`, as on a [`Dialog`](#dialogs). Its × is built in.
-- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs. The panel covers the end of the page: pad content that must stay in view, as `LiveTraffic.tsx` does from `lg` up.
+- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs.
+- **Room on the page:** the panel covers the end of the page, so make room for content the reader still needs. `LiveTraffic.tsx` measures how much of the feed the panel covers and adds 16px. From `lg` it pads the whole feed by that much. From `md` to `lg` it pads only the table inside its sideways scroll, so the reader can scroll the end of each row out from under the panel.
 - **Focus:** pass `surfaceRef` and `bodyRef`, refs to the panel and its scrolling part. Opening focuses the panel. When the reader picks another item on the page, swap the content and call `surfaceRef.current?.focus()`. On close, focus goes to the element `findReturnTarget` returns, or to whatever had it before the panel opened if that is `null`. From `md`, focus that is already on the page stays there.
 
 ### Model picker
@@ -285,17 +286,20 @@ For any secret that dies the moment it is replaced and is shown only once:
 2. `ConfirmDialog` with `variant="danger"`. The message says the old secret stops at once and the new one is shown once. The dialog stays open with `loading` while the request runs.
 3. A **one-time reveal**: a `Dialog` with `dismissible={false}`, the secret in the copyable line with a `CopyButton`, and one primary button that closes it.
 4. Afterwards, a success `Note` under the row. It never shows the secret.
-5. Distinguish rate limits, failed requests and rejected credentials. Tell the reader where to get a replacement if the page can't issue one.
+5. Distinguish rate limits, failed requests and rejected credentials. Say that the current secret still works only after checking it. Tell the reader where to get a replacement if the page can't issue one.
 
 The key holder's page (`/customer`) is the reference:
 
 - **Where:** the last section of the page, `SectionTitle` "Your key" (icon `key`) over a `Panel px-5` with one `SettingRow`: "Rotate key", hint "Get a new key and turn this one off at once. Do this if the key may have leaked.", and a **secondary** `Button` "Rotate key" (icon `autorenew`). Last, so it is found when looked for and never hit while reading usage. The button sits beside the text while the text keeps at least half the row's width, and drops below the hint when it can't.
 - **Confirm:** `ConfirmDialog`, `variant="danger"`, title "Rotate this key?", message "Your current key stops working the moment you confirm. You get a new key, shown only once: put it in every tool that used the old one. Your usage and budget carry over.", confirm "Rotate key" (icon `autorenew`). It stays open with `loading` while the request runs.
 - **Reveal:** a `Dialog` with `dismissible={false}` (Esc and scrim do nothing; the × is disabled), title "Your new key", description "Copy it now. It's shown only this once and can't be shown again." The body is the copyable line (*Copy*: `font-mono`, `bg-bg-alt`, then `CopyButton` labelled "Copy new key"; the key wraps with `break-all`, never truncates), then `Note tone="warning"` "Your old key has stopped working. Replace it in every tool that uses it." The only way out is the primary "I've saved it" (icon `check`).
-- **After:** the page keeps the new key in place of the old one for this tab's session (the same `sessionStorage` slot), so it stays signed in. Under the row, `Note tone="success"` "Rotated at `<time>`. This tab now uses the new key; the old one no longer works." `<time>` is when the rotation happened, formatted by the page's existing `utc()` helper (for example "9 Dec, 14:02 UTC"). The key itself is never shown again.
+- **After:** the page keeps the new key in place of the old one for this tab's session (the same `sessionStorage` slot), so it stays signed in. Under the row, `Note tone="success"` "Rotated at `<time>`. This tab now uses the new key; the old one no longer works." `<time>` is when the rotation happened, formatted by the page's `utc()` helper (for example "9 Dec, 14:02 UTC"). The key itself is never shown again.
 - **Errors** after the confirm dialog closes:
-  - Rate-limited (429): `danger`, "Too many attempts. Try again in `<wait>`. Your current key still works." `<wait>` comes from `Retry-After`: "1 minute" for up to 60 seconds, otherwise "`<n>` minutes" rounded up. The button stays disabled until the wait is over. If `Retry-After` is missing or not a whole number above zero, `<wait>` is "a moment" and the button stays enabled.
-  - Failed (5xx, network): `danger`, "Couldn't rotate the key. Nothing changed: your current key still works. Try again." Before saying "nothing changed", the page re-checks the current key with the usage request. If that is refused, the rotation may have happened without the new key reaching the page, so it follows the rejected case. If the check fails for any other reason, the page still shows this message.
+  - Rate-limited (429): `danger`, "Too many attempts. Try again in `<wait>`." It doesn't mention the current key, because the page doesn't check it here and the server can answer 429 before looking at it. `<wait>` comes from `Retry-After`: "1 minute" for up to 60 seconds, otherwise "`<n>` minutes" rounded up. The button stays disabled until the wait is over, and then the note goes too. If `Retry-After` is missing or not a whole number above zero, `<wait>` is "a moment" and the button stays enabled.
+  - Failed (no answer, any other error status, or an answer without a key): the rotation may have happened without the new key reaching the page, so the page checks the current key once with the usage request. The button stays enabled in the first two cases:
+    - Checked, and it works: `danger`, "Couldn't rotate the key. Nothing changed: your current key still works. Try again."
+    - Not checked, because the usage request got no answer or an error other than 401: `danger`, "No new key reached this page, and your current key couldn't be checked, so it may no longer work. Wait a moment, then rotate the key again. If the current key no longer works, this page will say what to do."
+    - Refused (401): the rejected case below.
   - Rejected (401): the current key no longer works, so the page signs out to the key form with the field error "This key no longer works. It may have been rotated in another tab or turned off. Enter your current key. If you don't have it, ask whoever gave you the key for a new one."
 
 ## Live data
@@ -306,7 +310,9 @@ The key holder's page (`/customer`) is the reference:
 - Work in flight gets `status="pending"` with words beside the dot (“Testing”, “Streaming”). [`RunningLine`](#status) draws the dot and the words together.
 - A `Skeleton` fades in after `--motion-skeleton-delay`. Once it has started to show, it fades out when it unmounts (`useSkeletonExit`), unless the page's path has changed.
 - Under `prefers-reduced-motion: reduce`, the flash, the status colour fade, the count and the skeleton fades are skipped.
-- **Security:** guard dashboard streams, cap concurrent connections and keep credentials and raw upstream errors out of events. See `/api/providers/stream` for the connection limit.
+- **Open streams:** limit every dashboard stream with `src/lib/streamLimit.js`, as `/api/usage/stream` and `/api/providers/stream` do. `takeStreamPlace(feed)` allows 16 open streams per feed, counted across all browsers. It returns a function that frees the place, or `null` when none is left: then answer with `refuseStream()`, a 429. Free the place when the stream ends, and pass the same cleanup to `whenClientLeaves`.
+- **Refused streams:** a browser doesn't reconnect an `EventSource` that got a 429. Usage loads its numbers without the stream and tries to open it again every 5 seconds (`useUsage.ts`).
+- **Security:** guard dashboard streams, and keep credentials and raw upstream errors out of events.
 
 ## Lint rules
 
