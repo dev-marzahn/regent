@@ -178,7 +178,7 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
           <div className="flex flex-col gap-2">
             <div className="grid gap-1 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
               <span className="text-xs font-semibold text-text-main sm:text-end sm:text-sm">{DISPLAY_NAME} Base URL</span>
-              <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline rtl:-scale-x-100">arrow_forward</span>
+              <span className="material-symbols-outlined max-sm:hidden! text-text-muted text-[14px] rtl:-scale-x-100">arrow_forward</span>
               <input
                 type="text"
                 value={mitmRouterBaseUrl}
@@ -192,7 +192,7 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
             {!isRunning && (
               <div className="grid gap-1 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
                 <span className="text-xs font-semibold text-text-main sm:text-end sm:text-sm">API Key</span>
-                <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline rtl:-scale-x-100">arrow_forward</span>
+                <span className="material-symbols-outlined max-sm:hidden! text-text-muted text-[14px] rtl:-scale-x-100">arrow_forward</span>
                 <input
                   type="text"
                   list="mitm-api-keys"
