@@ -245,9 +245,8 @@ describe("CustomerView key rotation", () => {
     await openConfirmAndConfirm();
 
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(container.textContent).toContain(
-      "Too many attempts. Try again in 3 minutes. Your current key still works.",
-    );
+    expect(container.textContent).toContain("Too many attempts. Try again in 3 minutes.");
+    expect(container.textContent).not.toContain("current key still works");
     const rotateBtn = buttonByText(container, "Rotate key");
     expect(rotateBtn.disabled).toBe(true);
 
@@ -270,9 +269,7 @@ describe("CustomerView key rotation", () => {
 
     await signInWithKey(fetchMock);
     await openConfirmAndConfirm();
-    expect(container.textContent).toContain(
-      "Too many attempts. Try again in 1 minute. Your current key still works.",
-    );
+    expect(container.textContent).toContain("Too many attempts. Try again in 1 minute.");
     expect(buttonByText(container, "Rotate key").disabled).toBe(true);
   });
 
@@ -289,16 +286,12 @@ describe("CustomerView key rotation", () => {
 
     await signInWithKey(fetchMock);
     await openConfirmAndConfirm();
-    expect(container.textContent).toContain(
-      "Too many attempts. Try again in a moment. Your current key still works.",
-    );
+    expect(container.textContent).toContain("Too many attempts. Try again in a moment.");
     expect(buttonByText(container, "Rotate key").disabled).toBe(false);
 
     header = "not-a-number";
     await openConfirmAndConfirm();
-    expect(container.textContent).toContain(
-      "Too many attempts. Try again in a moment. Your current key still works.",
-    );
+    expect(container.textContent).toContain("Too many attempts. Try again in a moment.");
     expect(buttonByText(container, "Rotate key").disabled).toBe(false);
   });
 
@@ -330,6 +323,31 @@ describe("CustomerView key rotation", () => {
     expect(container.textContent).toContain(
       "Couldn't rotate the key. Nothing changed: your current key still works. Try again.",
     );
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBe(OLD_KEY);
+  });
+
+  it.each([
+    ["gets no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["gets a 503", () => jsonResponse({ error: "unavailable" }, 503)],
+    ["gets a 429", () => jsonResponse({ error: "Too many attempts" }, 429)],
+  ])("says the current key couldn't be checked when its check %s", async (_, answerCheck) => {
+    let signedIn = false;
+    const fetchMock = vi.fn(async (url) => {
+      if (url === "/api/customer/rotate") return jsonResponse({ error: "boom" }, 500);
+      if (url !== "/api/customer/usage") throw new Error(`Unexpected fetch: ${url}`);
+      if (signedIn) return answerCheck();
+      signedIn = true;
+      return jsonResponse(SAMPLE_USAGE, 200);
+    });
+
+    await signInWithKey(fetchMock);
+    await openConfirmAndConfirm();
+
+    expect(container.textContent).toContain(
+      "No new key reached this page, and your current key couldn't be checked, so it may no longer work. Wait a moment, then rotate the key again. If the current key no longer works, this page will say what to do.",
+    );
+    expect(container.textContent).not.toContain("current key still works");
+    expect(buttonByText(container, "Rotate key").disabled).toBe(false);
     expect(sessionStorage.getItem(STORAGE_KEY)).toBe(OLD_KEY);
   });
 

@@ -1,13 +1,17 @@
 import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders } from "@/lib/db/index.js";
+import { refuseStream, takeStreamPlace, whenClientLeaves } from "@/lib/streamLimit.js";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
+  const freePlace = takeStreamPlace("usage");
+  if (!freePlace) return refuseStream();
   const encoder = new TextEncoder();
   const state = { closed: false, keepalive: null, send: null, sendPending: null, sendActivity: null, cachedStats: null };
   const cleanup = () => {
     if (state.closed) return;
     state.closed = true;
+    freePlace();
     if (state.send) statsEmitter.off("update", state.send);
     if (state.sendPending) statsEmitter.off("pending", state.sendPending);
     statsEmitter.off("activity", state.sendActivity);
@@ -80,6 +84,7 @@ export async function GET() {
 
     cancel: cleanup,
   });
+  whenClientLeaves(request.signal, cleanup);
 
   return new Response(stream, {
     headers: {

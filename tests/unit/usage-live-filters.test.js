@@ -96,6 +96,7 @@ function createUsagePage() {
       const target = await drawn(`the button "${text}"`, () => button(text));
       await settle(() => target.click());
     },
+    leave: () => settle(() => root.render(null)),
     async close() {
       closed = true;
       await Promise.allSettled([running]);
@@ -118,6 +119,74 @@ beforeEach((context) => {
   const page = createUsagePage();
   context.page = page;
   return () => page.close();
+});
+
+describe("Usage page without a free stream", () => {
+  it("shows its numbers and feed, and goes live by itself once a place is free", async ({ page }) => {
+    const streams = [];
+    class LimitedEventSource {
+      static CLOSED = 2;
+      readyState = 0;
+      constructor() {
+        streams.push(this);
+      }
+      close() {
+        this.readyState = LimitedEventSource.CLOSED;
+      }
+      refuse() {
+        this.readyState = LimitedEventSource.CLOSED;
+        this.onerror();
+      }
+    }
+    vi.stubGlobal("EventSource", LimitedEventSource);
+    const wait = (ms) => page.settle(() => vi.advanceTimersByTimeAsync(ms));
+
+    await page.open();
+    await page.settle(() => streams[0].refuse());
+    expect(page.container.querySelectorAll("[data-req]")).toHaveLength(1);
+    expect(page.container.textContent).toContain("Requests9");
+    expect(streams).toHaveLength(1);
+
+    await wait(60_000);
+    expect(streams).toHaveLength(2);
+    await page.settle(() => streams[1].refuse());
+    await wait(60_000);
+    expect(streams).toHaveLength(3);
+
+    const loadsBefore = page.requestedUrls().length;
+    const active = [{ model: "model-live", provider: "openai", count: 1 }];
+    await page.settle(() => streams[2].onmessage({ data: JSON.stringify({ activeRequests: active }) }));
+    expect(page.container.textContent).toContain("model-live");
+    await wait(1_000);
+    expect(page.requestedUrls().length).toBeGreaterThan(loadsBefore);
+
+    await page.settle(() => streams[2].refuse());
+    await page.click("model-3");
+    await wait(60_000);
+    expect(streams.filter(({ readyState }) => readyState === 0)).toHaveLength(1);
+  });
+
+  it("stops trying once the page is left", async ({ page }) => {
+    let tries = 0;
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        static CLOSED = 2;
+        readyState = 2;
+        constructor() {
+          tries += 1;
+          queueMicrotask(() => this.onerror());
+        }
+        close() {}
+      },
+    );
+    await page.open();
+    expect(tries).toBe(1);
+
+    await page.leave();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(tries).toBe(1);
+  });
 });
 
 describe("Usage page filters", () => {

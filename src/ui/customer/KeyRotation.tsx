@@ -35,14 +35,23 @@ function formatRetryWait(seconds: number | null): string {
   return `${minutes} minute${minutes === 1 ? "" : "s"}`;
 }
 
-async function isKeyRefused(key: string): Promise<boolean> {
+type KeyCheck = "accepted" | "refused" | "unfinished";
+
+async function checkKey(key: string): Promise<KeyCheck> {
   try {
     const res = await customerFetch("/api/customer/usage", key);
-    return res.status === 401;
+    if (res.status === 401) return "refused";
+    return res.ok ? "accepted" : "unfinished";
   } catch {
-    return false;
+    return "unfinished";
   }
 }
+
+const FAILED_ROTATION: Record<Exclude<KeyCheck, "refused">, string> = {
+  accepted: "Couldn't rotate the key. Nothing changed: your current key still works. Try again.",
+  unfinished:
+    "No new key reached this page, and your current key couldn't be checked, so it may no longer work. Wait a moment, then rotate the key again. If the current key no longer works, this page will say what to do.",
+};
 
 type RotateState =
   | { kind: "idle" }
@@ -51,7 +60,7 @@ type RotateState =
   | { kind: "reveal"; newKey: string; rotatedAt: string }
   | { kind: "rotated"; at: string }
   | { kind: "limited"; wait: string; until: number | null }
-  | { kind: "failed" };
+  | { kind: "failed"; keyCheck: keyof typeof FAILED_ROTATION };
 
 function RevealKeyDialog({ newKey, onDone }: { newKey: string; onDone: () => void }) {
   return (
@@ -104,11 +113,12 @@ export function KeySection({
   }, [limitedUntil]);
 
   const handleFailure = async () => {
-    if (await isKeyRefused(currentKey)) {
+    const keyCheck = await checkKey(currentKey);
+    if (keyCheck === "refused") {
       onKeyRejected(KEY_REJECTED_MESSAGE);
       return;
     }
-    setState({ kind: "failed" });
+    setState({ kind: "failed", keyCheck });
   };
 
   const rotate = async () => {
@@ -174,17 +184,12 @@ export function KeySection({
         )}
         {state.kind === "limited" && (
           <div className="pb-4">
-            <Note tone="danger">
-              Too many attempts. Try again in {state.wait}. Your current key still works.
-            </Note>
+            <Note tone="danger">Too many attempts. Try again in {state.wait}.</Note>
           </div>
         )}
         {state.kind === "failed" && (
           <div className="pb-4">
-            <Note tone="danger">
-              Couldn&apos;t rotate the key. Nothing changed: your current key still works. Try
-              again.
-            </Note>
+            <Note tone="danger">{FAILED_ROTATION[state.keyCheck]}</Note>
           </div>
         )}
       </Panel>

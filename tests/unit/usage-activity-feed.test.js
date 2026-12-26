@@ -99,7 +99,7 @@ describe("active provider tracking", () => {
 describe("usage stream route activity events", () => {
   it("sends the active providers on connect and again whenever activity changes", async () => {
     const pending = db.trackPendingRequest("m", "openai", "conn-a", true);
-    const response = await route.GET();
+    const response = await route.GET(new Request("http://localhost/api/usage/stream"));
     const reader = response.body.getReader();
 
     const initial = await readUntil(reader, (text) => text.includes("event: activity"));
@@ -119,7 +119,7 @@ describe("usage stream route activity events", () => {
 
   it("stops listening for activity once the client disconnects", async () => {
     const before = db.statsEmitter.listenerCount("activity");
-    const response = await route.GET();
+    const response = await route.GET(new Request("http://localhost/api/usage/stream"));
     const reader = response.body.getReader();
     await readUntil(reader, (text) => text.includes("event: activity"));
     expect(db.statsEmitter.listenerCount("activity")).toBe(before + 1);

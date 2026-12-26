@@ -5,7 +5,7 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Button,
   EmptyState,
@@ -108,6 +108,12 @@ function useArrivals(shown: readonly FeedItem[], scopeKey: string): ReadonlySet<
   return state.arrived;
 }
 
+function scrollDownTo(row: HTMLElement, table: HTMLElement) {
+  const sideways = table.scrollLeft;
+  row.scrollIntoView({ block: "nearest" });
+  table.scrollLeft = sideways;
+}
+
 function Feed({
   u,
   dataScope,
@@ -158,6 +164,7 @@ function Feed({
   const selected = selectedIndex >= 0 ? shown[selectedIndex] : null;
 
   const feedRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const rows = () => [
     ...(feedRef.current?.querySelectorAll<HTMLButtonElement>("button[data-req]") ?? []),
@@ -168,7 +175,8 @@ function Feed({
     const next = shown[selectedIndex + dir];
     if (!next) return;
     setSelectedId(next.id);
-    rowOf(next.id)?.scrollIntoView({ block: "nearest" });
+    const row = rowOf(next.id);
+    if (row && tableRef.current) scrollDownTo(row, tableRef.current);
   };
   const toggleRequest = (id: string) => {
     freeze();
@@ -216,24 +224,27 @@ function Feed({
       errorPct: live.length ? `${Math.round((errors / live.length) * 100)}%` : "—",
     };
   }, [live]);
-  const [overlap, setOverlap] = useState(0);
+  const [panelRoom, setPanelRoom] = useState(0);
   const rightToLeft = useRightToLeft();
   const drawerOpen = !!selected;
   useLayoutEffect(() => {
     const measure = () => {
       const feed = feedRef.current;
       const panel = surfaceRef.current;
-      if (!drawerOpen || !feed || !panel || window.innerWidth < 1024) return setOverlap(0);
+      if (!drawerOpen || !feed || !panel) return setPanelRoom(0);
       const { left, right } = feed.getBoundingClientRect();
       const covered = rightToLeft
         ? panel.offsetLeft + panel.offsetWidth - left
         : right - panel.offsetLeft;
-      setOverlap(Math.max(0, Math.ceil(covered + 16)));
+      setPanelRoom(Math.max(0, Math.ceil(covered + 16)));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [drawerOpen, rightToLeft]);
+  const roomStyle: CSSProperties & Record<"--panel-room", string> = {
+    "--panel-room": `${panelRoom}px`,
+  };
   const hasCredits = u.totals.credits > 0 || u.chart.some((p) => p.credits > 0);
 
   return (
@@ -276,9 +287,7 @@ function Feed({
         </span>
       </TopBarContent>
 
-      {/* While a request is open the drawer covers the stats column; the feed only
-          gives up the width the drawer actually overlaps (often none). */}
-      <div ref={feedRef} className="min-w-0 space-y-4" style={{ paddingInlineEnd: overlap }}>
+      <div ref={feedRef} className="min-w-0 space-y-4 lg:pe-(--panel-room)" style={roomStyle}>
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
           <div>
             <h1 className="font-display text-3xl tracking-tight">Live traffic</h1>
@@ -373,8 +382,8 @@ function Feed({
           </div>
 
           {/* Below md rows stack; from md up the table scrolls sideways rather than squeezing columns. */}
-          <div className="md:overflow-x-auto md:overscroll-x-contain">
-            <div className="md:min-w-[640px]">
+          <div ref={tableRef} className="md:overflow-x-auto md:overscroll-x-contain">
+            <div className="md:box-content md:min-w-[640px] md:max-lg:pe-(--panel-room)">
               <div className="hidden grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
                 <span />
                 <span>Model</span>

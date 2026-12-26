@@ -135,16 +135,14 @@ const MESSAGES = `
   );
 `;
 const LIVE_TRAFFIC = pageHarness("LiveTraffic", "usage/live/LiveTraffic.tsx", {
-  details: [
-    {
-      id: "demo",
-      model: "demo-model",
-      provider: "openai",
-      status: "ok",
-      timestamp: "2026-01-01T12:00:00.000Z",
-      tokens: { prompt_tokens: 1200, completion_tokens: 300 },
-    },
-  ],
+  details: ["demo", "next"].map((id) => ({
+    id,
+    model: "demo-model",
+    provider: "openai",
+    status: "ok",
+    timestamp: "2026-01-01T12:00:00.000Z",
+    tokens: { prompt_tokens: 1200, completion_tokens: 300 },
+  })),
 });
 const PROXY_MENU = `
   import React from "react";
@@ -595,19 +593,61 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(arabic.last).toBeGreaterThan(middle);
   });
 
+  async function openRequestDetails(direction, width) {
+    const page = await ui.openPage('<div id="root"></div>', {
+      contextOptions: { viewport: { width, height: 900 }, reducedMotion: "reduce" },
+      extraCss: ICON_FOOTPRINT_CSS,
+    });
+    await page.evaluate((dir) => {
+      document.documentElement.dir = dir;
+    }, direction);
+    await page.addScriptTag({ content: bundleHarness(LIVE_TRAFFIC) });
+    await page.locator("button[data-req]").first().click();
+    await page.getByRole("dialog").waitFor();
+    await finishMotions(page);
+    return page;
+  }
+
+  it.each([
+    ["ltr", 768],
+    ["ltr", 1023],
+    ["rtl", 768],
+    ["rtl", 1023],
+  ])(
+    "lets the end of each %s feed row scroll out from under the request details at %ipx",
+    async (direction, width) => {
+      const page = await openRequestDetails(direction, width);
+      const table = page.locator("button[data-req]").first().locator("xpath=../..");
+      const sideways = () => table.evaluate((element) => element.scrollLeft);
+      expect(await sideways()).toBe(0);
+
+      await table.evaluate(
+        (element, toEnd) => {
+          element.scrollLeft = toEnd * element.scrollWidth;
+        },
+        direction === "ltr" ? 1 : -1,
+      );
+      const gaps = await page.evaluate(() => {
+        const details = document.querySelector("[role=dialog]").getBoundingClientRect();
+        return [...document.querySelectorAll("button[data-req]")].map((row) => {
+          const { left, right } = row.getBoundingClientRect();
+          return Math.max(details.left - right, left - details.right);
+        });
+      });
+      expect(gaps).toHaveLength(2);
+      for (const gap of gaps) expect(gap).toBeGreaterThan(0);
+
+      const atEnd = await sideways();
+      expect(atEnd).not.toBe(0);
+      await page.keyboard.press("j");
+      await page.locator("button[data-req]").nth(1).and(page.locator("[aria-current]")).waitFor();
+      expect(await sideways()).toBe(atEnd);
+    },
+  );
+
   it("leaves the live feed the same room beside the request details as from left to right", async () => {
     const roomBesideDetails = async (direction) => {
-      const page = await ui.openPage('<div id="root"></div>', {
-        contextOptions: { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
-        extraCss: ICON_FOOTPRINT_CSS,
-      });
-      await page.evaluate((dir) => {
-        document.documentElement.dir = dir;
-      }, direction);
-      await page.addScriptTag({ content: bundleHarness(LIVE_TRAFFIC) });
-      await page.locator("button[data-req]").click();
-      await page.getByRole("dialog").waitFor();
-      await finishMotions(page);
+      const page = await openRequestDetails(direction, 1440);
       return page.evaluate(() => {
         const box = (element) => element.getBoundingClientRect();
         const details = box(document.querySelector("[role=dialog]"));
