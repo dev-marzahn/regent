@@ -14,7 +14,7 @@ Build dashboard pages in TypeScript with the components and helpers in `src/ui/i
 
 Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/design.md) and [component catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md). The [app-specific patterns](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#what-stays-in-each-app) below describe Regent's workflows.
 
-`elizabeth-design.json` pins the repository and revision. `src/app/globals.css` imports the generated `src/app/elizabeth.css` and `src/app/fonts.css`. Regent serves Inter, Literata and JetBrains Mono from `public/fonts/`, with an `OFL.txt` per family.
+`elizabeth-design.json` pins the repository and revision. `src/app/globals.css` imports `src/app/fonts.css` and the generated `src/app/elizabeth.css`. Regent serves Inter, Literata and JetBrains Mono from `public/fonts/`, with an `OFL.txt` per family.
 
 From the repo root, substitute the desired tag or commit for `2e489ba` in `bun run design:update 2e489ba`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
 
@@ -147,7 +147,7 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 From `md`, `StandingPanel` stands at the end edge below the top bar, whose height is `--top-bar-height` in `globals.css`. The page stays usable: Tab can leave the panel, a press outside keeps it open, and the [workbench keys](#workbench-list--detail) except Escape work while focus is on the page. Escape calls the panel's `onClose` and never reaches the workbench keys. Below `md` it is a modal bottom sheet. The request details on Usage (`RequestDrawer.tsx`) use it.
 
 - **Opening:** it has no `open`, so mount it while there is something to show. Pass `title`, `onClose` and a fixed `identity`, as on a [`Dialog`](#dialogs). Its × is built in.
-- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs. The panel covers the end of the page: pad content that must stay in view, as `LiveTraffic.tsx` does.
+- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs. The panel covers the end of the page: pad content that must stay in view, as `LiveTraffic.tsx` does from `lg` up.
 - **Focus:** pass `surfaceRef` and `bodyRef`, refs to the panel and its scrolling part. Opening focuses the panel. When the reader picks another item on the page, swap the content and call `surfaceRef.current?.focus()`. On close, focus goes to the element `findReturnTarget` returns, or to whatever had it before the panel opened if that is `null`. From `md`, focus that is already on the page stays there.
 
 ### Model picker
@@ -217,7 +217,7 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
 
 ```
 ┌────┬──────────────────────────────────────────────┐
-│rail│ Title   [page KPI strip…]   [search][actions] │ ← TopBar (--top-bar-height)
+│rail│ Title   [page KPI strip…]           [actions] │ ← TopBar (--top-bar-height)
 │    ├──────────────────────────────────────────────┤
 │ E  │                                              │
 │ ▣  │   page content                               │
@@ -234,7 +234,7 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
   <TopBarContent><InlineStat value={10} label="live" /></TopBarContent>
   <TopBarActions><Button icon="monitor_heart" phoneIcon>Health check</Button></TopBarActions>
   ```
-  The header search (`useHeaderSearchStore`) renders before the actions. Give a button here [`phoneIcon`](#controls) when its label would cut the page's name below `sm`. Check every state of the page, including buttons that appear only with unsaved changes or a selection.
+  Give a button in `TopBarActions` [`phoneIcon`](#controls) when its label would cut the page's name below `sm`. Check every state of the page, including buttons that appear only with unsaved changes or a selection.
 - **Content**: padded & centered by default. Workbench pages that own their panes are listed in `isFullBleed` (`nav.ts`).
 - New nav entries go in `nav.ts`; new page titles in `pageMeta.ts`.
 - **Page change:** the frame moves the page, so add no entrance of your own. A page further down the rail comes from below, one further up from above, and Settings counts as last. To or from a page outside the rail, the page only fades in, and within one rail entry the page itself doesn't move. The top bar title fades whenever it changes. Under `prefers-reduced-motion: reduce`, the page, title, pill, drawer and workbench detail change instantly.
@@ -259,7 +259,14 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
 - Media Providers puts `KindSwitch`, a three-column radio grid for media kinds, above search.
 
 ### Overview
-`font-display` headline + one-sentence summary ("**10 providers** and **39 healthy accounts** in rotation · 2 need attention"), then `StatGrid`, then "Needs attention" (danger-tinted panels with *Re-test* / *Inspect*), then everything healthy. Pages whose overview is a different kind of thing keep the headline + summary and swap the body: Quota (reset timeline + capacity cards), Request Pipelines (a "What runs, for whom" table).
+Every overview has a headline, in `font-display` on every page but Request Pipelines, and a short summary below it. What follows depends on the page:
+
+- **Providers:** the summary is one sentence ("**10 providers** and **39 healthy accounts** in rotation · 2 need attention."). Then come a `StatGrid`, "Needs attention" when a provider does (danger-tinted panels with *Re-test* and *Inspect accounts*), and "Live" with the other providers in use.
+- **Media Providers:** a line with the kind's icon, HTTP method and endpoint path sits above the headline. The rest follows the Providers order, with one button, *Inspect*, on each "Needs attention" panel and "Healthy" in place of "Live". Media kinds that have combos list them above "Healthy".
+- **Proxy Pools:** once there is a pool, a `StatGrid`, then a list of the pools with checkboxes and bulk actions. Without one, an `EmptyState` with *Add proxy pool*.
+- **Quota:** a reset timeline, then capacity cards.
+- **Request Pipelines:** a "What runs, for whom" table, then recipes to start from.
+- **Combos and CLI Tools:** an `EmptyState` that says what the page is for.
 
 ### Sections
 - For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
@@ -287,8 +294,8 @@ The key holder's page (`/customer`) is the reference:
 - **Reveal:** a `Dialog` with `dismissible={false}` (Esc and scrim do nothing; the × is disabled), title "Your new key", description "Copy it now. It's shown only this once and can't be shown again." The body is the copyable line (*Copy*: `font-mono`, `bg-bg-alt`, then `CopyButton` labelled "Copy new key"; the key wraps with `break-all`, never truncates), then `Note tone="warning"` "Your old key has stopped working. Replace it in every tool that uses it." The only way out is the primary "I've saved it" (icon `check`).
 - **After:** the page keeps the new key in place of the old one for this tab's session (the same `sessionStorage` slot), so it stays signed in. Under the row, `Note tone="success"` "Rotated at `<time>`. This tab now uses the new key; the old one no longer works." `<time>` is when the rotation happened, formatted by the page's existing `utc()` helper (for example "9 Dec, 14:02 UTC"). The key itself is never shown again.
 - **Errors** after the confirm dialog closes:
-  - Rate-limited (429): `danger`, "Too many attempts. Try again in `<wait>`. Your current key still works." `<wait>` comes from `Retry-After`: "1 minute" for up to 60 seconds, otherwise "`<n>` minutes" rounded up. The button stays disabled until the wait is over. If `Retry-After` is missing or not a number, `<wait>` is "a moment" and the button stays enabled.
-  - Failed (5xx, network): `danger`, "Couldn't rotate the key. Nothing changed: your current key still works. Try again." Before saying "nothing changed", the page re-checks the current key with the usage request. If that is refused, the rotation may have happened without the new key reaching the page, so it follows the rejected case.
+  - Rate-limited (429): `danger`, "Too many attempts. Try again in `<wait>`. Your current key still works." `<wait>` comes from `Retry-After`: "1 minute" for up to 60 seconds, otherwise "`<n>` minutes" rounded up. The button stays disabled until the wait is over. If `Retry-After` is missing or not a whole number above zero, `<wait>` is "a moment" and the button stays enabled.
+  - Failed (5xx, network): `danger`, "Couldn't rotate the key. Nothing changed: your current key still works. Try again." Before saying "nothing changed", the page re-checks the current key with the usage request. If that is refused, the rotation may have happened without the new key reaching the page, so it follows the rejected case. If the check fails for any other reason, the page still shows this message.
   - Rejected (401): the current key no longer works, so the page signs out to the key form with the field error "This key no longer works. It may have been rotated in another tab or turned off. Enter your current key. If you don't have it, ask whoever gave you the key for a new one."
 
 ## Live data
@@ -297,7 +304,7 @@ The key holder's page (`/customer`) is the reference:
 - A changed row flashes: pass a primitive `version` (e.g. `` `${status}:${connected}/${total}` ``) to `ListRow`. Elsewhere, put `<LiveHighlight value={version} />` inside a `relative isolate` element; `flashOnMount` also flashes it on first render.
 - Changing numbers count to their new value with `LiveNumber` (used by `StatGrid` / `InlineStat`).
 - Work in flight gets `status="pending"` with words beside the dot (“Testing”, “Streaming”). [`RunningLine`](#status) draws the dot and the words together.
-- A `Skeleton` fades in after `--motion-skeleton-delay` and fades out when it unmounts (`useSkeletonExit`).
+- A `Skeleton` fades in after `--motion-skeleton-delay`. Once it has started to show, it fades out when it unmounts (`useSkeletonExit`), unless the page's path has changed.
 - Under `prefers-reduced-motion: reduce`, the flash, the status colour fade, the count and the skeleton fades are skipped.
 - **Security:** guard dashboard streams, cap concurrent connections and keep credentials and raw upstream errors out of events. See `/api/providers/stream` for the connection limit.
 
