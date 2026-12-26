@@ -207,7 +207,7 @@ function PlanFields({
             <IconButton
               icon="close"
               label={`Remove ${r.model || "rate"}`}
-              className="sm:order-last"
+              className="sm:col-start-5 sm:row-start-1"
               onClick={() => setRates(rates.filter((_, j) => j !== i))}
             />
             <div className="col-span-2 grid grid-cols-3 gap-2 sm:col-span-3 sm:contents">

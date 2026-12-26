@@ -199,7 +199,7 @@ export default function MitmToolCard({
                 {tool.defaultModels.map((model) => (
                   <div key={model.alias} className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_auto_1fr_auto] sm:items-center">
                     <span className="text-xs font-semibold text-text-main sm:text-end">{model.name}</span>
-                    <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline rtl:-scale-x-100">arrow_forward</span>
+                    <span className="material-symbols-outlined max-sm:hidden! text-text-muted text-[14px] rtl:-scale-x-100">arrow_forward</span>
                     <div className="relative w-full min-w-0">
                       <UiInput
                         aria-label={model.name}
