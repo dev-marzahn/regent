@@ -6,7 +6,7 @@ const ICON = '<span class="material-symbols-outlined">content_copy</span>';
 const APP_FONTS = `
   ${embeddedFont("Embedded Mono", "jetbrains-mono/JetBrainsMono-Regular.woff2")}
   ${embeddedFont("Material Symbols Outlined", "../../node_modules/material-symbols/material-symbols-outlined.woff2")}
-  :root { --font-mono: "Embedded Mono"; --type-code-family: "Embedded Mono"; }
+  :root { --elizabeth-font-mono: "Embedded Mono"; --type-code-family: "Embedded Mono"; }
 `;
 const MONOSPACE = {
   code: `<code>${ADDRESS}</code>`,
