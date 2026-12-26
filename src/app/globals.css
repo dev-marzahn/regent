@@ -27,6 +27,7 @@
   [dir="rtl"] input { unicode-bidi: plaintext; text-align: right; }
 }
 @layer components {
+  code, pre, kbd, .font-mono, .text-code { font-variant-ligatures: none; }
   [dir="rtl"] :is(pre, textarea:is(.font-mono, .text-code)) { text-align: start; }
 }
 @utility text-start { &:where(:dir(rtl)) { text-align: right; } }
