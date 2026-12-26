@@ -3,13 +3,11 @@
 import { useMemo, useRef, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { translate } from "@/i18n/runtime";
 import { IconButton } from "../Button";
 import { cn } from "../cn";
 import { BeforeChange, captureLeaving, fadeInAfterLeaving } from "../contentMotion";
 import { Icon } from "../Icon";
-import { SearchInput } from "../Field";
 import { ProviderLogo } from "../ProviderLogo";
 import { getPageMeta } from "./pageMeta";
 import { useFrameSlots } from "./slots";
@@ -89,26 +87,7 @@ export function TopBar({
       />
       <div className="flex-1 md:hidden" />
 
-      <div className="flex shrink-0 items-center gap-2">
-        <HeaderSearch />
-        <div ref={setActions} className="flex items-center gap-2" />
-      </div>
+      <div ref={setActions} className="flex shrink-0 items-center gap-2" />
     </header>
-  );
-}
-
-function HeaderSearch() {
-  const visible = useHeaderSearchStore((s) => s.visible);
-  const query = useHeaderSearchStore((s) => s.query);
-  const placeholder = useHeaderSearchStore((s) => s.placeholder);
-  const setQuery = useHeaderSearchStore((s) => s.setQuery);
-  if (!visible) return null;
-  return (
-    <SearchInput
-      value={query}
-      onChange={(e) => setQuery(e.target.value)}
-      placeholder={placeholder}
-      className="w-40 sm:w-56"
-    />
   );
 }
