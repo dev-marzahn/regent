@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNotificationStore } from "@/store/notificationStore";
+import { followStream } from "@/ui";
 import { buildProviders, type Connection, type ProviderNode } from "./model";
 
 type Notify = {
@@ -73,15 +74,27 @@ export function useProviders() {
 
   useEffect(() => {
     void refresh();
-    const es = new EventSource("/api/providers/stream");
-    es.addEventListener("providers", () => void refresh());
-    es.onopen = () => setLive(true);
-    es.onerror = () => setLive(false); // EventSource reconnects by itself
+    let missedChanges = false;
+    const stopFollowing = followStream(
+      "/api/providers/stream",
+      (stream) => {
+        stream.addEventListener("providers", () => void refresh());
+        stream.onopen = () => {
+          setLive(true);
+          if (missedChanges) void refresh();
+          missedChanges = false;
+        };
+      },
+      () => {
+        setLive(false);
+        missedChanges = true;
+      },
+    );
     // Catch up after the tab was hidden (streams may have been dropped)
     const onVisible = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      es.close();
+      stopFollowing();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);

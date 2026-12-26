@@ -11,6 +11,8 @@ vi.mock("@/lib/db/index.js", () => ({
 
 const usage = await import("@/app/api/usage/stream/route.js");
 const providers = await import("@/app/api/providers/stream/route.js");
+const consoleLog = await import("@/app/api/translator/console-logs/stream/route.js");
+const { clearConsoleLogs, getConsoleEmitter } = await import("@/lib/consoleLogBuffer.js");
 
 let clients;
 
@@ -33,6 +35,18 @@ async function openAll(route) {
 
 const statusOfNext = async (route) => (await connect(route)).response.status;
 
+const ENDINGS = [
+  ["the browser leaves", async (client) => client.leave()],
+  ["the stream is cancelled", async (client) => client.response.body.cancel()],
+  [
+    "the browser leaves and the stream is cancelled",
+    async (client) => {
+      client.leave();
+      await client.response.body.cancel();
+    },
+  ],
+];
+
 beforeEach(() => {
   clients = [];
   db.getUsageStats.mockReset().mockResolvedValue({ totalRequests: 1 });
@@ -52,17 +66,7 @@ describe("the limit on open Usage streams", () => {
     expect(await statusOfNext(providers)).toBe(429);
   });
 
-  it.each([
-    ["the browser leaves", async (client) => client.leave()],
-    ["the stream is cancelled", async (client) => client.response.body.cancel()],
-    [
-      "the browser leaves and the stream is cancelled",
-      async (client) => {
-        client.leave();
-        await client.response.body.cancel();
-      },
-    ],
-  ])("frees one place when %s during the first calculation", async (_, end) => {
+  it.each(ENDINGS)("frees one place when %s during the first calculation", async (_, end) => {
     let finishCalculation;
     db.getUsageStats.mockReturnValue(
       new Promise((resolve) => {
@@ -93,5 +97,41 @@ describe("the limit on open Usage streams", () => {
       await usage.GET(new Request("http://localhost/stream", { signal: AbortSignal.abort() }));
 
     expect(await statusOfNext(usage)).toBe(200);
+  });
+});
+
+describe("the limit on open Console Log streams", () => {
+  it("refuses the 17th, and leaves Usage and Providers their own places", async () => {
+    await openAll(consoleLog);
+    expect(await statusOfNext(consoleLog)).toBe(429);
+
+    await openAll(usage);
+    await openAll(providers);
+  });
+
+  it.each(ENDINGS)("frees one place when %s", async (_, end) => {
+    const [first] = await openAll(consoleLog);
+
+    await end(first);
+
+    expect(await statusOfNext(consoleLog)).toBe(200);
+    expect(await statusOfNext(consoleLog)).toBe(429);
+  });
+
+  it("keeps no place and no listener for a browser that left before its stream opened", async () => {
+    const listeners = () => getConsoleEmitter().listenerCount("lines");
+    const before = listeners();
+    for (let visit = 0; visit < 17; visit++)
+      await consoleLog.GET(new Request("http://localhost/stream", { signal: AbortSignal.abort() }));
+
+    expect(listeners()).toBe(before);
+    expect(await statusOfNext(consoleLog)).toBe(200);
+  });
+
+  it("tells a browser that connects after a clear that the log is empty", async () => {
+    clearConsoleLogs();
+    const { response } = await connect(consoleLog);
+    const { value } = await response.body.getReader().read();
+    expect(new TextDecoder().decode(value)).toBe('data: {"type":"init","logs":[]}\n\n');
   });
 });

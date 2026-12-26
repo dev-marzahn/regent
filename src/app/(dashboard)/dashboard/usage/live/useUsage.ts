@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNotificationStore } from "@/store/notificationStore";
+import { followStream } from "@/ui";
 
 export type Period = "today" | "24h" | "7d" | "30d" | "all";
 export const PERIODS: { value: Period; label: string }[] = [
@@ -241,25 +242,6 @@ export function assembleUsage({
   };
 }
 
-const STREAM_RETRY_MS = 5_000;
-
-function followUsageStream(onMessage: (e: MessageEvent<string>) => void): () => void {
-  let stream: EventSource;
-  let retry: ReturnType<typeof setTimeout>;
-  const open = () => {
-    stream = new EventSource("/api/usage/stream");
-    stream.onmessage = onMessage;
-    stream.onerror = () => {
-      if (stream.readyState === EventSource.CLOSED) retry = setTimeout(open, STREAM_RETRY_MS);
-    };
-  };
-  open();
-  return () => {
-    stream.close();
-    clearTimeout(retry);
-  };
-}
-
 interface OlderPages {
   model: string | null;
   page: number;
@@ -307,7 +289,7 @@ export function useUsage(period: Period, scope: Scope) {
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
-    const stopFollowing = followUsageStream((e) => {
+    const onMessage = (e: MessageEvent<string>) => {
       try {
         const s = JSON.parse(e.data);
         setLoaded((prev) =>
@@ -319,6 +301,9 @@ export function useUsage(period: Period, scope: Scope) {
             void load();
           }, 1000);
       } catch {}
+    };
+    const stopFollowing = followStream("/api/usage/stream", (stream) => {
+      stream.onmessage = onMessage;
     });
     return () => {
       stopFollowing();

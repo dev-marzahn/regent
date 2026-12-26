@@ -304,14 +304,17 @@ The key holder's page (`/customer`) is the reference:
 
 ## Live data
 
-- Subscribe to server-sent events instead of polling. See `useUsage` for `/api/usage/stream`.
+- Follow a live feed instead of polling, with `followStream(url, subscribe, onDown?)` from `@/ui`, not your own `EventSource`. Usage, Providers and Console Log do.
+  - `subscribe` gets each `EventSource` that `followStream` opens. Set `onopen`, `onmessage` or named events on it, but not `onerror`, which `followStream` uses.
+  - `onDown` runs each time the stream drops or is refused.
+  - Call the returned function when the page unmounts: it closes the stream and stops the retries.
 - A changed row flashes: pass a primitive `version` (e.g. `` `${status}:${connected}/${total}` ``) to `ListRow`. Elsewhere, put `<LiveHighlight value={version} />` inside a `relative isolate` element; `flashOnMount` also flashes it on first render.
 - Changing numbers count to their new value with `LiveNumber` (used by `StatGrid` / `InlineStat`).
 - Work in flight gets `status="pending"` with words beside the dot (“Testing”, “Streaming”). [`RunningLine`](#status) draws the dot and the words together.
 - A `Skeleton` fades in after `--motion-skeleton-delay`. Once it has started to show, it fades out when it unmounts (`useSkeletonExit`), unless the page's path has changed.
 - Under `prefers-reduced-motion: reduce`, the flash, the status colour fade, the count and the skeleton fades are skipped.
-- **Open streams:** limit every dashboard stream with `src/lib/streamLimit.js`, as `/api/usage/stream` and `/api/providers/stream` do. `takeStreamPlace(feed)` allows 16 open streams per feed, counted across all browsers. It returns a function that frees the place, or `null` when none is left: then answer with `refuseStream()`, a 429. Free the place when the stream ends, and pass the same cleanup to `whenClientLeaves`.
-- **Refused streams:** a browser doesn't reconnect an `EventSource` that got a 429. Usage loads its numbers without the stream and tries to open it again every 5 seconds (`useUsage.ts`).
+- **Open streams:** limit every live feed with `src/lib/streamLimit.js`, as `/api/usage/stream`, `/api/providers/stream` and `/api/translator/console-logs/stream` do. `takeStreamPlace(feed)` allows 16 open streams per feed, counted across all browsers. It returns a function that frees the place, or `null` when none is left: then answer with `refuseStream()`, a 429. Free the place when the stream ends, and pass the same cleanup to `whenClientLeaves`.
+- **Refused streams:** a browser reconnects a dropped `EventSource`, but not one that got a 429. `followStream` tries a refused stream again every 5 seconds until it opens. If a feed's events only say that something changed, load the data without waiting for the stream, and again when the stream reopens, as `useProviders` does.
 - **Security:** guard dashboard streams, and keep credentials and raw upstream errors out of events.
 
 ## Lint rules

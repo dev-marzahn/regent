@@ -15,6 +15,7 @@ import {
   StatusDot,
   TopBarActions,
   TopBarContent,
+  followStream,
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
@@ -54,16 +55,13 @@ function useConsoleStream() {
   const seq = useRef(0);
 
   useEffect(() => {
-    const es = new EventSource("/api/translator/console-logs/stream");
     const wrap = (text: string): Line => ({ id: seq.current++, text, level: levelOf(text) });
     const append = (texts: string[]) =>
       setLines((prev) => {
         const next = [...prev, ...texts.map(wrap)];
         return next.length > MAX ? next.slice(-MAX) : next;
       });
-    es.onopen = () => setConnection("live");
-    es.onerror = () => setConnection((c) => (c === "connecting" ? c : "reconnecting"));
-    es.onmessage = (e) => {
+    const onMessage = (e: MessageEvent<string>) => {
       let msg: { type: string; logs?: string[]; line?: string; lines?: string[] };
       try {
         msg = JSON.parse(e.data);
@@ -75,7 +73,14 @@ function useConsoleStream() {
       else if (msg.type === "lines" && msg.lines) append(msg.lines);
       else if (msg.type === "clear") setLines([]);
     };
-    return () => es.close();
+    return followStream(
+      "/api/translator/console-logs/stream",
+      (stream) => {
+        stream.onopen = () => setConnection("live");
+        stream.onmessage = onMessage;
+      },
+      () => setConnection((c) => (c === "connecting" ? c : "reconnecting")),
+    );
   }, []);
 
   return { lines, connection };

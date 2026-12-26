@@ -3,6 +3,7 @@ import { createElement as h } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createLimitedEventSource } from "./helpers/limitedEventSource.js";
 
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
@@ -123,21 +124,7 @@ beforeEach((context) => {
 
 describe("Usage page without a free stream", () => {
   it("shows its numbers and feed, and goes live by itself once a place is free", async ({ page }) => {
-    const streams = [];
-    class LimitedEventSource {
-      static CLOSED = 2;
-      readyState = 0;
-      constructor() {
-        streams.push(this);
-      }
-      close() {
-        this.readyState = LimitedEventSource.CLOSED;
-      }
-      refuse() {
-        this.readyState = LimitedEventSource.CLOSED;
-        this.onerror();
-      }
-    }
+    const { LimitedEventSource, streams } = createLimitedEventSource();
     vi.stubGlobal("EventSource", LimitedEventSource);
     const wait = (ms) => page.settle(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -168,16 +155,15 @@ describe("Usage page without a free stream", () => {
 
   it("stops trying once the page is left", async ({ page }) => {
     let tries = 0;
+    const { LimitedEventSource } = createLimitedEventSource();
     vi.stubGlobal(
       "EventSource",
-      class {
-        static CLOSED = 2;
-        readyState = 2;
-        constructor() {
+      class extends LimitedEventSource {
+        constructor(url) {
+          super(url);
           tries += 1;
-          queueMicrotask(() => this.onerror());
+          queueMicrotask(() => this.refuse());
         }
-        close() {}
       },
     );
     await page.open();

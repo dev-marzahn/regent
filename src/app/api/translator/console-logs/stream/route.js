@@ -1,10 +1,13 @@
 import { getConsoleLogs, getConsoleEmitter, initConsoleLogCapture } from "@/lib/consoleLogBuffer";
+import { refuseStream, takeStreamPlace, whenClientLeaves } from "@/lib/streamLimit";
 
 export const dynamic = "force-dynamic";
 
 initConsoleLogCapture();
 
 export async function GET(request) {
+  const freePlace = takeStreamPlace("console-logs");
+  if (!freePlace) return refuseStream();
   const encoder = new TextEncoder();
   const emitter = getConsoleEmitter();
   const state = { closed: false, send: null, sendLines: null, sendClear: null, keepalive: null };
@@ -13,23 +16,16 @@ export async function GET(request) {
   const cleanup = () => {
     if (state.closed) return;
     state.closed = true;
+    freePlace();
     if (state.send) emitter.off("line", state.send);
     if (state.sendLines) emitter.off("lines", state.sendLines);
     if (state.sendClear) emitter.off("clear", state.sendClear);
     if (state.keepalive) clearInterval(state.keepalive);
   };
 
-  // request.signal fires reliably on client disconnect; ReadableStream.cancel()
-  // is not always invoked in Next.js, which caused listeners to accumulate.
-  request.signal.addEventListener("abort", cleanup, { once: true });
-
   const stream = new ReadableStream({
     start(controller) {
-      // Send all buffered logs immediately on connect
-      const buffered = getConsoleLogs();
-      if (buffered.length > 0) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "init", logs: buffered })}\n\n`));
-      }
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "init", logs: getConsoleLogs() })}\n\n`));
 
       // Push new lines as they arrive
       state.send = (line) => {
@@ -79,6 +75,8 @@ export async function GET(request) {
       cleanup();
     },
   });
+
+  whenClientLeaves(request.signal, cleanup);
 
   return new Response(stream, {
     headers: {
