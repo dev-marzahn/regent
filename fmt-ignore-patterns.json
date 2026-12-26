@@ -391,6 +391,7 @@
   "!/tests/unit/translated-sentences.test.js",
   "!/tests/unit/language-switcher.test.js",
   "!/tests/unit/right-to-left.browser.test.js",
+  "!/tests/unit/monospace-as-typed.browser.test.js",
   "!/tests/unit/left-to-right-text.test.js",
   "!/tests/unit/fields-catalogue.test.js",
   "!/tests/unit/fields-catalogue-styles.test.js",
