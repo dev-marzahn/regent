@@ -102,7 +102,7 @@ For Docker, remote servers and tools that show setup instructions, follow the [c
 - **Price plans per key.** Charge each key by a plan: a markup over upstream cost, an optional minimum per request, and custom per-model rates. Usage records both what you pay (cost) and what the key is charged.
 - **Budgets and hard stops.** Per key (on what it's charged) and global (on what you pay), per day or month: spend, token and request limits, warnings at chosen percentages, and an optional hard stop that refuses requests once a limit is reached. Alerts go out by email over SMTP or Resend, to you and optionally to the key's holder.
 
-  <img alt="API key card with its price plan and budget meter" src="docs/images/readme/key-billing.webp" width="320">
+  <img alt="API key card with its price plan and budget bar" src="docs/images/readme/key-billing.webp" width="320">
 
 - **Isolated customer view.** At `/customer`, a key holder enters their key to see their own spend, budget, daily chart and recent requests. It shows the model name they asked for, never the provider, account, your cost, or another key's data. Off unless you turn it on in **Settings**, and can be blocked per key.
 
