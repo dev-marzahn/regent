@@ -22,7 +22,6 @@ const unauthorized = () => Response.json({ error: "Unauthorized" }, { status: 40
 const hubError = (message) =>
   Response.json({ status_code: 502, body: JSON.stringify({ error: message }) });
 const hubOk = (body) => Response.json({ status_code: 200, body: JSON.stringify(body) });
-const isDisabled = (connection) => connection.isActive === false;
 
 async function listHubConnections() {
   const groups = await Promise.all(
@@ -39,7 +38,7 @@ async function readConnectionUsage(connectionId) {
     params: Promise.resolve({ connectionId }),
   });
   const usage = await res.json().catch(() => null);
-  return { ok: res.ok, status: res.status, usage };
+  return { ok: res.ok, usage };
 }
 
 function giveUpAfter(promise, ms) {
@@ -51,7 +50,6 @@ function giveUpAfter(promise, ms) {
 }
 
 async function readAccountWindows(provider, connection) {
-  if (isDisabled(connection)) return [];
   try {
     const result = await giveUpAfter(readConnectionUsage(connection.id), ACCOUNT_USAGE_TIMEOUT_MS);
     if (!result || !result.ok) return [];
@@ -68,7 +66,7 @@ async function listAuthFiles() {
     auth_index: connection.id,
     provider: "claude",
     email: accountLabel(provider, connection),
-    disabled: isDisabled(connection),
+    disabled: connection.isActive === false,
   }));
   return Response.json({ files });
 }
@@ -106,10 +104,8 @@ export async function POST(request, { params }) {
 
   const conn = await getProviderConnectionById(id);
   if (!Object.hasOwn(HUB_PROVIDERS, conn?.provider ?? "")) return hubError("Unknown account");
-  if (isDisabled(conn)) return hubError("Account disabled");
 
-  const { ok, status, usage } = await readConnectionUsage(id);
-  const out = buildHubUsageBody(conn.provider, usage);
-  if (!ok && !out.error) out.error = usage?.error || `Usage request failed (${status})`;
-  return out.error ? hubError(out.error) : hubOk(out);
+  const { ok, usage } = await readConnectionUsage(id);
+  const out = ok ? buildHubUsageBody(conn.provider, usage) : null;
+  return out ? hubOk(out) : hubError(`${HUB_PROVIDERS[conn.provider]} usage unavailable`);
 }

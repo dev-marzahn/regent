@@ -110,15 +110,6 @@ function familyWindows(families) {
   return windows;
 }
 
-function unavailableQuotaError(name, usage) {
-  const quotas = usage?.quotas || {};
-  return (
-    usage?.error ||
-    usage?.message ||
-    `${name} usage unavailable (quotas: ${Object.keys(quotas).join(", ") || "none"})`
-  );
-}
-
 function normalizeKiroQuotas(usage) {
   const quotas = usage?.quotas || {};
   const quota =
@@ -141,7 +132,6 @@ function normalizeKiroQuotas(usage) {
               limitName: null,
             },
           ],
-    unavailableError: unavailableQuotaError("Kiro", usage),
   };
 }
 
@@ -192,11 +182,7 @@ function normalizeClaudeQuotas(usage) {
     });
   }
 
-  return {
-    windows,
-    extraUsage: usage?.extraUsage ?? null,
-    unavailableError: usage?.error || usage?.message || "Claude usage unavailable",
-  };
+  return { windows, extraUsage: usage?.extraUsage ?? null };
 }
 
 function normalizeAntigravityQuotas(usage) {
@@ -264,10 +250,7 @@ function normalizeAntigravityQuotas(usage) {
     if (duplicate) families[1].session = null;
   }
 
-  return {
-    windows: familyWindows(families),
-    unavailableError: unavailableQuotaError("Antigravity", usage),
-  };
+  return { windows: familyWindows(families) };
 }
 
 const CODEX_FAMILIES = [
@@ -286,10 +269,7 @@ function normalizeCodexQuotas(usage) {
     weekly: quotas[prefix ? `${prefix}_weekly` : "weekly"],
   }));
 
-  return {
-    windows: familyWindows(families),
-    unavailableError: unavailableQuotaError("Codex", usage),
-  };
+  return { windows: familyWindows(families) };
 }
 
 const PROVIDER_NORMALIZERS = {
@@ -315,13 +295,11 @@ export function buildHttpQuotaWindows(provider, usage) {
 }
 
 export function buildHubUsageBody(provider, usage) {
-  const { windows, extraUsage, unavailableError } = PROVIDER_NORMALIZERS[provider](usage);
+  const { windows, extraUsage } = PROVIDER_NORMALIZERS[provider](usage);
   const five_hour = pickWorstWindow(windows.filter((w) => w.summarySlot === "five_hour"));
   const seven_day = pickWorstWindow(windows.filter((w) => w.summarySlot === "seven_day"));
 
-  if (!five_hour && !seven_day) {
-    return { error: unavailableError };
-  }
+  if (!five_hour && !seven_day) return null;
 
   const limits = windows
     .filter((w) => w.limitName)
