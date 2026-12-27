@@ -3,7 +3,8 @@ import { translateRequest } from "../translator/index.js";
 import { AntigravityInlineDataError } from "../translator/errors.js";
 import { applyThinking, extractThinking, stripThinkingSuffix } from "../translator/concerns/thinkingUnified.js";
 import { FORMATS } from "../translator/formats.js";
-import { normalizeClaudePassthrough, anchorClaudeCache } from "../translator/formats/claude.js";
+import { applyCacheLifetime, normalizeClaudePassthrough, settlePassthroughCache } from "../translator/formats/claude.js";
+import { asksForOneHourOnMessages, withOwnMessages } from "../translator/formats/claudeCacheMarkers.js";
 import { createStreamController } from "../utils/streamHandler.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { createRequestLogger } from "../utils/requestLogger.js";
@@ -83,6 +84,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // returns `body` itself and edits it in place (thinking fields, model), so
   // keep a shallow snapshot taken before any of that.
   const clientBody = { ...body };
+  body = withOwnMessages(body);
+  const asksForOneHour = asksForOneHourOnMessages(body);
   // Stable per-session color so all lines of one CLI conversation share a tag
   const sessionSeed = (() => {
     try {
@@ -275,7 +278,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Tool normalization: MCP-equivalent built-in dedup (Claude clients) + same-name
   // dedup for DeepSeek models (upstream rejects duplicate tool names on all endpoints).
   if (Array.isArray(translatedBody.tools)) {
-    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools, { clientTool, model, messages: translatedBody.messages });
+    const { tools: deduped, stripped } = dedupeTools(translatedBody.tools, { clientTool, model, messages: translatedBody.messages, toolChoice: translatedBody.tool_choice });
     if (stripped.length > 0) {
       translatedBody.tools = deduped;
       log?.debug?.("TOOLDEDUP", `stripped ${stripped.length}: ${stripped.slice(0, 3).join(", ")}${stripped.length > 3 ? "..." : ""}`);
@@ -386,7 +389,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   // Pin cache breakpoints to the final body — every saver above can reshape
   // system/tools/messages, and a stale anchor costs a full prefix rewrite.
-  if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody);
+  if (passthrough && clientTool === "claude") settlePassthroughCache(translatedBody, asksForOneHour);
+  else if (finalFormat === FORMATS.CLAUDE) applyCacheLifetime(translatedBody, asksForOneHour);
 
   const executor = getExecutor(provider);
   const pending = trackPendingRequest(model, provider, connectionId, true);
@@ -463,6 +467,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       providerSessionId: sessionSeed,
       clientTool,
       apiKeyId,
+      asksForOneHour,
       restoredThinking,
       signal: streamController.signal,
       log,
@@ -534,6 +539,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
             providerSessionId: sessionSeed,
             clientTool,
             apiKeyId,
+            asksForOneHour,
             restoredThinking,
             signal: streamController.signal,
             log,

@@ -105,6 +105,55 @@ describe("content components in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     },
   );
 
+  it.each([
+    ["Retry", "ltr", "beside"],
+    ["Erneut versuchen", "ltr", "below"],
+    ["Retry", "rtl", "beside"],
+    ["Erneut versuchen", "rtl", "below"],
+  ])(
+    "leaves a note's text at least half its room at 351px: %s in %s goes %s",
+    async (label, dir, place) => {
+      const action = h("button", { style: { paddingInline: "24px", height: "40px" } }, label);
+      const note = { tone: "danger", action, onDismiss() {} };
+      const page = await open(
+        375,
+        "reduce",
+        h(
+          "div",
+          { dir, style: { width: "351px" } },
+          h(Note, note, "Limits may be old. ".repeat(4)),
+        ),
+      );
+      const { text, button, icon, dismiss, firstLine } = await page.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect().toJSON();
+        const note = document.querySelector(".cf-note");
+        const words = document.createRange();
+        words.selectNodeContents(note.querySelector("p"));
+        return {
+          text: box(note.querySelector("p")),
+          button: box(note.querySelector("button")),
+          icon: box(note.querySelector(".status-fade")),
+          dismiss: box(note.querySelector("[aria-label=Dismiss]")),
+          firstLine: words.getClientRects()[0].toJSON(),
+        };
+      });
+      const middle = ({ top, height }) => top + height / 2;
+      const endGap = (a, b) => (dir === "ltr" ? b.left - a.right : a.left - b.right);
+      expect(middle(icon)).toBeCloseTo(middle(text), 0);
+      expect(middle(dismiss)).toBeCloseTo(middle(firstLine), 0);
+      if (place === "beside") {
+        expect(middle(button)).toBeCloseTo(middle(text), 0);
+        expect(endGap(text, button)).toBeGreaterThan(0);
+      } else {
+        const end = dir === "ltr" ? "right" : "left";
+        expect(button.top).toBeCloseTo(text.bottom, 0);
+        expect(button[end]).toBeCloseTo(text[end], 0);
+      }
+      expect(endGap(place === "beside" ? button : text, dismiss)).toBeGreaterThan(0);
+      await page.context().close();
+    },
+  );
+
   const switchRow = h(SettingRow, {
     title: "Require login",
     hint: "Ask for a password",

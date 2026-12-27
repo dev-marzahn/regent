@@ -6,8 +6,8 @@ import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { SessionStore } from "../utils/sessionStore.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
-import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
-import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
+import { applyFingerprintTools, dropToolChoiceRefusedByFreeTier } from "../utils/opencodeFingerprint.js";
+import { dropToolChoiceWithoutTools, sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { opencodeTlsFetch, OpencodeTlsUnavailableError } from "../services/opencodeTlsClient.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
@@ -379,13 +379,11 @@ export class OpenCodeExecutor extends BaseExecutor {
     if (body && typeof body === "object" && model && !body.model) body.model = model;
     // Zen rejects non-streaming requests on free models with 403 FreeTierError;
     // always stream upstream and let the handler layer aggregate for non-stream clients.
-    if (body && typeof body === "object") body.stream = true;
+    if (body && typeof body === "object") {
+      body.stream = true;
+      dropToolChoiceRefusedByFreeTier(body, baseModelId(model));
+    }
     if (isResponsesModel(model || body?.model) && body && typeof body === "object") {
-      // ponytail: only models confirmed auto-only; widen the allowlist when evidence appears.
-      if ("tool_choice" in body && body.tool_choice !== "auto"
-        && this.config.quirks?.forceAutoToolChoiceModels?.includes(baseModelId(model))) {
-        body.tool_choice = "auto";
-      }
       const normalized = normalizeResponsesInput(body.input);
       if (normalized) body.input = normalized;
       if (!Array.isArray(body.input) || body.input.length === 0) {
@@ -405,6 +403,7 @@ export class OpenCodeExecutor extends BaseExecutor {
       sendCustomToolsAsFunctions(body, body);
       sendShortToolNames(body, body);
       normalizeResponsesTools(body);
+      dropToolChoiceWithoutTools(body);
       sanitizeResponsesItems(body);
       // Free-tier fingerprint tools are required even when an agent client
       // already supplied tools. ZCode/Claude Code requests normally have

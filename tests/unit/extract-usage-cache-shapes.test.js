@@ -1,11 +1,9 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 
 // sever the DB import chain (usageDb -> @/lib/db/*) — not under test
-vi.mock("@/lib/usageDb.js", () => ({
-  saveRequestUsage: vi.fn(),
-  appendRequestLog: vi.fn(),
-  saveRequestDetail: vi.fn(),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 // and the stream/console-coloring utils that drag in the translator graph
 vi.mock("../../open-sse/utils/stream.js", () => ({
   COLORS: {},

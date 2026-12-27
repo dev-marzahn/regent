@@ -40,7 +40,7 @@
     display: flex;
     transition:
       opacity var(--motion-effects-default-duration) var(--motion-effects-default-easing),
-      display var(--motion-effects-default-duration) allow-discrete,
+      display var(--motion-spatial-default-duration) allow-discrete,
       background-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing),
       border-color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
   }
@@ -53,6 +53,15 @@
   .cf-note[data-open="false"] {
     display: none;
     opacity: 0;
+  }
+  .cf-level-with-first-line {
+    display: flex;
+    align-items: center;
+    align-self: baseline;
+    margin-block: calc(var(--space-4) * -1);
+  }
+  .cf-level-with-first-line::before {
+    content: "\200b";
   }
   .cf-tag {
     transition:

@@ -6,7 +6,7 @@ import { prefersReducedMotion, readMotionMs } from "./live/motion";
 type Spring = "spatial-default" | "spatial-fast" | "effects-default" | "effects-fast";
 type PlayChange = () => void;
 
-const spring = (name: Spring): KeyframeAnimationOptions => ({
+export const spring = (name: Spring): KeyframeAnimationOptions => ({
   duration: readMotionMs(`--motion-${name}-duration`),
   easing: getComputedStyle(document.documentElement).getPropertyValue(`--motion-${name}-easing`),
 });

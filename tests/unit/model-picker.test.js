@@ -15,7 +15,9 @@ const {
   isChatModel,
   isChatProvider,
   keyboardInset,
+  normalizeLiveModel,
   parseRecentModels,
+  recentIdsWithProvider,
   staticModelsFor,
   toPickerGroups,
 } = await import(
@@ -32,15 +34,15 @@ const GROUPS = [
     providerName: "Anthropic",
     models: [
       { id: "claude/opus", name: "Claude Opus", detail: "claude/opus" },
-      { id: "claude/haiku", name: "Claude Haiku" },
+      { id: "claude/haiku", name: "Claude Haiku", detail: "claude/haiku" },
     ],
   },
   {
     providerId: "openai",
     providerName: "OpenAI",
     models: [
-      { id: "openai/gpt-5", name: "GPT-5" },
-      { id: "openai/gpt-5-mini", name: "GPT-5 mini" },
+      { id: "openai/gpt-5", name: "GPT-5", detail: "openai/gpt-5" },
+      { id: "openai/gpt-5-mini", name: "GPT-5 mini", detail: "openai/gpt-5-mini" },
     ],
   },
   { providerId: "empty", providerName: "Empty", models: [] },
@@ -61,7 +63,7 @@ describe("filterModelGroups", () => {
     expect(out[0].models.map((m) => m.id)).toEqual(["claude/haiku"]);
   });
 
-  it("matches the model id", () => {
+  it("matches the id a row shows", () => {
     expect(filterModelGroups(GROUPS, "gpt-5-mini")[0].models.map((m) => m.id)).toEqual([
       "openai/gpt-5-mini",
     ]);
@@ -79,9 +81,10 @@ describe("filterModelGroups", () => {
     const custom = {
       providerId: "openai-compatible-7f3a",
       providerName: "Team gateway",
-      models: [{ id: "team/large", name: "Large" }],
+      models: [{ id: "openai-compatible-7f3a/large", name: "Large", detail: "team/large" }],
     };
     expect(filterModelGroups([custom], "gateway")).toHaveLength(1);
+    expect(filterModelGroups([custom], "team/")).toHaveLength(1);
     expect(filterModelGroups([custom], "compatible-7f3a")).toEqual([]);
   });
 });
@@ -149,18 +152,52 @@ describe("pushRecent / moveActive", () => {
 });
 
 describe("Playground helpers", () => {
-  it("maps provider groups to picker groups with the request model as detail", () => {
+  it("maps provider groups to picker groups with the shown id as detail", () => {
     const out = toPickerGroups([
       {
         providerId: "p",
         providerName: "P",
         connections: [],
-        models: [{ id: "p/m", requestModel: "p/m", name: "M", providerId: "p", providerName: "P" }],
+        models: [{ id: "p/m", requestModel: "p/m", shownId: "shown/m", name: "M" }],
       },
     ]);
     expect(out).toEqual([
-      { providerId: "p", providerName: "P", models: [{ id: "p/m", name: "M", detail: "p/m" }] },
+      { providerId: "p", providerName: "P", models: [{ id: "p/m", name: "M", detail: "shown/m" }] },
     ]);
+  });
+
+  it("keeps a built-in provider's live model ids as the provider lists them", () => {
+    const connection = {
+      id: "c",
+      provider: "openrouter",
+      providerSpecificData: { prefix: "harbor" },
+    };
+    expect(normalizeLiveModel({ id: "meta/llama-4" }, connection)).toMatchObject({
+      id: "meta/llama-4",
+      requestModel: "meta/llama-4",
+      shownId: "meta/llama-4",
+    });
+  });
+
+  it("finds an old recent of a custom provider's slashed model, unless another provider lists that id", () => {
+    const custom = { id: "openai-compatible-x/meta/llama-4", providerId: "openai-compatible-x" };
+    const builtIn = { id: "meta/llama-4", providerId: "openrouter" };
+    const recent = ["meta/llama-4", custom.id, "gone/model"];
+    expect(recentIdsWithProvider(recent, [{ models: [custom] }])).toEqual([
+      custom.id,
+      "gone/model",
+    ]);
+    expect(recentIdsWithProvider(recent, [{ models: [builtIn] }, { models: [custom] }])).toEqual(
+      recent,
+    );
+  });
+
+  it("gives an old recent that two custom providers list to the last one", () => {
+    const first = { id: "openai-compatible-x/meta/llama-4", providerId: "openai-compatible-x" };
+    const last = { id: "anthropic-compatible-y/meta/llama-4", providerId: "anthropic-compatible-y" };
+    expect(
+      recentIdsWithProvider(["meta/llama-4"], [{ models: [first] }, { models: [last] }]),
+    ).toEqual([last.id]);
   });
 
   it("labels groups with the provider's display name, not the account name", () => {
@@ -236,11 +273,24 @@ describe("Playground hooks", () => {
 
   it("remembers recently picked models in localStorage", () => {
     localStorage.setItem("basic-chat.recentModels", JSON.stringify(["a"]));
-    const out = mount(useRecentModels);
+    const out = mount(() => useRecentModels([]));
     expect(out.current[0]).toEqual(["a"]);
     void act(() => out.current[1]("b"));
     expect(out.current[0]).toEqual(["b", "a"]);
     expect(JSON.parse(localStorage.getItem("basic-chat.recentModels"))).toEqual(["b", "a"]);
+  });
+
+  it("keeps five recents when a model stored without its provider is picked again", () => {
+    const custom = { id: "openai-compatible-x/meta/llama-4", providerId: "openai-compatible-x" };
+    localStorage.setItem(
+      "basic-chat.recentModels",
+      JSON.stringify(["meta/llama-4", "a", "b", "c", "d"]),
+    );
+    const out = mount(() => useRecentModels([{ models: [custom] }]));
+    void act(() => out.current[1](custom.id));
+    const kept = [custom.id, "a", "b", "c", "d"];
+    expect(out.current[0]).toEqual(kept);
+    expect(JSON.parse(localStorage.getItem("basic-chat.recentModels"))).toEqual(kept);
   });
 
   it("follows the visual viewport for the keyboard inset", () => {

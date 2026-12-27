@@ -105,14 +105,17 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba
 
 ### Notes and empty states
 
-- **`Note`**: a sentence in `tone` `neutral`, `success`, `warning`, `info` or `danger`, with an optional `action`. `onDismiss` adds the Dismiss button. To fade a note out, keep it mounted and set `open={false}`. It announces itself, as an alert for `danger` and a status otherwise, so don't wrap it in another live region.
-- **`ResultNote`**: the `Note` for the outcome of an action. Keep a `Result` (`tone` and `text`) or `null` in state and pass it as `result`. Setting it to `null` fades the note out with its last words. It takes `onDismiss` but no `action`; for an outcome that needs a button, use `Note`.
+- **`Note`**: a sentence in `tone` `neutral`, `success`, `warning`, `info` or `danger`, with an optional `action`. `onDismiss` adds the Dismiss button. It announces itself, as an alert for `danger` and a status otherwise, so don't wrap it in another live region.
+- **A `Note`'s `action`**: pass only the button. The note places it by itself: beside the text while that leaves the text at least half the width it has without the button, otherwise below the text at its end edge. Dismiss stays beside the text.
+- **Closing a `Note`**: keep it mounted and set `open={false}`. The note fades out while its space closes with the shared motion, so what is below moves up without a jump. A note removed from the page outright, as with `{error && <Note>}`, skips this and goes at once.
+- **`ResultNote`**: the `Note` for the outcome of an action. Keep a `Result` (`tone` and `text`) or `null` in state and pass it as `result`. Setting it to `null` closes the note as `open={false}` does, with its last words. Keep the `ResultNote` itself mounted, or it goes at once too. `onGone` is called once a closed note has gone. Use it for what must wait until then, such as “Unsaved changes” in `Sso.tsx`, which takes the note's place. It takes `onDismiss` but no `action`; for an outcome that needs a button, use `Note`.
+- **Space around a note that closes**: in a flex column, a `gap` closes with the note. In a grid, even one with a single column, or in a wrapping row, a `gap` between lines can't shrink with the note and goes in a jump at the end. There, set only the column gap and give the children margins, such as `gap-x-2 *:my-1` in place of `gap-2`. The margins also add space above the first line and below the last, so take that off the container's padding or margin.
 - **`EmptyState`**: pass a `variant` when the message stands in for the whole content of a page or pane: `empty`, `filtered` (a filter hides everything) or `failed` (nothing could load). Each needs a `title` and picks its own icon unless you pass `icon`. `children` is the line below and `action` the button. Leave `variant` out for a short message in a section that has its own heading. That form is a dashed box with the message as `children` and no title. It takes `action` too, and shows an icon only if you pass `icon`.
 - **`ListMessage`**: one line in place of a list's rows when the list is empty for any reason but a search, such as “No providers in use yet.” Pass the sentence as `children`.
 - **`NoMatches`**: the `ListMessage` for a search that finds nothing. It writes the sentence itself: pass only the search text as `query`, which the line quotes.
 - **`SettingRowSkeleton`** and **`ListSkeleton`**: placeholders for [settings rows](#settings-rows) and [workbench lists](#workbench-list--detail).
 
-Under `prefers-reduced-motion: reduce`, panels open and close instantly, and notes, empty states and tag colours change without a fade.
+Under `prefers-reduced-motion: reduce`, panels and the space of notes open and close instantly, and notes, empty states and tag colours change without a fade.
 
 ## Overlays
 

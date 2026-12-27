@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { clearQoderCatalog, resolveQoderModels } from "../../open-sse/services/qoderModels.js";
+import { GET as getDashboardModels } from "@/app/api/providers/[id]/models/route.js";
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: vi.fn(),
+}));
+vi.mock("@/models", () => ({
+  getProviderConnectionById: async (id) => ({
+    id,
+    provider: "qoder",
+    accessToken: "test-token",
+    providerSpecificData: { userId: "test-user" },
+  }),
 }));
 
 afterEach(() => {
@@ -34,5 +43,18 @@ describe("Qoder model catalog", () => {
       { id: "qfmodel", name: "Qwen3.8-Flash" },
     ]);
     expect(catalog.rawConfigs.get("qmodel_latest")).toEqual(latest);
+  });
+
+  it.each([
+    ["an empty catalog without a warning", { chat: [] }, 200, undefined],
+    ["a warning when Qoder refuses", {}, 500, "Failed to fetch Qoder models."],
+  ])("gives the dashboard %s", async (_answer, body, status, warning) => {
+    proxyAwareFetch.mockResolvedValue(Response.json(body, { status }));
+    const response = await getDashboardModels(new Request("http://localhost"), {
+      params: Promise.resolve({ id: "account-1" }),
+    });
+    const answer = await response.json();
+    expect(answer.models).toEqual([]);
+    expect(answer.warning).toBe(warning);
   });
 });

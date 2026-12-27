@@ -1,29 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { pushRecent } from "@/ui/modelPickerLogic";
-import { STORAGE_KEYS, keyboardInset, parseRecentModels } from "./chat";
+import {
+  STORAGE_KEYS,
+  keyboardInset,
+  parseRecentModels,
+  recentIdsWithProvider,
+  type ProviderGroup,
+} from "./chat";
 
 /** Recently picked model ids, kept in this browser (best effort). */
-export function useRecentModels() {
+export function useRecentModels(groups: ProviderGroup[]) {
   // Read lazily (throws, so [] on the server); recents only show inside the picker
   // dialog, which never renders during hydration.
-  const [recent, setRecent] = useState<string[]>(() => {
+  const [stored, setStored] = useState<string[]>(() => {
     try {
       return parseRecentModels(globalThis.localStorage.getItem(STORAGE_KEYS.recentModels));
     } catch {
       return [];
     }
   });
-  const remember = useCallback((id: string) => {
-    setRecent((prev) => {
-      const next = pushRecent(prev, id);
-      try {
-        globalThis.localStorage.setItem(STORAGE_KEYS.recentModels, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, []);
+  const recent = useMemo(() => recentIdsWithProvider(stored, groups), [stored, groups]);
+  const remember = useCallback(
+    (id: string) => {
+      setStored((prev) => {
+        const next = pushRecent(recentIdsWithProvider(prev, groups), id);
+        try {
+          globalThis.localStorage.setItem(STORAGE_KEYS.recentModels, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    },
+    [groups],
+  );
   return [recent, remember] as const;
 }
 

@@ -17,8 +17,11 @@ export function getProviderCustomModelRows({
   builtInModels = [],
   type = "llm",
   includeLegacyAliases = true,
+  disabledModelIds = [],
 }) {
   const builtInIds = new Set(builtInModels.map((model) => model.id));
+  const builtInIdsOfType = new Set(builtInModels.filter((model) => !type || modelType(model) === type).map((model) => model.id));
+  const disabledIds = new Set(disabledModelIds);
   const seenFullModels = new Set();
   const rows = [];
 
@@ -26,7 +29,7 @@ export function getProviderCustomModelRows({
     if (!model?.id || model.providerAlias !== providerAlias) continue;
     const rowType = modelType(model);
     if (type && rowType !== type) continue;
-    if (builtInIds.has(model.id)) continue;
+    if (builtInIdsOfType.has(model.id) || disabledIds.has(model.id)) continue;
 
     const fullModel = `${providerAlias}/${model.id}`;
     if (seenFullModels.has(fullModel)) continue;
@@ -46,7 +49,7 @@ export function getProviderCustomModelRows({
   for (const [alias, fullModel] of Object.entries(modelAliases || {})) {
     if (typeof fullModel !== "string" || !fullModel.startsWith(prefix)) continue;
     const id = fullModel.slice(prefix.length);
-    if (!id || builtInIds.has(id) || seenFullModels.has(fullModel)) continue;
+    if (!id || builtInIds.has(id) || disabledIds.has(id) || seenFullModels.has(fullModel)) continue;
 
     seenFullModels.add(fullModel);
     rows.push({

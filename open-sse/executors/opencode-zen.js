@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
+import { dropToolChoiceWithoutTools, sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
+import { dropToolChoiceRefusedByFreeTier } from "../utils/opencodeFingerprint.js";
 import { isMuseSparkModel, isOpencodeFreeTierModel } from "../providers/models/helpers.js";
 import { FORMATS } from "../translator/formats.js";
 import {
@@ -301,7 +302,10 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
   transformRequest(model, body, stream, credentials) {
     const out = super.transformRequest(model, body);
     // Free-tier gate: upstream 403s stream:false even when everything else is valid.
-    if (out && typeof out === "object") out.stream = true;
+    if (out && typeof out === "object") {
+      out.stream = true;
+      if (isOpencodeFreeTierModel(model)) dropToolChoiceRefusedByFreeTier(out, baseModelId(model));
+    }
     if (!isResponsesModel(model || body?.model)) {
       if (credentials?.runtimeTransport?.format === FORMATS.OPENAI_RESPONSES) {
         ensureResponsesFingerprintTools(out);
@@ -330,10 +334,11 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
     delete out.reasoning_effort;
     out.stream = true;
     out.store = false;
-    ensureResponsesFingerprintTools(out);
     sendCustomToolsAsFunctions(out, body);
     sendShortToolNames(out, body);
     normalizeResponsesTools(out);
+    if (out.tool_choice !== "none") dropToolChoiceWithoutTools(out);
+    ensureResponsesFingerprintTools(out);
     sanitizeResponsesItems(out);
     return out;
   }

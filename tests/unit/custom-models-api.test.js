@@ -11,6 +11,8 @@ let POST;
 let PATCH;
 let DELETE;
 let disabledRoute;
+let db;
+let buildModelsList;
 
 const req = (body, method = "POST") =>
   new Request("http://localhost/api/models/custom", { method, body: JSON.stringify(body) });
@@ -53,6 +55,8 @@ describe("/api/models/custom", () => {
     vi.resetModules();
     ({ GET, POST, PATCH, DELETE } = await import("@/app/api/models/custom/route.js"));
     disabledRoute = await import("@/app/api/models/disabled/route.js");
+    db = await import("@/lib/db/index.js");
+    ({ buildModelsList } = await import("@/app/api/v1/models/modelsList.js"));
   });
 
   afterAll(() => {
@@ -127,6 +131,34 @@ describe("/api/models/custom", () => {
     expect(await savedModels()).toEqual([stored]);
   });
 
+  it("adding a stored model again changes only the capabilities it names, and PATCH replaces them", async () => {
+    const stored = {
+      providerAlias: "kr",
+      id: "m",
+      type: "llm",
+      name: "Mine",
+      caps: { vision: true, reasoning: false },
+    };
+    storeRow("customModels", "kr|m|llm", stored);
+    const sent = { providerAlias: "kr", id: "m", caps: { reasoning: true } };
+
+    await POST(req(sent));
+    expect(await savedModels()).toEqual([{ ...stored, caps: { vision: true, reasoning: true } }]);
+
+    await PATCH(req(sent, "PATCH"));
+    expect(await savedModels()).toEqual([{ ...stored, caps: { reasoning: true } }]);
+  });
+
+  it("adding a stored transcription model again keeps the transport it doesn't name", async () => {
+    const model = { providerAlias: "kr", id: "m", type: "stt" };
+    const transport = "gemini-live";
+    await POST(req({ ...model, transport }));
+
+    await POST(req({ ...model, name: "Renamed" }));
+
+    expect(await savedModels()).toEqual([{ ...model, name: "Renamed", transport }]);
+  });
+
   it("adding a stored nameless model again without a name names it after its id", async () => {
     const nameless = { providerAlias: "el", id: "eleven_v4", type: "tts" };
     storeRow("customModels", "el|eleven_v4|tts", nameless);
@@ -187,21 +219,40 @@ describe("/api/models/custom", () => {
       expect(await disabledIds("el")).toEqual(["a", "c"]);
     });
 
-    it.each(["llm", "stt", undefined])("adding a %s model leaves the list alone", async (type) => {
-      expect((await POST(req({ providerAlias: "el", id: "b", type }))).status).toBe(200);
+    it("adding a model with keepDisabled stores it and leaves the list alone", async () => {
+      await POST(req({ providerAlias: "el", id: "b", type: "stt", keepDisabled: true }));
+      expect(await savedModels()).toEqual([
+        { providerAlias: "el", id: "b", type: "stt", name: "b" },
+      ]);
+      expect(await disabledIds("el")).toEqual(["a", "b", "c"]);
+    });
+
+    it.each(["true", 1, null])("keepDisabled: %j counts as not given", async (keepDisabled) => {
+      await POST(req({ providerAlias: "el", id: "b", type: "stt", keepDisabled }));
+      expect(await disabledIds("el")).toEqual(["a", "c"]);
+    });
+
+    it("a custom provider whose prefix is a built-in alias restores nothing there", async () => {
+      const id = "openai-compatible-shadow";
+      await db.createProviderNode({ id, type: "openai-compatible", name: "Shadow", prefix: "el" });
+      storeRow("disabledModels", id, ["b"]);
+
+      await POST(req({ providerAlias: id, id: "b" }));
+
+      expect(await disabledIds(id)).toEqual([]);
       expect(await disabledIds("el")).toEqual(["a", "b", "c"]);
     });
 
     it.each([
       ["model", "customModels", "INSERT"],
       ["restore", "disabledModels", "UPDATE"],
-    ])("stores neither when the %s write fails", async (_label, scope, operation) => {
+    ])("stores neither when the %s write of a chat model fails", async (_label, scope, operation) => {
       const { raw } = global._dbAdapter.instance;
       raw.exec(
         `CREATE TRIGGER refuse_write BEFORE ${operation} ON kv WHEN NEW.scope = '${scope}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
       );
       try {
-        const res = await POST(req({ providerAlias: "el", id: "b", type: "tts" }));
+        const res = await POST(req({ providerAlias: "el", id: "b", type: "llm" }));
         expect(res.status).toBe(500);
       } finally {
         raw.exec("DROP TRIGGER refuse_write");
@@ -218,6 +269,84 @@ describe("/api/models/custom", () => {
       const url = `http://localhost/api/models/disabled?providerAlias=el${query}`;
       expect((await disabledRoute.DELETE(new Request(url, { method: "DELETE" }))).status).toBe(200);
       expect(await disabledIds("el")).toEqual(remaining);
+    });
+  });
+
+  describe("two custom providers on one prefix", () => {
+    const chat = "openai-compatible-chat-twin";
+    const embedding = "custom-embedding-twin";
+    const names = [chat, embedding, "twin"];
+
+    beforeAll(async () => {
+      for (const [id, type] of [
+        [chat, "openai-compatible"],
+        [embedding, "custom-embedding"],
+      ]) {
+        await db.createProviderNode({ id, type, name: id, prefix: "twin" });
+      }
+    });
+
+    it.each(names)("adding under %s restores the model under that name only", async (addedUnder) => {
+      for (const name of names) storeRow("disabledModels", name, ["new-model", "kept"]);
+
+      expect((await POST(req({ providerAlias: addedUnder, id: "new-model" }))).status).toBe(200);
+
+      for (const name of names) {
+        expect(await disabledIds(name)).toEqual(
+          name === addedUnder ? ["kept"] : ["new-model", "kept"],
+        );
+      }
+    });
+  });
+
+  describe("adding a disabled model offers it again", () => {
+    const customProvider = "openai-compatible-acme";
+    const providers = [
+      ["llm", "cx", "codex"],
+      ["stt", "dg", "deepgram"],
+      ["embedding", "jina", "jina-ai"],
+      ["image", "fal", "fal-ai"],
+      ["llm", "acme", customProvider],
+    ];
+
+    beforeAll(async () => {
+      await db.createProviderNode({
+        id: customProvider,
+        type: "openai-compatible",
+        name: "Acme",
+        prefix: "acme",
+      });
+      for (const [, prefix, provider] of providers) {
+        await db.createProviderConnection({
+          provider,
+          authType: "apikey",
+          name: provider,
+          apiKey: "demo",
+          providerSpecificData: { enabledModels: ["other"], prefix },
+        });
+      }
+    });
+
+    it.each(providers)("in the %s list of %s (%s)", async (type, alias, provider) => {
+      const offered = async () =>
+        (await buildModelsList([type])).map((m) => m.id).includes(`${alias}/new-model`);
+
+      for (const disabledUnder of [alias, provider]) {
+        for (const addedUnder of [alias, provider]) {
+          await clearModels();
+          storeRow("disabledModels", disabledUnder, ["new-model", "kept"]);
+          storeRow("disabledModels", "openai", ["new-model"]);
+          const model = { providerAlias: addedUnder, id: "new-model", type };
+
+          await POST(req({ ...model, keepDisabled: true }));
+          expect(await offered()).toBe(false);
+
+          await POST(req(model));
+          expect(await offered()).toBe(true);
+          expect(await disabledIds(disabledUnder)).toEqual(["kept"]);
+          expect(await disabledIds("openai")).toEqual(["new-model"]);
+        }
+      }
     });
   });
 });

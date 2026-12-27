@@ -2,12 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
-  trackPendingRequest: vi.fn(),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   default: fetchMock,
@@ -36,6 +33,10 @@ const CLAUDE_CODE_HEADERS = { "user-agent": "claude-cli/2.1.0 (external, cli)" }
 const signedTurn = [
   { type: "thinking", thinking: "", signature: SIGNATURE },
   { type: "tool_use", id: "toolu_1", name: "get_time", input: {} },
+];
+const signedTurnWithCacheMarker = [
+  signedTurn[0],
+  { ...signedTurn[1], cache_control: { type: "ephemeral" } },
 ];
 
 const history = (assistantContent) => [
@@ -106,7 +107,7 @@ describe("signed thinking through the real request and executor path", () => {
     });
     expect(result.success).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(upstreamAssistantContent(0)).toEqual(signedTurn);
+    expect(upstreamAssistantContent(0)).toEqual(signedTurnWithCacheMarker);
   });
 
   it("does not strip or resend Claude Code's own thinking when another connection cached the same signature", async () => {
@@ -119,7 +120,7 @@ describe("signed thinking through the real request and executor path", () => {
     expect(result.success).toBe(false);
     expect(result.status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(upstreamAssistantContent(0)).toEqual(signedTurn);
+    expect(upstreamAssistantContent(0)).toEqual(signedTurnWithCacheMarker);
     expect(
       restoreClaudeThinking({ toolUseIds: ["toolu_1"], ...BINDING, connectionId: "conn-b" }),
     ).not.toBeNull();

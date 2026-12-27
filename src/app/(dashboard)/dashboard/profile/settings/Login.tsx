@@ -192,7 +192,7 @@ function PasswordForm({ api }: { api: SettingsApi }) {
             onChange={(e) => setF({ ...f, again: e.target.value })}
           />
         </Field>
-        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <div className="-my-1.5 flex flex-wrap items-center gap-x-3 *:my-1.5 sm:col-span-2">
           <Button
             type="submit"
             variant="primary"

@@ -13,7 +13,7 @@ import { DEFAULT_RETRY_CONFIG, HTTP_STATUS, resolveRetryEntry } from "../config/
 import { dbg } from "../utils/debugLog.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { stripCodexUnsupportedPatterns } from "../utils/codexToolSchema.js";
-import { sendShortToolNames } from "../utils/customTools.js";
+import { dropToolChoiceWithoutTools, sendShortToolNames } from "../utils/customTools.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 import { readResponsesJsonChunk, ResponsesJsonIdleTimeoutError } from "../utils/responsesJsonIdleTimeout.js";
 import { errorResponse } from "../utils/error.js";
@@ -603,6 +603,7 @@ export class CodexExecutor extends BaseExecutor {
     sendShortToolNames(body, body);
     // Flatten function tools + drop unsupported types
     normalizeCodexTools(body);
+    dropToolChoiceWithoutTools(body);
 
     // Ensure streaming is enabled (Codex API requires it)
     body.stream = true;

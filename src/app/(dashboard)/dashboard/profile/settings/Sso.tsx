@@ -81,6 +81,11 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState<null | "save" | "test">(null);
   const [msg, setMsg] = useState<Result | null>(null);
+  const [resultGone, setResultGone] = useState(true);
+  const showResult = (result: Result) => {
+    setMsg(result);
+    setResultGone(false);
+  };
   const metaFile = useRef<HTMLInputElement>(null);
 
   const savedMode = modeOf(s.authMode);
@@ -106,7 +111,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
       setSecret("");
       notify().success("Sign-in saved");
     } catch (e) {
-      setMsg({ tone: "danger", text: (e as Error).message });
+      showResult({ tone: "danger", text: (e as Error).message });
     } finally {
       setBusy(null);
     }
@@ -138,7 +143,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
               }),
             });
       const data = await res.json().catch(() => ({}));
-      setMsg(
+      showResult(
         res.ok && data.ok
           ? {
               tone: "success",
@@ -150,7 +155,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
           : { tone: "danger", text: data.error || "Test failed" },
       );
     } catch (e) {
-      setMsg({ tone: "danger", text: (e as Error).message });
+      showResult({ tone: "danger", text: (e as Error).message });
     } finally {
       setBusy(null);
     }
@@ -284,7 +289,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
                   if (!f) return;
                   const r = parseIdpMetadata(await f.text());
                   if (!r || (!r.entry && !r.cert))
-                    return setMsg({
+                    return showResult({
                       tone: "danger",
                       text: "No login URL or certificate in that file",
                     });
@@ -293,7 +298,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
                     samlEntryPoint: r.entry || v.samlEntryPoint,
                     samlCert: r.cert || v.samlCert,
                   }));
-                  setMsg({
+                  showResult({
                     tone: "success",
                     text: `Loaded ${[r.entry && "login URL", r.cert && "certificate"].filter(Boolean).join(" and ")}. Save to keep it.`,
                   });
@@ -345,7 +350,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
         </SettingRow>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 py-4">
+      <div className="flex flex-wrap items-center gap-x-2 py-3 *:my-1">
         <Button
           icon="science"
           loading={busy === "test"}
@@ -363,8 +368,10 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
         >
           Save
         </Button>
-        {dirty && !msg && <span className="text-[12px] text-text-subtle">Unsaved changes</span>}
-        <ResultNote result={msg} />
+        {dirty && resultGone && (
+          <span className="text-[12px] text-text-subtle">Unsaved changes</span>
+        )}
+        <ResultNote result={msg} onGone={() => setResultGone(true)} />
       </div>
     </>
   );

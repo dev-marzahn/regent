@@ -28,7 +28,9 @@ vi.mock("@/sse/services/keyAccess.js", () => ({
   enforceKeyAccessResolved: async () => null,
 }));
 vi.mock("@/sse/services/budget.js", () => ({ enforceBudget: async () => null }));
-vi.mock("@/lib/usageDb.js", () => ({ saveRequestUsage: async () => {} }));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({ getApiKeyByKey: async () => null }));
 vi.mock("open-sse/handlers/codexSttAudio.js", async (importOriginal) => ({
   ...(await importOriginal()),

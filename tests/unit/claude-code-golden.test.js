@@ -28,10 +28,11 @@ import {
 } from "../../open-sse/services/claudeThinkingStore.js";
 import { refreshClaudeOAuthToken } from "../../open-sse/services/tokenRefresh.js";
 import {
-  anchorClaudeCache,
   normalizeClaudePassthrough,
   prepareClaudeRequest,
+  settlePassthroughCache,
 } from "../../open-sse/translator/formats/claude.js";
+import { asksForOneHourOnMessages } from "../../open-sse/translator/formats/claudeCacheMarkers.js";
 import {
   applyClaudeCliVersion,
   ensureClaudeCliVersion,
@@ -149,9 +150,11 @@ function recallEarlierReply({ earlierReply, provider, connectionId }, model) {
 const MESSAGE_STEPS = {
   passthrough(input) {
     const body = JSON.parse(input.body);
+    const asksForOneHour = asksForOneHourOnMessages(body);
     recallEarlierReply(input, body.model);
     normalizeClaudePassthrough(body, body.model, input.provider);
-    return JSON.stringify(anchorClaudeCache(body));
+    settlePassthroughCache(body, asksForOneHour);
+    return JSON.stringify(body);
   },
   translated(input) {
     const body = JSON.parse(input.body);

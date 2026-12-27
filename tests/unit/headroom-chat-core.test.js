@@ -28,11 +28,9 @@ vi.mock("../../open-sse/utils/stream.js", () => ({
   createSSETransformStreamWithLogger: vi.fn(() => new TransformStream()),
 }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 

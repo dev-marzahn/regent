@@ -51,9 +51,9 @@ vi.mock("../../src/sse/utils/logger.js", () => ({
   maskKey: vi.fn(),
 }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  saveRequestUsage: vi.fn(),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 import { handleImageGeneration } from "../../src/sse/handlers/imageGeneration.js";
 import codexImageAdapter from "../../open-sse/handlers/imageProviders/codex.js";

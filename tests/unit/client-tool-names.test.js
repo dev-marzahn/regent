@@ -346,50 +346,71 @@ const RESPONSES_PROVIDERS = [
   ["Grok CLI", GROK],
   ["Codex", CODEX],
   ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
-  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.3-contributor-free" }],
+  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.2-contributor-free" }],
   ["a GPT model on OpenCode Zen", { provider: "opencode-zen", model: "gpt-5.5" }],
   ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
 ];
-const LONG_NAMES = ["a", "b"].map((end) => "open_terminal_".padEnd(140, "n") + end);
-
-describe.each([
+const RESPONSES_PROVIDERS_AND_COPILOT = [
   ...RESPONSES_PROVIDERS,
   ["GitHub Copilot", { provider: "github", model: "gpt-5.5" }],
-])("two tools on %s whose long names differ only at the end", (_, upstream) => {
-  beforeEach(() => {
+];
+const LONG_NAMES = ["a", "b"].map((end) => "open_terminal_".padEnd(140, "n") + end);
+
+describe.each(RESPONSES_PROVIDERS_AND_COPILOT)(
+  "two tools on %s whose long names differ only at the end",
+  (_, upstream) => {
+    beforeEach(() => {
+      providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+    });
+
+    it.each([
+      ["a chat client", CHAT],
+      ["a Claude client", CLAUDE],
+      ["a Responses client", RESPONSES],
+      ["a Responses client's custom tools", CUSTOM],
+    ])("come back whole to %s, and its earlier call names the declared tool", async (_, client) => {
+      const request = { ...client.request(LONG_NAMES), ...client.earlierCall(LONG_NAMES[1]) };
+      const calls = LONG_NAMES.map((name) => expect.objectContaining(client.call(name)));
+
+      expect(await ask(client, upstream, request, false)).toEqual(calls);
+      expect(await ask(client, upstream, request, true)).toEqual(calls);
+
+      const sent = lastSent();
+      const declared = declaredByClient(sent).map(({ name }) => name);
+      expect(declared.every((name) => name.length <= 128)).toBe(true);
+      expect(sent.input.filter(isCall).map(({ name }) => name)).toEqual([declared[1]]);
+      expect(JSON.stringify(sent)).not.toContain("_toolNameMap");
+    });
+
+    it("come back whole when a second account answers the request the first one failed", async () => {
+      const request = RESPONSES.request(LONG_NAMES);
+      providerFetch.mockImplementationOnce(async () => new Response("no quota", { status: 402 }));
+
+      await replyText(RESPONSES, upstream, request, false);
+
+      expect(await ask(RESPONSES, upstream, request, false)).toEqual(
+        LONG_NAMES.map((name) => expect.objectContaining(RESPONSES.call(name))),
+      );
+    });
+  },
+);
+
+it.each(RESPONSES_PROVIDERS_AND_COPILOT)(
+  "a call on %s to a chat client's nested custom tool comes back like one to a top-level one",
+  async (_, upstream) => {
     providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
-  });
+    const { messages } = CHAT.request([]);
+    const names = ["exec", " run ", ...LONG_NAMES];
+    const flat = names.map((name) => ({ type: "custom", name }));
+    const nested = names.map((name) => ({ type: "custom", custom: { name } }));
 
-  it.each([
-    ["a chat client", CHAT],
-    ["a Claude client", CLAUDE],
-    ["a Responses client", RESPONSES],
-    ["a Responses client's custom tools", CUSTOM],
-  ])("come back whole to %s, and its earlier call names the declared tool", async (_, client) => {
-    const request = { ...client.request(LONG_NAMES), ...client.earlierCall(LONG_NAMES[1]) };
-    const calls = LONG_NAMES.map((name) => expect.objectContaining(client.call(name)));
-
-    expect(await ask(client, upstream, request, false)).toEqual(calls);
-    expect(await ask(client, upstream, request, true)).toEqual(calls);
-
-    const sent = lastSent();
-    const declared = declaredByClient(sent).map(({ name }) => name);
-    expect(declared.every((name) => name.length <= 128)).toBe(true);
-    expect(sent.input.filter(isCall).map(({ name }) => name)).toEqual([declared[1]]);
-    expect(JSON.stringify(sent)).not.toContain("_toolNameMap");
-  });
-
-  it("come back whole when a second account answers the request the first one failed", async () => {
-    const request = RESPONSES.request(LONG_NAMES);
-    providerFetch.mockImplementationOnce(async () => new Response("no quota", { status: 402 }));
-
-    await replyText(RESPONSES, upstream, request, false);
-
-    expect(await ask(RESPONSES, upstream, request, false)).toEqual(
-      LONG_NAMES.map((name) => expect.objectContaining(RESPONSES.call(name))),
-    );
-  });
-});
+    for (const stream of [false, true]) {
+      const calls = await ask(CHAT, upstream, { messages, tools: nested }, stream);
+      expect(calls.map((call) => call.function.name)).toEqual(names);
+      expect(calls).toEqual(await ask(CHAT, upstream, { messages, tools: flat }, stream));
+    }
+  },
+);
 
 it("long names come back whole when Copilot moves to /responses only after a token refresh", async () => {
   const refusesTheToken = async () => new Response("token expired", { status: 401 });
@@ -578,13 +599,13 @@ describe("a chat client on Devin CLI", () => {
           return { method: "session/update", params: { update } };
         },
       };
-      child.stdin = {
+      child.stdin = Object.assign(new EventEmitter(), {
         write: (line) => {
           const { method, params } = JSON.parse(line);
           send(replies[method](params));
         },
         end: () => {},
-      };
+      });
       return child;
     };
   }

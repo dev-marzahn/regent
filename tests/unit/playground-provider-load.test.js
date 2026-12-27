@@ -46,7 +46,7 @@ const chatList = () => detailPane().previousElementSibling;
 const messageIn = (pane) => pane.querySelector("[role=alert] p")?.textContent;
 
 async function openPlayground(routes) {
-  vi.stubGlobal("fetch", async (url) => routes[url]?.() ?? json({}));
+  vi.stubGlobal("fetch", async (url, init) => routes[url]?.(init) ?? json({}));
   await act(async () => root.render(React.createElement(ChatWorkbench)));
 }
 
@@ -133,4 +133,102 @@ describe("the Playground's provider list", () => {
     );
     expect(host.querySelector("[role=alert]")).toBeNull();
   });
+});
+
+describe.each(["openai-compatible-chat-7f3a", "anthropic-compatible-7f3a"])(
+  "a model of the custom provider %s",
+  (provider) => {
+    const customChat = { ...SAVED_CHAT, providerId: provider };
+    const connections = [
+      { id: "c1", provider, providerSpecificData: { nodeName: "Harbor", prefix: "harbor" } },
+    ];
+    const models = [{ id: "harbor-large" }, { id: "meta/llama-4", name: "Llama 4" }];
+    const sent = [];
+    const loaded = {
+      "/api/providers": () => json({ connections }),
+      "/api/providers/c1/models": () => json({ models }),
+      "/api/dashboard/chat/keys": () => json({ keys: [] }),
+      "/api/dashboard/chat/completions": (init) => {
+        sent.push(JSON.parse(init.body));
+        return json({ choices: [{ message: { content: "Hi" } }] });
+      },
+    };
+    const restore = (chat, recent = []) => {
+      localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify([chat]));
+      localStorage.setItem(STORAGE_KEYS.activeSessionId, chat.id);
+      localStorage.setItem(STORAGE_KEYS.recentModels, JSON.stringify(recent));
+    };
+    const tag = () => detailPane().querySelector("header h2 + div > :first-child").textContent;
+    const picker = () => host.querySelector("[data-model-picker]");
+    const loadedWith = (name) => vi.waitFor(() => expect(picker()?.textContent).toContain(name));
+    const rows = () =>
+      [...document.querySelectorAll("[role=option]")].map((option) =>
+        option.textContent.replace(/check$/, ""),
+      );
+
+    it("shows its prefix in the picker, in Recent and in the header", async () => {
+      restore({ ...customChat, modelId: `${provider}/harbor-large` }, [
+        "meta/llama-4",
+        `${provider}/harbor-large`,
+      ]);
+      await openPlayground(loaded);
+      await loadedWith("harbor-large");
+      expect(tag()).toBe("harbor/harbor-large");
+
+      await act(async () => picker().click());
+      expect(rows()).toEqual([
+        "Llama 4Harbor · harbor/meta/llama-4",
+        "harbor-largeHarbor · harbor/harbor-large",
+        "harbor-largeharbor/harbor-large",
+        "Llama 4harbor/meta/llama-4",
+      ]);
+    });
+
+    it("opens a chat saved without the provider on its model and sends to that provider", async () => {
+      sent.length = 0;
+      localStorage.setItem(STORAGE_KEYS.draft, "Hello");
+      restore({ ...customChat, modelId: "meta/llama-4" });
+      await openPlayground(loaded);
+      await loadedWith("Llama 4");
+      expect(tag()).toBe("harbor/meta/llama-4");
+
+      const send = [...detailPane().querySelectorAll("button")].find((b) =>
+        b.textContent.includes("Send"),
+      );
+      await vi.waitFor(() => expect(send.disabled).toBe(false));
+      await act(async () => send.click());
+      expect(sent.map((body) => body.model)).toEqual([`${provider}/meta/llama-4`]);
+    });
+
+    it.each([
+      [`${provider}/harbor-large`, "harbor-large"],
+      ["meta/llama-4", "meta/llama-4"],
+    ])("shows %s without the internal id when no model is loaded", async (modelId, shown) => {
+      restore({ ...customChat, modelId });
+      await openPlayground({ "/api/providers": noAnswer });
+      await waitForMessage(LOAD_FAILED);
+      expect(tag()).toBe(shown);
+    });
+  },
+);
+
+it.each([
+  ["model is gone opens on its own provider's", "openai-compatible-chat-b", "a", "b/second"],
+  ["provider is gone opens on the picker's", "openai-compatible-chat-gone", "b", "a/first"],
+])("a saved chat whose %s first model", async (_, providerId, lastActive, shown) => {
+  const providers = ["openai-compatible-chat-a", "openai-compatible-chat-b"];
+  const connections = providers.map((provider, i) => ({
+    id: `c${i}`,
+    provider,
+    providerSpecificData: { nodeName: provider.slice(-1), prefix: provider.slice(-1) },
+  }));
+  const chat = { ...SAVED_CHAT, providerId, modelId: `${providerId}/gone` };
+  localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify([chat]));
+  localStorage.setItem(STORAGE_KEYS.activeProviderId, `openai-compatible-chat-${lastActive}`);
+  await openPlayground({
+    "/api/providers": () => json({ connections }),
+    "/api/providers/c0/models": () => json({ models: [{ id: "first" }] }),
+    "/api/providers/c1/models": () => json({ models: [{ id: "second" }] }),
+  });
+  await vi.waitFor(() => expect(detailPane().textContent).toContain(shown));
 });
