@@ -179,7 +179,7 @@ describe("GLM 5.3 thinking cannot disable", () => {
 describe("DeepSeek Claude tool filtering and thinking budgets", () => {
   const ALLOWED_TYPES = new Set(["web_search_20250305", "web_search_20260209"]);
 
-  it("filters DeepSeek Claude tools strictly to the web_search whitelist while preserving type", async () => {
+  it("sends DeepSeek the client's own tools without a type and only the built-in tools it accepts", async () => {
     const toolArb = fc.oneof(
       fc.constant({ type: "custom", name: "Bash", input_schema: { type: "object" } }),
       fc.constant({ type: "future_tool_2099", name: "x" }),
@@ -197,11 +197,13 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
           },
           "deepseek",
         );
-        const expected = tools.filter((t) => ALLOWED_TYPES.has(t.type));
+        const expected = tools.filter((t) => t.type === "custom" || ALLOWED_TYPES.has(t.type));
         if (expected.length === 0) {
           expect(out.tools).toBeUndefined();
         } else {
-          expect(out.tools.map((t) => t.type)).toEqual(expected.map((t) => t.type));
+          expect(out.tools.map((t) => [t.name, t.type])).toEqual(
+            expected.map((t) => [t.name, t.type === "custom" ? undefined : t.type]),
+          );
         }
       }),
     );
@@ -225,8 +227,10 @@ describe("DeepSeek Claude tool filtering and thinking budgets", () => {
       },
       "glm",
     );
-    expect(nonWhitelisted.tools.map((t) => t.name)).toEqual(["no_type_tool"]);
-    expect(nonWhitelisted.tools[0].type).toBeUndefined();
+    expect(nonWhitelisted.tools.map((t) => [t.name, t.type])).toEqual([
+      ["Bash", undefined],
+      ["no_type_tool", undefined],
+    ]);
   });
 
   const customProvider = "openai-compatible-chat-budget-test";
