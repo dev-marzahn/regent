@@ -51,7 +51,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
               className={
                 fullBleed
                   ? "contents"
-                  : "mx-auto w-full max-w-7xl px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-10 lg:py-8"
+                  : "ui-page mx-auto w-full max-w-7xl px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pb-8"
               }
             >
               {children}

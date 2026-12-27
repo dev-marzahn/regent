@@ -1,0 +1,17 @@
+@layer components {
+  :root:has(.ui-page) {
+    --page-top: var(--space-24);
+    scroll-padding-top: calc(var(--top-bar-height) + var(--page-top));
+  }
+  @media (min-width: 64rem) {
+    :root:has(.ui-page) {
+      --page-top: var(--space-32);
+    }
+  }
+  .ui-page {
+    padding-top: var(--page-top);
+  }
+  .ui-page > * {
+    scroll-margin-top: var(--page-top);
+  }
+}
