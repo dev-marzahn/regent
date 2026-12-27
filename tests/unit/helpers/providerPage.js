@@ -18,7 +18,7 @@ function answerCustomModels(method, params, body) {
     server.stored = server.stored.filter((model) => !isSame(Object.fromEntries(params))(model));
     return ok();
   }
-  const { name, caps, transport, ...rest } = body;
+  const { name, caps, transport, keepDisabled, ...rest } = body;
   const known = server.stored.find(isSame(body));
   const savedCaps = { ...(method === "POST" && known?.caps), ...caps };
   const model = {
@@ -32,7 +32,9 @@ function answerCustomModels(method, params, body) {
   server.stored = known
     ? server.stored.map((m) => (m === known ? model : m))
     : [...server.stored, model];
-  if (method === "POST") server.disabled = server.disabled.filter((id) => id !== body.id);
+  if (method === "POST" && !keepDisabled) {
+    server.disabled = server.disabled.filter((id) => id !== body.id);
+  }
   return ok({ success: true, model });
 }
 
@@ -48,7 +50,10 @@ function answerDisabledModels(method, params, body) {
 async function serve(url, { method = "GET", body } = {}) {
   const { pathname, searchParams } = new URL(url, "http://localhost");
   const sent = body && JSON.parse(body);
-  if (server.failing && method !== "GET") return server.failing();
+  const failure = method !== "GET" && server.failing?.(sent);
+  if (failure) return failure;
+  if (pathname === "/api/providers") return ok({ connections: server.connections });
+  if (pathname === `/api/providers/${server.connections[0]?.id}/models`) return server.modelList();
   if (pathname === "/api/models/custom") {
     await server.customModelsHeldBack;
     return answerCustomModels(method, searchParams, sent);
@@ -77,6 +82,8 @@ export function serveProviderPages() {
       nodes: [],
       suggested: [],
       kiloFree: [],
+      connections: [],
+      modelList: () => ok({ models: [] }),
       failing: null,
       customModelsHeldBack: null,
       announced: 0,

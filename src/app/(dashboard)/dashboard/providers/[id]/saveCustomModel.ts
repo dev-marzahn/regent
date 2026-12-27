@@ -12,7 +12,10 @@ interface CustomModelDraft {
   name?: string;
   caps?: Record<string, boolean>;
   transport?: string;
+  keepDisabled?: boolean;
 }
+
+export const ADD_FAILED = "Couldn't add the model. Try again.";
 
 export async function saveCustomModel(
   method: "POST" | "PATCH",

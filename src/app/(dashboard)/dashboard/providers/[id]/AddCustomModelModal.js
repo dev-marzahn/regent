@@ -7,6 +7,7 @@ import { Dialog } from "@/ui/Dialog";
 import { ResultNote } from "@/ui";
 import { CAPACITY_META, STT_TRANSPORT_META, STT_TRANSPORTS } from "@/shared/constants/models";
 import { takesModelsOfKind } from "./modelPages";
+import { ADD_FAILED } from "./saveCustomModel";
 
 const onlySwitchedOn = (caps) => Object.fromEntries(Object.entries(caps).filter(([, isOn]) => isOn));
 
@@ -81,7 +82,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
       const chatCaps = isEdit ? caps : onlySwitchedOn(caps);
       await onSave(cleanId, modelType, modelType === "llm" ? chatCaps : undefined, modelType === "stt" ? transport : undefined, name.trim());
     } catch {
-      setSaveFailure({ tone: "danger", text: `Couldn't ${isEdit ? "save" : "add"} the model. Try again.` });
+      setSaveFailure({ tone: "danger", text: isEdit ? "Couldn't save the model. Try again." : ADD_FAILED });
     } finally {
       setSaving(false);
     }

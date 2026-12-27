@@ -4,7 +4,9 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { CopyButton, IconButton } from "@/ui";
+import { CopyButton, IconButton, ResultNote } from "@/ui";
+import { addNewModels, useModelImport } from "./modelImport";
+import { ADD_FAILED } from "./saveCustomModel";
 
 function CompatibleModelRow({ modelId, fullModel, onDeleteAlias, onTest, testStatus, isTesting }) {
   const borderColor = testStatus === "ok"
@@ -42,10 +44,10 @@ function CompatibleModelRow({ modelId, fullModel, onDeleteAlias, onTest, testSta
   );
 }
 
-export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, disabledModelIds, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic }) {
+export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, disabledModelIds, onDeleteAlias, onAddCustomModel, onModelsImported, onDeleteCustomModel, connections, isAnthropic }) {
   const [newModel, setNewModel] = useState("");
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const { note, setNote, importing, runImport } = useModelImport();
   const [testingModelId, setTestingModelId] = useState(null);
   const [modelTestResults, setModelTestResults] = useState({});
 
@@ -79,58 +81,29 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     if (!newModel.trim() || adding) return;
     const modelId = newModel.trim();
     if (allModels.some((model) => model.id === modelId)) {
-      alert("Model already exists for this provider.");
+      setNote({ tone: "info", text: "Model already exists for this provider." });
       return;
     }
 
+    setNote(null);
     setAdding(true);
     try {
       await onAddCustomModel(modelId);
-      setNewModel("");
-    } catch (error) {
-      console.log("Error adding model:", error);
+      setNewModel((typed) => (typed.trim() === modelId ? "" : typed));
+    } catch {
+      setNote({ tone: "danger", text: ADD_FAILED });
     } finally {
       setAdding(false);
     }
   };
 
-  const handleImport = async () => {
-    if (importing) return;
-    const activeConnection = connections.find((conn) => conn.isActive !== false);
-    if (!activeConnection) return;
+  const activeConnection = connections.find((conn) => conn.isActive !== false);
 
-    setImporting(true);
-    try {
-      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to import models");
-        return;
-      }
-      const models = data.models || [];
-      if (models.length === 0) {
-        alert("No models returned from /models.");
-        return;
-      }
-      let importedCount = 0;
-      for (const model of models) {
-        const modelId = model.id || model.name || model.model;
-        if (!modelId) continue;
-        if (disabledModelIds.includes(modelId) || allModels.some((entry) => entry.id === modelId)) continue;
-        await onAddCustomModel(modelId);
-        importedCount += 1;
-      }
-      if (importedCount === 0) {
-        alert("No new models were added.");
-      }
-    } catch (error) {
-      console.log("Error importing models:", error);
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const canImport = connections.some((conn) => conn.isActive !== false);
+  const importNewModels = () =>
+    addNewModels(
+      { connectionId: activeConnection.id, providerAlias: providerStorageAlias, onSaved: onModelsImported },
+      [...allModels.map((model) => model.id), ...disabledModelIds],
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -145,7 +118,10 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             id="new-compatible-model-input"
             type="text"
             value={newModel}
-            onChange={(e) => setNewModel(e.target.value)}
+            onChange={(e) => {
+              setNewModel(e.target.value);
+              setNote(null);
+            }}
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
             placeholder={isAnthropic ? "claude-3-opus-20240229" : "gpt-4o"}
             className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
@@ -154,12 +130,14 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         <Button icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding}>
           {adding ? "Adding..." : "Add"}
         </Button>
-        <Button variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing}>
+        <Button variant="secondary" icon="download" onClick={() => runImport(importNewModels)} disabled={!activeConnection || importing}>
           {importing ? "Importing..." : "Import from /models"}
         </Button>
       </div>
 
-      {!canImport && (
+      <ResultNote result={note} onDismiss={() => setNote(null)} className="wrap-anywhere" />
+
+      {!activeConnection && (
         <p className="text-xs text-text-muted">
           Add a connection to enable importing models.
         </p>
@@ -192,6 +170,7 @@ CompatibleModelsSection.propTypes = {
   disabledModelIds: PropTypes.arrayOf(PropTypes.string).isRequired,
   onDeleteAlias: PropTypes.func.isRequired,
   onAddCustomModel: PropTypes.func.isRequired,
+  onModelsImported: PropTypes.func.isRequired,
   onDeleteCustomModel: PropTypes.func.isRequired,
   connections: PropTypes.arrayOf(PropTypes.shape({
     id: PropTypes.string,

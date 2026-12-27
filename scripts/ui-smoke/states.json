@@ -145,6 +145,23 @@
     "selector": "[role=dialog]"
   },
   {
+    "name": "provider-compatible-add-failed",
+    "route": "/dashboard/providers/openai-compatible-chat-demo",
+    "mocks": [
+      {
+        "url": "**/api/models/custom",
+        "status": 503,
+        "json": { "error": "Adding a model fails in this state" }
+      }
+    ],
+    "steps": [
+      { "fill": ["#new-compatible-model-input", "gpt-4.1-long-context-preview"] },
+      { "press": "Enter" },
+      { "waitFor": "[role=alert]:has-text(\"Couldn't add the model. Try again.\")" }
+    ],
+    "selector": "section:has(#new-compatible-model-input)"
+  },
+  {
     "name": "provider-add-speech-model",
     "route": "/dashboard/media-providers/tts/openai",
     "steps": [{ "click": "button:has-text('Add model')" }],
