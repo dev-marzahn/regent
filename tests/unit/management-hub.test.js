@@ -92,28 +92,34 @@ describe("v0 management hub", () => {
     });
   });
 
-  it("returns 502 with error when usage can't be read", async () => {
-    getProviderConnectionById.mockResolvedValue({ id: "c1", provider: "claude" });
-    usageGET.mockResolvedValue(Response.json({ message: "Claude connected. Unable to fetch usage: timeout" }));
-    const out = await (await POST(...req("POST", "api-call", { body: { auth_index: "c1" } }))).json();
-    expect(out.status_code).toBe(502);
-    expect(JSON.parse(out.body).error).toContain("Unable to fetch usage");
-  });
-
-  it("reports a failed usage request even when it carries quotas", async () => {
-    getProviderConnectionById.mockResolvedValue({ id: "c1", provider: "claude" });
-    usageGET.mockResolvedValue(
-      Response.json(
+  describe.each([
+    ["turned-off", false],
+    ["routing", true],
+  ])("api-call for a %s account whose usage read fails", (_state, isActive) => {
+    it.each([
+      ["kiro", "Kiro", 200, { message: "internal: secret-xyz", quotas: {} }],
+      ["claude", "Claude", 200, { message: "Unable to fetch usage: secret-xyz" }],
+      ["antigravity", "Antigravity", 500, { error: "upstream said secret-xyz" }],
+      [
+        "codex",
+        "Codex",
+        401,
         {
-          error: "Credential refresh failed: invalid_grant",
-          quotas: { "session (5h)": { used: 1, total: 100, resetAt: null } },
+          error: "Credential refresh failed: secret-xyz",
+          quotas: { session: { used: 1, total: 100, resetAt: null } },
         },
-        { status: 401 },
-      ),
-    );
-    const out = await (await POST(...req("POST", "api-call", { body: { auth_index: "c1" } }))).json();
-    expect(out.status_code).toBe(502);
-    expect(JSON.parse(out.body).error).toContain("Credential refresh failed");
+      ],
+    ])("answers %s without the upstream error text", async (provider, name, status, usage) => {
+      getProviderConnectionById.mockResolvedValue({ id: "a1", provider, isActive });
+      usageGET.mockResolvedValue(Response.json(usage, { status }));
+      const out = await (
+        await POST(...req("POST", "api-call", { body: { auth_index: "a1" } }))
+      ).json();
+      expect(out).toEqual({
+        status_code: 502,
+        body: JSON.stringify({ error: `${name} usage unavailable` }),
+      });
+    });
   });
 
   it.each(["openrouter", "toString", "constructor"])(
@@ -128,18 +134,38 @@ describe("v0 management hub", () => {
     },
   );
 
-  it.each(["kiro", "claude", "antigravity", "codex"])(
-    "refuses disabled %s accounts without reading usage",
-    async (provider) => {
-      getProviderConnectionById.mockResolvedValue({ id: "d1", provider, isActive: false });
-      const out = await (
-        await POST(...req("POST", "api-call", { body: { auth_index: "d1" } }))
+  it.each([
+    ["kiro", "credit"],
+    ["claude", "weekly (7d)"],
+    ["antigravity", "gemini_weekly"],
+    ["codex", "weekly"],
+  ])("answers a turned-off %s account's limits like a routing account's", async (provider, quota) => {
+    const resetAt = "2026-12-14T00:00:00.000Z";
+    usageGET.mockImplementation(async () =>
+      Response.json({ quotas: { [quota]: { used: 44, total: 100, resetAt } } }),
+    );
+    const answersFor = async (isActive) => {
+      const connection = { id: "a1", provider, email: "a@example.com", isActive };
+      mockConnections({ [provider]: [connection] });
+      getProviderConnectionById.mockResolvedValue(connection);
+      const usage = await (await GET(...req("GET", "usage"))).json();
+      const apiCall = await (
+        await POST(...req("POST", "api-call", { body: { auth_index: "a1" } }))
       ).json();
-      expect(out.status_code).toBe(502);
-      expect(JSON.parse(out.body)).toEqual({ error: "Account disabled" });
-      expect(usageGET).not.toHaveBeenCalled();
-    },
-  );
+      return { usage, apiCall };
+    };
+
+    const turnedOff = await answersFor(false);
+    expect(turnedOff.usage.accounts[0].windows).toMatchObject([
+      { usedPercent: 44, resetsAt: resetAt },
+    ]);
+    expect(turnedOff.apiCall.status_code).toBe(200);
+    expect(JSON.parse(turnedOff.apiCall.body).seven_day).toEqual({
+      utilization: 44,
+      resets_at: resetAt,
+    });
+    expect(turnedOff).toEqual(await answersFor(true));
+  });
 
   it("returns T3 http quota source accounts for Kiro, Claude, Antigravity, and Codex without leaking secrets", async () => {
     mockConnections({
@@ -351,29 +377,29 @@ describe("v0 management hub", () => {
     });
   });
 
-  it("reports disabled and failing accounts with empty windows without breaking healthy ones", async () => {
+  it("reports failing accounts, turned off or not, with empty windows without breaking healthy ones", async () => {
     mockConnections({
       kiro: [
-        { id: "k-disabled", email: "off@example.com", isActive: false },
+        { id: "k-off-fail", email: "off@example.com", isActive: false },
         { id: "k-fail", email: "err@example.com", isActive: true },
       ],
       claude: [{ id: "c-throw", email: "boom@example.com", isActive: true }],
       antigravity: [{ id: "ag-ok", email: "ok@gmail.com", isActive: true }],
       codex: [
-        { id: "cx-disabled", email: "off@openai.com", isActive: false },
+        { id: "cx-off-throw", email: "off@openai.com", isActive: false },
         { id: "cx-fail", email: "err@openai.com", isActive: true },
       ],
     });
 
     usageGET.mockImplementation(async (_req, { params }) => {
       const { connectionId } = await params;
-      if (connectionId === "k-fail") {
+      if (connectionId === "k-fail" || connectionId === "k-off-fail") {
         return Response.json(
           { error: "Upstream token Bearer secret-xyz rejected" },
           { status: 502 },
         );
       }
-      if (connectionId === "c-throw") {
+      if (connectionId === "c-throw" || connectionId === "cx-off-throw") {
         throw new Error("socket hang up secret-abc");
       }
       if (connectionId === "ag-ok") {
@@ -399,7 +425,7 @@ describe("v0 management hub", () => {
     expect(JSON.parse(text)).toEqual({
       version: 1,
       accounts: [
-        { id: "k-disabled", label: "Kiro · off@example.com", windows: [] },
+        { id: "k-off-fail", label: "Kiro · off@example.com", windows: [] },
         { id: "k-fail", label: "Kiro · err@example.com", windows: [] },
         { id: "c-throw", label: "Claude · boom@example.com", windows: [] },
         {
@@ -414,24 +440,27 @@ describe("v0 management hub", () => {
             },
           ],
         },
-        { id: "cx-disabled", label: "Codex · off@openai.com", windows: [] },
+        { id: "cx-off-throw", label: "Codex · off@openai.com", windows: [] },
         { id: "cx-fail", label: "Codex · err@openai.com", windows: [] },
       ],
     });
-    expect(usageGET).toHaveBeenCalledTimes(4);
+    expect(usageGET).toHaveBeenCalledTimes(6);
   });
 
   it("times out a hanging account read well under T3's 10s deadline without breaking healthy accounts", async () => {
     vi.useFakeTimers();
     try {
       mockConnections({
-        kiro: [{ id: "k-hang", email: "slow@example.com", isActive: true }],
+        kiro: [
+          { id: "k-hang", email: "slow@example.com", isActive: true },
+          { id: "k-off-hang", email: "off@example.com", isActive: false },
+        ],
         claude: [{ id: "c-fast", email: "fast@example.com", isActive: true }],
       });
 
       usageGET.mockImplementation(async (_req, { params }) => {
         const { connectionId } = await params;
-        if (connectionId === "k-hang") {
+        if (connectionId !== "c-fast") {
           return new Promise(() => {});
         }
         return Response.json({
@@ -456,6 +485,7 @@ describe("v0 management hub", () => {
         version: 1,
         accounts: [
           { id: "k-hang", label: "Kiro · slow@example.com", windows: [] },
+          { id: "k-off-hang", label: "Kiro · off@example.com", windows: [] },
           {
             id: "c-fast",
             label: "Claude · fast@example.com",
@@ -504,22 +534,8 @@ describe("hubQuotas", () => {
     });
   });
 
-  it("names quota keys when Kiro or Codex has no usable window", () => {
-    expect(buildHubUsageBody("kiro", { quotas: { credit: { used: 0, total: 0 } } }).error).toContain(
-      "quotas: credit",
-    );
-    expect(buildHubUsageBody("kiro", { message: "Kiro quota API rejected the current token.", quotas: {} }).error).toContain(
-      "rejected",
-    );
-    expect(buildHubUsageBody("antigravity", { message: "Antigravity quota API access forbidden.", quotas: {} }).error).toContain(
-      "access forbidden",
-    );
-    expect(buildHubUsageBody("codex", { message: "Codex connected. Usage API temporarily unavailable (503)." }).error).toContain(
-      "temporarily unavailable",
-    );
-    expect(buildHubUsageBody("codex", { quotas: {} }).error).toContain(
-      "Codex usage unavailable (quotas: none)",
-    );
+  it("has no usage body when no quota has a usable window", () => {
+    expect(buildHubUsageBody("kiro", { quotas: { credit: { used: 0, total: 0 } } })).toBeNull();
   });
 
   it("shapes paid Antigravity summary buckets into five_hour, seven_day, and weekly_scoped limits", () => {
