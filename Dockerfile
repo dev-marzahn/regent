@@ -21,6 +21,7 @@ COPY kotlin/gradlew kotlin/*.kts kotlin/gradle.properties ./kotlin/
 COPY kotlin/gradle ./kotlin/gradle
 COPY kotlin/kotlin-js-store ./kotlin/kotlin-js-store
 COPY kotlin/providers/build.gradle.kts ./kotlin/providers/
+COPY kotlin/providers/src/commonMain/resources/provider-catalog.json ./kotlin/providers/src/commonMain/resources/
 RUN node scripts/build-kotlin.mjs
 
 FROM kotlin-toolchain AS kotlin
