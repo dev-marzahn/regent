@@ -1,5 +1,7 @@
 import postcss from "postcss";
 import { childNodes } from "./ast-children.mjs";
+import { valuesOf, withoutConstants, withPick } from "./constant-values.mjs";
+import { possibleLooks } from "./possible-looks.mjs";
 
 const INTERACTION_VARIANT = /^(?:(?:group|peer)-)?(?:hover|focus|active|disabled)/;
 const INTERACTION_SELECTOR = /:(?:hover|focus|active|disabled)/;
@@ -50,9 +52,12 @@ function signsIn(names) {
   return Object.keys(SIGNS).filter((sign) => names.some((name) => SIGNS[sign].test(name)));
 }
 
-function reportCopy(looks, line, push) {
+function copiedComponent(looks) {
   const matchers = looks.map((look) => (sign) => look.includes(sign));
-  const component = Object.keys(COPIES).find((name) => matchers.some(COPIES[name]));
+  return Object.keys(COPIES).find((name) => matchers.some(COPIES[name]));
+}
+
+function reportCopy(component, line, push) {
   if (component) {
     push("component-copy", line, `hand-made copy of a shared component: use ${component}`);
   }
@@ -76,47 +81,60 @@ function classSigns(text, isSelected) {
   return signsIn(names);
 }
 
-function distinct(looks) {
-  return [...new Map(looks.map((look) => [look.toSorted().join(), look])).values()];
+function calledParts({ callee, arguments: args }, context) {
+  if (callee.type === "Identifier") return args;
+  if (!callee.object) return [callee, ...args];
+  const isStoredFunction = valuesOf(callee.object, context).some(
+    ({ value }) => value.type === "ObjectExpression",
+  );
+  return isStoredFunction ? args : [callee.object, ...args];
 }
 
-function combinations(choices) {
-  const merge = (one, other) => [...new Set([...one, ...other])];
-  return choices
-    .filter((looks) => looks.length > 0)
-    .reduce((all, looks) => distinct(all.flatMap((a) => looks.map((b) => merge(a, b)))), [[]]);
+function textParts(node, context) {
+  const { type, operator, computed, key, value } = node;
+  if (type.endsWith("CallExpression")) return calledParts(node, context);
+  if (type.endsWith("MemberExpression")) return [];
+  if (type === "BinaryExpression" && operator !== "+") return [];
+  if (type === "ObjectProperty" && !computed && key.type === "Identifier") return [value];
+  return childNodes(node);
 }
 
-function exclusiveBranches({ type, operator, consequent, alternate, left, right, properties }) {
-  if (type === "ConditionalExpression") return [consequent, alternate];
-  if (type === "LogicalExpression") return operator === "&&" ? [right] : [left, right];
-  return type === "ObjectExpression" ? properties : null;
+function isCondition(part, owner) {
+  return owner.type === "ObjectProperty" && part === owner.value;
 }
 
-function looksOf(node, signsOf, isConditional = false) {
-  if (node.type === "StringLiteral") return [signsOf(node.value, isConditional)];
-  if (node.type === "TemplateElement") return [signsOf(node.value.raw, isConditional)];
-  const branches = exclusiveBranches(node);
-  if (branches) return branches.flatMap((branch) => looksOf(branch, signsOf, true));
-  return combinations(childNodes(node).map((child) => looksOf(child, signsOf, isConditional)));
+function textsOf(node, outerContext, isConditional = false) {
+  return valuesOf(node, outerContext, isConditional).flatMap(({ value, context, isChosen }) => {
+    const pickedText = (text) => [{ text, isChosen, picks: context.picks }];
+    if (value.type === "StringLiteral") return pickedText(value.value);
+    if (value.type === "TemplateElement") return pickedText(value.value.raw);
+    const parts = textParts(value, context);
+    if (parts.length === 0) return pickedText("");
+    if (value.type === "ObjectExpression") {
+      return parts.flatMap((part, index) => textsOf(part, withPick(context, value, index), true));
+    }
+    return parts.flatMap((part) =>
+      textsOf(part, isCondition(part, value) ? withoutConstants(context) : context, isChosen),
+    );
+  });
 }
 
-export function jsxCopyHits({ name: tag, attributes, loc }, push) {
-  const looksOfAttribute = (attribute, signsOf) =>
+export function jsxCopyHits({ name: tag, attributes, loc }, declarations, push) {
+  const context = { declarations, picks: new Map() };
+  const partsOf = (attribute, signsOf) =>
     attributes
       .filter(({ name, value }) => value && name.name === attribute)
-      .flatMap(({ value }) => looksOf(value, signsOf));
+      .flatMap(({ value }) => textsOf(value, context))
+      .map(({ text, isChosen, picks }) => ({ signs: signsOf(text, isChosen), picks }));
   const isPickable =
     PICKABLE_TAG.test(tag.name) ||
     attributes.some(({ name }) => PICKABLE_ATTRIBUTE.test(name?.name));
-  const looks = combinations([
-    [signsIn([`tag=${tag.name}`])],
-    looksOfAttribute("role", (text) => signsIn([`role=${text}`])),
-    looksOfAttribute("className", (text, isConditional) =>
-      classSigns(text, isPickable && isConditional),
-    ),
+  const looks = possibleLooks([
+    { signs: signsIn([`tag=${tag.name}`]), picks: context.picks },
+    ...partsOf("role", (text) => signsIn([`role=${text}`])),
+    ...partsOf("className", (text, isChosen) => classSigns(text, isPickable && isChosen)),
   ]);
-  reportCopy(looks, loc.start.line, push);
+  reportCopy(copiedComponent(looks), loc.start.line, push);
 }
 
 function declarationClasses({ type, prop, value, params }) {
@@ -148,6 +166,6 @@ export function cssCopyHits(css, push) {
     if (resting.length === 0) return;
     const classes = ownDeclarations(rule).map(declarationClasses).join(" ");
     const signs = classSigns(classes, resting.some(isSelectedState));
-    reportCopy([signs], rule.source.start.line, push);
+    reportCopy(copiedComponent([signs]), rule.source.start.line, push);
   });
 }

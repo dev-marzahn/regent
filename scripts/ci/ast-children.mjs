@@ -24,5 +24,6 @@ export function propKeyName(node) {
   if (node.computed) return null;
   if (node.key.type === "Identifier") return node.key.name;
   if (node.key.type === "StringLiteral") return node.key.value;
+  if (node.key.type === "NumericLiteral") return String(node.key.value);
   return null;
 }

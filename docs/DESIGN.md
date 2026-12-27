@@ -343,8 +343,8 @@ Run `bun run lint:design` from the repo root. It checks TS, TSX and CSS under `s
   | a `tooltip` role | `Tooltip` |
   | an inverse or `-soft` background that floats | a [toast](#toasts), or `Button`'s `inverse` variant |
   | a surface, page, pane, sidebar or white background that floats, or a `Panel` that is `absolute` with a z-index, `top-full` or `bottom-full` | `Popover` for a menu, `Dialog` for a dialog or sheet, `StandingPanel` for details beside a page that stays usable |
-  | `bg-accent-soft` for a selected state, such as `aria-selected:`, or set by a condition on something the reader can pick | `ListRow`, `MenuItem`, `FilterChip` or `Segmented` |
+  | `bg-accent-soft` for a selected state, such as `aria-selected:`, or set by a condition or a lookup such as `TONES[tone]` on something the reader can pick | `ListRow`, `MenuItem`, `FilterChip` or `Segmented` |
 
-  A background floats when its element is `fixed`, has a large shadow (`shadow-elev`, or `shadow-md` and up), or is `absolute` with a border or rounded corners and a z-index, `top-full` or `bottom-full`. An `absolute inset-0` element floats only with a large shadow. Hover, focus, active and disabled styles don't count. The check reads the class names written on the element and CSS rules, but not inline styles or class names that come from a constant, a function or another file.
+  A background floats when its element is `fixed`, has a large shadow (`shadow-elev`, or `shadow-md` and up), or is `absolute` with a border or rounded corners and a z-index, `top-full` or `bottom-full`. An `absolute inset-0` element floats only with a large shadow. Hover, focus, active and disabled styles don't count. The check reads CSS rules and the class names written on the element or kept in a `const` in the same file. It doesn't read inline styles, or class names returned by a function or kept in another file.
 
 Run Oxlint on changed TypeScript files (for example, `vp lint src/ui`). The `no-restricted-imports` override in `vite.config.ts` bars `@/shared/components` and relative equivalents in these UI and app paths, with file-specific exceptions.
