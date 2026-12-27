@@ -16,6 +16,7 @@
 
 import { BaseExecutor } from "./base.js";
 import { FORMATS } from "../translator/formats.js";
+import { applyCacheLifetime } from "../translator/formats/claude.js";
 import { initState } from "../translator/index.js";
 import { openaiToClaudeRequest } from "../translator/request/openai-to-claude.js";
 import { openaiToGeminiRequest } from "../translator/request/openai-to-gemini.js";
@@ -58,9 +59,11 @@ function normalizeZedProvider(value, model) {
   return ZED_PROVIDER.openai;
 }
 
-function buildProviderRequest(provider, model, body, stream, credentials) {
+function buildProviderRequest(provider, model, body, stream, credentials, asksForOneHour) {
   if (provider === ZED_PROVIDER.anthropic) {
-    return openaiToClaudeRequest(model, body, true);
+    const claudeRequest = openaiToClaudeRequest(model, body, true);
+    applyCacheLifetime(claudeRequest, asksForOneHour);
+    return claudeRequest;
   }
   if (provider === ZED_PROVIDER.google) {
     const geminiRequest = openaiToGeminiRequest(model, body, true);
@@ -244,9 +247,9 @@ class ZedExecutor extends BaseExecutor {
     }
   }
 
-  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async execute({ model, body, stream, credentials, asksForOneHour, signal, log, proxyOptions = null }) {
     const { provider } = await this.resolveModel(model, credentials, signal, log);
-    const { _toolNameMap, ...providerRequest } = buildProviderRequest(provider, model, body, stream, credentials);
+    const { _toolNameMap, ...providerRequest } = buildProviderRequest(provider, model, body, stream, credentials, asksForOneHour);
     recordRenamedToolNames(body, _toolNameMap);
     const bodyRecord = body || {};
     const payload = {
