@@ -1,7 +1,7 @@
 "use client";
 // oxlint-disable react/set-state-in-effect -- upstream effects/render code, untouched here; only the dialog shell changed.
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import PropTypes from "prop-types";
 import { Button, Input } from "@/shared/components";
 import { IconButton } from "@/ui/Button";
@@ -39,6 +39,7 @@ const PASTE_TOKEN_PROVIDERS = {
  * - Remote: Manual paste callback URL
  */
 export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig }) {
+  const urlStepId = useId();
   const [step, setStep] = useState("waiting"); // waiting | input | success | error
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -866,11 +867,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             {/* Option B: Manual paste */}
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">
+                <p id={urlStepId} className="text-sm font-medium mb-2">
                   Step 1: Open this {isXaiProvider ? "Grok Build OAuth URL" : "URL"} in your browser
                 </p>
                 <div className="flex gap-2">
-                  <Input value={authData?.authUrl || ""} readOnly className="flex-1 font-mono text-xs" />
+                  <Input value={authData?.authUrl || ""} readOnly aria-labelledby={urlStepId} className="flex-1 font-mono text-xs" />
                   <Button variant="secondary" icon={copied === "auth_url" ? "check" : "content_copy"} onClick={() => copy(authData?.authUrl, "auth_url")} disabled={!authData?.authUrl}>
                     Copy
                   </Button>
