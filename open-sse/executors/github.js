@@ -9,6 +9,7 @@ import { FORMATS } from "../translator/formats.js";
 import { parseSSELine, formatSSE } from "../utils/streamHelpers.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { isClaudeModel } from "../translator/concerns/claudeModel.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
@@ -18,16 +19,6 @@ export class GithubExecutor extends BaseExecutor {
   constructor() {
     super("github", PROVIDERS.github);
     this.knownCodexModels = new Set();
-  }
-
-  // Claude models get routed to Copilot's Anthropic-native /v1/messages shim (see
-  // executeWithMessagesEndpoint below) — the only Copilot endpoint that surfaces
-  // prompt-cache token counts. gpt/gemini/grok models stay on /chat/completions
-  // (or /responses). Name-pattern check, not a registry field: Copilot's live model
-  // catalog (services/copilotModels.js) regularly exposes claude-* variants ahead
-  // of the static registry (registry/github.js).
-  isClaudeModel(model) {
-    return /claude/i.test(model || "");
   }
 
   buildUrl(model, stream, urlIndex = 0) {
@@ -117,8 +108,7 @@ export class GithubExecutor extends BaseExecutor {
   // therefore never be escalated to /responses, even if /chat/completions
   // returned a "not supported" error for an unrelated reason. Fixes #1062.
   supportsResponsesEndpoint(model) {
-    const m = (model || "").toLowerCase();
-    return !(m.includes("gemini") || m.includes("claude"));
+    return !(/gemini/i.test(model) || isClaudeModel(model));
   }
 
   async execute(options) {
@@ -128,7 +118,7 @@ export class GithubExecutor extends BaseExecutor {
     // Copilot endpoint that surfaces prompt-cache token counts for Claude. Detected by
     // model NAME (not a registry field): Copilot's live model catalog regularly exposes
     // claude-* variants the static registry hasn't caught up with yet (see registry/github.js).
-    if (this.isClaudeModel(model)) {
+    if (isClaudeModel(model)) {
       log?.debug("GITHUB", `Using /v1/messages route for ${model}`);
       return this.executeWithMessagesEndpoint(options);
     }

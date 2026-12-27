@@ -7,6 +7,7 @@ import {
 } from "@regent/providers";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
+import { removeEffort } from "../translator/concerns/outputConfig.js";
 import { getClaudeCliVersion } from "./claudeCliVersion.js";
 import {
   UUID_PATTERN,
@@ -42,11 +43,7 @@ export function sanitizeClaudeRequestParams(body, provider) {
       edit().tool_choice = autoToolChoice(body.tool_choice);
     } else {
       delete edit().thinking;
-      if (body.output_config && typeof body.output_config === "object" && body.output_config.effort !== undefined) {
-        const { effort, ...rest } = body.output_config;
-        if (Object.keys(rest).length) result.output_config = rest;
-        else delete result.output_config;
-      }
+      if (body.output_config?.effort !== undefined) removeEffort(edit());
     }
   }
 

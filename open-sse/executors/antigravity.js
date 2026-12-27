@@ -2,6 +2,7 @@ import { BaseExecutor } from "./base.js";
 import { buildIdeIdentity, peekFirstSseEvent } from "./antigravityHelpers.js";
 import { PROVIDERS } from "../config/providers.js";
 import { OAUTH_ENDPOINTS, ANTIGRAVITY_HEADERS, AG_DEFAULT_TOOLS, AG_TOOL_SUFFIX, ANTIGRAVITY_PROMPT_REWRITES, ANTIGRAVITY_DEFAULT_SYSTEM } from "../config/appConstants.js";
+import { isClaudeModel } from "../translator/concerns/claudeModel.js";
 import { GEMINI_ROLE } from "../translator/schema/roles.js";
 import { HTTP_STATUS, STREAM_FIRST_CHUNK_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { resolveSessionId, toNumericSessionId } from "../utils/sessionManager.js";
@@ -465,7 +466,7 @@ export class AntigravityExecutor extends BaseExecutor {
       };
     });
     const contents = normalizeGeminiContents(rawContents, model);
-    const finalContents = /claude/i.test(body.model || model)
+    const finalContents = isClaudeModel(body.model || model)
       ? normalizeClaudeToolResultTurns(contents)
       : contents;
 

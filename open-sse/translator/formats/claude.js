@@ -3,6 +3,7 @@ import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../config/defaultThinkingS
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
 import { adjustMaxTokens } from "./maxTokens.js";
 import { removeClientCacheMarkers } from "./claudeCacheMarkers.js";
+import { removeEffort } from "../concerns/outputConfig.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature } from "../../utils/claudeSignature.js";
@@ -276,8 +277,7 @@ export function normalizeClaudePassthrough(body, model = "", provider = null) {
 
   // 2. Strip effort param for models that don't support it (keep other output_config fields)
   if (isAdaptiveThinkingUnsupported(model) && body.output_config?.effort != null) {
-    delete body.output_config.effort;
-    if (Object.keys(body.output_config).length === 0) delete body.output_config;
+    removeEffort(body);
   }
 
   const originalLastRole = Array.isArray(body.messages) ? body.messages[body.messages.length - 1]?.role : undefined;
@@ -600,7 +600,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     body.thinking = { type: modelCaps.thinkingOffType };
     // between_tools only accepts effort up to high.
     const effort = body.output_config?.effort;
-    if (effort === "xhigh" || effort === "max") body.output_config.effort = "high";
+    if (effort === "xhigh" || effort === "max") body.output_config = { ...body.output_config, effort: "high" };
   }
   if (modelCaps.forcedToolChoice === false && (body.tool_choice?.type === "any" || body.tool_choice?.type === "tool")) {
     const { disable_parallel_tool_use } = body.tool_choice;
