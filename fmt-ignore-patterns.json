@@ -518,6 +518,7 @@
   "!/tests/unit/backup-archive-route.test.js",
   "!/tests/unit/cli-backup.test.js",
   "!/tests/unit/settings-backup-ui.test.js",
+  "!/tests/unit/settings-linked-section.test.js",
   "!/tests/unit/credentials-encryption.test.js",
   "!/tests/unit/secret-files.test.js",
   "!/tests/unit/mitm-port-owner.test.js",

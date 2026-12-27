@@ -19,9 +19,26 @@ const scrollPage = (page, to) =>
   }, to);
 const scrolledBy = (page) => page.evaluate(() => document.querySelector("main").scrollTop);
 
-async function openUsage(width) {
+const sectionPlace = (page, id) =>
+  page.evaluate((sectionId) => {
+    const main = document.querySelector("main");
+    const top = document.getElementById(sectionId).getBoundingClientRect().top;
+    return {
+      belowTopBar: Math.round(top - main.getBoundingClientRect().top),
+      toPageEnd: Math.round(main.scrollHeight - main.clientHeight - main.scrollTop),
+    };
+  }, id);
+
+async function finishLoading(page) {
+  await page.evaluate(async () => {
+    window.finishLoading();
+    await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)));
+  });
+}
+
+async function openUsage(width, reducedMotion = "reduce") {
   const page = await ui.openPage('<div id="root"></div>', {
-    contextOptions: { viewport: { width, height: 900 }, reducedMotion: "reduce" },
+    contextOptions: { viewport: { width, height: 900 }, reducedMotion },
   });
   await page.addScriptTag({ content: harness });
   await page.getByText("/dashboard/usage").waitFor();
@@ -61,5 +78,41 @@ describe("Where a page opens in Chromium", { tags: ["kind/ui", "feature/ui"] }, 
     );
     expect(sectionTop).toBeCloseTo(0, 0);
     await page.context().close();
+  });
+
+  describe.each([
+    [375, "no-preference"],
+    [375, "reduce"],
+    [1440, "no-preference"],
+    [1440, "reduce"],
+  ])("a link to a section of Settings at %i, motion %s", (width, motion) => {
+    const openSection = async (section) => {
+      const page = await openUsage(width, motion);
+      await page.evaluate((id) => (window.location.hash = id), section);
+      await go(page, "/dashboard/profile", { scrolls: true, section, loads: true });
+      return page;
+    };
+
+    it("ends on the section once Settings has grown", async () => {
+      const page = await openSection("middle");
+      await finishLoading(page);
+      expect((await sectionPlace(page, "middle")).belowTopBar).toBe(24);
+      await page.context().close();
+    });
+
+    it("ends at the end of the page for a section too near it", async () => {
+      const page = await openSection("last");
+      await finishLoading(page);
+      expect((await sectionPlace(page, "last")).toPageEnd).toBe(0);
+      await page.context().close();
+    });
+
+    it("leaves a reader who scrolled while Settings was loading where they are", async () => {
+      const page = await openSection("last");
+      await scrollPage(page, 100);
+      await finishLoading(page);
+      expect(await scrolledBy(page)).toBe(100);
+      await page.context().close();
+    });
   });
 });
