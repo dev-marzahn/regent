@@ -42,6 +42,24 @@ const sameParts = (before: Map<PartKey, Part>, after: Map<PartKey, HTMLElement>)
   );
 };
 
+const HEIGHT_ROUNDING_PX = 0.5;
+
+const sameHeights = (parts: Map<PartKey, Part>) =>
+  [...parts.values()].every(
+    ({ el, box }) => Math.abs(el.getBoundingClientRect().height - box.height) < HEIGHT_ROUNDING_PX,
+  );
+
+const sizeOf = ({ offsetWidth, offsetHeight, clientWidth }: HTMLElement) => ({
+  offsetWidth,
+  offsetHeight,
+  clientWidth,
+});
+type ListSize = ReturnType<typeof sizeOf>;
+
+const isRewrapped = (before: ListSize, after: ListSize) =>
+  after.offsetWidth !== before.offsetWidth ||
+  (after.offsetHeight !== before.offsetHeight && after.clientWidth !== before.clientWidth);
+
 const isInView = (view: DOMRect, { box }: Part) =>
   box.height > 0 && box.bottom > view.top && box.top < view.bottom;
 
@@ -93,8 +111,11 @@ function playListChange(list: HTMLElement, backdrop: HTMLElement, before: Map<Pa
 export function captureListChange(list: HTMLElement | null, backdrop: HTMLElement | null) {
   if (!list || !backdrop || !isShown(list)) return null;
   const before = new Map([...elementsOf(list)].map(([key, el]) => [key, measure(el)]));
+  const size = sizeOf(list);
   return () => {
-    if (isShown(list) && !sameParts(before, elementsOf(list)))
+    if (!isShown(list)) return;
+    const rowChangedHeight = !isRewrapped(size, sizeOf(list)) && !sameHeights(before);
+    if (rowChangedHeight || !sameParts(before, elementsOf(list)))
       playListChange(list, backdrop, before);
   };
 }

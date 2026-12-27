@@ -8,6 +8,10 @@ import { WorkbenchList } from "@/ui/Workbench";
 
 const ROW_HEIGHT = 50;
 const LIST = new DOMRect(0, 0, 300, 400);
+const SECOND_LINE = "second line";
+const SECOND_LINE_HEIGHT = 20;
+const NARROW = "narrow";
+const SCROLLBAR_WIDTH = 8;
 
 let host;
 let root;
@@ -16,6 +20,16 @@ let highlightTime;
 
 const partsIn = (list) =>
   [...list.children].flatMap((el) => (el.matches(".ui-list-group") ? [...el.children] : [el]));
+const partsOfList = () => partsIn(host.querySelector(".ui-workbench-rows"));
+const heightOf = (part) =>
+  part.textContent.includes(SECOND_LINE) ? ROW_HEIGHT + SECOND_LINE_HEIGHT : ROW_HEIGHT;
+const heightOfAll = (parts) => parts.reduce((sum, part) => sum + heightOf(part), 0);
+
+const headerOf = (height) => h("header", { style: { height: `${height}px` } });
+const headerHeight = () => Number.parseFloat(host.querySelector("header")?.style.height ?? 0);
+const listHeight = () => LIST.height - headerHeight();
+const listWidth = () => (host.querySelector(`.${NARROW}`) ? LIST.width / 2 : LIST.width);
+const scrollbarWidth = () => (heightOfAll(partsOfList()) > listHeight() ? SCROLLBAR_WIDTH : 0);
 
 beforeEach(() => {
   motions = [];
@@ -38,9 +52,17 @@ beforeEach(() => {
   ];
   vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([LIST]);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
-    const place = partsIn(host.querySelector(".ui-workbench-rows")).indexOf(this);
-    return place < 0 ? LIST : new DOMRect(8, place * ROW_HEIGHT, 280, ROW_HEIGHT);
+    const parts = partsOfList();
+    const place = parts.indexOf(this);
+    if (place < 0) return LIST;
+    const top = headerHeight() + heightOfAll(parts.slice(0, place));
+    return new DOMRect(8, top, 280, heightOf(this));
   });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(listWidth);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(listHeight);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+    () => listWidth() - scrollbarWidth(),
+  );
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -54,17 +76,28 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function show(groups, { addRow = false, loading = false, versions = {}, renamed = {} } = {}) {
+async function show(
+  groups,
+  {
+    addRow = false,
+    loading = false,
+    versions = {},
+    renamed = {},
+    subtitles = {},
+    header = null,
+  } = {},
+) {
   motions = [];
   const rowOf = (key) => {
     const name = renamed[key] ?? key;
-    return h(ListRow, { key, id: name, title: name, version: versions[key] });
+    const subtitle = subtitles[key];
+    return h(ListRow, { key, id: name, title: name, version: versions[key], subtitle });
   };
   await act(async () =>
     root.render(
       h(
         WorkbenchList,
-        { label: "Providers", selected: null, loading, header: null },
+        { label: "Providers", selected: null, loading, header },
         Object.entries(groups).map(([title, ids]) =>
           h(ListGroup, { key: title, title }, ids.map(rowOf)),
         ),
@@ -116,6 +149,54 @@ describe("a workbench list that changes", () => {
     await show({ Combos: ["alpha", "beta"] }, { renamed: { alpha: "epsilon" } });
     expect(leavingFrom()).toEqual({ alpha: "50px", delta: "50px", gamma: "150px" });
     expect(fadedIn()).toEqual(["epsilon"]);
+  });
+
+  describe("with the same rows in the same order", () => {
+    const rows = { Live: ["alpha", "beta", "gamma"] };
+    const taller = { alpha: SECOND_LINE };
+
+    it("moves the parts below a row that grows or shrinks", async () => {
+      await show(rows, { addRow: true });
+      await show(rows, { addRow: true, subtitles: taller });
+      expect(movedBy()).toEqual({ beta: "0 -20px", gamma: "0 -20px", addAdd: "0 -20px" });
+      expect(fadedIn()).toEqual([]);
+      expect(leaving()).toEqual([]);
+
+      await show(rows, { addRow: true });
+      expect(movedBy()).toEqual({ beta: "0 20px", gamma: "0 20px", addAdd: "0 20px" });
+    });
+
+    it("moves the parts below a row whose growth brings in the scrollbar", async () => {
+      const header = headerOf(LIST.height - 4 * ROW_HEIGHT);
+      await show(rows, { header });
+      await show(rows, { header, subtitles: taller });
+      expect(scrollbarWidth()).toBe(SCROLLBAR_WIDTH);
+      expect(movedBy()).toEqual({ beta: "0 -20px", gamma: "0 -20px" });
+    });
+
+    it.each([
+      ["nothing changes height", {}],
+      ["only the header changes", { header: headerOf(30) }],
+      [
+        "its width changes and rows wrap",
+        { header: h("div", { className: NARROW }), subtitles: taller },
+      ],
+      [
+        "a taller header brings in the scrollbar and rows wrap",
+        { header: headerOf(LIST.height - 3 * ROW_HEIGHT), subtitles: taller },
+      ],
+    ])("plays nothing when %s", async (_change, options) => {
+      await show(rows);
+      await show(rows, options);
+      expect(motions).toEqual([]);
+    });
+
+    it("plays nothing under reduced motion", async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: true }));
+      await show(rows);
+      await show(rows, { subtitles: taller });
+      expect(motions).toEqual([]);
+    });
   });
 
   it("plays nothing when it has only finished loading", async () => {
