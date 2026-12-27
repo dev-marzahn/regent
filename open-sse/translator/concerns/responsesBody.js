@@ -1,14 +1,7 @@
 import { FORMATS } from "../formats.js";
 import { extractResponsesReasoningSummary } from "./reasoningSummaryParts.js";
-import {
-  CLAUDE_THINKING_DISPLAY,
-  OPENAI_BLOCK,
-  OPENAI_FINISH,
-  RESPONSES_INCOMPLETE_REASON,
-  RESPONSES_ITEM,
-  RESPONSES_STATUS,
-  ROLE,
-} from "../schema/index.js";
+import { CLAUDE_THINKING_DISPLAY, OPENAI_BLOCK, RESPONSES_ITEM, ROLE } from "../schema/index.js";
+import { responsesToOpenAIFinish } from "./finishReason.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 
 function lastAssistantText(output) {
@@ -28,14 +21,6 @@ function lastAssistantText(output) {
     if (text || fallback) return text || fallback;
   }
   return "";
-}
-
-function finishReason({ status, incomplete_details }, hasToolCalls) {
-  if (!status || status === RESPONSES_STATUS.COMPLETED || status === RESPONSES_STATUS.DONE)
-    return hasToolCalls ? OPENAI_FINISH.TOOL_CALLS : OPENAI_FINISH.STOP;
-  return incomplete_details?.reason === RESPONSES_INCOMPLETE_REASON.CONTENT_FILTER
-    ? OPENAI_FINISH.CONTENT_FILTER
-    : OPENAI_FINISH.LENGTH;
 }
 
 const CLAUDE_TOOL_CALLS = [RESPONSES_ITEM.FUNCTION_CALL];
@@ -75,7 +60,9 @@ export function responsesBodyToOpenAICompletion(
     object: "chat.completion",
     created: responseBody.created_at || Math.floor(Date.now() / 1000),
     model: responseBody.model || fallbackModel,
-    choices: [{ index: 0, message, finish_reason: finishReason(responseBody, hasToolCalls) }],
+    choices: [
+      { index: 0, message, finish_reason: responsesToOpenAIFinish(responseBody, hasToolCalls) },
+    ],
     usage: formatClientUsage(responseBody.usage || {}, FORMATS.OPENAI),
   };
 }

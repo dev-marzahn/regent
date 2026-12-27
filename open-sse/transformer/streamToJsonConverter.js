@@ -1,7 +1,4 @@
-import { RESPONSES_EVENT, RESPONSES_EVENT_PREFIX, RESPONSES_STATUS } from "../translator/schema/index.js";
-
-const terminalEvents = new Set([RESPONSES_EVENT.COMPLETED, RESPONSES_EVENT.INCOMPLETE, RESPONSES_EVENT_PREFIX + RESPONSES_STATUS.DONE]);
-
+import { RESPONSES_EVENT, RESPONSES_REPLY_END_EVENTS, RESPONSES_STATUS } from "../translator/schema/index.js";
 import { readResponsesJsonChunk } from "../utils/responsesJsonIdleTimeout.js";
 
 /**
@@ -27,7 +24,7 @@ function processSSEMessage(msg, state) {
     state.created = parsed.response?.created_at || state.created;
   } else if (eventType === "response.output_item.done") {
     state.items.set(parsed.output_index ?? 0, parsed.item);
-  } else if (terminalEvents.has(eventType)) {
+  } else if (RESPONSES_REPLY_END_EVENTS.has(eventType)) {
     const incomplete = eventType === RESPONSES_EVENT.INCOMPLETE || parsed.response?.status === RESPONSES_STATUS.INCOMPLETE;
     state.status = incomplete ? RESPONSES_STATUS.INCOMPLETE : RESPONSES_STATUS.COMPLETED;
     if (incomplete) state.incompleteDetails = parsed.response?.incomplete_details;
