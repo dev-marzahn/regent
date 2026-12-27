@@ -357,7 +357,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               ))}
             </div>
           )}
-          <div className="rounded-2xl border border-border-strong bg-surface p-2 shadow-soft focus-within:border-accent focus-within:shadow-focus dark:border-border">
+          <div className="rounded-2xl border border-border-strong bg-container-high p-2 shadow-soft focus-within:border-accent focus-within:shadow-focus dark:border-border">
             <textarea
               aria-label="Message"
               value={chat.draft}

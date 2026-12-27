@@ -115,7 +115,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         <div>
           <label htmlFor="custom-model-id" className="text-sm font-medium mb-1.5 block">Model ID</label>
           <div className={`flex gap-2 ${isSpeech ? "max-md:flex-col" : ""}`}>
-            <div dir="ltr" className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-background focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
+            <div dir="ltr" className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-container-high focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
               <span className="shrink-0 select-none border-e border-border px-2.5 py-2 font-mono text-sm text-text-muted" title="Provider prefix, added automatically">
                 {providerDisplayAlias}/
               </span>
@@ -127,7 +127,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
                 onBlur={() => setModelId((v) => stripAlias(v.trim()))}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholders.id}
-                className="min-w-0 flex-1 bg-transparent max-md:min-h-10 px-2.5 py-2 font-mono text-sm focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent max-md:min-h-10 px-2.5 py-2 font-mono text-sm placeholder:text-text-subtle focus:outline-none"
                 readOnly={isEdit}
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -164,7 +164,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             onChange={(e) => { setName(e.target.value); setSaveFailure(null); }}
             maxLength={120}
             placeholder={placeholders.name}
-            className="w-full min-w-0 px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+            className="w-full min-w-0 px-3 py-2 text-sm border border-border rounded-lg bg-container-high placeholder:text-text-subtle focus:outline-none focus:border-primary"
           />
           <p className="text-xs text-text-muted mt-1">Shown in model pickers and as the name in /v1/models.</p>
         </div>
