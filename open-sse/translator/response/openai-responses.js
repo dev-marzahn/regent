@@ -5,7 +5,7 @@
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { buildChunk } from "../concerns/chunk.js";
-import { buildUsage } from "../concerns/usage.js";
+import { buildUsage, reportedTokenCount } from "../concerns/usage.js";
 import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { responsesToOpenAIFinish } from "../concerns/finishReason.js";
@@ -48,9 +48,9 @@ function toResponsesUsage(usage) {
     total_tokens: inputTokens + outputTokens
   };
   const cachedTokens = [usage.input_tokens_details?.cached_tokens, usage.prompt_tokens_details?.cached_tokens].find(Number.isInteger);
-  const reasoningTokens = [usage.output_tokens_details?.reasoning_tokens, usage.completion_tokens_details?.reasoning_tokens].find(Number.isInteger);
+  const reasoningTokens = reportedTokenCount(usage.output_tokens_details?.reasoning_tokens) ?? reportedTokenCount(usage.completion_tokens_details?.reasoning_tokens);
   if (Number.isInteger(cachedTokens)) responseUsage.input_tokens_details = { cached_tokens: cachedTokens };
-  if (Number.isInteger(reasoningTokens)) responseUsage.output_tokens_details = { reasoning_tokens: reasoningTokens };
+  if (reasoningTokens !== undefined) responseUsage.output_tokens_details = { reasoning_tokens: reasoningTokens };
 
   return responseUsage;
 }
@@ -633,13 +633,12 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
       // Cache info is in input_tokens_details.cached_tokens
       const cacheReadTokens = responseUsage.input_tokens_details?.cached_tokens || responseUsage.cache_read_input_tokens || 0;
       
-      const reasoningTokens = responseUsage.output_tokens_details?.reasoning_tokens;
       state.usage = buildUsage({
         promptTokens: inputTokens,
         completionTokens: outputTokens,
         totalTokens: inputTokens + outputTokens,
         cachedTokens: cacheReadTokens,
-        reasoningTokens: Number.isInteger(reasoningTokens) ? reasoningTokens : 0,
+        reasoningTokens: reportedTokenCount(responseUsage.output_tokens_details?.reasoning_tokens),
       });
     }
     

@@ -161,7 +161,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
       }, { endpoint: clientRawRequest?.endpoint || null })).catch(() => {});
 
       const reply = sourceFormat === FORMATS.OPENAI_RESPONSES
-        ? restoreCustomToolCalls(restoreToolNames(jsonResponse, toolNameMap), customToolNames)
+        ? restoreCustomToolCalls(restoreToolNames({ ...jsonResponse, usage: formatClientUsage(usage, sourceFormat) }, toolNameMap), customToolNames)
         : chatReplyForClient(restoreToolNames(completion, toolNameMap), { sourceFormat, customToolNames });
       return { success: true, response: new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
     } catch (err) {

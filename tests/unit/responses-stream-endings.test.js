@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const providerFetch = vi.fn();
 const saveRequestUsage = vi.fn(async () => {});
+const saveRequestDetail = vi.fn(async () => {});
 vi.mock("@/lib/usageDb.js", async () => ({
   ...(await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
   saveRequestUsage: (...args) => saveRequestUsage(...args),
+  saveRequestDetail: (...args) => saveRequestDetail(...args),
 }));
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: (...args) => providerFetch(...args),
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { calculateCostFromTokens } = await import("../../open-sse/providers/pricing.js");
+
+const PRICE = { input: 1, output: 2, cached: 0.5, reasoning: 12 };
 
 const PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
 const CHAT = {
@@ -22,6 +27,11 @@ const RESPONSES = {
   sourceFormatOverride: "openai-responses",
   endpoint: "/v1/responses",
   request: { input: "Open the gates" },
+};
+const CLAUDE = {
+  sourceFormatOverride: "claude",
+  endpoint: "/v1/messages",
+  request: { max_tokens: 100, messages: [{ role: "user", content: "Open the gates" }] },
 };
 
 const USAGE = {
@@ -114,6 +124,7 @@ const cutOffEvents = (response) => [
 beforeEach(() => {
   providerFetch.mockReset();
   saveRequestUsage.mockClear();
+  saveRequestDetail.mockClear();
 });
 
 describe("a streamed Responses reply that was cut off", () => {
@@ -191,19 +202,104 @@ describe("the token counts of a completed Responses reply", () => {
   });
 
   it.each([
+    ["a chat client", CHAT],
+    ["a Claude client", CLAUDE],
+  ])("are recorded for %s the same whether the reply is streamed or not", async (_, client) => {
+    await send(client, Response.json(completed(USAGE)), { stream: false });
+    await streamed(client, completedEvents(USAGE));
+
+    const recorded = { ...RECORDED_USAGE, total_tokens: 112, cache_creation_input_tokens: 0 };
+    expect(recordedUsage()).toEqual([recorded, recorded]);
+    const costs = recordedUsage().map((tokens) => calculateCostFromTokens(tokens, PRICE));
+    expect(costs[0]).toBeCloseTo(0.000184, 12);
+    expect(costs[1]).toBe(costs[0]);
+  });
+
+  it("reach a streaming Claude client without the reasoning", async () => {
+    const events = await streamed(CLAUDE, completedEvents(USAGE));
+
+    expect(events.find(({ type }) => type === "message_delta").usage).toEqual({
+      input_tokens: 60,
+      output_tokens: 12,
+      cache_read_input_tokens: 40,
+    });
+  });
+
+  const WITHOUT_REASONING = [
     ["no details", undefined],
     ["details that are null", null],
     ["a count of 0", { reasoning_tokens: 0 }],
+  ];
+  const MALFORMED_REASONING = [
     ["a negative count", { reasoning_tokens: -8 }],
     ["a fractional count", { reasoning_tokens: 7.5 }],
     ["a count written as text", { reasoning_tokens: "8" }],
     ["a count in a list", { reasoning_tokens: [8] }],
-  ])("leave out the reasoning for %s", async (_, output_tokens_details) => {
-    const chunks = await streamed(CHAT, completedEvents({ ...USAGE, output_tokens_details }));
+  ];
 
-    expect(endingOf(chunks)).toMatchObject([{ finish_reason: "stop" }]);
-    expect(chunks.at(-1).usage).toEqual(CHAT_USAGE_WITHOUT_REASONING);
-    expect(recordedUsage()).toEqual([expect.objectContaining(RECORDED_WITHOUT_REASONING)]);
-    expect(recordedUsage()[0]).not.toHaveProperty("reasoning_tokens");
-  });
+  it.each([...WITHOUT_REASONING, ...MALFORMED_REASONING])(
+    "leave out the reasoning of a whole reply for %s",
+    async (_, output_tokens_details) => {
+      const reply = Response.json(completed({ ...USAGE, output_tokens_details }));
+      const whole = await (await send(CHAT, reply, { stream: false })).json();
+
+      expect(whole.usage).toEqual(CHAT_USAGE_WITHOUT_REASONING);
+      expect(recordedUsage()).toEqual([expect.objectContaining(RECORDED_WITHOUT_REASONING)]);
+      expect(recordedUsage()[0]).not.toHaveProperty("reasoning_tokens");
+    },
+  );
+
+  it.each(MALFORMED_REASONING)(
+    "leave %s out of the request detail and of a Responses client's whole reply",
+    async (_, output_tokens_details) => {
+      const usage = { ...USAGE, output_tokens_details };
+      const asJson = Response.json(completed(usage));
+      const whole = await (await send(RESPONSES, asJson, { stream: false })).json();
+      const asEvents = eventStream(completedEvents(usage));
+      const collected = await (await send(RESPONSES, asEvents, { stream: false })).json();
+
+      const { output_tokens_details: _malformed, ...validCounts } = usage;
+      expect(whole.usage).toEqual(validCounts);
+      expect(collected.usage).toEqual(validCounts);
+      const [[detail]] = saveRequestDetail.mock.calls;
+      expect(detail.tokens).toMatchObject(RECORDED_WITHOUT_REASONING);
+      expect(detail.tokens.reasoning_tokens).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["no reasoning or cached count", {}, {}],
+    ["a malformed reasoning count", { reasoning_tokens: "8" }, {}],
+    ["a reasoning count of 0", { reasoning_tokens: 0 }, { reasoning_tokens: 0 }],
+    ["a reasoning count", { reasoning_tokens: 8 }, { reasoning_tokens: 8 }],
+  ])(
+    "keep their other details in a Responses client's whole reply with %s",
+    async (_, reported, kept) => {
+      const usage = {
+        ...USAGE,
+        input_tokens_details: { audio_tokens: 5 },
+        output_tokens_details: { ...reported, audio_tokens: 3 },
+      };
+      const asJson = Response.json(completed(usage));
+      const whole = await (await send(RESPONSES, asJson, { stream: false })).json();
+      const asEvents = eventStream(completedEvents(usage));
+      const collected = await (await send(RESPONSES, asEvents, { stream: false })).json();
+
+      const expected = { ...usage, output_tokens_details: { ...kept, audio_tokens: 3 } };
+      expect(whole.usage).toEqual(expected);
+      expect(collected.usage).toEqual(expected);
+    },
+  );
+
+  it.each([...WITHOUT_REASONING, ...MALFORMED_REASONING])(
+    "leave out the reasoning of a streamed reply for %s",
+    async (_, output_tokens_details) => {
+      const chunks = await streamed(CHAT, completedEvents({ ...USAGE, output_tokens_details }));
+
+      expect(endingOf(chunks)).toMatchObject([{ finish_reason: "stop" }]);
+      expect(chunks.at(-1).usage).toEqual(CHAT_USAGE_WITHOUT_REASONING);
+      expect(recordedUsage()).toEqual([expect.objectContaining(RECORDED_WITHOUT_REASONING)]);
+      expect(recordedUsage()[0]).not.toHaveProperty("reasoning_tokens");
+    },
+  );
 });

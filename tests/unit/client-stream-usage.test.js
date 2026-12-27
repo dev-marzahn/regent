@@ -104,6 +104,40 @@ describe("Claude client behind an OpenAI chat stream", () => {
   });
 });
 
+describe("the reasoning tokens of a reply streamed to a Claude client", () => {
+  const chatReply =
+    contentChunk +
+    finishChunk +
+    line({
+      ...base,
+      choices: [],
+      usage: { prompt_tokens: 100, completion_tokens: 12, total_tokens: 112, completion_tokens_details: { reasoning_tokens: 8 } },
+    }) +
+    "data: [DONE]\n\n";
+  const geminiReply = line({
+    candidates: [{ index: 0, content: { role: "model", parts: [{ text: "Hello" }] }, finishReason: "STOP" }],
+    usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 4, thoughtsTokenCount: 8, totalTokenCount: 112 },
+  });
+
+  it.each([
+    ["a chat provider", FORMATS.OPENAI, chatReply],
+    ["a Gemini provider", FORMATS.GEMINI, geminiReply],
+  ])("are recorded for %s and not sent to the client", async (_, providerFormat, reply) => {
+    const recorded = [];
+    const s = drive(
+      createSSETransformStreamWithLogger(providerFormat, FORMATS.CLAUDE, "test", null, null, "m", null, body, (_reply, usage) =>
+        recorded.push(usage),
+      ),
+    );
+    s.send(reply);
+    s.end();
+    const delta = claudeEvents(await s.readAll()).find((e) => e.event === "message_delta");
+
+    expect(recorded).toEqual([{ input_tokens: 100, output_tokens: 12, reasoning_tokens: 8 }]);
+    expect(delta.data.usage).toEqual({ input_tokens: 100, output_tokens: 12 });
+  });
+});
+
 describe("OpenAI client, passthrough stream", () => {
   it("folds an unrequested usage trailer into the finish chunk and drops the trailer", async () => {
     const s = drive(
