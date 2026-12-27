@@ -35,7 +35,6 @@ function markerPositions(body) {
   return out;
 }
 
-const FIVE_MINUTES = { type: "ephemeral" };
 const ONE_HOUR = { type: "ephemeral", ttl: "1h" };
 const documentOf = (...content) => ({ type: "document", source: { type: "content", content } });
 
@@ -119,21 +118,12 @@ describe.each([
       model: "claude-sonnet-4-5",
       max_tokens: 1024,
       messages,
-      cache_control: ONE_HOUR,
+      cache_control: CC,
     }).messages.at(-1);
 
     const lastCacheable = lastMessage.content.filter((block) => block.text !== "").at(-1);
-    expect(lastCacheable.cache_control).toEqual(FIVE_MINUTES);
+    expect(lastCacheable.cache_control).toEqual(CC);
     expect(markersInPromptOrder({ messages: [lastMessage] })).toHaveLength(1);
-  });
-
-  it("puts no one-hour marker after a five-minute one", () => {
-    const out = prepare({
-      ...toolConversation({ cache_control: ONE_HOUR }),
-      cache_control: ONE_HOUR,
-    });
-
-    expect(markersInPromptOrder(out)).toEqual([ONE_HOUR, ONE_HOUR, FIVE_MINUTES, FIVE_MINUTES]);
   });
 
   it("leaves the client's request as it came, for a fallback to another provider", () => {

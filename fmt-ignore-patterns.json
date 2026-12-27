@@ -563,6 +563,7 @@
   "!/tests/unit/chatcore-session-forwarding.test.js",
   "!/tests/unit/claude-cache-anchor-props.test.js",
   "!/tests/unit/claude-headers-behaviour.test.js",
+  "!/tests/unit/claude-message-cache-lifetime.test.js",
   "!/tests/unit/claude-model-thinking-behaviour.test.js",
   "!/tests/unit/claude-opus-5-6.test.js",
   "!/tests/unit/claude-request-normalization-props.test.js",
