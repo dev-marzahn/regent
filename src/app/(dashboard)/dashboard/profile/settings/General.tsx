@@ -253,7 +253,7 @@ export function Network({ api }: { api: SettingsApi }) {
                     onChange={(e) => setSkip(e.target.value)}
                   />
                 </Field>
-                <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                <div className="-my-1 flex flex-wrap items-center gap-x-2 *:my-1 sm:col-span-2">
                   <Button
                     icon="network_check"
                     loading={busy}

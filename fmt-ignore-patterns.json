@@ -372,6 +372,8 @@
   "!/tests/unit/controls-catalogue.browser.test.js",
   "!/tests/unit/content-components.test.js",
   "!/tests/unit/content-components.browser.test.js",
+  "!/tests/unit/note-motion.test.js",
+  "!/tests/unit/note-motion.browser.test.js",
   "!/tests/unit/lists-and-frame.test.js",
   "!/tests/unit/lists-and-frame.browser.test.js",
   "!/tests/unit/page-change.test.js",

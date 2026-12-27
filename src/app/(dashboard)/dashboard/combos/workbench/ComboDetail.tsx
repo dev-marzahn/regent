@@ -252,7 +252,7 @@ export function ComboDetail({
         )}
         {strategy === "smart" && (
           <>
-            <div className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+            <div className="grid grid-cols-1 gap-x-3 py-2.5 *:my-1.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
               <div className="min-w-0 sm:max-w-sm">
                 <div className="text-[13px] font-medium">Router model</div>
                 {settings.routerModel ? (
