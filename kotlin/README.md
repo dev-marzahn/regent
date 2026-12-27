@@ -2,6 +2,87 @@
 
 Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Regent's server runs the JavaScript build and imports it as `@regent/providers`.
 
+The library has two parts:
+
+- **[Provider catalog](#provider-catalog):** the address, headers and models of Claude Code and of the providers that chat with only an API key. It is for Kotlin callers: the JavaScript build doesn't export it, and Regent reads its own registry.
+- **[Claude Code requests](#claude-code-requests):** two steps of a request sent to Claude with a subscription token.
+
+## Provider catalog
+
+`providerCatalog` in the package `dev.marzahn.regent.providers` is a `List<CatalogProvider>`:
+
+```kotlin
+val anthropic = providerCatalog.single { it.id == "anthropic" }
+val credential = anthropic.credential
+val headers = anthropic.headers + (credential.name to credential.prefix + apiKey)
+```
+
+Send a `POST` to `url` with these headers and `Content-Type: application/json`. The fields:
+
+| Field | Holds |
+|---|---|
+| `id`, `name` | The provider's id in Regent and its display name. |
+| `format` | The format of the request body: `ANTHROPIC_MESSAGES`, `CHAT_COMPLETIONS` or `RESPONSES`. |
+| `url` | The full address, path and query included. |
+| `headers` | The provider's fixed headers, without the credential. |
+| `credential` | The header that carries the key: its `name`, and the `prefix` to put before the key (`Bearer ` with a space, or empty). |
+| `models` | The chat models, each with the `id` to send and a display name. Can be empty. |
+| `takesAnyModelId` | Whether the registry marks the provider as accepting any model id (`passthroughModels`), so you can send one that `models` doesn't list. |
+| `keyUrl` | The page where a user gets a key, or `null`. |
+| `riskNotice` | A warning to show before a user connects an account, or `null`. |
+
+Claude Code's entry (`claude`) takes a subscription token instead of an API key. Its headers are the registry's; Regent replaces some of them per request. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists the other steps such a request needs.
+
+### Which providers are in it
+
+Claude Code, and each provider that chats in one of the three formats with only an API key. The catalog leaves out a provider that:
+
+- is hidden or deprecated in Regent;
+- needs no key, or needs more than a key, such as an account id or a region;
+- speaks another format, or has no single format that all its chat models take;
+- needs code of its own for its address, headers or signature. `NEEDS_ITS_EXECUTOR` in `scripts/provider-catalog.mjs` names these, each with the reason.
+
+The command below prints the ids in the catalog, and the API-key chat providers it leaves out with the reason for each.
+
+### Updating the catalog
+
+The source is Regent's provider registry in `open-sse/providers/`, with the text of the risk notice from `src/shared/constants/providersDisplay.js`. After a change to either, run this from the repo root and commit the result:
+
+```bash
+bun run providers:catalog
+```
+
+It writes `kotlin/providers/src/commonMain/resources/provider-catalog.json`; don't edit that file by hand. The fast test `tests/unit/provider-catalog.test.js` fails while the file differs from the registry. It also fails when an API-key provider's entry doesn't match the address, headers and body Regent sends for a short chat message.
+
+### What the caller must adjust
+
+Some providers in the catalog refuse or misread a request that is valid in their format. Regent adjusts its requests for them, and a caller of the catalog must do the same:
+
+| Provider | Adjustment |
+|---|---|
+| `deepseek` | Send the `reasoning_content` of earlier replies back on their assistant messages: for a request with `tools`, DeepSeek answers HTTP 400 without it. Regent puts a space where it is missing. |
+| `glm`, `minimax`, `minimax-cn` | Move images out of a `tool_result` into the content of the same user message, after its `tool_result` blocks: inside one, they are dropped without an error. Leave out `context_management`, or the answer is HTTP 400. Send only your own tools, none of Anthropic's built-in ones such as `web_search_20250305`. |
+| `minimax`, `minimax-cn` | Also give every tool the `type` `custom`: without a `type`, the answer is HTTP 400. Put `reasoning_content` on every assistant message; Regent puts a space where it is missing. Send `output_config` only to `MiniMax-M4`. |
+| `openai` | Send `max_completion_tokens` instead of `max_tokens`, which current models refuse with HTTP 400. Send `stream: true`, as Regent always does. |
+| `api-airforce` | Send `stream: true`, as Regent always does. |
+| `groq` | Remove `reasoning_content`, `reasoning` and `reasoning_details` from assistant messages. |
+| `mistral`, `cerebras` | The same as `groq`. Also leave out `client_metadata` and `stream_options`: the last chunk of a stream has the token usage without it. |
+| `volcengine-ark` | Ask Kimi models for at most 32768 output tokens, and GLM-5 models for at most the model's own limit (`maxOutput` in `open-sse/providers/capabilities.js`). |
+| `nvidia` | On assistant messages, send `reasoning_content`, never `reasoning`. Leave out `client_metadata`, `prompt_cache_key`, `service_tier`, `anthropic_beta`, `thinking_budget`, `user_id` and `custom_field`, and `thinking` for MiniMax models. In tool schemas, write limits such as `minimum` as numbers, not as text. |
+| `kimchi` | Put the system prompt in `messages`, not in `system`. Leave out `anthropic_version`, `anthropic_beta`, `client_metadata`, `mcp_servers`, `stop_sequences`, `thinking` and `top_k`, every `cache_control`, the `signature` of content parts and the `reasoning_content` text of earlier replies. For models whose id starts with `kimi-`, send a single space as the `reasoning_content` of assistant messages with tool calls; Regent does so where the client sent none. For Claude models, also leave out `reasoning_effort` and `reasoning`. |
+| `sensenova`, `sensenova-intl`, `opendesign-go` | Read the thinking from `reasoning` too: it can arrive there instead of in `reasoning_content`, in a streamed reply and, from `sensenova-intl`, in a whole one. |
+
+These apply whichever provider the request goes to:
+
+- **Claude models:** leave out `temperature`.
+- **DeepSeek models:** put `reasoning_content` on every assistant message. Regent puts a space where it is missing. Give every tool a different name, or the answer is HTTP 400; Regent keeps the first of two tools with the same name.
+- **Models whose id starts with `kimi-`, in upper or lower case:** put `reasoning_content` on assistant messages with tool calls. Regent puts a space where it is missing. For `kimchi`, its row above says what to send.
+- **Chat Completions:** send `stream_options` only when you stream. Set `include_usage` in it, except for `mistral` and `cerebras`: most providers otherwise stream no token usage.
+
+The table and the list are not complete. For example, Regent also fits thinking settings, tool choice and output limits to the single model, and removes images, audio and PDFs that the model can't read. The code is in `open-sse/`: `handlers/chatCore.js`, `translator/concerns/` (`modality.js`, `paramSupport.js`, `streamUsage.js`, `thinkingUnified.js`, `toolCall.js`), `translator/formats/claude.js`, `utils/reasoningContentInjector.js`, `utils/toolDeduper.js`, `executors/kimchi.js`, and `forceStream` and `quirks` in the registry entries.
+
+## Claude Code requests
+
 The library does two steps of a Claude Code request, one sent to Claude with a subscription token:
 
 - **Tool names.** On a translated request to the `claude` provider, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
@@ -9,7 +90,7 @@ The library does two steps of a Claude Code request, one sent to Claude with a s
 
 The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
 
-## Signature
+### Signature
 
 `signClaudeRequest` takes the request, the CLI version and the entrypoint (`cli` in Regent). It replaces any billing header the client sent with its own, a text block in `system`:
 
@@ -28,7 +109,7 @@ The Gradle build has one module, `providers`. Under `providers/src/`:
 
 | Path | Holds |
 |---|---|
-| `commonMain/` | The logic, for every target. `ClaudeTools.kt` renames the tools. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. |
+| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeTools.kt` renames the tools. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. |
 | `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node, `toJsonText()` from `JSON.stringify`. |
 | `jvmMain/` | SHA-256 from the JDK, and in `Json.jvm.kt` a `toJsonText()` that writes what `JSON.stringify` would. |
 | `commonTest/` | The tests and the [golden fixtures](#golden-fixtures). |
