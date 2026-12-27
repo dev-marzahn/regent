@@ -150,11 +150,11 @@ describe("usage row for every stream-intent case", () => {
 });
 
 describe("resolveClientStreamIntent", () => {
-  const toChatProvider = { body: {}, targetFormat: FORMATS.OPENAI, headers: {} };
+  const requestWithoutStreamField = { body: {}, headers: {} };
 
   it("defaults body-field formats to non-streaming", () => {
     for (const sourceFormat of [FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]) {
-      const request = { ...toChatProvider, sourceFormat };
+      const request = { ...requestWithoutStreamField, sourceFormat };
       expect(resolveClientStreamIntent(request)).toBe(false);
       expect(resolveClientStreamIntent({ ...request, body: { stream: true } })).toBe(true);
       expect(resolveClientStreamIntent({ ...request, body: { stream: false }, headers: { accept: "text/event-stream" } })).toBe(false);
@@ -163,12 +163,12 @@ describe("resolveClientStreamIntent", () => {
 
   it("keeps Gemini-family wires streaming", () => {
     for (const sourceFormat of [FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY]) {
-      expect(resolveClientStreamIntent({ ...toChatProvider, sourceFormat })).toBe(true);
+      expect(resolveClientStreamIntent({ ...requestWithoutStreamField, sourceFormat })).toBe(true);
     }
   });
 
   it("treats an SSE-only Accept header as a stream request", () => {
-    const request = { ...toChatProvider, sourceFormat: FORMATS.OPENAI };
+    const request = { ...requestWithoutStreamField, sourceFormat: FORMATS.OPENAI };
     expect(resolveClientStreamIntent({ ...request, headers: { accept: "text/event-stream" } })).toBe(true);
     expect(resolveClientStreamIntent({ ...request, headers: { accept: "application/json, text/event-stream" } })).toBe(false);
   });

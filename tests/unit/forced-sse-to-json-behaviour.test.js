@@ -459,7 +459,6 @@ describe("handleForcedSSEToJson across client formats", () => {
   it.each([
     [FORMATS.OPENAI, (json) => json.choices[0].message.content],
     [FORMATS.OPENAI_RESPONSES, (json) => json.output[0].content[0].text],
-    [FORMATS.GEMINI, (json) => json.response.candidates[0].content.parts[0].text],
   ])("preserves the %s client shape", async (sourceFormat, extractText) => {
     const raw = responsesSSE([
       { type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] },

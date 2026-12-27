@@ -667,6 +667,7 @@
   "!/tests/unit/streamed-image-note.test.js",
   "!/tests/unit/streamed-images-by-client.test.js",
   "!/tests/unit/whole-reply-images-by-client.test.js",
+  "!/tests/unit/whole-responses-replies.test.js",
   "!/tests/unit/tailscale-funnel-reset.test.js",
   "!/tests/unit/thinking-budget-and-clamp-props.test.js",
   "!/tests/unit/translator-concerns-props.test.js",

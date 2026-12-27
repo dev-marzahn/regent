@@ -1,7 +1,6 @@
 import { FORMATS } from "../../translator/formats.js";
 import { encodeDataUri } from "../../translator/concerns/image.js";
 import { embeddedImageMarkdown } from "../../translator/concerns/imageMarkdown.js";
-import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { toolNameForCallId } from "../../translator/concerns/toolCall.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
 import { ollamaBodyToOpenAI } from "../../translator/response/ollama-to-openai.js";
@@ -20,7 +19,7 @@ import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
-import { chatReplyForClient } from "./clientReply.js";
+import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { streamedFormat } from "./unaskedStream.js";
@@ -34,12 +33,12 @@ const IS_REPLY_IN_FORMAT = {
 /**
  * Translate non-streaming response body from provider format → OpenAI format.
  */
-function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, clientBody, model, keepImages }) {
+function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, endpoint, clientBody, model, keepImages }) {
   if (targetFormat === FORMATS.OPENAI_RESPONSES) {
     const isForClaude = sourceFormat === FORMATS.CLAUDE;
     const isReply = Array.isArray(responseBody?.output) && (isForClaude || !responseBody.error);
     const fallbackModel = isForClaude ? undefined : model;
-    return isReply ? responsesBodyToOpenAICompletion(responseBody, { sourceFormat, clientBody, fallbackModel }) : responseBody;
+    return isReply ? chatReplyFromResponses(responseBody, { sourceFormat, endpoint, clientBody, fallbackModel }) : responseBody;
   }
 
   // Gemini / Antigravity
@@ -232,7 +231,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   const isInClientFormat = bodyFormat === sourceFormat;
   const replyBeforeConversion = isInClientFormat
     ? responseBody
-    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model, keepImages });
+    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages });
   stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(replyBeforeConversion, customToolNames)

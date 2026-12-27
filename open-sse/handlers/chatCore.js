@@ -165,7 +165,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Client intent, per source format. OpenAI Chat Completions, Claude Messages
   // and the Responses API all default to a JSON (non-streaming) response when
   // `stream` is absent; Gemini-family wires stream by endpoint, not body field.
-  const clientRequestedStreaming = resolveClientStreamIntent({ body, sourceFormat, targetFormat, headers: clientRawRequest?.headers });
+  const clientRequestedStreaming = resolveClientStreamIntent({ body, sourceFormat, headers: clientRawRequest?.headers });
   const providerRequiresStreaming = PROVIDERS[provider]?.forceStream === true;
   let stream = providerRequiresStreaming ? true : clientRequestedStreaming;
 
@@ -623,7 +623,8 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   providerResponse = withBodyActivity(providerResponse, pending?.touch);
 
   try {
-    if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
+    const clientGetsWholeReply = !stream || !clientRequestedStreaming;
+    if (clientGetsWholeReply && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
       const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
       if (result) { streamController.handleComplete(); return result; }
     }
@@ -660,8 +661,8 @@ function acceptsOnlyJson(body, headers) {
   return body?.stream !== true && accept.includes("application/json") && !accept.includes("text/event-stream");
 }
 
-export function resolveClientStreamIntent({ body, sourceFormat, targetFormat, headers }) {
-  if (sourceFormat === FORMATS.ANTIGRAVITY) return targetFormat === FORMATS.OPENAI_RESPONSES || !acceptsOnlyJson(body, headers);
+export function resolveClientStreamIntent({ body, sourceFormat, headers }) {
+  if (sourceFormat === FORMATS.ANTIGRAVITY) return !acceptsOnlyJson(body, headers);
   if (sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.GEMINI_CLI) return true;
   if (body?.stream === true) return true;
   if (body?.stream === false) return false;

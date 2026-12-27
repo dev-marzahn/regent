@@ -1,27 +1,28 @@
 import { FORMATS } from "../formats.js";
 import { extractResponsesReasoningSummary } from "./reasoningSummaryParts.js";
-import { CLAUDE_THINKING_DISPLAY, OPENAI_BLOCK, RESPONSES_ITEM, ROLE } from "../schema/index.js";
+import { OPENAI_BLOCK, RESPONSES_ITEM, ROLE } from "../schema/index.js";
 import { responsesToOpenAIFinish } from "./finishReason.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 
-function lastAssistantText(output) {
-  for (let i = output.length - 1; i >= 0; i--) {
-    const item = output[i];
-    if (item?.type !== RESPONSES_ITEM.MESSAGE || !Array.isArray(item.content)) continue;
-    let text = "";
-    let fallback = "";
-    for (const part of item.content) {
-      if (part?.type === RESPONSES_ITEM.REFUSAL) {
-        if (typeof part.refusal === "string") text += part.refusal;
-      } else if (typeof part?.text === "string") {
-        if (part.type === RESPONSES_ITEM.OUTPUT_TEXT) text += part.text;
-        else fallback ||= part.text;
-      }
+function messageText({ content }) {
+  let text = "";
+  let fallback = "";
+  for (const part of content) {
+    if (part?.type === RESPONSES_ITEM.REFUSAL) {
+      if (typeof part.refusal === "string") text += part.refusal;
+    } else if (typeof part?.text === "string") {
+      if (part.type === RESPONSES_ITEM.OUTPUT_TEXT) text += part.text;
+      else fallback ||= part.text;
     }
-    if (text || fallback) return text || fallback;
   }
-  return "";
+  return text || fallback;
 }
+
+const messageTexts = (output) =>
+  output
+    .filter((item) => item?.type === RESPONSES_ITEM.MESSAGE && Array.isArray(item.content))
+    .map(messageText)
+    .filter(Boolean);
 
 const CLAUDE_TOOL_CALLS = [RESPONSES_ITEM.FUNCTION_CALL];
 const CHAT_TOOL_CALLS = [RESPONSES_ITEM.FUNCTION_CALL, RESPONSES_ITEM.CUSTOM_TOOL_CALL];
@@ -33,11 +34,10 @@ function toolCallArguments(item) {
 
 export function responsesBodyToOpenAICompletion(
   responseBody,
-  { sourceFormat, clientBody, fallbackModel },
+  { sourceFormat, keepReasoning, keepEveryMessage, fallbackModel },
 ) {
   const { output } = responseBody;
-  const isForClaude = sourceFormat === FORMATS.CLAUDE;
-  const toolCallTypes = isForClaude ? CLAUDE_TOOL_CALLS : CHAT_TOOL_CALLS;
+  const toolCallTypes = sourceFormat === FORMATS.CLAUDE ? CLAUDE_TOOL_CALLS : CHAT_TOOL_CALLS;
   const toolCalls = output
     .filter((item) => toolCallTypes.includes(item?.type))
     .map((item, index) => ({
@@ -46,11 +46,10 @@ export function responsesBodyToOpenAICompletion(
       function: { name: item.name, arguments: toolCallArguments(item) },
     }));
   const hasToolCalls = toolCalls.length > 0;
-  const message = {
-    role: ROLE.ASSISTANT,
-    content: lastAssistantText(output) || (hasToolCalls ? null : ""),
-  };
-  if (isForClaude && clientBody?.thinking?.display !== CLAUDE_THINKING_DISPLAY.OMITTED) {
+  const texts = messageTexts(output);
+  const text = keepEveryMessage ? texts.join("") : texts.at(-1);
+  const message = { role: ROLE.ASSISTANT, content: text || (hasToolCalls ? null : "") };
+  if (keepReasoning) {
     const summary = extractResponsesReasoningSummary(output);
     if (summary) message.reasoning_content = summary;
   }
