@@ -47,7 +47,7 @@ export function CodeBlock({
   const header = title != null || meta != null || actions != null || copy != null;
   const Frame = inset ? "div" : Panel;
   return (
-    <div className="grid grid-cols-1 gap-(--space-8)">
+    <div className="grid grid-cols-1">
       <Frame
         className={cn(
           "overflow-hidden",
@@ -92,6 +92,7 @@ export function CodeBlock({
       <ResultNote
         result={failedCopy != null ? COPY_FAILED : null}
         onDismiss={() => setFailedCopy(undefined)}
+        className="mt-(--space-8)"
       />
     </div>
   );

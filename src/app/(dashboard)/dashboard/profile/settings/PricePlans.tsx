@@ -79,7 +79,7 @@ export function PricePlans() {
               {named.map(([id, p]) => (
                 <div
                   key={id}
-                  className="flex items-center flex-wrap gap-3 rounded-lg bg-bg-alt px-3 py-2"
+                  className="flex items-center flex-wrap gap-x-3 rounded-lg bg-bg-alt px-3 py-0.5 *:my-1.5"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium">{p.name}</div>
