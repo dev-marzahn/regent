@@ -192,27 +192,80 @@ describe("a chat client's tool choice beside tools that are not functions", () =
     }
   });
 
-  it.each([
+  const PROVIDERS_BY_CUSTOM_TOOL_TYPE = [
     ["Codex", CODEX, "custom"],
     ["GitHub Copilot's /responses", COPILOT, "custom"],
     ["a GPT model on OpenCode Zen", ZEN_GPT, "custom"],
     ["Grok CLI", GROK_CLI, "function"],
     ["Muse Spark on OpenCode Zen", ZEN, "function"],
     ["OpenCode Go", GO, "function"],
-  ])("names the forced custom tool as %s has it declared", async (_, upstream, type) => {
-    for (const tool_choice of [patch, nestedPatch]) {
-      const sent = await sentFor(CHAT, upstream, { tools: [search, patch], tool_choice });
-      expect(sent.tool_choice).toEqual({ type, name: "patch" });
-      expect(sent.tools).toContainEqual(expect.objectContaining({ type, name: "patch" }));
-    }
-  });
+  ];
 
-  it("names a forced tool that is declared in the chat format's custom shape", async () => {
-    const sent = await sentFor(CHAT, CODEX, {
-      tools: [search, nestedPatch],
-      tool_choice: nestedPatch,
+  it.each(PROVIDERS_BY_CUSTOM_TOOL_TYPE)(
+    "names the forced custom tool as %s has it declared",
+    async (_, upstream, type) => {
+      for (const tool_choice of [patch, nestedPatch]) {
+        const sent = await sentFor(CHAT, upstream, { tools: [search, patch], tool_choice });
+        expect(sent.tool_choice).toEqual({ type, name: "patch" });
+        expect(sent.tools).toContainEqual(expect.objectContaining({ type, name: "patch" }));
+      }
+    },
+  );
+
+  it.each(PROVIDERS_BY_CUSTOM_TOOL_TYPE)(
+    "reaches %s the same whether the custom tool is declared nested or with a top-level name",
+    async (_, upstream, type) => {
+      const syntax = "lark";
+      const definition = "start: /.+/";
+      for (const name of ["patch", " patch ", "patch_".padEnd(140, "n")]) {
+        const tool_choice = { type: "custom", custom: { name } };
+        const flat = await sentFor(CHAT, upstream, {
+          tools: [
+            search,
+            { type: "custom", name, format: { type: "grammar", syntax, definition } },
+          ],
+          tool_choice,
+        });
+        const format = { type: "grammar", grammar: { syntax, definition } };
+        const nested = await sentFor(CHAT, upstream, {
+          tools: [search, { type: "custom", custom: { name, format } }],
+          tool_choice,
+        });
+
+        expect(nested.tools).toEqual(flat.tools);
+        expect(nested.tool_choice).toEqual(flat.tool_choice);
+        expect(nested.tool_choice).toEqual({ type, name: expect.stringMatching(/^\S{1,128}$/) });
+        expect(isDeclared(nested, nested.tool_choice.name)).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ["Codex", CODEX],
+    ["GitHub Copilot's /responses", COPILOT],
+  ])("declares nested custom tools to %s in the Responses shape", async (_, upstream) => {
+    const nested = (name, format) => ({
+      type: "custom",
+      custom: { name, description: "Edit a file", format },
     });
-    expect(sent.tool_choice).toEqual({ type: "custom", name: "patch" });
+    const grammar = { syntax: "regex", definition: ".+" };
+    const sent = await sentFor(CHAT, upstream, {
+      tools: [
+        nested("patch", { type: "grammar", grammar }),
+        nested("note", { type: "text" }),
+        nestedPatch,
+      ],
+    });
+    expect(sent.tools).toEqual([
+      {
+        type: "custom",
+        name: "patch",
+        description: "Edit a file",
+        format: { type: "grammar", syntax: "regex", definition: ".+" },
+      },
+      { type: "custom", name: "note", description: "Edit a file", format: { type: "text" } },
+      { type: "custom", name: "patch" },
+    ]);
   });
 
   it.each([

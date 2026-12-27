@@ -26,6 +26,13 @@ export function customToolFunction(tool) {
   };
 }
 
+export function responsesCustomTool({ name, description, format }) {
+  const responsesFormat = isObject(format?.grammar)
+    ? { type: format.type, syntax: format.grammar.syntax, definition: format.grammar.definition }
+    : format;
+  return { type: "custom", name, description, format: responsesFormat };
+}
+
 export function customToolArguments(input) {
   return JSON.stringify({ input: typeof input === "string" ? input : JSON.stringify(input ?? "") });
 }
@@ -90,15 +97,12 @@ export function sendShortToolNames(body, request) {
 const TOOL_CHOICE_MODES = new Set(["auto", "none", "required"]);
 const FORCEABLE_TOOL_TYPES = new Set(["function", "custom"]);
 
-function trimmedToolName(named) {
-  const { name } = named?.function ?? named?.custom ?? named ?? {};
-  return typeof name === "string" ? name.trim() : "";
-}
+const trimmedToolName = (named) => (typeof named?.name === "string" ? named.name.trim() : "");
 
 export function responsesToolChoice(choice, tools = []) {
   if (tools.length === 0) return undefined;
   if (TOOL_CHOICE_MODES.has(choice)) return choice;
-  const name = trimmedToolName(choice);
+  const name = trimmedToolName(choice?.function ?? choice?.custom ?? choice);
   if (!name) return undefined;
   const forced = tools.find(
     (tool) => FORCEABLE_TOOL_TYPES.has(tool.type) && trimmedToolName(tool) === name,
