@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, CodeBlock, CopyButton, Field, Panel, Select, ValueField } from "@/ui";
+import { Button, CodeBlock, CopyButton, Field, LinkBelow, Panel, Select, ValueField } from "@/ui";
 import { ModelSelectModal } from "@/shared/components";
 import { CLI_TOOLS } from "@/shared/constants/cliTools.js";
 import { withV1 } from "./specs";
@@ -127,9 +127,9 @@ export function PastePanel({ toolId }: { toolId: string }) {
       )}
 
       {tool?.docsUrl && (
-        <a href={tool.docsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-(--ui-target) items-center gap-1 text-[13px] text-accent-text hover:underline">
+        <LinkBelow href={tool.docsUrl} newTab>
           {tool.name} docs
-        </a>
+        </LinkBelow>
       )}
 
       {picking && (

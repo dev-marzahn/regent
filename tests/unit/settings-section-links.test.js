@@ -19,7 +19,7 @@ const linkIn = (selector, sentence, name) =>
     );
     const link = [...(around?.querySelectorAll("a") ?? [])].find((el) => el.textContent === name);
     expect(link, `the link "${name}" beside "${sentence}"`).toBeDefined();
-    return link.getAttribute("href");
+    return link;
   });
 
 async function openEndpointWithEveryGateOpen() {
@@ -54,19 +54,27 @@ describe("links to a section of Settings", () => {
     "fixes %s in Login & password",
     async (gate) => {
       await openEndpointWithEveryGateOpen();
-      await expectSettingsSection(await linkIn("li", gate, "Fix"), "Login & password");
+      const link = await linkIn("li", gate, "Fix");
+      await expectSettingsSection(link.getAttribute("href"), "Login & password");
     },
   );
 
   it("turns on request logging in Request logging", async () => {
     await openUsageWithoutRequestLogging();
-    const href = await linkIn("p", "Turn on request logging", "Settings");
-    await expectSettingsSection(href, "Request logging");
+    const link = await linkIn("p", "Turn on request logging", "Settings");
+    await expectSettingsSection(link.getAttribute("href"), "Request logging");
+  });
+
+  it("keeps the Settings link in the request logging sentence to its own line", async () => {
+    await openUsageWithoutRequestLogging();
+    const link = await linkIn("p", "Turn on request logging", "Settings");
+    expect(link.querySelector("[data-hit-area]")).toBeNull();
   });
 
   it("fixes Require API key on the same page", async () => {
     await openEndpointWithEveryGateOpen();
-    const href = await linkIn("li", "Require API key", "Fix");
+    const link = await linkIn("li", "Require API key", "Fix");
+    const href = link.getAttribute("href");
     expect(href).toMatch(/^#/);
     expect(document.getElementById(href.slice(1))).not.toBeNull();
   });

@@ -84,7 +84,7 @@ export function Overview({
                   <button
                     type="button"
                     onClick={() => onOpen(r.pipeline.name)}
-                    className="min-w-0 text-start text-[13px] text-accent-text hover:underline max-lg:min-h-(--target-touch) max-lg:min-w-(--target-touch)"
+                    className="min-h-(--ui-target) min-w-(--ui-target) text-start text-[13px] text-accent-text hover:underline"
                   >
                     <span className="block truncate font-mono">{r.pipeline.name}</span>
                   </button>

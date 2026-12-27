@@ -12,7 +12,6 @@ import {
   Eyebrow,
   FilterChip,
   FilterRow,
-  HitArea,
   Kbd,
   LiveHighlight,
   Panel,
@@ -422,13 +421,12 @@ function Feed({
           {logged && hasMore && <LoadOlder onLoad={loadOlder} />}
 
           {!logged && live.length > 0 && (
-            <p className="border-t border-border px-4 py-3 text-xs text-text-muted max-lg:py-4">
+            <p className="border-t border-border px-4 py-3 text-xs text-text-muted">
               Turn on request logging in{" "}
               <Link
                 href="/dashboard/profile#request-logging"
-                className="relative text-accent-text underline underline-offset-2"
+                className="text-accent-text underline underline-offset-2"
               >
-                <HitArea />
                 Settings
               </Link>{" "}
               to capture request bodies and see credits, cost and latency per request.
