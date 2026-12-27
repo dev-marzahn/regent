@@ -13,12 +13,11 @@ import {
 import { guardActivation, guardKeyActivation } from "./activation";
 import { cn } from "./cn";
 import { Tooltip } from "./frame/Tooltip";
+import { HitArea } from "./HitArea";
 import { Icon } from "./Icon";
 
 const BASE =
   "ui-button text-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent";
-export const HIT_AREA =
-  "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
 const CENTER_IDLE =
   "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
 const SHIFT_IDLE =
@@ -279,7 +278,7 @@ function ButtonBase({
   };
   const content = (
     <>
-      <span aria-hidden data-hit-area className={HIT_AREA} />
+      <HitArea />
       {iconPosition === "start" && iconSlot}
       {label}
       {iconPosition === "end" && iconSlot}

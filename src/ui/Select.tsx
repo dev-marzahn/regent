@@ -14,8 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { ProgressArc } from "./Button";
 import { cn } from "./cn";
-import { FieldBox, useFieldAria, useFieldName } from "./Field";
-import { Icon } from "./Icon";
+import { FieldBox, FieldIcon, useFieldAria, useFieldName } from "./Field";
 import type { Highlight } from "./listboxHighlight";
 import { movedValue, openingValue, readOptions, typedValue } from "./selectOptions";
 import { optionId, SelectMenu } from "./SelectMenu";
@@ -137,7 +136,7 @@ export function Select({
       className={className}
       invalid={aria["aria-invalid"]}
       busy={busy && !withoutOptions && !disabled}
-      trailing={working ? <ProgressArc spinning /> : <Icon name="expand_more" size={20} />}
+      trailing={working ? <ProgressArc spinning /> : <FieldIcon name="expand_more" />}
     >
       <button
         {...ownAria}

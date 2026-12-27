@@ -159,7 +159,7 @@ export default function PricingDialog({
       >
         {loading ? (
           <div className="space-y-3">
-            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-(--control-s) w-full" />
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-24 w-full" />
           </div>
@@ -211,7 +211,7 @@ export default function PricingDialog({
                             min="0"
                             value={pricing[provider]?.[model]?.[f.key] || 0}
                             onChange={(e) => change(model, f.key, e.target.value)}
-                            className="h-8 px-2 text-end tabular-nums"
+                            className="px-2 text-end tabular-nums"
                           />
                         </label>
                       ))}

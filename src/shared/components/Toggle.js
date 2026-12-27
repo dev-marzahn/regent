@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/ui/cn";
+import { HitArea } from "@/ui/HitArea";
 
 export default function Toggle({
   checked = false,
@@ -38,8 +39,6 @@ export default function Toggle({
         onClick={handleClick}
         className={cn(
           "relative inline-flex shrink-0 cursor-pointer items-center rounded-full",
-          // Visual size stays; the ::after stretches the tap target past 40px (as in src/ui/Switch).
-          "after:absolute after:-inset-x-1 after:-inset-y-3",
           "transition-colors duration-200 ease-in-out",
           "focus-visible:outline-none focus-visible:shadow-focus",
           checked ? "bg-success" : "bg-surface-3",
@@ -47,6 +46,7 @@ export default function Toggle({
           disabled && "cursor-not-allowed"
         )}
       >
+        <HitArea />
         <span
           className={cn(
             "pointer-events-none inline-block rounded-full bg-white shadow-sm",

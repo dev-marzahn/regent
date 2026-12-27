@@ -1,6 +1,6 @@
 "use client";
 
-import { HIT_AREA } from "@/ui/Button";
+import { HitArea } from "@/ui/HitArea";
 import { cn } from "@/ui/cn";
 import { Icon } from "@/ui/Icon";
 
@@ -38,17 +38,17 @@ export default function Button({
     <button
       type={type}
       className={cn(
-        "relative inline-flex h-(--button-s) shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[13px] font-medium transition-colors",
+        "relative inline-flex h-(--control-s) shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[13px] font-medium transition-colors",
         "focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
         variants[variant] || variants.primary,
         pill && "rounded-full !pe-1.5",
-        fullWidth && "min-h-(--button-s) w-full shrink",
+        fullWidth && "min-h-(--control-s) w-full shrink",
         className,
       )}
       disabled={disabled || loading}
       {...props}
     >
-      <span aria-hidden data-hit-area className={HIT_AREA} />
+      <HitArea />
       {/* Icons always sit after the label; primary carries one in a chip (arrow by default). */}
       {!children && trailing}
       {children}

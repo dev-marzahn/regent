@@ -47,6 +47,16 @@ export const ICON_FOOTPRINT_CSS =
 export const finishMotions = (page) =>
   page.evaluate(() => document.getAnimations().forEach((motion) => motion.finish()));
 
+export async function tokenOf(page, name) {
+  const size = await page.evaluate(
+    (token) =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)),
+    name,
+  );
+  if (Number.isNaN(size)) throw new Error(`The page has no size token ${name}`);
+  return size;
+}
+
 export async function launchUiBrowser({ utilities } = {}) {
   const [browser, css] = await Promise.all([
     chromium.launch(),

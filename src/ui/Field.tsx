@@ -24,10 +24,12 @@ type FieldName = Pick<AriaAttributes, "aria-label" | "aria-labelledby">;
 
 export const FieldContext = createContext<{
   invalid: boolean;
+  size: "s" | "m";
   labelId?: string;
   describedBy?: string;
 }>({
   invalid: false,
+  size: "s",
 });
 
 export function useFieldName(own: FieldName): FieldName {
@@ -48,6 +50,11 @@ export function useFieldAria(own: FieldAria): FieldAria {
 
 const isAriaInvalid = (value: AriaAttributes["aria-invalid"]) => value === true || value === "true";
 
+export function FieldIcon({ name, className }: { name: string; className?: string }) {
+  const { size } = useContext(FieldContext);
+  return <Icon name={name} size={size === "m" ? 24 : 20} className={className} />;
+}
+
 export function FieldBox({
   ref,
   className,
@@ -66,9 +73,7 @@ export function FieldBox({
   return (
     <span ref={ref} className={cn(inputClass, className)} data-busy={busy || undefined}>
       {children}
-      {isAriaInvalid(invalid) && (
-        <Icon name="error" size={20} className="shrink-0 text-danger-text" />
-      )}
+      {isAriaInvalid(invalid) && <FieldIcon name="error" className="text-danger-text" />}
       {trailing}
     </span>
   );
@@ -76,12 +81,14 @@ export function FieldBox({
 
 export function Field({
   label,
+  labelAbove = false,
   hint,
   error,
   children,
   className,
 }: {
   label: string;
+  labelAbove?: boolean;
   hint?: ReactNode;
   error?: ReactNode;
   children: ReactNode;
@@ -95,10 +102,15 @@ export function Field({
   const visibleSupport = support ?? lastSupport;
   return (
     <FieldContext
-      value={{ invalid: Boolean(error), labelId, describedBy: support ? supportId : undefined }}
+      value={{
+        invalid: Boolean(error),
+        size: labelAbove ? "s" : "m",
+        labelId,
+        describedBy: support ? supportId : undefined,
+      }}
     >
       <div className={cn("ui-field grid min-w-0 content-start text-start", className)}>
-        <label className="ui-field-control">
+        <label className={labelAbove ? "grid" : "ui-field-control"}>
           <span id={labelId} className="ui-field-label">
             {label}
           </span>

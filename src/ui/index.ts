@@ -1,6 +1,7 @@
 export { cn } from "./cn";
 export { Icon } from "./Icon";
 export { AddButton, BackButton, Button, IconButton, type ButtonProps } from "./Button";
+export { HitArea } from "./HitArea";
 export { FileButton, type FileButtonProps } from "./FileButton";
 export { Switch } from "./Switch";
 export { Checkbox } from "./Checkbox";

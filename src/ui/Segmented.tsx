@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { HitArea } from "./HitArea";
 import { cn } from "./cn";
 import { isRightToLeft } from "./direction";
 
@@ -101,33 +102,36 @@ export function Segmented<T extends string>({
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
 
   return (
-    <div ref={scrollerRef} className={cn("ui-segmented text-label-large", className)}>
-      <div
-        ref={trackRef}
-        role="radiogroup"
-        aria-label={label}
-        aria-disabled={disabled || undefined}
-        className="ui-segment-track"
-      >
-        <span aria-hidden className="ui-segment-tab">
-          <span key={value} className="ui-segment-notch" />
-        </span>
-        {options.map((o, index) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={value === o.value}
-            aria-label={o.label}
-            tabIndex={o.value === tabStop ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onChange(o.value)}
-            onKeyDown={(event) => handleKeyDown(event, index)}
-            className="ui-segment ui-control ui-press-shape"
-          >
-            {o.label}
-          </button>
-        ))}
+    <div className={cn("ui-segmented text-label-large", className)}>
+      <div ref={scrollerRef} className="ui-segment-scroller">
+        <div
+          ref={trackRef}
+          role="radiogroup"
+          aria-label={label}
+          aria-disabled={disabled || undefined}
+          className="ui-segment-track"
+        >
+          <span aria-hidden className="ui-segment-tab">
+            <span key={value} className="ui-segment-notch" />
+          </span>
+          {options.map((o, index) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={value === o.value}
+              aria-label={o.label}
+              tabIndex={o.value === tabStop ? 0 : -1}
+              disabled={disabled}
+              onClick={() => onChange(o.value)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+              className="ui-segment ui-control ui-press-shape"
+            >
+              <HitArea />
+              {o.label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

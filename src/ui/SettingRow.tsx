@@ -11,7 +11,7 @@ import { useNoteMotion } from "./useNoteMotion";
 
 const rowClass = (stack?: boolean) =>
   cn(
-    "flex min-h-(--cf-target) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
+    "flex min-h-(--cf-list-row) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
     stack ? "flex-col" : "flex-wrap items-center",
   );
 const rowTextClass = (stack?: boolean) =>
@@ -64,7 +64,7 @@ function SwitchRow({ title, hint, toggle }: RowText & { toggle: SwitchState }) {
   const titleId = useId();
   const hintId = useId();
   return (
-    <div className="grid grid-cols-1 *:[grid-area:1/1]">
+    <div className="grid min-h-(--cf-list-row) grid-cols-1 *:[grid-area:1/1]">
       <RowSwitch
         {...toggle}
         labelledBy={titleId}

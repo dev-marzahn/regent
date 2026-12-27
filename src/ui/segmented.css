@@ -1,8 +1,14 @@
 @layer components {
   .ui-segmented {
-    @apply relative min-w-0 overflow-x-auto rounded-medium bg-container-high;
-    scrollbar-width: none;
+    @apply min-w-0 rounded-medium bg-container-high contain-layout;
   }
+}
+
+.ui-segment-scroller {
+  --tap-room: var(--space-4);
+  @apply relative -my-(--tap-room) overflow-x-auto py-(--tap-room);
+  border-radius: var(--radius-medium) / calc(var(--radius-medium) + var(--tap-room));
+  scrollbar-width: none;
 }
 
 .ui-segment-track {
@@ -13,10 +19,11 @@
 .ui-segment {
   --ui-rest-radius: var(--segment-radius);
   --ui-press-radius: var(--radius-tag);
-  @apply min-h-(--ui-target) min-w-(--ui-target) flex-auto px-3 whitespace-nowrap text-text-muted aria-checked:text-text;
+  min-height: calc(var(--control-s) - 2 * var(--segment-inset));
+  @apply min-w-(--ui-target) flex-auto px-3 whitespace-nowrap text-text-muted aria-checked:text-text;
 }
 
-.ui-segmented:has(> [aria-disabled="true"]) {
+.ui-segmented:has([aria-disabled="true"]) {
   opacity: var(--disabled-alpha);
 }
 

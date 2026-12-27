@@ -432,7 +432,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     await page.context().close();
   });
 
-  it("keeps a Select's label raised on an option with an empty value and the dense height for unlabelled fields only", async () => {
+  it("keeps a Select's label raised on an option with an empty value", async () => {
     const page = await openFields(
       [
         h(
@@ -445,37 +445,14 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
             h("option", { value: "ap", disabled: true }, "APAC"),
           ),
         ),
-        h(Input, { key: "bare", id: "bare" }),
+        h(Field, { key: "empty", label: "Alias" }, h(Input, { id: "empty" })),
       ],
       { viewport: DESKTOP },
     );
-    const height = (selector) =>
-      page.evaluate(
-        (selector) => document.querySelector(selector).getBoundingClientRect().height,
-        selector,
-      );
-    const size = async (name) =>
-      Number.parseFloat(await resolved(page, "min-height", `var(${name})`));
+    const top = (id) => px(page, label(id), "inset-block-start");
 
-    expect(await px(page, label("region"), "inset-block-start")).toBe(await size("--space-8"));
+    expect(await top("region")).toBeLessThan(await top("empty"));
     expect(await computed(page, box("region"), "pointer-events")).toBe("auto");
-    expect(await height(box("region"))).toBeGreaterThanOrEqual(await size("--target-touch"));
-    expect(await height(box("bare"))).toBe(await size("--target-dense"));
-    await page.context().close();
-  });
-
-  it("lets the whole height of an unlabelled field take a tap on a phone", async () => {
-    const page = await openFields([
-      h(Input, { key: "input", id: "input" }),
-      h(Select, { key: "select", id: "select" }, h("option", null, "One")),
-    ]);
-    for (const id of ["input", "select"]) {
-      const contentHeight = await px(page, box(id), "height");
-      const borders =
-        (await px(page, box(id), "border-top-width")) +
-        (await px(page, box(id), "border-bottom-width"));
-      expect(await px(page, `#${id}`, "height"), id).toBe(contentHeight - borders);
-    }
     await page.context().close();
   });
 

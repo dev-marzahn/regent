@@ -2,11 +2,12 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { guardActivation, guardKeyActivation } from "./activation";
+import { HitArea } from "./HitArea";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 const CHIP =
-  "ui-control inline-flex max-w-full shrink-0 items-center gap-(--space-6) whitespace-nowrap rounded-brand border-[length:var(--hairline)] text-label-large [--target:var(--target-touch)] lg:[--target:var(--target-dense)] [--ui-layer-inset:calc(var(--hairline)*-1)] h-(--target-dense) px-(--space-12) lg:h-[calc(var(--icon-small)+var(--space-8))] lg:px-(--space-8)";
+  "ui-control inline-flex max-w-full shrink-0 items-center gap-(--space-6) whitespace-nowrap rounded-brand border-[length:var(--hairline)] text-label-large [--ui-layer-inset:calc(var(--hairline)*-1)] h-fit min-h-(--control-xs) px-(--space-12)";
 const ON = "ui-disabled-contained border-transparent bg-accent-soft text-accent-text";
 const OFF = "ui-disabled-outlined border-border-strong bg-transparent text-text-muted";
 const ARROW =
@@ -51,18 +52,14 @@ export function FilterChip({
       onKeyDown={guardKeyActivation(onKeyDown)}
       className={cn(CHIP, on ? ON : OFF, className)}
     >
-      <span
-        aria-hidden
-        data-hit-area
-        className="absolute inset-x-0 -inset-y-[max(0px,calc((var(--target)-100%)/2))]"
-      />
+      <HitArea />
       {icon && <Icon name={icon} size={16} filled={on} />}
       <span className={cn(onClear && "text-text-muted")}>{label}</span>
       {value && <span className={cn("min-w-0 truncate", mono && "font-mono")}>{value}</span>}
       {picker && (
         <Icon name="expand_more" size={16} className={cn(ARROW, expanded && "rotate-180")} />
       )}
-      {onClear && <Icon name="close" size={14} />}
+      {onClear && <Icon name="close" size={16} />}
     </button>
   );
 }
@@ -85,7 +82,7 @@ export function FilterRow({
       title={title}
       aria-pressed={selected}
       className={cn(
-        "col-span-full -mx-1 grid grid-cols-subgrid items-center rounded px-1 py-1 text-start hover:bg-surface-2 max-md:min-h-10",
+        "col-span-full -mx-1 grid min-h-(--ui-target) grid-cols-subgrid items-center rounded px-1 py-1 text-start hover:bg-surface-2",
         selected && "bg-accent-soft ring-1 ring-inset ring-accent-ring",
       )}
     >
