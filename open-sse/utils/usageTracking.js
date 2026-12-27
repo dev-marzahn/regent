@@ -3,7 +3,7 @@
  */
 
 import { FORMATS } from "../translator/formats.js";
-import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedUsageCost, resolveUsageFormat } from "../translator/concerns/usage.js";
+import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, resolveUsageFormat } from "../translator/concerns/usage.js";
 import { RESPONSES_REPLY_END_EVENTS } from "../translator/schema/index.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
@@ -161,7 +161,7 @@ export function normalizeUsage(usage) {
   assignNumber("cache_creation_input_tokens", usage?.cache_creation_input_tokens);
   assignNumber("cache_creation_1h_input_tokens", usage?.cache_creation_1h_input_tokens ?? usage?.cache_creation?.ephemeral_1h_input_tokens);
   assignNumber("cached_tokens", usage?.cached_tokens);
-  assignNumber("reasoning_tokens", usage?.reasoning_tokens);
+  assignNumber("reasoning_tokens", reportedTokenCount(usage?.reasoning_tokens));
   // Kiro reports spend in credits (meteringEvent) instead of cache counts; keep it for the usage page.
   assignNumber("credits", usage?.credits);
   // USD an aggregator reported for the request (OpenRouter); preferred over a price-table guess.
@@ -201,7 +201,7 @@ export function canonicalizeUsage(usage) {
 
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const completion = num(usage.completion_tokens ?? usage.output_tokens);
-  const reasoning = num(
+  const reasoning = reportedTokenCount(
     usage.reasoning_tokens ??
       usage.completion_tokens_details?.reasoning_tokens ??
       usage.output_tokens_details?.reasoning_tokens,

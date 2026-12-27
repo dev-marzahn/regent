@@ -2,7 +2,7 @@ import { saveRequestUsage, appendRequestLog, saveRequestDetail } from "@/lib/usa
 import { COLORS } from "../../utils/stream.js";
 import { traceDetail } from "@/lib/requestTrace.js";
 import { canonicalizeUsage } from "../../utils/usageTracking.js";
-import { openaiCacheReadTokens, openaiCacheWriteTokens, reportedUsageCost } from "../../translator/concerns/usage.js";
+import { openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost } from "../../translator/concerns/usage.js";
 import { REQUEST_DETAIL_FIELDS } from "../../config/requestDetailConfig.js";
 
 // Router control headers (x-regent-*, plus the legacy x-9router-* names) the client sent.
@@ -40,7 +40,7 @@ export function extractUsageFromResponse(responseBody) {
       prompt_tokens: responseBody.usage.input_tokens || 0,
       completion_tokens: responseBody.usage.output_tokens || 0,
       cached_tokens: responseBody.usage.cached_tokens ?? responseBody.usage.input_tokens_details?.cached_tokens,
-      reasoning_tokens: responseBody.usage.output_tokens_details?.reasoning_tokens,
+      reasoning_tokens: reportedTokenCount(responseBody.usage.output_tokens_details?.reasoning_tokens),
       cache_read_input_tokens: responseBody.usage.cache_read_input_tokens,
       cache_creation_input_tokens: responseBody.usage.cache_creation_input_tokens,
       cache_creation_1h_input_tokens: responseBody.usage.cache_creation?.ephemeral_1h_input_tokens
@@ -59,7 +59,7 @@ export function extractUsageFromResponse(responseBody) {
       // cache_write_tokens). Not lifted to cache_creation_input_tokens: that would send it
       // down the Claude fold branch and add the writes to prompt_tokens twice.
       prompt_tokens_details: responseBody.usage.prompt_tokens_details,
-      reasoning_tokens: responseBody.usage.completion_tokens_details?.reasoning_tokens,
+      reasoning_tokens: reportedTokenCount(responseBody.usage.completion_tokens_details?.reasoning_tokens),
       credits: responseBody.usage.credits,
       cost_usd: reportedUsageCost(responseBody.usage)
     };
