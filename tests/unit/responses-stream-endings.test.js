@@ -29,14 +29,24 @@ const USAGE = {
   output_tokens: 12,
   total_tokens: 112,
   input_tokens_details: { cached_tokens: 40 },
+  output_tokens_details: { reasoning_tokens: 8 },
 };
-const CHAT_USAGE = {
+const CHAT_USAGE_WITHOUT_REASONING = {
   prompt_tokens: 100,
   completion_tokens: 12,
   total_tokens: 112,
   prompt_tokens_details: { cached_tokens: 40 },
 };
-const RECORDED_USAGE = { prompt_tokens: 100, completion_tokens: 12, cached_tokens: 40 };
+const CHAT_USAGE = {
+  ...CHAT_USAGE_WITHOUT_REASONING,
+  completion_tokens_details: { reasoning_tokens: 8 },
+};
+const RECORDED_WITHOUT_REASONING = {
+  prompt_tokens: 100,
+  completion_tokens: 12,
+  cached_tokens: 40,
+};
+const RECORDED_USAGE = { ...RECORDED_WITHOUT_REASONING, reasoning_tokens: 8 };
 
 const MESSAGE = {
   id: "msg_1",
@@ -155,5 +165,45 @@ describe("a streamed Responses reply with another ending", () => {
 
     expect(endingOf(chunks)).toMatchObject([{ finish_reason: finish }]);
     expect(recordedUsage()).toEqual(recorded);
+  });
+});
+
+describe("the token counts of a completed Responses reply", () => {
+  const completed = (usage) => ({
+    id: "resp_1",
+    object: "response",
+    status: "completed",
+    output: [MESSAGE],
+    usage,
+  });
+  const completedEvents = (usage) => [
+    ...DELTAS.message,
+    { type: "response.completed", response: completed(usage) },
+  ];
+
+  it("reach a streaming chat client as they reach one that asked for no stream", async () => {
+    const reply = Response.json(completed(USAGE));
+    const whole = await (await send(CHAT, reply, { stream: false })).json();
+    const chunks = await streamed(CHAT, completedEvents(USAGE));
+
+    expect(chunks.at(-1).usage).toEqual(CHAT_USAGE);
+    expect(whole.usage).toEqual(CHAT_USAGE);
+  });
+
+  it.each([
+    ["no details", undefined],
+    ["details that are null", null],
+    ["a count of 0", { reasoning_tokens: 0 }],
+    ["a negative count", { reasoning_tokens: -8 }],
+    ["a fractional count", { reasoning_tokens: 7.5 }],
+    ["a count written as text", { reasoning_tokens: "8" }],
+    ["a count in a list", { reasoning_tokens: [8] }],
+  ])("leave out the reasoning for %s", async (_, output_tokens_details) => {
+    const chunks = await streamed(CHAT, completedEvents({ ...USAGE, output_tokens_details }));
+
+    expect(endingOf(chunks)).toMatchObject([{ finish_reason: "stop" }]);
+    expect(chunks.at(-1).usage).toEqual(CHAT_USAGE_WITHOUT_REASONING);
+    expect(recordedUsage()).toEqual([expect.objectContaining(RECORDED_WITHOUT_REASONING)]);
+    expect(recordedUsage()[0]).not.toHaveProperty("reasoning_tokens");
   });
 });
