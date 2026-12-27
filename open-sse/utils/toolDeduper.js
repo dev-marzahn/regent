@@ -85,11 +85,12 @@ function dedupeTools(tools, opts = {}) {
 
   // MCP-based built-in dedup: Claude clients only (existing behavior).
   if (opts.clientTool === "claude") {
+    const forcedName = getToolName(opts.toolChoice);
     for (const rule of DEDUP_RULES) {
       const hasTrigger = names.some((n) => rule.triggers.some((p) => matches(n, p)));
       if (!hasTrigger) continue;
       for (const n of names) {
-        if (rule.strip.some((p) => matches(n, p))) toStrip.add(n);
+        if (n !== forcedName && rule.strip.some((p) => matches(n, p))) toStrip.add(n);
       }
     }
   }

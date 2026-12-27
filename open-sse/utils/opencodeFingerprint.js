@@ -19,7 +19,15 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { PROVIDERS } from "../config/providers.js";
 import { RESPONSES_EVENT, RESPONSES_TOOL_CALLS } from "../translator/schema/index.js";
+
+const forbidsTools = (choice) => choice === "none" || choice?.type === "none";
+
+export function dropToolChoiceRefusedByFreeTier(body, baseModel) {
+  const takesOnlyAuto = PROVIDERS.opencode.quirks.forceAutoToolChoiceModels.includes(baseModel);
+  if (takesOnlyAuto || forbidsTools(body.tool_choice)) delete body.tool_choice;
+}
 
 /** Names required by the upstream free-tier gate. */
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
