@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/ui";
 import { cn } from "@/ui/cn";
 import { About, Appearance, Backup, Network, RequestLogging, Routing } from "./General";
@@ -11,6 +11,7 @@ import { CustomerViewSettings } from "./CustomerView";
 import { Notifications } from "./Notifications";
 import { Sso } from "./Sso";
 import { Updates } from "./Updates";
+import { useLinkedSection } from "./useLinkedSection";
 import { useSettings } from "./useSettings";
 
 const INDEX = [
@@ -55,6 +56,8 @@ export function SettingsPage() {
   const api = useSettings();
   const s = api.settings;
   const [at, setAt] = useCurrentSection();
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  useLinkedSection(sectionsRef);
   const attention: Record<string, boolean> = {
     login: !!s && (s.requireLogin === false || !s.hasPassword),
   };
@@ -96,7 +99,7 @@ export function SettingsPage() {
             </a>
           ))}
         </nav>
-        <div className="min-w-0 flex-1 space-y-10">
+        <div ref={sectionsRef} className="min-w-0 flex-1 space-y-10">
           <Appearance />
           <Login api={api} />
           <Sso api={api} />

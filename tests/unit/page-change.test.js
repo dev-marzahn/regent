@@ -32,7 +32,9 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   Element.prototype.animate = function (frames) {
-    if (this.matches("main"))
+    const scroller = host.querySelector("main");
+    const isDetail = this !== scroller && this.matches("main");
+    if (isDetail || this.contains(scroller.parentElement))
       pageMotions.push({ translate: frames.translate, showing: this.textContent });
     return { finished: new Promise(() => {}) };
   };
