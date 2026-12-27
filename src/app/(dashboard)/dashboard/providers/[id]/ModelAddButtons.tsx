@@ -1,4 +1,4 @@
-import { AddButton } from "@/ui";
+import { AddButton, Eyebrow } from "@/ui";
 
 const AS_WIDE_AS_ITS_TEXT = "w-auto max-w-full font-mono";
 
@@ -30,11 +30,30 @@ export function SuggestedModelButton({
   );
 }
 
-export function DisabledModelButton({ id, onRestore }: { id: string; onRestore: () => void }) {
+export function DisabledModels({
+  ids,
+  onRestore,
+}: {
+  ids: string[];
+  onRestore: (id: string) => void;
+}) {
+  if (ids.length === 0) return null;
   return (
-    <AddButton title={`Restore ${id}`} onClick={onRestore} className={AS_WIDE_AS_ITS_TEXT}>
-      <span className="sr-only">Restore </span>
-      {id}
-    </AddButton>
+    <div className="mt-3 w-full">
+      <Eyebrow className="mb-2">Disabled models · {ids.length}</Eyebrow>
+      <div className="flex flex-wrap gap-2">
+        {ids.map((id) => (
+          <AddButton
+            key={id}
+            title={`Restore ${id}`}
+            onClick={() => onRestore(id)}
+            className={AS_WIDE_AS_ITS_TEXT}
+          >
+            <span className="sr-only">Restore </span>
+            {id}
+          </AddButton>
+        ))}
+      </div>
+    </div>
   );
 }

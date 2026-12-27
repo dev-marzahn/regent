@@ -125,6 +125,26 @@
     "selector": "[role=dialog]:has(button:has-text('Import All'))"
   },
   {
+    "name": "provider-add-model-failed",
+    "route": "/dashboard/providers/openai",
+    "mocks": [
+      {
+        "url": "**/api/models/custom",
+        "status": 503,
+        "json": { "error": "Adding a model fails in this state" }
+      }
+    ],
+    "steps": [
+      { "click": "button:has-text('Add model')" },
+      { "fill": ["#custom-model-id", "gpt-4.1-long-context-preview"] },
+      { "fill": ["#custom-model-name", "GPT-4.1 Long Context"] },
+      { "click": "[role=dialog] button[role=switch][aria-label='Vision']" },
+      { "click": "[role=dialog] button:has-text('Add Model')" },
+      { "waitFor": "[role=dialog] [role=alert]:has-text(\"Couldn't add the model. Try again.\")" }
+    ],
+    "selector": "[role=dialog]"
+  },
+  {
     "name": "provider-add-speech-model",
     "route": "/dashboard/media-providers/tts/openai",
     "steps": [{ "click": "button:has-text('Add model')" }],

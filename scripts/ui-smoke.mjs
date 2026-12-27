@@ -81,6 +81,10 @@ const ALLOWED_HTTP = [
     match: /^GET \/api\/providers\/demo-conn-[\w-]+\/models 503$/,
     reason: "mocks.json: model lists for seeded (fake-key) accounts are stubbed to 503",
   },
+  {
+    match: /^(GET|POST) \/api\/models\/custom 503$/,
+    reason: "states.json: provider-add-model-failed stubs it to 503; the route itself answers 500",
+  },
 ];
 
 const outDir = resolve(args.out);

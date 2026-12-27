@@ -42,7 +42,7 @@ function CompatibleModelRow({ modelId, fullModel, onDeleteAlias, onTest, testSta
   );
 }
 
-export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic }) {
+export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, disabledModelIds, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic }) {
   const [newModel, setNewModel] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -72,6 +72,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     modelAliases,
     providerAlias: providerStorageAlias,
     type: "llm",
+    disabledModelIds,
   });
 
   const handleAdd = async () => {
@@ -115,7 +116,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       for (const model of models) {
         const modelId = model.id || model.name || model.model;
         if (!modelId) continue;
-        if (allModels.some((entry) => entry.id === modelId)) continue;
+        if (disabledModelIds.includes(modelId) || allModels.some((entry) => entry.id === modelId)) continue;
         await onAddCustomModel(modelId);
         importedCount += 1;
       }
@@ -188,6 +189,7 @@ CompatibleModelsSection.propTypes = {
   providerDisplayAlias: PropTypes.string.isRequired,
   modelAliases: PropTypes.object.isRequired,
   customModels: PropTypes.arrayOf(PropTypes.object),
+  disabledModelIds: PropTypes.arrayOf(PropTypes.string).isRequired,
   onDeleteAlias: PropTypes.func.isRequired,
   onAddCustomModel: PropTypes.func.isRequired,
   onDeleteCustomModel: PropTypes.func.isRequired,

@@ -6,13 +6,13 @@ import { Button, Select, Toggle } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
 import { ResultNote } from "@/ui";
 import { CAPACITY_META, STT_TRANSPORT_META, STT_TRANSPORTS } from "@/shared/constants/models";
-import { takesSpeechModels } from "./speechModels";
+import { takesModelsOfKind } from "./modelPages";
 
-const defaultCaps = () => Object.fromEntries(Object.keys(CAPACITY_META).map((key) => [key, false]));
+const onlySwitchedOn = (caps) => Object.fromEntries(Object.entries(caps).filter(([, isOn]) => isOn));
 
 const MODEL_TYPES = [
   { value: "llm", label: "Chat / LLM", hint: "Chat models appear in this provider's Available Models." },
-  { value: "stt", label: "Speech to text (STT)", hint: "Audio transcription models use /v1/audio/transcriptions." },
+  { value: "stt", label: "Speech to text (STT)", hint: "Transcription models are listed on this provider's Transcription page in Media Providers." },
   { value: "tts", label: "Text to speech (TTS)", hint: "Speech models are listed on this provider's Speech page in Media Providers." },
 ];
 
@@ -33,8 +33,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   const modelType = mediaKind || pickedType;
   const isSpeech = modelType === "tts";
   const placeholders = isSpeech ? SPEECH_PLACEHOLDERS : CHAT_PLACEHOLDERS;
-  const modelTypes = MODEL_TYPES.filter((type) => type.value !== "tts" || takesSpeechModels(providerId));
-  const [caps, setCaps] = useState(() => ({ ...defaultCaps(), ...(model?.caps || {}) }));
+  const modelTypes = MODEL_TYPES.filter((type) => takesModelsOfKind(providerId, type.value));
+  const [caps, setCaps] = useState(() => model?.caps ?? {});
   const [testStatus, setTestStatus] = useState(null); // null | "testing" | "ok" | "error"
   const [testError, setTestError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -78,8 +78,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     setSaving(true);
     setSaveFailure(null);
     try {
-      // Caps belong to chat models; a transport only to STT records (null = provider default).
-      await onSave(cleanId, modelType, modelType === "llm" ? caps : undefined, modelType === "stt" ? transport : null, name.trim());
+      const chatCaps = isEdit ? caps : onlySwitchedOn(caps);
+      await onSave(cleanId, modelType, modelType === "llm" ? chatCaps : undefined, modelType === "stt" ? transport : undefined, name.trim());
     } catch {
       setSaveFailure({ tone: "danger", text: `Couldn't ${isEdit ? "save" : "add"} the model. Try again.` });
     } finally {
@@ -101,7 +101,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             options={modelTypes}
             onChange={(e) => {
               setModelType(e.target.value);
-              setCaps(defaultCaps());
+              setCaps({});
               setTransport("");
               setTestStatus(null);
               setTestError("");
@@ -176,7 +176,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
                 <Toggle
                   key={key}
                   checked={!!caps[key]}
-                  onChange={(v) => setCaps((prev) => ({ ...prev, [key]: v }))}
+                  onChange={(v) => { setCaps((prev) => ({ ...prev, [key]: v })); setSaveFailure(null); }}
                   label={meta.label}
                   description={meta.desc}
                   size="sm"
@@ -192,7 +192,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           <Select
             label="Transport"
             value={transport}
-            onChange={(e) => setTransport(e.target.value)}
+            onChange={(e) => { setTransport(e.target.value); setSaveFailure(null); }}
             placeholder="Provider default (REST)"
             options={STT_TRANSPORTS.map((t) => ({ value: t, label: STT_TRANSPORT_META[t].label }))}
             hint="Realtime transport marker for the STT dispatcher. Empty keeps the provider's REST format."
