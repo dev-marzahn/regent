@@ -73,7 +73,13 @@ Don't set a height on a control. For a skeleton or a part you draw yourself, use
 
 At mobile width, `bun run smoke` reports overlapping tap areas as `tap-overlap`. It compares only buttons and links with a `HitArea` directly inside, and the × of a `Tag`. It skips a pair when one is in a fixed or sticky element that the other is outside of. Check the distances to every other control yourself.
 
-**`HitArea`** gives the same tap area to a small link or other element that a page draws itself. Put it directly inside that element and make the element `relative`. The controls in `src/ui` bring their own.
+**Text links:** the link's place in the text decides its height.
+
+- **Inside a sentence** that isn't complete without it, such as “Spend limits don't count them; set pricing or add a token or request limit”, write a plain link without a `HitArea`. It keeps the height of its line, because a larger tap area would cover the lines around it. Never put such a link on another control or its tap area, such as a [switch row](#settings-rows).
+- **Any other text link**, such as one after a finished sentence or a list of facts (“Get token →”) or one that follows no text, is a **`LinkBelow`**. It stands on its own line and is at least `--ui-target` high and wide. The rest of its line does nothing. After a text, it stands below it and starts level with it: put it right after the text in the same block, such as a paragraph or a field's `hint`, not in a flex row, where it would stand beside the text.
+- **What `LinkBelow` takes:** `href` and the link's text as `children`. `newTab` opens it in a new tab. Without it, Next's router opens the page. `tone` is `accent` (the default, underlined) or `quiet` (small and subdued), the look of a [switch row's link](#settings-rows). It takes no `className`.
+
+**`HitArea`** gives the same tap area to any other small element that a page draws itself, such as a chip, or a value that is itself a link. Put it directly inside that element and make the element `relative`. The controls in `src/ui` bring their own.
 
 ### Fields
 
