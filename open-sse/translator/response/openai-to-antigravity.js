@@ -3,7 +3,9 @@ import { FORMATS } from "../formats.js";
 import { toGeminiUsageMetadata } from "../concerns/usage.js";
 import { GEMINI_ROLE, OPENAI_FINISH, GEMINI_FINISH } from "../schema/index.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
-import { streamedImageParts } from "../concerns/streamedImages.js";
+import { imageParts } from "../concerns/imageParts.js";
+import { extractTextContent } from "../formats/gemini.js";
+import { formatClientUsage } from "../../utils/usageTracking.js";
 
 // Convert OpenAI SSE chunk to Antigravity SSE format
 // Real Antigravity format:
@@ -39,12 +41,12 @@ export function openaiToAntigravityResponse(chunk, state) {
     parts.push({ thought: true, text: reasoningText });
   }
 
-  // Text content
-  if (delta.content) {
-    parts.push({ text: delta.content });
+  const text = extractTextContent(delta.content);
+  if (text) {
+    parts.push({ text });
   }
 
-  parts.push(...streamedImageParts(delta.images));
+  parts.push(...imageParts(delta.images));
 
   // Accumulate tool calls silently (no emit until finish)
   if (delta.tool_calls) {
@@ -116,6 +118,25 @@ export function openaiToAntigravityResponse(chunk, state) {
   }
 
   return { response };
+}
+
+function wholeToolCallDelta(call, index) {
+  const args = call?.function?.arguments;
+  const argumentsText = typeof args === "string" ? args : JSON.stringify(args ?? {});
+  return { index, function: { name: call?.function?.name, arguments: argumentsText } };
+}
+
+export function openAICompletionToAntigravity(completion) {
+  const choice = completion?.choices?.[0];
+  if (!choice) return completion;
+  const { tool_calls: calls, ...message } = choice.message ?? {};
+  const delta = { ...message, tool_calls: Array.isArray(calls) ? calls.map(wholeToolCallDelta) : [] };
+  const onlyChunk = {
+    ...completion,
+    usage: formatClientUsage(completion.usage, FORMATS.OPENAI),
+    choices: [{ delta, finish_reason: choice.finish_reason || OPENAI_FINISH.STOP }],
+  };
+  return openaiToAntigravityResponse(onlyChunk, {});
 }
 
 // Register

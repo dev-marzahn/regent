@@ -30,11 +30,10 @@ function withImagesAsMarkdown(chunk) {
   return { ...chunk, choices: [{ ...choice, delta: { content } }] };
 }
 
-function geminiEventToChatChunks(event, state) {
+function geminiEventToChatChunks(event, state, keepImages) {
   const reply = withBlockedPromptAsFinish(unwrapped(event));
-  const chunks = translateResponse(FORMATS.GEMINI, FORMATS.OPENAI, reply, state).map(
-    withImagesAsMarkdown,
-  );
+  const translated = translateResponse(FORMATS.GEMINI, FORMATS.OPENAI, reply, state);
+  const chunks = keepImages ? translated : translated.map(withImagesAsMarkdown);
   const usage = toOpenAIUsage(reply.usageMetadata ?? event.usageMetadata, "gemini");
   return usage ? [...chunks, { usage }] : chunks;
 }
@@ -59,9 +58,9 @@ export function streamedFormat(events, declaredFormat) {
     : declaredFormat;
 }
 
-export function chatChunkReader(format, model) {
+export function chatChunkReader(format, model, keepImages) {
   const stream = STREAM_BY_FORMAT[format];
   if (!stream) return (chunk) => [chunk];
   const state = { ...initState(FORMATS.OPENAI), model };
-  return (event) => stream.toChatChunks(event, state);
+  return (event) => stream.toChatChunks(event, state, keepImages);
 }

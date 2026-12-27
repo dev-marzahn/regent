@@ -14,8 +14,9 @@ vi.mock("@/lib/usageDb.js", () => ({
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } =
   await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
-const { handleNonStreamingResponse, chatReplyForClient } =
+const { handleNonStreamingResponse } =
   await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/clientReply.js");
 
 function context(raw, sourceFormat, targetFormat, extra = {}) {
   return {

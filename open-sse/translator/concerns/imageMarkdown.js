@@ -1,16 +1,16 @@
-import { encodeDataUri, parseDataUri } from "./image.js";
+import { encodeDataUri } from "./image.js";
+import { readInlineImage } from "./inlineImage.js";
 
-const IMAGE_MIME_TYPE = /^image\/[\w.+-]+$/;
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const MARKDOWN_SAFE_MIME_TYPE = /^image\/[\w.+-]+$/;
 const LINK_PROTOCOLS = ["http:", "https:"];
 const MARKDOWN_LINK_ESCAPES = { "(": "%28", ")": "%29", "\\": "%5C" };
 
 export const embeddedImageMarkdown = (dataUri) => `\n![image](${dataUri})\n`;
 
-function inlineImageMarkdown({ mimeType, base64 }) {
-  const data = base64.replace(/\s/g, "");
-  const isImage = IMAGE_MIME_TYPE.test(mimeType) && BASE64.test(data);
-  return isImage ? embeddedImageMarkdown(encodeDataUri(mimeType, data)) : "";
+function inlineImageMarkdown({ mimeType, data }) {
+  return MARKDOWN_SAFE_MIME_TYPE.test(mimeType)
+    ? embeddedImageMarkdown(encodeDataUri(mimeType, data))
+    : "";
 }
 
 function linkedImageMarkdown(address) {
@@ -24,7 +24,7 @@ function linkedImageMarkdown(address) {
 function imageMarkdown(image) {
   const address = image?.image_url?.url;
   if (typeof address !== "string") return "";
-  const inlineImage = parseDataUri(address);
+  const inlineImage = readInlineImage(address);
   return inlineImage ? inlineImageMarkdown(inlineImage) : linkedImageMarkdown(address);
 }
 

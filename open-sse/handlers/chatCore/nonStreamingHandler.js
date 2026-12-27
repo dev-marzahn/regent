@@ -1,11 +1,11 @@
 import { FORMATS } from "../../translator/formats.js";
-import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { encodeDataUri } from "../../translator/concerns/image.js";
 import { embeddedImageMarkdown } from "../../translator/concerns/imageMarkdown.js";
 import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { toolNameForCallId } from "../../translator/concerns/toolCall.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
 import { ollamaBodyToOpenAI } from "../../translator/response/ollama-to-openai.js";
+import { OPENAI_BLOCK } from "../../translator/schema/index.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
@@ -19,25 +19,22 @@ import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
 import { splitToolNameMap } from "../../utils/claudeToolNames.js";
 import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
+import { clientReadsImages } from "./clientEndpoint.js";
+import { chatReplyForClient } from "./clientReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
-import { openAICompletionToResponses } from "./responsesReply.js";
 import { streamedFormat } from "./unaskedStream.js";
 
-const FROM_CHAT_REPLY = {
-  [FORMATS.OPENAI_RESPONSES]: openAICompletionToResponses,
-  [FORMATS.CLAUDE]: openAICompletionToClaudeMessage,
+const IS_REPLY_IN_FORMAT = {
+  [FORMATS.OPENAI_RESPONSES]: (reply) => reply?.object === "response",
+  [FORMATS.CLAUDE]: (reply) => reply?.type === "message",
+  [FORMATS.ANTIGRAVITY]: (reply) => Boolean(reply?.response),
 };
-
-export function chatReplyForClient(chatReply, { sourceFormat, customToolNames }) {
-  const convert = FROM_CHAT_REPLY[sourceFormat];
-  return convert ? convert(chatReply, customToolNames) : chatReply;
-}
 
 /**
  * Translate non-streaming response body from provider format → OpenAI format.
  */
-function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, clientBody, model }) {
+function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, clientBody, model, keepImages }) {
   if (targetFormat === FORMATS.OPENAI_RESPONSES) {
     const isForClaude = sourceFormat === FORMATS.CLAUDE;
     const isReply = Array.isArray(responseBody?.output) && (isForClaude || !responseBody.error);
@@ -55,6 +52,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
     const usage = response.usageMetadata || responseBody.usageMetadata;
     let textContent = "", reasoningContent = "";
     const toolCalls = [];
+    const images = [];
 
     if (content?.parts) {
       for (const part of content.parts) {
@@ -67,11 +65,12 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
             function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) }
           });
         }
-        // Handle inline image data (from image generation models)
         const inlineData = part.inlineData || part.inline_data;
         if (inlineData?.data) {
           const mimeType = inlineData.mimeType || inlineData.mime_type || "image/png";
-          textContent += embeddedImageMarkdown(encodeDataUri(mimeType, inlineData.data));
+          const url = encodeDataUri(mimeType, inlineData.data);
+          if (keepImages) images.push({ type: OPENAI_BLOCK.IMAGE_URL, image_url: { url } });
+          else textContent += embeddedImageMarkdown(url);
         }
       }
     }
@@ -79,6 +78,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, client
     const message = { role: "assistant" };
     if (textContent) message.content = textContent;
     if (reasoningContent) message.reasoning_content = reasoningContent;
+    if (images.length > 0) message.images = images;
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     if (!message.content && !message.tool_calls) message.content = "";
 
@@ -160,11 +160,11 @@ export async function handleNonStreamingResponse(options) {
 
 const badGateway = (message) => ({ failure: { status: HTTP_STATUS.BAD_GATEWAY, message } });
 
-async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat }) {
+async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages }) {
   const events = parseSSEEvents(await providerResponse.text());
   const streamFormat = streamedFormat(events, targetFormat);
   const isClaudeThroughout = streamFormat === FORMATS.CLAUDE && sourceFormat === FORMATS.CLAUDE;
-  const completion = parseSSEToOpenAIResponse(events, model, streamFormat);
+  const completion = parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages });
   if (!completion) return badGateway("Invalid SSE response for non-streaming request");
   if (completion.error) {
     const upstreamStatus = Number(completion.error.status);
@@ -193,8 +193,9 @@ async function readJsonReply(providerResponse, { provider, targetFormat }) {
 
 async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
   const contentType = providerResponse.headers.get("content-type") || "";
+  const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
   const reply = contentType.includes("text/event-stream")
-    ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat })
+    ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages })
     : await readJsonReply(providerResponse, { provider, targetFormat });
   if (reply.failure) {
     const { status, message } = reply.failure;
@@ -229,14 +230,11 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model });
+  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model, keepImages });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(responseBody, customToolNames)
     : chatReplyForClient(chatReply, { sourceFormat, customToolNames });
-  const isClaudeMessageResponse = sourceFormat === FORMATS.CLAUDE && translatedResponse?.type === "message";
-  // Responses-format translation produces a `object:"response"` body with no
-  // `choices`; skip the Chat-Completions-specific post-processing below for it.
-  const isResponsesResponse = sourceFormat === FORMATS.OPENAI_RESPONSES && translatedResponse?.object === "response";
+  const isChatReply = !IS_REPLY_IN_FORMAT[sourceFormat]?.(translatedResponse);
 
   // Fix finish_reason for tool_calls: some providers return non-standard values (e.g. "other")
   if (translatedResponse?.choices?.[0]) {
@@ -246,14 +244,12 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     if (hasToolCalls) choice.finish_reason = finishWithToolCalls(choice.finish_reason);
   }
 
-  // Ensure OpenAI-required fields
-  if (!isClaudeMessageResponse && !isResponsesResponse) {
+  if (isChatReply) {
+    // Ensure OpenAI-required fields
     if (!translatedResponse.object) translatedResponse.object = "chat.completion";
     if (!translatedResponse.created) translatedResponse.created = Math.floor(Date.now() / 1000);
-  }
 
-  // Strip Azure-specific fields
-  if (!isClaudeMessageResponse && !isResponsesResponse) {
+    // Strip Azure-specific fields
     delete translatedResponse.prompt_filter_results;
     if (translatedResponse?.choices) {
       for (const choice of translatedResponse.choices) delete choice.content_filter_results;
@@ -267,9 +263,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
 
   // Strip answered reasoning_content (kept when it is the only output, and for
   // Gemini-native clients, which render it as a thought part).
-  if (!isClaudeMessageResponse && !isResponsesResponse) {
-    stripAnsweredReasoning(translatedResponse?.choices, clientRawRequest?.endpoint);
-  }
+  stripAnsweredReasoning(translatedResponse?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
 
   reqLogger.logConvertedResponse(translatedResponse);
 
