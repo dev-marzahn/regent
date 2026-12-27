@@ -68,9 +68,10 @@ function candidate(message, finish, streaming) {
   const parts = [];
   if (message.reasoning_content) parts.push({ text: message.reasoning_content, thought: true });
   const besideText = [...imageParts(message.images), ...functionCallParts(message.tool_calls)];
-  if (message.content || (!streaming && !besideText.length))
-    parts.push({ text: message.content || "" });
-  parts.push(...besideText);
+  const answer = [message.content, typeof message.refusal === "string" && message.refusal];
+  const textParts = answer.filter(Boolean).map((text) => ({ text }));
+  if (!textParts.length && !streaming && !besideText.length) textParts.push({ text: "" });
+  parts.push(...textParts, ...besideText);
   if (!parts.length && !finish) return null;
   if (!parts.length) parts.push({ text: "" });
   const result = { content: { role: GEMINI_ROLE.MODEL, parts }, index: 0 };

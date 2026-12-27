@@ -10,6 +10,9 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 const { handleComboChat } = await import("../../open-sse/services/combo.js");
+const { geminiChatReply, transformOpenAISSEToGeminiSSE } =
+  await import("../../open-sse/translator/concerns/geminiReply.js");
+const { transformToOllama } = await import("../../open-sse/utils/ollamaTransform.js");
 
 const TEXT = "The gates open. ";
 const REFUSAL = "I can't help with that.";
@@ -31,6 +34,9 @@ const CHAT = {
   endpoint: "/v1/chat/completions",
   request: { messages: [{ role: "user", content: "Open the gates" }] },
 };
+const OLLAMA = { ...CHAT, endpoint: "/v1/api/chat", read: readOllamaReply };
+const GEMINI = { ...CHAT, endpoint: "/v1beta/models/m", read: readGeminiReply };
+const wanting = (stream, client) => ({ ...client, request: { ...client.request, stream } });
 
 const CHAT_PROVIDER = { provider: "openai-compatible-chat-invented", model: "m" };
 const RESPONSES_PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
@@ -40,6 +46,8 @@ const eventStream = (events) =>
     headers: { "content-type": "text/event-stream" },
   });
 
+const CHAT_USAGE = { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 };
+
 const chatStream = (deltas, finishReason = "stop") =>
   eventStream([
     ...deltas.map((delta) => ({ id: "chatcmpl-1", model: "m", choices: [{ index: 0, delta }] })),
@@ -47,7 +55,7 @@ const chatStream = (deltas, finishReason = "stop") =>
       id: "chatcmpl-1",
       model: "m",
       choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-      usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+      usage: CHAT_USAGE,
     },
   ]);
 
@@ -56,6 +64,7 @@ const chatDocument = (message) =>
     id: "chatcmpl-1",
     model: "m",
     choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "stop" }],
+    usage: CHAT_USAGE,
   });
 
 const chatRefusal = REFUSAL_PIECES.map((refusal) => ({ refusal }));
@@ -103,7 +112,7 @@ const streamedRefusal = { kind: "refusal", field: "refusal", pieces: REFUSAL_PIE
 
 async function send(client, { provider, model }, reply) {
   providerFetch.mockImplementationOnce(async () => reply);
-  const body = { ...structuredClone(client.request), model, stream: true };
+  const body = { stream: true, ...structuredClone(client.request), model };
   const { response } = await handleChatCore({
     body,
     modelInfo: { provider, model },
@@ -120,16 +129,57 @@ const readEvents = async (response) =>
 
 const ask = async (client, upstream, reply) => readEvents(await send(client, upstream, reply));
 
-const askCombo = async (client, ...replies) =>
-  readEvents(
-    await handleComboChat({
-      body: { ...client.request, stream: true },
-      models: replies.map((_, index) => String(index)),
-      handleSingleModel: (_body, index) => send(client, ...replies[index]),
-      log: { info() {}, warn() {}, error() {}, debug() {} },
-      comboStrategy: "fallback",
-    }),
-  );
+const sendToCombo = (client, ...replies) =>
+  handleComboChat({
+    body: { stream: true, ...client.request },
+    models: replies.map((_, index) => String(index)),
+    handleSingleModel: (_body, index) => send(client, ...replies[index]),
+    log: { info() {}, warn() {}, error() {}, debug() {} },
+    comboStrategy: "fallback",
+  });
+
+const askCombo = async (...args) => readEvents(await sendToCombo(...args));
+
+const isEventStream = ({ headers }) => headers.get("content-type").includes("text/event-stream");
+
+async function readOllamaReply(response) {
+  const reply = await (await transformToOllama(response, "m")).text();
+  const lines = reply
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const { done_reason: finish, prompt_eval_count, eval_count } = lines.at(-1);
+  return {
+    parts: lines.flatMap(({ message: { thinking, content, images = [], tool_calls = [] } }) => [
+      ...(thinking ? [["thinking", thinking]] : []),
+      ...(content ? [["text", content]] : []),
+      ...images.map((data) => ["image", data]),
+      ...tool_calls.map((call) => ["call", call.function.name]),
+    ]),
+    finish: finish.toUpperCase(),
+    tokens: [prompt_eval_count, eval_count],
+  };
+}
+
+function readGeminiPart({ text, thought, inlineData, functionCall }) {
+  if (inlineData) return ["image", inlineData.data];
+  if (functionCall) return ["call", functionCall.name];
+  return [thought ? "thinking" : "text", text];
+}
+
+async function readGeminiReply(response) {
+  const events = isEventStream(response)
+    ? await readEvents(transformOpenAISSEToGeminiSSE(response, "m"))
+    : [geminiChatReply(await response.json(), "m")];
+  const { candidates, usageMetadata } = events.at(-1);
+  return {
+    parts: events
+      .flatMap((event) => event.candidates[0].content.parts.map(readGeminiPart))
+      .filter(([, value]) => value !== ""),
+    finish: candidates[0].finishReason,
+    tokens: [usageMetadata.promptTokenCount, usageMetadata.candidatesTokenCount],
+  };
+}
 
 const DELTA_FIELDS = { text_delta: "text", thinking_delta: "thinking" };
 
@@ -343,6 +393,77 @@ describe("a refusal in one JSON document sent to a streaming client", () => {
       expect(partEvents(await ask(RESPONSES, RESPONSES_PROVIDER, reply))).toEqual(textEvents(0));
     },
   );
+});
+
+describe.each([
+  ["Ollama", OLLAMA, [["text", TEXT + REFUSAL]]],
+  [
+    "Gemini",
+    GEMINI,
+    [
+      ["text", TEXT],
+      ["text", REFUSAL],
+    ],
+  ],
+])("a refusal sent to a client of %s", (_, client, textThenRefusal) => {
+  const refusalPieces = REFUSAL_PIECES.map((piece) => ["text", piece]);
+  const finished = { finish: "STOP", tokens: [3, 4] };
+  const image = "Zmlyc3QtaW1hZ2U=";
+  const images = [{ type: "image_url", image_url: { url: `data:image/png;base64,${image}` } }];
+  const tool_calls = [{ index: 0, id: "call-1", function: { name: "search", arguments: "{}" } }];
+
+  const read = async (stream, reply) =>
+    client.read(await send(wanting(stream, client), CHAT_PROVIDER, reply));
+
+  it.each([
+    ["alone", chatRefusal, refusalPieces],
+    ["after the text", [{ content: TEXT }, ...chatRefusal], [["text", TEXT], ...refusalPieces]],
+    ["in the same piece as the text", [{ content: TEXT, refusal: REFUSAL }], textThenRefusal],
+  ])("arrives as text, streamed %s", async (_, deltas, parts) => {
+    expect(await read(true, chatStream(deltas))).toEqual({ parts, ...finished });
+  });
+
+  it.each([
+    ["alone", { content: null, refusal: REFUSAL }, [["text", REFUSAL]]],
+    ["after the text", { content: TEXT, refusal: REFUSAL }, textThenRefusal],
+  ])("arrives as text in a whole reply, %s", async (_, message, parts) => {
+    expect(await read(false, chatDocument(message))).toEqual({ parts, ...finished });
+  });
+
+  it("leaves the thinking, images and tool calls around it complete", async () => {
+    const answer = { content: TEXT, refusal: REFUSAL, images };
+    const deltas = [{ reasoning_content: "Hm." }, answer, { tool_calls }];
+    const around = [...textThenRefusal, ["image", image], ["call", "search"]];
+
+    expect((await read(true, chatStream(deltas))).parts).toEqual([["thinking", "Hm."], ...around]);
+    expect((await read(false, chatDocument({ ...answer, tool_calls }))).parts).toEqual(around);
+  });
+
+  it.each([[undefined], [null], [""], [7], [{ text: REFUSAL }], [[REFUSAL]]])(
+    "adds nothing when it is %j",
+    async (refusal) => {
+      const expected = { parts: [["text", TEXT]], ...finished };
+      const deltas = [{ refusal }, { content: TEXT, refusal }, { refusal }];
+
+      expect(await read(true, chatStream(deltas))).toEqual(expected);
+      expect(await read(false, chatDocument({ content: TEXT, refusal }))).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["streamed", true, () => chatStream(chatRefusal), refusalPieces],
+    ["whole", false, () => chatDocument({ content: null, refusal: REFUSAL }), [["text", REFUSAL]]],
+  ])("is kept by a combo when it is the only content of a %s reply", async (_, ...reply) => {
+    const [stream, refusal, parts] = reply;
+    const response = await sendToCombo(
+      wanting(stream, client),
+      [CHAT_PROVIDER, refusal()],
+      [CHAT_PROVIDER, chatStream([{ content: TEXT }])],
+    );
+
+    expect(await client.read(response)).toEqual({ parts, ...finished });
+    expect(providerFetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("a combo", () => {
