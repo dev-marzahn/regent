@@ -478,6 +478,7 @@
   "!/tests/unit/connect-panel-update.test.js",
   "!/tests/unit/manual-config-key.test.js",
   "!/tests/unit/oauth-return-page.test.js",
+  "!/tests/unit/sign-in-url-field.test.js",
   "!/tests/unit/droid-settings-behaviour.test.js",
   "!/tests/unit/omp-settings-behaviour.test.js",
   "!/tests/unit/cowork-disconnect.test.js",

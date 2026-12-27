@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import PropTypes from "prop-types";
 import { Button, Input } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
@@ -13,6 +13,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
  * 3. Manual paste of the callback URL
  */
 export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose }) {
+  const urlStepId = useId();
   const [phase, setPhase] = useState("booting"); // booting | ide-found | browser | importing | success | error
   const [ideSession, setIdeSession] = useState(null);
   const [authData, setAuthData] = useState(null);
@@ -351,11 +352,12 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
 
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
+                <p id={urlStepId} className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
                 <div className="flex gap-2">
                   <Input
                     value={authData?.authUrl || ""}
                     readOnly
+                    aria-labelledby={urlStepId}
                     className="flex-1 font-mono text-xs"
                   />
                   <Button
