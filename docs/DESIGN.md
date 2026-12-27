@@ -8,7 +8,7 @@ Build dashboard pages in TypeScript with the components and helpers in `src/ui/i
 2. **Work in place.** Prefer a list → detail workbench. On Providers, press Enter to open the full page.
 3. **Live by default.** Show changes in place without moving the reader's selection or scroll position.
 4. **One accent.** Use Regent's dusty rose for the primary action and current location.
-5. **Keyboard reachable.** In workbenches, ↑/↓ and j/k move the selection, `/` focuses search and Esc clears the selection outside fields, menus and dialogs.
+5. **Keyboard reachable.** In workbenches, ↑/↓ and j/k move the selection, `/` focuses search and Esc clears the selection outside fields, menus and dialogs. While an item is lifted to reorder it, these keys leave the selection and the search alone. In Playground, Esc keeps the chat selected; below `md` it returns to the list.
 
 ## Tokens
 
@@ -254,7 +254,8 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
 - **Loading:** name the page's loading condition once. Pass it to `WorkbenchList` as `loading`, which is required, and show a `ListSkeleton` while it is true. Render `WorkbenchOverviewRow` outside that condition, so the rows don't drop when the list loads.
 - **Overview on mobile:** open the [overview](#overview) from `WorkbenchOverviewRow` at `?view=overview`. In Providers, pass `detailOpen={!!sel || overview}` to both panes and `selected={sel}` to the list. Selecting a provider or tapping Back clears `view`. In Quota, keep `view=overview` across provider and account selections. Back from the overview clears `view`.
 
-- `useListKeyboard` takes row ids in display order. It ignores keys while a dialog is open or focus is in a menu, and inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
+- `useListKeyboard` takes row ids in display order. It ignores keys while a dialog is open, focus is in a menu, or an item of a sortable list anywhere on the page is lifted, by keyboard or pointer. Inside a field only Esc works: it blurs the field, or first clears a filled [`SearchInput`](#fields). `onEnter` is optional (Providers opens the full page).
+- **Sortable lists:** `useListKeyboard` needs no option to notice a lifted item. Spread `attributes` and `listeners` from `useSortable` on the handle, a `Button`, as `StepRow` in `ComboDetail.tsx` does, and keep the default `role` and `roleDescription`: the hook looks for the ARIA attributes they set. Give each item an id that stays the same when it moves, not one made from its place in the list, or the handle loses focus after a drop. The key press that lifts an item still reaches the hook: on a page that passes `onEnter`, lifting with Enter also calls it.
 
 ### Kind switch
 - Media Providers puts `KindSwitch`, a three-column radio grid for media kinds, above search.
