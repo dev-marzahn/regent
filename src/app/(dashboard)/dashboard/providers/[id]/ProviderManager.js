@@ -1510,7 +1510,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               onChange={(e) => handleThinkingModeChange(e.target.value)}
               aria-label="Thinking level"
               title="Appends (level) suffix to copied model names"
-              className="h-7 w-auto px-2 text-xs"
+              className="w-auto"
             >
               {providerThinkingLevels.map((opt) => (
                 <option key={opt} value={opt}>{`Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}</option>

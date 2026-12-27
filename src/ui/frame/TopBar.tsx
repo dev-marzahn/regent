@@ -83,7 +83,7 @@ export function TopBar({
 
       <div
         ref={setCenter}
-        className="hidden min-w-0 flex-1 items-center gap-4 overflow-hidden md:flex"
+        className="hidden min-w-0 flex-1 items-center gap-4 self-stretch overflow-hidden md:flex"
       />
       <div className="flex-1 md:hidden" />
 

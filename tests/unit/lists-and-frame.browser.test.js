@@ -1,5 +1,6 @@
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { pressableSize } from "./helpers/tapFaults.js";
 import { bundleHarness, finishMotions, launchUiBrowser } from "./helpers/uiBrowser.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -12,6 +13,7 @@ const HARNESS = `
   import { ProviderLogo } from "${ROOT}/src/ui/ProviderLogo.tsx";
   import { ListAddRow, ListGroup, ListRow } from "${ROOT}/src/ui/ListRow.tsx";
   import { ListSkeleton } from "${ROOT}/src/ui/Skeleton.tsx";
+  import { InlineStat } from "${ROOT}/src/ui/Stat.tsx";
   import { useListKeyboard } from "${ROOT}/src/ui/useListKeyboard.ts";
   import { WorkbenchDetail, WorkbenchList, WorkbenchOverviewRow } from "${ROOT}/src/ui/Workbench.tsx";
 
@@ -59,7 +61,10 @@ const HARNESS = `
     return (
       <PathnameContext.Provider value={pathname}>
         <AppFrame>
-          <TopBarContent><span>10 live</span></TopBarContent>
+          <TopBarContent>
+            <span>10 live</span>
+            <InlineStat value={1} label="failing" tone="danger" onClick={() => {}} />
+          </TopBarContent>
           <TopBarActions><button>Check health</button></TopBarActions>
           {pathname === "/dashboard/providers" && <Workbench />}
         </AppFrame>
@@ -385,6 +390,18 @@ describe("Lists, workbench and frame in Chromium", { tags: ["kind/ui", "feature/
     const crumb = await boxOf(page.getByRole("link", { name: "CLI Tools" }).last());
     expect(Math.min(crumb.width, crumb.height)).toBeGreaterThanOrEqual(target);
   });
+
+  it.each([800, 1440])(
+    "takes a press all over a top bar figure's tap area at %i",
+    async (width) => {
+      await openFrame({ width });
+      const figure = page.locator("header").getByRole("button", { name: /failing/ });
+      const target = await resolvedTarget(figure);
+      const pressable = await pressableSize(figure);
+      expect(pressable.width).toBeGreaterThanOrEqual(target);
+      expect(pressable.height).toBeGreaterThanOrEqual(target);
+    },
+  );
 
   it.each([768, 1440])("centres a group line between the pills around it at %i", async (width) => {
     await openFrame({ width });
