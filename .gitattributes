@@ -4,3 +4,4 @@ open-sse/providers/registry/index.js linguist-generated
 kotlin/gradlew linguist-generated
 kotlin/gradlew.bat linguist-generated
 kotlin/gradle/wrapper/** linguist-generated
+kotlin/providers/src/commonMain/resources/provider-catalog.json linguist-generated
