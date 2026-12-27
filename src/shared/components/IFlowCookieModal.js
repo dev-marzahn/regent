@@ -100,7 +100,7 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
                 value={cookie}
                 onChange={(e) => setCookie(e.target.value)}
                 placeholder="BXAuth=xxx; ..."
-                className="w-full px-3 py-2 bg-container-high border border-border rounded-lg text-sm text-text-primary placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                className="w-full px-3 py-2 bg-container-high border border-border rounded-lg text-body-large text-text-primary placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-primary resize-none"
                 rows={4}
                 disabled={loading}
               />

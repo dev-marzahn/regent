@@ -131,7 +131,7 @@ export function Gatehouse() {
                       {!g.ok && (
                         <Link
                           href={g.fix}
-                          className="ms-auto text-[12px] text-accent-text hover:underline max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center max-md:-my-2.5"
+                          className="ms-auto flex min-h-(--ui-target) min-w-(--ui-target) items-center justify-end text-[12px] text-accent-text hover:underline"
                         >
                           Fix
                         </Link>

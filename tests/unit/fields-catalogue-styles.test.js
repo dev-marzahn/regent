@@ -379,12 +379,12 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     );
     const warning = await color(page, "--warning");
     const edge = (selector) => computed(page, selector, "box-shadow");
-    const overridden = 'input[title="Overridden"]';
-    const untouched = 'input[title="Registry default"]';
+    const overridden = '.ui-field-box:has(> input[title="Overridden"])';
+    const untouched = '.ui-field-box:has(> input[title="Registry default"])';
 
     expect(await edge(overridden)).toContain(warning);
     expect(await edge(untouched)).not.toContain(warning);
-    await page.focus(overridden);
+    await page.focus('input[title="Overridden"]');
     expect(await edge(overridden)).toContain(warning);
     expect(await edge(overridden)).not.toContain(await color(page, "--accent"));
     await page.context().close();

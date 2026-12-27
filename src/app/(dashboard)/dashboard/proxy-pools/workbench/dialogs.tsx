@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, Select, SettingRow, inputClass } from "@/ui";
-import { cn } from "@/ui/cn";
+import { Button, Dialog, Field, Input, Select, SettingRow, Textarea } from "@/ui";
 import { toForm, type PoolForm } from "./pools";
 import type { ProxyPoolsApi } from "./useProxyPools";
 
@@ -161,11 +160,12 @@ export function BatchImportDialog({ api, onClose }: { api: ProxyPoolsApi; onClos
         label="Proxy list"
         hint="Supported formats: protocol://user:pass@host:port, host:port:user:pass"
       >
-        <textarea
+        <Textarea
+          mono
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={"http://user:pass@127.0.0.1:7897\n127.0.0.1:7897:user:pass"}
-          className={cn(inputClass, "h-auto min-h-[180px] py-2 font-mono text-xs")}
+          className="min-h-[180px]"
           disabled={importing}
         />
       </Field>

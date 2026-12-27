@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { Button, ExpandablePanel, Icon, IconButton, Tag, cn, inputClass } from "@/ui";
+import { Button, ExpandablePanel, Icon, IconButton, Input, Tag, cn } from "@/ui";
 import { useNotificationStore } from "@/store/notificationStore";
 
 // Mirrors the server-side gate in /api/providers/[id]/overrides — client check is UX only
@@ -100,22 +100,24 @@ export default function CustomConfigCard({ providerId }) {
           const overridden = row.name.trim() in builtin && row.value !== builtin[row.name.trim()];
           return (
             <div key={i} className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-              <input
+              <Input
+                mono
                 value={row.name}
                 onChange={(e) => setRow(i, "name", e.target.value)}
                 placeholder="Header-Name"
                 aria-label="Header name"
                 spellCheck={false}
-                className={cn(inputClass, "w-full font-mono text-xs md:w-44")}
+                className="md:w-44"
               />
-              <input
+              <Input
+                mono
                 value={row.value}
                 onChange={(e) => setRow(i, "value", e.target.value)}
                 placeholder="Value"
                 aria-label="Header value"
                 spellCheck={false}
                 title={overridden ? "Overridden" : row.name.trim() in builtin ? "Registry default" : ""}
-                className={cn(inputClass, "min-w-0 flex-1 font-mono text-xs", overridden && "inset-ring-1 inset-ring-warning [--field-focus-edge:var(--warning)]")}
+                className={cn("flex-1", overridden && "inset-ring-1 inset-ring-warning [--field-focus-edge:var(--warning)]")}
               />
               <IconButton
                 icon="delete"

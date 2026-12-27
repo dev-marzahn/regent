@@ -22,10 +22,15 @@ interface RowText {
   hint?: ReactNode;
 }
 
+export interface RowLink {
+  label: string;
+  href: string;
+}
+
 type SettingRowProps = RowText &
   (
-    | { toggle: SwitchState; children?: never; stack?: never }
-    | { toggle?: never; children?: ReactNode; stack?: boolean }
+    | { toggle: SwitchState; link?: RowLink; children?: never; stack?: never }
+    | { toggle?: never; link?: never; children?: ReactNode; stack?: boolean }
   );
 
 function TitleAndHint({
@@ -48,8 +53,17 @@ function TitleAndHint({
   );
 }
 
-export function SettingRow({ title, hint, toggle, children, stack }: SettingRowProps) {
-  if (toggle) return <SwitchRow title={title} hint={hint} toggle={toggle} />;
+export function SettingRow({ title, hint, toggle, link, children, stack }: SettingRowProps) {
+  if (toggle) {
+    const row = <SwitchRow title={title} hint={hint} toggle={toggle} />;
+    if (!link) return row;
+    return (
+      <div>
+        {row}
+        <LinkBelowRow {...link} />
+      </div>
+    );
+  }
   return (
     <div className={rowClass(stack)}>
       <div className={rowTextClass(stack)}>
@@ -57,6 +71,20 @@ export function SettingRow({ title, hint, toggle, children, stack }: SettingRowP
       </div>
       {children && <div className="min-w-0">{children}</div>}
     </div>
+  );
+}
+
+function LinkBelowRow({ label, href }: RowLink) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="flex min-h-(--ui-target) w-fit min-w-(--ui-target) items-center gap-(--space-2) text-body-small text-text-subtle hover:text-text lg:mb-(--space-4)"
+    >
+      {label}
+      <Icon name="open_in_new" size={11} />
+    </a>
   );
 }
 

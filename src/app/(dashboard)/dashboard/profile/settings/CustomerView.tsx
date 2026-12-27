@@ -75,7 +75,7 @@ export function CustomerViewSettings({ api }: { api: SettingsApi }) {
                   return (
                     <div
                       key={k.id}
-                      className="flex items-center justify-between gap-3 py-2 text-[13px] max-lg:py-2.5"
+                      className="flex min-h-(--ui-target) items-center justify-between gap-3 py-2 text-[13px]"
                     >
                       <span className="min-w-0 truncate">
                         {k.name}

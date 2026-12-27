@@ -55,6 +55,7 @@ export {
   Note,
   ResultNote,
   type Result,
+  type RowLink,
 } from "./SettingRow";
 export { Dialog, ConfirmDialog } from "./Dialog";
 export { StandingPanel } from "./StandingPanel";

@@ -116,7 +116,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           <label htmlFor="custom-model-id" className="text-sm font-medium mb-1.5 block">Model ID</label>
           <div className={`flex gap-2 ${isSpeech ? "max-md:flex-col" : ""}`}>
             <div dir="ltr" className={`flex min-w-0 flex-1 items-center rounded-lg border border-border bg-container-high focus-within:border-primary ${isEdit ? "opacity-80" : ""}`}>
-              <span className="shrink-0 select-none border-e border-border px-2.5 py-2 font-mono text-sm text-text-muted" title="Provider prefix, added automatically">
+              <span className="shrink-0 select-none border-e border-border px-2.5 font-mono text-body-large leading-9.5 text-text-muted" title="Provider prefix, added automatically">
                 {providerDisplayAlias}/
               </span>
               <input
@@ -127,7 +127,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
                 onBlur={() => setModelId((v) => stripAlias(v.trim()))}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholders.id}
-                className="min-w-0 flex-1 bg-transparent max-md:min-h-10 px-2.5 py-2 font-mono text-sm placeholder:text-text-subtle focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent -my-1.25 px-2.5 font-mono text-body-large leading-12 placeholder:text-text-subtle focus:outline-none"
                 readOnly={isEdit}
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -164,7 +164,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
             onChange={(e) => { setName(e.target.value); setSaveFailure(null); }}
             maxLength={120}
             placeholder={placeholders.name}
-            className="w-full min-w-0 px-3 py-2 text-sm border border-border rounded-lg bg-container-high placeholder:text-text-subtle focus:outline-none focus:border-primary"
+            className="min-h-(--control-s) w-full min-w-0 px-3 text-body-large border border-border rounded-lg bg-container-high placeholder:text-text-subtle focus:outline-none focus:border-primary"
           />
           <p className="text-xs text-text-muted mt-1">Shown in model pickers and as the name in /v1/models.</p>
         </div>
@@ -180,7 +180,6 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
                   onChange={(v) => { setCaps((prev) => ({ ...prev, [key]: v })); setSaveFailure(null); }}
                   label={meta.label}
                   description={meta.desc}
-                  size="sm"
                 />
               ))}
             </div>

@@ -2,20 +2,12 @@
 // fewer tokens. Settings-style page (same SectionCard/Row parts as Settings).
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Button,
   CodeBlock,
   ConfirmDialog,
   CopyButton,
-  Icon,
   Input,
   Note,
   Segmented,
@@ -26,6 +18,7 @@ import {
   Tag,
   Textarea,
   ValueField,
+  type RowLink,
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
@@ -80,23 +73,6 @@ async function call(url: string, method = "POST", body?: unknown) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
-}
-
-function Source({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <>
-      <InlineGap className="w-1.5" />
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-0.5 text-[11px] font-normal text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-top-4 after:bottom-0"
-      >
-        {children}
-        <Icon name="open_in_new" size={11} />
-      </a>
-    </>
-  );
 }
 
 function useLocale(): string {
@@ -158,12 +134,8 @@ export function TokenSaver() {
         ) : (
           <>
             <SettingRow
-              title={
-                <>
-                  Shrink tool output
-                  <Source href="https://github.com/rtk-ai/rtk">RTK</Source>
-                </>
-              }
+              title="Shrink tool output"
+              link={{ label: "RTK", href: "https://github.com/rtk-ai/rtk" }}
               hint="Trims long command output your agent sends back (git, grep, ls, tree, logs) before it reaches the model. Usually 60–90% fewer input tokens. Errors are left as they are."
               toggle={{
                 checked: value("rtkEnabled") !== false,
@@ -171,12 +143,8 @@ export function TokenSaver() {
               }}
             />
             <SettingRow
-              title={
-                <>
-                  Compress the whole conversation
-                  <Source href="https://github.com/chopratejas/headroom">Headroom</Source>
-                </>
-              }
+              title="Compress the whole conversation"
+              link={{ label: "Headroom", href: "https://github.com/chopratejas/headroom" }}
               hint="Sends each request through a Headroom server first, which shortens it before it goes to the model. Needs a running Headroom server (set up below)."
               toggle={{
                 checked: !!value("headroomEnabled"),
@@ -200,7 +168,7 @@ export function TokenSaver() {
           <>
             <StyleRow
               name="Terse answers"
-              source={<Source href="https://github.com/JuliusBrussee/caveman">Caveman</Source>}
+              link={{ label: "Caveman", href: "https://github.com/JuliusBrussee/caveman" }}
               hint="Tells the model to answer in as few words as it can. About 65% fewer output tokens, up to 87%."
               enabled={!!value("cavemanEnabled")}
               onEnabled={(v) => set({ cavemanEnabled: v })}
@@ -210,7 +178,7 @@ export function TokenSaver() {
             />
             <StyleRow
               name="Minimal code"
-              source={<Source href="https://github.com/DietrichGebert/ponytail">Ponytail</Source>}
+              link={{ label: "Ponytail", href: "https://github.com/DietrichGebert/ponytail" }}
               hint="Tells the model to write the least code that works: reuse what exists, skip what isn't needed yet, delete rather than add."
               enabled={!!value("ponytailEnabled")}
               onEnabled={(v) => set({ ponytailEnabled: v })}
@@ -313,7 +281,7 @@ function CustomPrompt({
 
 function StyleRow({
   name,
-  source,
+  link,
   hint,
   enabled,
   onEnabled,
@@ -322,7 +290,7 @@ function StyleRow({
   onLevel,
 }: {
   name: string;
-  source: ReactNode;
+  link: RowLink;
   hint: string;
   enabled: boolean;
   onEnabled: (v: boolean) => void;
@@ -334,17 +302,16 @@ function StyleRow({
     { label: `${name} level`, levels: levels.filter((l) => !l.wenyan) },
     { label: `${name} level, Chinese`, levels: levels.filter((l) => l.wenyan) },
   ].filter((g) => g.levels.length);
-  const title = (
-    <>
-      {name}
-      {source}
-    </>
-  );
   return (
     <div>
-      <SettingRow title={title} hint={hint} toggle={{ checked: enabled, onChange: onEnabled }} />
+      <SettingRow
+        title={name}
+        hint={hint}
+        link={link}
+        toggle={{ checked: enabled, onChange: onEnabled }}
+      />
       {enabled && (
-        <div className="space-y-(--space-8) pb-4">
+        <div className="space-y-(--space-8) pb-4 max-lg:pt-(--space-4)">
           {groups.map((g) => (
             <Segmented
               key={g.label}

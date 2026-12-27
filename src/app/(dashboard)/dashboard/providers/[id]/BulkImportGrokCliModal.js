@@ -215,7 +215,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
           }`}
         >
           <textarea
-            className="w-full rounded bg-transparent p-2.5 text-sm font-mono resize-y min-h-[240px] placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full rounded bg-transparent p-2.5 text-body-large font-mono resize-y min-h-[240px] placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-primary"
             placeholder={PLACEHOLDER}
             value={jsonText}
             onChange={(e) => {
