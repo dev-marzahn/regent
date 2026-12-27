@@ -54,7 +54,7 @@ function extrasProxyArgs({ codeAware, kompress } = {}) {
 
 export async function startHeadroomProxy({ port = DEFAULT_PORT, codeAware = false, kompress = true } = {}) {
   const safePort = Number(port) > 0 && Number(port) < 65536 ? Number(port) : DEFAULT_PORT;
-  const binary = findHeadroomBinary();
+  const binary = await findHeadroomBinary();
   if (!binary) {
     const err = new Error("Headroom CLI not installed");
     err.code = "NOT_INSTALLED";
@@ -158,6 +158,24 @@ export function getHeadroomLogTail(maxLines = 200) {
   } catch { return ""; }
 }
 
+async function runPipIntoInstallLog(py, args) {
+  ensureDir();
+  const outFd = fs.openSync(INSTALL_LOG_FILE, "w");
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn(py, ["-m", "pip", ...args], {
+        stdio: ["ignore", outFd, outFd],
+        windowsHide: true,
+        env: { ...process.env },
+      });
+      child.once("error", reject);
+      child.once("exit", resolve);
+    });
+  } finally {
+    fs.closeSync(outFd);
+  }
+}
+
 // Install (or upgrade) headroom-ai with the requested compression extras.
 // `extras` is a whitelist from HEADROOM_COMPRESSION_EXTRAS — anything else
 // is rejected to keep the install surface predictable. Always installs the
@@ -165,13 +183,13 @@ export function getHeadroomLogTail(maxLines = 200) {
 // already present.
 export async function installHeadroomExtras(extras = []) {
   const requested = Array.isArray(extras) ? extras.filter((e) => HEADROOM_COMPRESSION_EXTRAS.includes(e)) : [];
-  const py = findPython310();
+  const py = await findPython310();
   if (!py) {
     const err = new Error("Python >= 3.10 not found");
     err.code = "NO_PYTHON";
     throw err;
   }
-  if (!findHeadroomBinary()) {
+  if (!(await findHeadroomBinary())) {
     const err = new Error("headroom-ai not installed (run `pip install headroom-ai[proxy]` first)");
     err.code = "NOT_INSTALLED";
     throw err;
@@ -181,38 +199,21 @@ export async function installHeadroomExtras(extras = []) {
   // ['proxy', ...requested]. No shell interpolation.
   const extrasList = ["proxy", ...requested].join(",");
   const spec = `headroom-ai[${extrasList}]`;
-  const args = ["-m", "pip", "install", "--upgrade", spec];
-
-  ensureDir();
-  // Truncate ("w") so the log reflects only the current install for live progress.
-  const outFd = fs.openSync(INSTALL_LOG_FILE, "w");
-  const child = spawn(py, args, {
-    stdio: ["ignore", outFd, outFd],
-    windowsHide: true,
-    env: { ...process.env },
-  });
-
-  return new Promise((resolve, reject) => {
-    child.once("error", (e) => { fs.closeSync(outFd); reject(e); });
-    child.once("exit", (code) => {
-      fs.closeSync(outFd);
-      if (code === 0) {
-        const status = getInstalledHeadroomExtras(py);
-        resolve({ success: true, code, spec, extras: requested, ...status });
-      } else {
-        const err = new Error(`pip install exited with code=${code} — see headroom/install.log`);
-        err.code = "INSTALL_FAILED";
-        reject(err);
-      }
-    });
-  });
+  const code = await runPipIntoInstallLog(py, ["install", "--upgrade", spec]);
+  if (code !== 0) {
+    const err = new Error(`pip install exited with code=${code} — see headroom/install.log`);
+    err.code = "INSTALL_FAILED";
+    throw err;
+  }
+  const status = await getInstalledHeadroomExtras(py);
+  return { success: true, code, spec, extras: requested, ...status };
 }
 
 // Uninstall the marker packages that back a single extra (e.g. `ml` → torch,
 // huggingface-hub). `headroom-ai` base and the `proxy` extra are never removed.
 export async function uninstallHeadroomExtras(extras = []) {
   const requested = Array.isArray(extras) ? extras.filter((e) => HEADROOM_COMPRESSION_EXTRAS.includes(e)) : [];
-  const py = findPython310();
+  const py = await findPython310();
   if (!py) {
     const err = new Error("Python >= 3.10 not found");
     err.code = "NO_PYTHON";
@@ -224,30 +225,14 @@ export async function uninstallHeadroomExtras(extras = []) {
     err.code = "INVALID_EXTRAS";
     throw err;
   }
-  const args = ["-m", "pip", "uninstall", "-y", ...pkgs];
-
-  ensureDir();
-  const outFd = fs.openSync(INSTALL_LOG_FILE, "w");
-  const child = spawn(py, args, {
-    stdio: ["ignore", outFd, outFd],
-    windowsHide: true,
-    env: { ...process.env },
-  });
-
-  return new Promise((resolve, reject) => {
-    child.once("error", (e) => { fs.closeSync(outFd); reject(e); });
-    child.once("exit", (code) => {
-      fs.closeSync(outFd);
-      if (code === 0) {
-        const status = getInstalledHeadroomExtras(py);
-        resolve({ success: true, code, removed: pkgs, extras: requested, ...status });
-      } else {
-        const err = new Error(`pip uninstall exited with code=${code} — see headroom/install.log`);
-        err.code = "UNINSTALL_FAILED";
-        reject(err);
-      }
-    });
-  });
+  const code = await runPipIntoInstallLog(py, ["uninstall", "-y", ...pkgs]);
+  if (code !== 0) {
+    const err = new Error(`pip uninstall exited with code=${code} — see headroom/install.log`);
+    err.code = "UNINSTALL_FAILED";
+    throw err;
+  }
+  const status = await getInstalledHeadroomExtras(py);
+  return { success: true, code, removed: pkgs, extras: requested, ...status };
 }
 
 // Read the tail of the install/uninstall log for live progress in the UI.
