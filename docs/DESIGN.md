@@ -12,11 +12,11 @@ Build dashboard pages in TypeScript with the components and helpers in `src/ui/i
 
 ## Tokens
 
-Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/design.md) and [component catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md). The [app-specific patterns](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#what-stays-in-each-app) below describe Regent's workflows.
+Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/design.md) and [component catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md). The [app-specific patterns](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#what-stays-in-each-app) below describe Regent's workflows.
 
 `elizabeth-design.json` pins the repository and revision. `src/app/globals.css` imports `src/app/fonts.css` and the generated `src/app/elizabeth.css`. Regent serves Inter, Literata and JetBrains Mono from `public/fonts/`, with an `OFL.txt` per family.
 
-From the repo root, substitute the desired tag or commit for `9dc6a37` in `bun run design:update 9dc6a37`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
+From the repo root, substitute the desired tag or commit for `v100.2.0` in `bun run design:update v100.2.0`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
 
 ### Type slots
 
@@ -28,9 +28,9 @@ To add a class for a slot, define its utility in `type.css` and list its name in
 
 ## Controls
 
-The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant names:
+The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant names:
 
-- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). For `size`, see [Button sizes](#button-sizes). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
+- **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). For `size`, see [Control sizes](#control-sizes). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
 - **`Button` as a link**: with an `href`, a `Button` is a real link (`<a>`) with the same look. It passes on a link's attributes, such as `target`, `rel` and `download`, and takes no `loading` or `disabled`. With `href` alone, Next's router opens the page. For a new tab or a file, set `target` or `download`, which makes it a plain link that Next doesn't load ahead.
 - **`IconButton`**: the same variants and sizes, `ghost` by default. It needs `icon` and `label`, the accessible name and tooltip. `width` is `uniform` (the default), `narrow` or `wide`. `pressed` makes a `ghost`, `primary`, `tonal` or `secondary` button a toggle. It takes no `href`.
 - **`CopyButton`**: `value` to copy, `label` for its name and `size`.
@@ -39,33 +39,57 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/doc
 - **`FilterChip`** has three modes: a toggle (`selected`), a clearable filter (`onClear`) or a picker (`picker`, with `expanded` while its list is open).
 - **`AddButton`**: creates the first or next item of a collection. Put the verb and item in `children` ("Add proxy pool"). In a workbench list, use [`ListAddRow`](#workbench-list--detail).
 - **`BackButton`**: `destination` names where it goes ("All providers"). It is the visible label, and the accessible name is "Back to All providers". `iconOnly` leaves only the arrow and keeps that name. Navigate in `onClick`. `WorkbenchDetail` brings its own back button.
-- **`Segmented`**: one choice from a few short `options` (`value` and `label`), with `value` and `onChange`. It has one size. When the segments don't fit, the track scrolls sideways and keeps the chosen one in view.
+- **`Segmented`**: one choice from a few short `options` (`value` and `label`), with `value` and `onChange`. When the segments don't fit, the track scrolls sideways and keeps the chosen one in view.
 - **`Kbd`**: pass the keys as one string. Each symbol gets its own cap and a word shares one: `⌃⇧K` draws three caps, `esc` one. Screen readers hear ⌘, ⌃, ⌥ and ⇧ by name.
 
-### Button sizes
+### Control sizes
 
-`Button`, `IconButton`, `CopyButton`, `FileButton` and `AddButton` take the same `size`. Use one size at every screen width:
+Every control has a size, and S is the default. Controls of one size are equally high, and that height is the same at every screen width. The catalogue's [Control sizes](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#control-sizes) gives the heights, the tap areas, the distances between controls and the parts that are exceptions. In Regent, the sizes are:
+
+| Size | Token | Controls |
+| --- | --- | --- |
+| XS | `--control-xs` | `FilterChip`, and the `xs` buttons below |
+| S (the default) | `--control-s` | the `s` buttons below, `BackButton` and the button of a [`ModelPicker`](#model-picker); `Input`, `Select`, `SearchInput` and [`ValueField`](#fields); the track of a `Segmented`; the header of an `ExpandablePanel` |
+| M | `--control-m` | an `Input` or `Select` in a [`Field`](#fields) with its label inside; the `AddButton` in a [`ListAddRow`](#workbench-list--detail) |
+
+Don't set a height on a control. For a skeleton or a part you draw yourself, use the token. `Switch`, `Checkbox` and the × of a `Tag` have one size of their own.
+
+**Buttons:** only `Button`, `IconButton`, `CopyButton`, `FileButton` and `AddButton` take a `size`. Use the same one at every screen width:
 
 | `size` | Use it for |
 | --- | --- |
-| `s` (S; the default) | every button the other two rows don't name, in forms, dialogs, the top bar, settings rows and empty states alike; also a copy button among the actions of a row, heading or toolbar, in a code block's header or on a chat message |
-| `xs` (XS) | Clear inside a `SearchInput` (built in) or an `Input`; a `CopyButton` right after the value it copies, and the icon buttons beside it on that line, such as Show key; the drag handle of a combo step |
-| `m` (M) | the `AddButton` in a [`ListAddRow`](#workbench-list--detail), which sets it itself |
+| `s` (the default) | every button the other two rows don't name, in forms, dialogs, the top bar, settings rows and empty states alike; also a copy button among the actions of a row, heading or toolbar, in a code block's header or on a chat message |
+| `xs` | Clear inside a `SearchInput` (built in) or an `Input`; a `CopyButton` right after the value it copies, and the icon buttons beside it on that line, such as Show key; the drag handle of a combo step |
+| `m` | the `AddButton` in a [`ListAddRow`](#workbench-list--detail), which sets it itself |
 
-`BackButton` is always S and takes no `size`.
+**Tap areas:** `--ui-target` is the smallest width and height of a tap area: the catalogue's touch size below `lg` and its dense size from there up. To keep the catalogue's distances below `lg`, between controls that are stacked and between `uniform` icon buttons side by side, use at least:
 
-**Tap areas:** a button's tap area is at least 48px wide and high below `lg`, and 32px from there up, even when the button is smaller. So that they don't overlap below `lg`, put `uniform` icon buttons at least 8px apart at S and 16px apart at XS (`max-lg:gap-2` and `max-lg:gap-4`). `bun run smoke` reports an overlap at mobile width as `tap-overlap`.
+| Between | Class |
+| --- | --- |
+| two S controls | `max-lg:gap-2` |
+| an S and an XS control | `max-lg:gap-3` |
+| two XS controls, such as wrapped lines of `FilterChip`s | `max-lg:gap-4` |
+| an S control and a list row | `max-lg:gap-1` |
+
+At mobile width, `bun run smoke` reports overlapping tap areas as `tap-overlap`. It compares only buttons and links with a `HitArea` directly inside, and the × of a `Tag`. It skips a pair when one is in a fixed or sticky element that the other is outside of. Check the distances to every other control yourself.
+
+**`HitArea`** gives the same tap area to a small link or other element that a page draws itself. Put it directly inside that element and make the element `relative`. The controls in `src/ui` bring their own.
 
 ### Fields
 
 - **`Field`** wraps one `Input`, `Textarea` or `Select` and takes `label`, `hint` and `error`. The label sits inside the box and rises on focus or once there is a value. On a `Select` it rests only while nothing is chosen and a `placeholder` is set. Around another control, such as `Segmented`, it stays above.
+- **Label above:** `labelAbove` puts the label above the box and makes the field S instead of M. Use it when the field stands beside a button, a search or a `Segmented`, so that both are equally high. In a row of fields, set it on all of them or on none.
 - **Errors:** pass the message as `error`. It takes the hint's place. On an `Input`, `Textarea` or `Select`, it also marks the control invalid and becomes its description for screen readers. Any other control only shows the message below it.
-- **Placeholders:** inside a `Field`, a placeholder shows only during focus. Put anything the reader needs beforehand in `hint`.
+- **Placeholders:** in a `Field` with its label inside, a placeholder shows only during focus. Put anything the reader needs beforehand in `hint`.
 - **`Input`** and **`Textarea`** take `mono` for keys, URLs and code. On these and `SearchInput`, `className` styles the box around the control, while `ref` and the other props go to the control itself.
 - **`Select`** opens the shared menu. Pass `<option>` and `<optgroup>` children, `value` and `onChange`; it takes no `defaultValue`. For no choice yet, pass `value=""` and a `placeholder`. Without options, it shows "Nothing to choose yet" and can't be opened. Pass `loading` until the options are there: it shows "Loading options". Pass `busy` while a pick is being saved: it keeps showing the option in `value` and keeps keyboard focus. In both, the arrow turns into a spinner and the menu can't be opened.
 - **`Select`'s parts:** `className` styles the box. The reader uses a button, which gets `id`, `title` and the `aria-*` props. `ref` points to a hidden native `<select>` beside it, which holds the value, sends it with a form under `name` and fires `onChange`.
 - **`SearchInput`** stands alone, without a `Field`. It needs `value` (a string) and `onChange`, which also runs when the reader clears it. Write the `placeholder` as its name ("Search providers"): it is the accessible name unless you pass `aria-label`. Escape clears a filled search and blurs an empty one. In a dialog, Escape clears the search before it closes the dialog.
-- **Search shortcut:** `shortcut="/"` shows the key and announces it, but doesn't bind it. Pass the same ref to `SearchInput` and to `useListKeyboard` as `searchRef` to make `/` focus the search.
+- **Search shortcut:** `shortcut="/"` shows the key from `md` up and announces it at every width, but doesn't bind it. Pass the same ref to `SearchInput` and to `useListKeyboard` as `searchRef` to make `/` focus the search.
+- **`ValueField`**: a value the reader copies but doesn't type, such as a key, URL or command. Pass it as a string in `children`. It stays on one line, shortened with an ellipsis and whole in the tooltip. `wrap` breaks it over as many lines as it needs instead.
+- **A `ValueField`'s `buttons`**: XS buttons at its end, the `CopyButton` last. The field sets the distance between them. A `CopyButton` copies its own `value`, so pass it the whole value even when the field shows a masked one.
+- **No value to show**: `ValueFieldMessage` puts words in the same box, such as why there is no key. `tone="danger"` is for a failure. While the value loads, show a `ValueFieldSkeleton`.
+- **Values without a `ValueField`**: in a row of a list of items, such as models or profiles, and in a compact group of names and values, such as the URLs an identity provider needs, write the value as plain text with an XS `CopyButton` after it. Use a `ValueField` for a value on a line of its own, in a form row beside its label or in a numbered step.
 
 ### Shared states
 
@@ -82,7 +106,7 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/doc
 
 ## Content and feedback
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#content-and-feedback) for how each component looks. For `StatusDot`, `StatusLabel` and `RunningLine`, see [Status](#status).
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#content-and-feedback) for how each component looks. For `StatusDot`, `StatusLabel` and `RunningLine`, see [Status](#status).
 
 ### Panels and headings
 
@@ -99,9 +123,9 @@ See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37
 - **`Tag` with a ×**: pass `remove` when the reader can take the item off, such as a model a key may call. Its `label` names the action and the item (“Remove gpt-4o”) and its `onClick` removes it. The tag keeps room for the tap area of its ×, so wrapped rows need no gap between them.
 - **`StatGrid`** and **`InlineStat`**: pass `null` for a value you don't have, which shows a dash, and `0` only for a measured zero. `tone="danger"` colours a value only when it is above zero. An `InlineStat` with a `tone` and a value also gets a dot: red for `danger` above zero, otherwise green. Give each `StatGrid` cell at least 152px, which fits six digits; a narrower cell can cut its value. `compactOnMobile` is for drawers and narrow panels: below `md` it tightens the cells, shrinks the value and its `sub` line, and ends either with an ellipsis when it is too long.
 - **`ProgressBar`**: how much of a limit is used. For work in progress, use [`RunningLine`](#status). For a budget, use `BudgetBar` from `src/ui/budget/BudgetBar.tsx`, which picks the limit, tone and word. Render a bar only when there is a limit above zero.
-- **What a `ProgressBar` takes**: `label` names the limit. `ratio` is the share used, where 1 is the limit: pass it unrounded and uncapped, because the bar writes the percentage itself. Pass a `tone` (`success`, `warning` or `danger`) and the `word` that goes with it from the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#progressbar). `value` shows a text, such as the amounts, in place of the percentage. When a page has several bars with the same label, pass `spokenSubject`, such as the key's name: only screen readers hear it, before the label. The bar announces a move to a worse tone, so don't wrap it in a live region.
+- **What a `ProgressBar` takes**: `label` names the limit. `ratio` is the share used, where 1 is the limit: pass it unrounded and uncapped, because the bar writes the percentage itself. Pass a `tone` (`success`, `warning` or `danger`) and the `word` that goes with it from the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#progressbar). `value` shows a text, such as the amounts, in place of the percentage. When a page has several bars with the same label, pass `spokenSubject`, such as the key's name: only screen readers hear it, before the label. The bar announces a move to a worse tone, so don't wrap it in a live region.
 - **`Sentence`**: a line with numbers in it, translated whole. Pass it as one string in `text`, such as `"<b>{count} {count|key|keys}</b> of {total}"` (the first word is for exactly 1), with the numbers in `values` and a renderer for each tag in `marks`, and add that exact string as a key to every file in `public/i18n/literals/`; a language without it shows the line in English.
-- **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. For a custom OpenAI-compatible provider, pass its current `apiType` beside `providerId`; without it, the icon shows the type the provider was created with. `name` is the alternative text, and its first letter replaces a missing or failed image.
+- **`ProviderLogo`**: `size="row"` is the circle for list rows and cards, 40px at every width, and `size="tile"` the larger rounded tile for detail headers. Pass a number of pixels for a mark inside a line of text (22 by default). Set the image with `src`, or with `providerId` for the bundled icon; `src` wins when both are set. For a custom OpenAI-compatible provider, pass its current `apiType` beside `providerId`; without it, the icon shows the type the provider was created with. `name` is the alternative text, and its first letter replaces a missing or failed image.
 - **Dark logos:** in dark, the bundled icons listed in `DARK_MARKS_ON_CLEAR_GROUND` (`ProviderLogo.tsx`) get a light backing at every size. Add a new icon from `public/providers/` when at least 40% of its square is clear and at least two thirds of its mark has less than 3:1 contrast with the dark `--surface`. `tests/unit/provider-logo.browser.test.js` fails when the list and the icons disagree. Custom icons never get the backing.
 - **`CodeBlock`**: a panel of its own. Pass `inset` when it sits inside another panel, a dialog or a drawer. `text` is the code and `copy` the string its copy button copies. `wrap` breaks long lines instead of scrolling. Screen readers hear `label`, or `title` when that is a string.
 
@@ -121,7 +145,7 @@ Under `prefers-reduced-motion: reduce`, panels and the space of notes open and c
 
 ## Overlays
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#overlays) for how each one looks and moves.
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#overlays) for how each one looks and moves.
 
 | To | Use |
 | --- | --- |
@@ -142,7 +166,7 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 - **`Dialog`**: keep `open` in state and clear it in `onClose`, which the ×, Escape and a press on the scrim call. It needs a `title` and takes a `description`, `children` and a `footer`. `size` is `sm`, `md` (the default), `lg` or `xl`. Below `md` every size is a bottom sheet.
 - **Title row:** `headerControls` puts controls before the ×. `showClose={false}` leaves the × out. Escape and the scrim still close the dialog, but give the reader another visible way to close it.
 - **Toolbar:** `toolbar` stays in view under the title while the body scrolls. Put a search field or filters there, not in a `sticky` element in the body. The dialog adds no padding around it, so bring your own.
-- **Scrolling:** the body [fades out](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#dialog-confirmdialog-sheet-drawer) under the title or toolbar and above the footer by itself, and a control that gets focus scrolls clear of the fades. Add nothing for either.
+- **Scrolling:** the body [fades out](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#dialog-confirmdialog-sheet-drawer) under the title or toolbar and above the footer by itself, and a control that gets focus scrolls clear of the fades. Add nothing for either.
 - **Body attributes:** `bodyProps` passes `ref`, `role`, `aria-label` and `tabIndex` to the scrolling part. When long content has no controls, pass `tabIndex: 0`, `role: "group"` and an `aria-label`, so it is a named Tab stop that the arrow keys scroll.
 - **Height:** when its content changes height, a bottom sheet moves to the new height by itself, so don't animate it. It changes at once while the reader types in a field, when the window is resized and under `prefers-reduced-motion: reduce`. From `md` up, a dialog always changes at once.
 - **Footer:** put the `ghost` button that dismisses first and the `primary` or `danger` one that commits last.
@@ -210,7 +234,7 @@ Then list `pending` (checking, or work in flight), `ok` (working), `ready` (work
 - **`StatusLabel`** draws the dot with the status's own word, or with your `label`.
 - **`RunningLine`** draws the `pending` dot with a `verb` in the accent colour and the rest of the sentence as `children`.
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
 
 ## Right-to-left languages
 
@@ -257,8 +281,8 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
 - **Single-pane pages** use the padded frame with a title and one-sentence introduction. Keep settings forms at `max-w-3xl` and dashboards and tools at the frame's `max-w-7xl`.
 
 ### Workbench (list → detail)
-- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#workbenchlist-workbenchdetail). Pass the page's title to `WorkbenchList` as `label`, which is required and names the list for screen readers. Put “Needs attention” first in the list.
-- **Rows:** give each selectable `ListRow` an `id` and set `active` on the selected one. Pass the same id to `WorkbenchList` as `selected`: the list scrolls to that row, and the detail moves in row order. `disabled` fades a row and blocks it. `tone="danger"` on a `ListGroup` colours its heading. A group without rows shows nothing.
+- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#workbenchlist-workbenchdetail). Pass the page's title to `WorkbenchList` as `label`, which is required and names the list for screen readers. Put “Needs attention” first in the list.
+- **Rows:** give each selectable `ListRow` an `id` and set `active` on the selected one. Pass the same id to `WorkbenchList` as `selected`: the list scrolls to that row, and the detail moves in row order. `disabled` fades a row and blocks it. A row is at least 56px high at every width. `tone="danger"` on a `ListGroup` colours its heading. A group without rows shows nothing.
 - **List motion:** `WorkbenchList` animates its rows, group headings, `ListAddRow` and empty line by itself, so add no motion of your own. In view, new ones fade in, removed ones fade out, and the rest slide to their new place, or fade when it is further away than the list is high. None of this plays while `loading` is true or when it ends; the [skeleton](#live-data) has its own fade. Under `prefers-reduced-motion: reduce`, every change is instant. For this to work:
   - Make each row's `id` unique in the list and keep it the same when the row moves or changes group. The row then slides there and keeps its focus and its [flash](#live-data). A row with a changed `id` counts as a new one.
   - Give each `ListGroup` in a mapped list a `key` that stays the same while it is the same group. Otherwise its heading fades out and in.
@@ -286,12 +310,16 @@ Every overview has a headline, in `font-display` on every page but Request Pipel
 - **Combos and CLI Tools:** an `EmptyState` that says what the page is for.
 
 ### Sections
-- For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
+- For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/v100.2.0/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
 - Use `SectionTitle` above free-form `Panel`s.
 - Don't add a third heading style.
 
 ### Settings rows
-**Switch rows:** for an on/off setting, pass `toggle={{ checked, onChange, disabled }}` to `SettingRow` instead of a `Switch` as its child. A click anywhere on the row flips it, except on a link or button in the text. `title` names the switch for screen readers and `hint` describes it. `disabled` is optional and fades the whole row. A switch row takes no `children` or `stack`. When the row needs another button or several switches, use `Switch` in `children`.
+A row is at least 56px high at every width.
+
+**Switch rows:** for an on/off setting, pass `toggle={{ checked, onChange, disabled }}` to `SettingRow` instead of a `Switch` as its child. A click anywhere on the row flips it. `title` names the switch for screen readers and `hint` describes it. `disabled` is optional and fades the whole row. A switch row takes no `children` or `stack`. When the row needs another button or several switches, use `Switch` in `children`.
+
+**A switch row's link:** pass `link={{ label, href }}`, such as for the source of a tool. It stands on its own line below the row and opens in a new tab. Don't put a link in `title` or `hint`: its tap area would lie on top of the switch's.
 
 **Other rows:** the control sits beside the text and drops below it when there is no room. Pass `stack` to keep a wide control, such as a form, below the text at all widths. Show `SettingRowSkeleton` while loading, with `stack` if the row has it, and a [`ResultNote`](#notes-and-empty-states) with the result of an action.
 
@@ -300,7 +328,7 @@ For any secret that dies the moment it is replaced and is shown only once:
 
 1. A **secondary** trigger in a settings-style row, away from what the page is read for.
 2. `ConfirmDialog` with `variant="danger"`. The message says the old secret stops at once and the new one is shown once. The dialog stays open with `loading` while the request runs.
-3. A **one-time reveal**: a `Dialog` with `dismissible={false}`, the secret in the copyable line with a `CopyButton`, and one primary button that closes it.
+3. A **one-time reveal**: a `Dialog` with `dismissible={false}`, the secret in a [`ValueField`](#fields) with `wrap` and a `CopyButton`, and one primary button that closes it.
 4. Afterwards, a success `Note` under the row. It never shows the secret.
 5. Distinguish rate limits, failed requests and rejected credentials. Say that the current secret still works only after checking it. Tell the reader where to get a replacement if the page can't issue one.
 
@@ -308,7 +336,7 @@ The key holder's page (`/customer`) is the reference:
 
 - **Where:** the last section of the page, `SectionTitle` "Your key" (icon `key`) over a `Panel px-5` with one `SettingRow`: "Rotate key", hint "Get a new key and turn this one off at once. Do this if the key may have leaked.", and a **secondary** `Button` "Rotate key" (icon `autorenew`). Last, so it is found when looked for and never hit while reading usage. The button sits beside the text while the text keeps at least half the row's width, and drops below the hint when it can't.
 - **Confirm:** `ConfirmDialog`, `variant="danger"`, title "Rotate this key?", message "Your current key stops working the moment you confirm. You get a new key, shown only once: put it in every tool that used the old one. Your usage and budget carry over.", confirm "Rotate key" (icon `autorenew`). It stays open with `loading` while the request runs.
-- **Reveal:** a `Dialog` with `dismissible={false}` (Esc and scrim do nothing; the × is disabled), title "Your new key", description "Copy it now. It's shown only this once and can't be shown again." The body is the copyable line (*Copy*: `font-mono`, `bg-bg-alt`, then `CopyButton` labelled "Copy new key"; the key wraps with `break-all`, never truncates), then `Note tone="warning"` "Your old key has stopped working. Replace it in every tool that uses it." The only way out is the primary "I've saved it" (icon `check`).
+- **Reveal:** a `Dialog` with `dismissible={false}` (Esc and scrim do nothing; the × is disabled), title "Your new key", description "Copy it now. It's shown only this once and can't be shown again." The body is a `ValueField` with `wrap`, so the whole key shows, and an XS `CopyButton` labelled "Copy new key", then `Note tone="warning"` "Your old key has stopped working. Replace it in every tool that uses it." The only way out is the primary "I've saved it" (icon `check`).
 - **After:** the page keeps the new key in place of the old one for this tab's session (the same `sessionStorage` slot), so it stays signed in. Under the row, `Note tone="success"` "Rotated at `<time>`. This tab now uses the new key; the old one no longer works." `<time>` is when the rotation happened, formatted by the page's `utc()` helper (for example "9 Dec, 14:02 UTC"). The key itself is never shown again.
 - **Errors** after the confirm dialog closes:
   - Rate-limited (429): `danger`, "Too many attempts. Try again in `<wait>`." It doesn't mention the current key, because the page doesn't check it here and the server can answer 429 before looking at it. `<wait>` comes from `Retry-After`: "1 minute" for up to 60 seconds, otherwise "`<n>` minutes" rounded up. The button stays disabled until the wait is over, and then the note goes too. If `Retry-After` is missing or not a whole number above zero, `<wait>` is "a moment" and the button stays enabled.
