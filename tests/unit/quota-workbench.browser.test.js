@@ -133,6 +133,20 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
     await page.context().close();
   });
 
+  it.each([375, 1440])(
+    "gives a row that reads limits the height of one line of bars at %i",
+    async (width) => {
+      const read = { ...account("groq", [["Requests / day", 84]]), plan: "Pro" };
+      const reading = { ...read, id: "reading", windows: [], loading: true, nextReset: null };
+      const page = await openQuota([read, reading], width);
+      const heightOf = (id) =>
+        page.locator(`[data-id="a:${id}"]`).evaluate((row) => row.getBoundingClientRect().height);
+      expect(await heightOf("reading")).toBe(await heightOf("groq"));
+      expect(await page.getByRole("button", { name: "Reading limits…" }).count()).toBe(1);
+      await page.context().close();
+    },
+  );
+
   it.each([
     ["grace@example.com", false],
     ["grace.hopper.and.the.whole.compiler.team@engineering.example.com", true],

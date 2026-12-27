@@ -64,6 +64,7 @@ import {
   useNow,
   windowLabel,
   type QuotaAccount,
+  type QuotaWindow,
 } from "./useQuota";
 
 type Scope = "all" | "low" | "off";
@@ -396,6 +397,8 @@ export function QuotaWorkbench({
   );
 }
 
+const ONE_LINE_OF_BARS: QuotaWindow[] = [{ key: "", name: "", remaining: null }];
+
 /** List row: account name + every window as a labeled mini bar. */
 function AccountRow({
   id,
@@ -412,7 +415,8 @@ function AccountRow({
   hovered: boolean;
   onClick: () => void;
 }) {
-  const shown = a.windows.slice(0, 3);
+  const reading = a.loading && !a.windows.length;
+  const shown = reading ? ONE_LINE_OF_BARS : a.windows.slice(0, 3);
   return (
     <ListRow
       id={id}
@@ -431,7 +435,7 @@ function AccountRow({
           {a.plan && (
             <>
               <InlineGap />
-              <span className="text-[10px] text-text-subtle">{a.plan}</span>
+              <span className="text-[10px] leading-none text-text-subtle">{a.plan}</span>
             </>
           )}
         </>
@@ -446,17 +450,16 @@ function AccountRow({
       subtitle={
         a.error ? (
           <span className="text-danger-text">{a.error}</span>
-        ) : a.loading && !shown.length ? (
-          "Reading limits…"
         ) : shown.length ? (
           <span
             className={cn(
-              "mt-1 flex flex-wrap gap-x-3 gap-y-1 transition-opacity duration-300",
-              a.loading && "opacity-60",
+              "relative mt-1 flex flex-wrap gap-x-3 gap-y-1 transition-opacity duration-300",
+              a.loading && !reading && "opacity-60",
             )}
           >
+            {reading && <span className="absolute inset-0 flex items-center">Reading limits…</span>}
             {shown.map((w) => (
-              <span key={w.name} className="min-w-0 flex-auto">
+              <span key={w.name} className={cn("min-w-0 flex-auto", reading && "invisible")}>
                 <span className="flex justify-between gap-1 text-[10px]">
                   <span className="truncate">{shortName(w.name)}</span>
                   <span
