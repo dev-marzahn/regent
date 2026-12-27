@@ -207,7 +207,7 @@ export function KeyCard({
             {budget ? "Edit" : "Set budget"}
           </Button>
         </div>
-        {budget && <BudgetMeter entry={budget} />}
+        {budget && <BudgetMeter entry={budget} keyName={k.name} />}
       </div>
 
       <div className="mt-auto flex justify-end border-t border-border pt-2">

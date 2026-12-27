@@ -15,6 +15,7 @@ type Tone = keyof typeof TONES;
 
 interface ProgressBarProps {
   label: string;
+  spokenSubject?: string;
   ratio: number;
   tone: Tone;
   word: string;
@@ -46,13 +47,15 @@ function useSpokenValue(value: string, word: string) {
   );
 }
 
-function useWorseToneAnnouncement({ label, tone, word }: ProgressBarProps) {
+type Announcement = Pick<ProgressBarProps, "spokenSubject" | "label" | "word">;
+
+function useWorseToneAnnouncement({ spokenSubject, label, tone, word }: ProgressBarProps) {
   const [lastTone, setLastTone] = useState(tone);
-  const [announcement, setAnnouncement] = useState<{ label: string; word: string } | null>(null);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   if (tone !== lastTone) {
     const worsened = TONES[tone].severity > TONES[lastTone].severity;
     setLastTone(tone);
-    setAnnouncement(worsened ? { label, word } : null);
+    setAnnouncement(worsened ? { spokenSubject, label, word } : null);
   }
   useEffect(() => {
     if (!announcement) return;
@@ -66,8 +69,9 @@ function useWorseToneAnnouncement({ label, tone, word }: ProgressBarProps) {
 }
 
 export function ProgressBar(props: ProgressBarProps) {
-  const { label, ratio, tone, word, value = percentText(ratio) } = props;
+  const { label, spokenSubject, ratio, tone, word, value = percentText(ratio) } = props;
   const labelId = useId();
+  const subjectId = useId();
   const spokenValue = useSpokenValue(value, word);
   const announcement = useWorseToneAnnouncement(props);
   const percent = Math.min(100, percentOf(ratio));
@@ -82,9 +86,10 @@ export function ProgressBar(props: ProgressBarProps) {
           <bdi>{value}</bdi> · <bdi>{word}</bdi>
         </span>
       </div>
+      {spokenSubject && <span id={subjectId} hidden>{`${spokenSubject},`}</span>}
       <div
         role="progressbar"
-        aria-labelledby={labelId}
+        aria-labelledby={spokenSubject ? `${subjectId} ${labelId}` : labelId}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -99,6 +104,7 @@ export function ProgressBar(props: ProgressBarProps) {
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement && (
           <>
+            {announcement.spokenSubject && `${announcement.spokenSubject}, `}
             {announcement.label}, {announcement.word}
           </>
         )}

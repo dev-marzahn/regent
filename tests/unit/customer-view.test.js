@@ -146,6 +146,21 @@ describe("GET /api/customer/usage", () => {
     expect(Date.parse(body.period.resetsAt)).toBeGreaterThan(Date.now());
   });
 
+  it("judges a budget by the usage it shows, also right after an earlier read", async () => {
+    await repo.setBudget(
+      repo.keyScope(keyA.id),
+      budgets.validateBudget({ tokenLimit: 1000, warnAt: [80], period: "month" }).value,
+    );
+    usage(keyA.key, { tokens: 90 });
+    const first = await (await get(keyA.key)).json();
+    expect(first.budget).toMatchObject({ ratio: 0.1, state: "ok" });
+
+    usage(keyA.key, { tokens: 790 });
+    const second = await (await get(keyA.key)).json();
+    expect(second.period.tokens).toBe(900);
+    expect(second.budget).toMatchObject({ ratio: 0.9, state: "warning" });
+  });
+
   it("maps arbitrary status text to ok, error, or a 3-digit HTTP code without leaking input", async () => {
     expect(cv.publicStatus("ok")).toBe("ok");
     expect(cv.publicStatus("success")).toBe("ok");

@@ -79,7 +79,7 @@ raw-font-size :: src/app/(dashboard)/dashboard/translator/Translator.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/usage/live/LiveTraffic.tsx :: 20
 raw-font-size :: src/app/(dashboard)/dashboard/usage/live/shared.tsx :: 2
 raw-font-size :: src/app/dashboard/settings/pricing/PricingDialog.tsx :: 3
-raw-font-size :: src/ui/budget/Budget.tsx :: 7
-raw-font-size :: src/ui/customer/CustomerView.tsx :: 18
+raw-font-size :: src/ui/budget/Budget.tsx :: 5
+raw-font-size :: src/ui/customer/CustomerView.tsx :: 16
 raw-font-size :: src/ui/customer/KeyRotation.tsx :: 1
 raw-font-size :: src/ui/pricing/PricePlan.tsx :: 4

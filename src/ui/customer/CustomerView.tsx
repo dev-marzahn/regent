@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTheme } from "@/shared/hooks/useTheme";
 import { Button, IconButton } from "../Button";
-import { cn } from "../cn";
+import {
+  BudgetBar,
+  type BudgetLimits,
+  type BudgetPeriod,
+  type BudgetStanding,
+  type BudgetUse,
+} from "../budget/BudgetBar";
 import { Field, Input } from "../Field";
 import { Logo } from "../Logo";
 import { EmptyState, Eyebrow, Panel, SectionTitle } from "../Panel";
@@ -17,25 +23,8 @@ const STORAGE_KEY = "regent.customerKey";
 
 interface Usage {
   key: { name: string };
-  period: {
-    period: "day" | "month";
-    start: string;
-    resetsAt: string;
-    spend: number;
-    tokens: number;
-    requests: number;
-  };
-  budget: null | {
-    enabled: boolean;
-    period: "day" | "month";
-    spendLimit: number | null;
-    tokenLimit: number | null;
-    requestLimit: number | null;
-    hardStop: boolean;
-    ratio: number;
-    state: "ok" | "warning" | "over";
-    blocked: boolean;
-  };
+  period: BudgetUse & { period: BudgetPeriod; start: string; resetsAt: string };
+  budget: null | (BudgetLimits & BudgetStanding & { enabled: boolean; hardStop: boolean });
   daily: { date: string; requests: number; tokens: number; spend: number }[];
   byModel: {
     model: string;
@@ -324,59 +313,26 @@ function BudgetPanel({ usage }: { usage: Usage }) {
       </Panel>
     );
   }
-  const pct = Math.min(100, Math.round(b.ratio * 100));
-  // Fill color for <progress> (WebKit and Firefox pseudo-elements).
-  const bar =
-    b.state === "over"
-      ? "[&::-webkit-progress-value]:bg-danger [&::-moz-progress-bar]:bg-danger"
-      : b.state === "warning"
-        ? "[&::-webkit-progress-value]:bg-warning [&::-moz-progress-bar]:bg-warning"
-        : "[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success";
-  const limits = [
-    b.spendLimit != null && `${money(p.spend)} of ${money(b.spendLimit)}`,
-    b.tokenLimit != null && `${int(p.tokens)} of ${int(b.tokenLimit)} tokens`,
-    b.requestLimit != null && `${int(p.requests)} of ${int(b.requestLimit)} requests`,
-  ].filter(Boolean) as string[];
+  const otherLimits = [
+    ...(b.tokenLimit === null ? [] : [`${int(p.tokens)} of ${int(b.tokenLimit)} tokens`]),
+    ...(b.requestLimit === null ? [] : [`${int(p.requests)} of ${int(b.requestLimit)} requests`]),
+  ].join(" · ");
   return (
-    <Panel className="space-y-3 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Eyebrow>Budget {period}</Eyebrow>
-        {b.blocked ? (
-          <Tag tone="danger">Limit reached</Tag>
-        ) : b.state === "warning" ? (
-          <Tag tone="warning">Nearing limit</Tag>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span>
-          <span className="text-3xl font-semibold tabular-nums">{money(p.spend)}</span>
-          {b.spendLimit != null && (
-            <span className="text-sm text-text-muted tabular-nums before:inline-block before:w-3">
-              of {money(b.spendLimit)}
-            </span>
-          )}
-        </span>
-        <span
-          className={cn(
-            "ms-auto text-sm tabular-nums",
-            b.state === "over" ? "text-danger-text" : "text-text-muted",
-          )}
-        >
-          {pct}%
-        </span>
-      </div>
-      <progress
-        aria-label={`Budget used ${period}`}
-        max={100}
-        value={pct}
-        className={cn(
-          "block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-surface-3",
-          "[&::-webkit-progress-bar]:bg-surface-3 [&::-webkit-progress-value]:rounded-full",
-          bar,
+    <Panel className="space-y-(--space-12) p-5">
+      <Eyebrow>Budget {period}</Eyebrow>
+      <div>
+        <span className="text-3xl font-semibold tabular-nums">{money(p.spend)}</span>
+        {b.spendLimit !== null && (
+          <span className="text-sm text-text-muted tabular-nums before:inline-block before:w-3">
+            of {money(b.spendLimit)}
+          </span>
         )}
-      />
-      <div className="text-[12px] text-text-muted">{limits.join(" · ")}</div>
-      <div className="text-[12px] text-text-muted">Resets {utc(p.resetsAt)}</div>
+      </div>
+      <BudgetBar budget={b} use={p} standing={b} />
+      <div className="text-body-small text-text-muted">
+        {otherLimits && <div className="tabular-nums">{otherLimits}</div>}
+        <div>Resets {utc(p.resetsAt)}</div>
+      </div>
       {b.blocked && <Note tone="danger">New requests are refused until the budget resets.</Note>}
       {!b.enabled && <Note tone="warning">This budget is paused and not enforced.</Note>}
     </Panel>
