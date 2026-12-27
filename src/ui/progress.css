@@ -1,0 +1,112 @@
+@property --progress-filled {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+@layer components {
+  .ui-progress {
+    --progress-thickness: var(--progress-thickness-touch);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    min-width: 0;
+    text-align: start;
+  }
+  @media (min-width: 64rem) {
+    .ui-progress {
+      --progress-thickness: var(--progress-thickness-dense);
+    }
+  }
+
+  .ui-progress-words {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: var(--space-12);
+  }
+  .ui-progress-words > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-progress-bar {
+    --progress-filled: clamp(
+      var(--progress-thickness),
+      var(--share),
+      calc(100% - var(--space-4) - var(--progress-thickness))
+    );
+    position: relative;
+    overflow: hidden;
+    height: var(--progress-thickness);
+    border-radius: var(--radius-pill);
+    transition: --progress-filled var(--motion-effects-default-duration)
+      var(--motion-effects-default-easing);
+  }
+  .ui-progress-bar[data-extent="empty"] {
+    --progress-filled: 0%;
+  }
+  .ui-progress-bar[data-extent="full"] {
+    --progress-filled: 100%;
+  }
+
+  .ui-progress-fill,
+  .ui-progress-track {
+    position: absolute;
+    inset-block: 0;
+    overflow: hidden;
+  }
+  .ui-progress-fill {
+    inset-inline-start: 0;
+    width: var(--progress-filled);
+  }
+  .ui-progress-track {
+    inset-inline: min(
+        100%,
+        calc(var(--progress-filled) + min(var(--progress-filled), var(--space-4)))
+      )
+      0;
+  }
+
+  .ui-progress-fill::before,
+  .ui-progress-track::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: max(100%, var(--progress-thickness));
+    border-radius: var(--radius-pill);
+  }
+  .ui-progress-fill::before {
+    inset-inline-end: 0;
+    background-color: currentcolor;
+  }
+  .ui-progress-track::before {
+    inset-inline-start: 0;
+    background-color: var(--surface-3);
+  }
+
+  .ui-progress-track::after {
+    content: "";
+    position: absolute;
+    top: calc((var(--progress-thickness) - var(--progress-stop)) / 2);
+    inset-inline-start: calc(
+      max(100%, var(--progress-thickness)) - (var(--progress-thickness) + var(--progress-stop)) / 2
+    );
+    width: var(--progress-stop);
+    height: var(--progress-stop);
+    border-radius: var(--radius-pill);
+    background-color: currentcolor;
+    transition: opacity var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+  }
+  .ui-progress-bar[data-extent="full"] > .ui-progress-track::after {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-progress-bar,
+    .ui-progress-track::after {
+      transition: none;
+    }
+  }
+}

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "../Button";
-import { cn } from "../cn";
 import { Dialog } from "../Dialog";
 import { EditorFooter, useEditorRequests } from "../EditorFooter";
 import { Field, Input } from "../Field";
@@ -10,33 +9,30 @@ import { requestJson } from "../requestJson";
 import { Segmented } from "../Segmented";
 import { Note } from "../SettingRow";
 import { Switch } from "../Switch";
+import {
+  BudgetBar,
+  closestLimit,
+  type BudgetLimits,
+  type BudgetPeriod,
+  type BudgetStanding,
+  type BudgetUse,
+  type ReachableLimit,
+} from "./BudgetBar";
 
-export type BudgetPeriod = "day" | "month";
-export interface Budget {
+export interface Budget extends BudgetLimits {
   enabled: boolean;
-  period: BudgetPeriod;
-  spendLimit: number | null;
-  tokenLimit: number | null;
-  requestLimit: number | null;
   warnAt: number[];
   hardStop: boolean;
   contactEmail: string;
 }
-export interface BudgetStatus {
+export interface BudgetStatus extends BudgetStanding, BudgetUse {
   periodStart: string;
   resetsAt: string;
   /** Upstream cost this period. */
   cost: number;
   /** What the customer was charged this period (= cost for global). */
   charge?: number;
-  /** What the spend limit measures: charge for a key, cost for global. */
-  spend?: number;
   spendBasis?: "charge" | "cost";
-  tokens: number;
-  requests: number;
-  ratio: number;
-  state: "ok" | "warning" | "over";
-  blocked: boolean;
   /** "provider/model" used this period without a price: the spend limit doesn't count them. */
   unpricedModels?: string[];
 }
@@ -97,22 +93,15 @@ const money = (n: number) =>
   n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const count = (n: number) => n.toLocaleString();
 
-/** The metric closest to its limit, as "spent of limit". */
-function headline(b: Budget, s: BudgetStatus) {
-  const rows: [number, string][] = [];
-  const spend = s.spend ?? s.cost;
-  const what = s.spendBasis === "charge" ? " charged" : "";
-  if (b.spendLimit)
-    rows.push([spend / b.spendLimit, `${money(spend)} of ${money(b.spendLimit)}${what}`]);
-  if (b.tokenLimit)
-    rows.push([s.tokens / b.tokenLimit, `${count(s.tokens)} of ${count(b.tokenLimit)} tokens`]);
-  if (b.requestLimit)
-    rows.push([
-      s.requests / b.requestLimit,
-      `${count(s.requests)} of ${count(b.requestLimit)} requests`,
-    ]);
-  rows.sort((a, z) => z[0] - a[0]);
-  return rows[0]?.[1] ?? "";
+function amounts({ kind, used, limit }: ReachableLimit, spendBasis: BudgetStatus["spendBasis"]) {
+  switch (kind) {
+    case "spend":
+      return `${money(used)} of ${money(limit)}${spendBasis === "charge" ? " charged" : ""}`;
+    case "tokens":
+      return `${count(used)} of ${count(limit)} tokens`;
+    case "requests":
+      return `${count(used)} of ${count(limit)} requests`;
+  }
 }
 
 /** "Oct 31, 2026, 12:00 AM UTC" */
@@ -133,47 +122,14 @@ export function UnpricedNote({ models }: { models: string[] }) {
   );
 }
 
-/** Period spend vs limit: one line of text and a bar colored by state. */
-export function BudgetMeter({ entry, className }: { entry: BudgetEntry; className?: string }) {
+export function BudgetMeter({ entry, keyName }: { entry: BudgetEntry; keyName?: string }) {
   const { budget: b, status: s } = entry;
-  const pct = Math.min(100, Math.round(s.ratio * 100));
-  const tone =
-    s.state === "over" ? "bg-danger" : s.state === "warning" ? "bg-warning" : "bg-success";
-  const period = b.period === "day" ? "today" : "this month";
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <div className="flex items-baseline justify-between gap-2 text-[12px]">
-        <span className="min-w-0 truncate tabular-nums">
-          {headline(b, s)} <span className="text-text-muted">{period}</span>
-        </span>
-        <span
-          className={cn(
-            "shrink-0 tabular-nums",
-            s.state === "over"
-              ? "text-danger-text"
-              : s.state === "warning"
-                ? "text-warning-text"
-                : "text-text-muted",
-          )}
-        >
-          {s.blocked ? "Blocked" : `${pct}%`}
-        </span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={`Budget used ${period}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        className="h-1.5 overflow-hidden rounded-full bg-surface-3"
-      >
-        <div
-          className={cn("h-full rounded-full transition-all", tone)}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <div className="text-[11px] text-text-subtle">
-        {b.enabled ? `Resets ${utc(s.resetsAt)}` : "Paused: not enforced"}
+    <div className="space-y-(--space-6)">
+      <BudgetBar budget={b} use={s} standing={s} keyName={keyName} />
+      <div className="text-body-small text-text-muted">
+        <div className="tabular-nums">{amounts(closestLimit(b, s), s.spendBasis)}</div>
+        <div>{b.enabled ? `Resets ${utc(s.resetsAt)}` : "Paused: not enforced"}</div>
       </div>
       {!!s.unpricedModels?.length && <UnpricedNote models={s.unpricedModels} />}
     </div>

@@ -23,7 +23,17 @@ _(Optional)_ To restrict which models or combos this key can call, toggle **Limi
 3. Fill in one or more limits: **Spend limit (USD)**, **Token limit**, or **Request limit**.
 4. Leave **Warn at (%)** at `80` (or enter up to three percentages, such as `50, 80`). If you configured email alerts in **Settings**, you can also add their address in **Customer email (optional)**.
 5. Turn on [**Hard stop**](SECURITY.md#api-key-isolation) and keep **Enforced** on.
-6. Click **Save budget**. Check the key card's meter for usage and the UTC reset time. If it shows **Blocked**, click **Edit** to raise the limit or wait for the reset.
+6. Click **Save budget**. The key card then shows a bar with the percentage used, and below it the amounts and the UTC reset time. With several limits, the bar shows the one with the highest percentage.
+
+The word after the percentage says how the budget stands:
+
+| Word               | Meaning                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| **On track**       | Usage is below the lowest **Warn at (%)** percentage, or below the limit if you set none.                                 |
+| **Near the limit** | Usage has reached the lowest **Warn at (%)** percentage.                                                                  |
+| **Blocked**        | Usage has reached the limit and the key's requests are refused. Click **Edit** to raise the limit, or wait for the reset. |
+| **Limit reached**  | Usage is at exactly 100%, but this budget refuses nothing because **Hard stop** or **Enforced** is off.                   |
+| **Over the limit** | Usage is past 100%, but this budget refuses nothing because **Hard stop** or **Enforced** is off.                         |
 
 ## 3. Hand the key over
 
@@ -41,7 +51,7 @@ curl http://localhost:20128/v1/chat/completions \
   }'
 ```
 
-Look for the model's reply. For `budget_exceeded`, check the key card's meter.
+Look for the model's reply. For `budget_exceeded`, check the budget on the key card and the one for all keys under **Settings → Budget**.
 
 ## 4. Watch their usage
 

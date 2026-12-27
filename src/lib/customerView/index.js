@@ -8,15 +8,19 @@
 //     read another key's rows.
 //   - Responses never carry the resolved upstream model (only the requested name), the key, provider, account/connection, endpoint, routing
 //     trace, or prompt/response bodies.
-//   - Spend is the per-row `charge` column when it exists (per-key pricing), `cost`
-//     otherwise. Budget status only supplies the budget card's ratio/state.
 import crypto from "node:crypto";
 import { keyRefForId } from "@/lib/db/helpers/usageKeyRef.js";
 import { getApiKeys } from "@/lib/db/repos/apiKeysRepo.js";
 import { getBudget } from "@/lib/db/repos/budgetsRepo.js";
 import { getSettings } from "@/lib/db/repos/settingsRepo.js";
 import { getAdapter } from "@/lib/db/driver.js";
-import { budgetStatus, keyScope, periodBounds } from "@/lib/budgets/index.js";
+import {
+  budgetState,
+  budgetStatus,
+  keyScope,
+  periodBounds,
+  usageRatio,
+} from "@/lib/budgets/index.js";
 
 export const CHART_DAYS = 30;
 export const RECENT_LIMIT = 50;
@@ -139,9 +143,7 @@ function publicBudget(b) {
 /** Everything the customer page shows, for one key record. */
 export async function getCustomerUsage(rec, { now = new Date() } = {}) {
   const budget = await getBudget(keyScope(rec.id));
-  // The budget counter only drives the budget card's ratio/state. Every number shown
-  // (totals, breakdown, chart) comes from the fresh queries below, so they add up.
-  const status = budget ? await budgetStatus(keyScope(rec.id), budget, { now }) : null;
+  const enforced = budget ? await budgetStatus(keyScope(rec.id), budget, { now }) : null;
   const period = budget?.period === "day" ? "day" : "month";
   const { start, end } = periodBounds(period, now);
   const startIso = start.toISOString();
@@ -201,22 +203,22 @@ export async function getCustomerUsage(rec, { now = new Date() } = {}) {
       spend: n(r.spend),
     }));
 
+  const use = {
+    spend: n(totals?.spend),
+    tokens: n(totals?.tokens),
+    requests: n(totals?.requests),
+  };
+  const ratio = budget ? usageRatio(budget, use) : 0;
+
   return {
     key: { name: rec.name || "API key" },
-    period: {
-      period,
-      start: startIso,
-      resetsAt: end.toISOString(),
-      spend: n(totals?.spend),
-      tokens: n(totals?.tokens),
-      requests: n(totals?.requests),
-    },
-    budget: status
+    period: { period, start: startIso, resetsAt: end.toISOString(), ...use },
+    budget: enforced
       ? {
           ...publicBudget(budget),
-          ratio: n(status.ratio),
-          state: status.state,
-          blocked: status.blocked === true,
+          ratio,
+          state: budgetState(budget, ratio),
+          blocked: enforced.blocked === true,
         }
       : null,
     daily,

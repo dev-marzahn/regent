@@ -155,6 +155,12 @@ export function usageRatio(budget, usage) {
   return ratio;
 }
 
+export function budgetState(budget, ratio) {
+  if (ratio >= 1) return "over";
+  const [firstWarning] = budget.warnAt || [];
+  return firstWarning && ratio * 100 >= firstWarning ? "warning" : "ok";
+}
+
 async function resolveBudgetKey(keyRef) {
   const apiKeyId = typeof keyRef?.apiKeyId === "string" && keyRef.apiKeyId ? keyRef.apiKeyId : null;
   const apiKey = typeof keyRef?.apiKey === "string" && keyRef.apiKey ? keyRef.apiKey : null;
@@ -356,7 +362,6 @@ export async function recordUsage(entry, { now = new Date() } = {}) {
 export async function budgetStatus(scope, budget, { now = new Date() } = {}) {
   const usage = await getUsage(scope, budget.period, now);
   const ratio = usageRatio(budget, usage);
-  const warn = (budget.warnAt || [])[0];
   const { start, end } = periodBounds(budget.period, now);
   return {
     periodStart: start.toISOString(),
@@ -368,7 +373,7 @@ export async function budgetStatus(scope, budget, { now = new Date() } = {}) {
     tokens: usage.tokens,
     requests: usage.requests,
     ratio,
-    state: ratio >= 1 ? "over" : warn && ratio * 100 >= warn ? "warning" : "ok",
+    state: budgetState(budget, ratio),
     blocked: budget.enabled && budget.hardStop && ratio >= 1,
     unpricedModels: budget.spendLimit
       ? await unpricedModels(usageRefFor(scope), start, spendBasis(scope))
