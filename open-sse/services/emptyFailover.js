@@ -23,10 +23,6 @@ import { FORMATS } from "../translator/formats.js";
 import { EMPTY_PEEK_DEADLINE_MS, EMPTY_PEEK_MAX_BYTES } from "../config/runtimeConfig.js";
 import { parseSSELine } from "../utils/streamHelpers.js";
 
-// OpenAI chat content test. A chunk counts as content only if it carries
-// assistant output the caller can consume:
-//   * delta.content (non-empty string, or non-empty array of parts)
-//   * delta.tool_calls (a real tool call)
 // It deliberately does NOT count:
 //   * delta.role — 9router emits {role:"assistant"} on the first frame regardless of
 //     content; treating it as content would defeat the whole check (and A0's own retry,
@@ -40,6 +36,7 @@ export function deltaHasClientContent(delta) {
   const c = delta.content;
   if (typeof c === "string" && c.length > 0) return true;
   if (Array.isArray(c) && c.length > 0) return true;
+  if (nonEmptyString(delta.refusal)) return true;
   if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) return true;
   // OpenAI "Responses" style / non-chat deltas occasionally use output_text
   if (typeof delta.output_text === "string" && delta.output_text.length > 0) return true;
@@ -98,12 +95,16 @@ function inspectResponsesEvent(obj) {
       alive = nonEmptyString(obj.delta);
       break;
     case RESPONSES_EVENT.OUTPUT_TEXT_DELTA:
+    case RESPONSES_EVENT.REFUSAL_DELTA:
     case RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DELTA:
     case RESPONSES_EVENT.CUSTOM_TOOL_CALL_INPUT_DELTA:
       content = nonEmptyString(obj.delta);
       break;
     case RESPONSES_EVENT.OUTPUT_TEXT_DONE:
       content = nonEmptyString(obj.text);
+      break;
+    case RESPONSES_EVENT.REFUSAL_DONE:
+      content = nonEmptyString(obj.refusal);
       break;
     case RESPONSES_EVENT.OUTPUT_ITEM_ADDED:
     case RESPONSES_EVENT.OUTPUT_ITEM_DONE:

@@ -45,6 +45,7 @@ function hasChoicePayload(choice) {
   return Boolean(
     (delta.content && delta.content !== "") ||
     (delta.reasoning_content && delta.reasoning_content !== "") ||
+    (typeof delta.refusal === "string" && delta.refusal) ||
     (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) ||
     (Array.isArray(delta.images) && delta.images.length > 0) ||
     delta.role
