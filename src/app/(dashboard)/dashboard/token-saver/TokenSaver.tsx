@@ -10,11 +10,25 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Button, CodeBlock, CopyButton, Icon, Input, Segmented, Switch, Tag, Textarea } from "@/ui";
+import {
+  Button,
+  CodeBlock,
+  ConfirmDialog,
+  CopyButton,
+  Icon,
+  Input,
+  Note,
+  Segmented,
+  SettingRow,
+  SettingRowSkeleton,
+  SettingsSection,
+  Switch,
+  Tag,
+  Textarea,
+  ValueField,
+} from "@/ui";
 import { cn } from "@/ui/cn";
-import { ConfirmDialog } from "@/ui";
 import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
-import { Note, SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
 import { InlineGap } from "../InlineGap";
 import { notify, useSettings, type Settings } from "../profile/settings/useSettings";
 import { CAVEMAN_LEVELS, PONYTAIL_LEVELS, WENYAN_LOCALES, type Level } from "./levels";
@@ -330,7 +344,7 @@ function StyleRow({
     <div>
       <SettingRow title={title} hint={hint} toggle={{ checked: enabled, onChange: onEnabled }} />
       {enabled && (
-        <div className="space-y-1.5 pb-4">
+        <div className="space-y-(--space-8) pb-4">
           {groups.map((g) => (
             <Segmented
               key={g.label}
@@ -553,11 +567,15 @@ function Headroom({
           <SettingRow
             title="Install"
             hint="Run this in a terminal on this machine, then press Check again."
+            stack
           >
-            <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
-              <code className="min-w-0 flex-1 break-all font-mono">{PIP_INSTALL}</code>
-              <CopyButton value={PIP_INSTALL} size="xs" />
-            </div>
+            <ValueField
+              wrap
+              buttons={<CopyButton value={PIP_INSTALL} size="xs" />}
+              className="max-w-md"
+            >
+              {PIP_INSTALL}
+            </ValueField>
           </SettingRow>
         )}
 

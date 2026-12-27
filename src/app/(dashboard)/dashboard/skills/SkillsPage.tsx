@@ -2,7 +2,7 @@
 // gateway. Each is one public URL; the user pastes it into their agent.
 "use client";
 
-import { Button, Icon, Panel, SectionTitle, Tag } from "@/ui";
+import { Button, Icon, Panel, SectionTitle, Tag, ValueField } from "@/ui";
 import { useCopyToClipboard as useCopyJs } from "@/shared/hooks/useCopyToClipboard";
 import {
   SKILLS as SKILLS_JS,
@@ -47,9 +47,9 @@ export function SkillsPage() {
           The main skill links to all the others, so this one line is usually enough.
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <code className="min-w-0 flex-1 break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-xs">
+          <ValueField wrap className="sm:flex-1">
             {prompt}
-          </code>
+          </ValueField>
           <Button
             variant="primary"
             icon={copied === "prompt" ? "check" : "content_copy"}

@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CopyButton, Switch } from "@/ui";
-import { SettingRow, SettingRowSkeleton, SettingsSection } from "@/ui";
+import {
+  CopyButton,
+  SettingRow,
+  SettingRowSkeleton,
+  SettingsSection,
+  Switch,
+  ValueField,
+} from "@/ui";
 import type { SettingsApi } from "./useSettings";
 
 interface Key {
@@ -52,10 +58,9 @@ export function CustomerViewSettings({ api }: { api: SettingsApi }) {
               title="Share this link"
               hint="Customers paste their key on the page; it isn't put in the link."
             >
-              <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
-                <span className="min-w-0 flex-1 truncate font-mono">{url}</span>
-                <CopyButton value={url} label="Copy link" size="xs" />
-              </div>
+              <ValueField buttons={<CopyButton value={url} label="Copy link" size="xs" />}>
+                {url}
+              </ValueField>
             </SettingRow>
           )}
           {enabled && !!keys?.length && (

@@ -4,18 +4,22 @@ import Link from "next/link";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Button,
+  ConfirmDialog,
+  CopyButton,
+  Dialog,
   Field,
   Icon,
   Input,
   Panel,
   SectionTitle,
+  SettingRow,
   Skeleton,
   StatusLabel,
   Switch,
+  ValueField,
+  ValueFieldSkeleton,
 } from "@/ui";
 import { cn } from "@/ui/cn";
-import { ConfirmDialog, Dialog } from "@/ui";
-import { CopyButton } from "@/ui";
 import { KeyCard } from "./KeyCard";
 import { useBudgets } from "@/ui/budget/Budget";
 import { DEFAULT_PLAN_ID, usePricePlans } from "@/ui/pricing/PricePlan";
@@ -203,30 +207,32 @@ export function Gatehouse() {
               </Button>
             }
           />
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-bg-alt px-4 py-2.5 text-[13px]">
-            <span>Every request needs a key</span>
+          <Panel className="px-(--space-16)">
             {sec ? (
-              <Switch
-                checked={sec.requireApiKey}
-                label="Require API key"
-                onChange={(v) =>
-                  v
-                    ? void ep.setSetting({ requireApiKey: true })
-                    : setConfirm({
-                        title: "Stop requiring a key?",
-                        message: exposed
-                          ? "A tunnel is on, so anyone with the URL could use your providers. Tunnels can't be started again until this is back on."
-                          : "Anything that can reach this machine can use your providers without a key.",
-                        confirmText: "Stop requiring",
-                        danger: true,
-                        run: () => void ep.setSetting({ requireApiKey: false }),
-                      })
-                }
+              <SettingRow
+                title="Every request needs a key"
+                toggle={{
+                  checked: sec.requireApiKey,
+                  onChange: (v) =>
+                    v
+                      ? void ep.setSetting({ requireApiKey: true })
+                      : setConfirm({
+                          title: "Stop requiring a key?",
+                          message: exposed
+                            ? "A tunnel is on, so anyone with the URL could use your providers. Tunnels can't be started again until this is back on."
+                            : "Anything that can reach this machine can use your providers without a key.",
+                          confirmText: "Stop requiring",
+                          danger: true,
+                          run: () => void ep.setSetting({ requireApiKey: false }),
+                        }),
+                }}
               />
             ) : (
-              <Skeleton className="h-5 w-9 rounded-full" />
+              <SettingRow title="Every request needs a key">
+                <Skeleton className="h-(--switch-height) w-(--switch-width) rounded-pill" />
+              </SettingRow>
             )}
-          </div>
+          </Panel>
           <div className="grid gap-3 sm:grid-cols-2">
             {ep.keys
               ? ep.keys.map((k) => (
@@ -250,7 +256,7 @@ export function Gatehouse() {
               : [0, 1].map((i) => (
                   <Panel key={i} className="space-y-3 p-4">
                     <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-9 w-full rounded-lg" />
+                    <ValueFieldSkeleton />
                     <Skeleton className="h-4 w-40" />
                   </Panel>
                 ))}
@@ -301,39 +307,31 @@ function Way({
 }) {
   return (
     <li>
-      <Panel className="flex items-start gap-3 p-4">
+      <Panel className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-(--space-12) p-4">
         <div
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full border",
+            "grid size-10 place-items-center rounded-full border",
             on
               ? "border-accent bg-accent-soft text-accent"
-              : "border-border bg-surface text-text-muted",
+              : "row-span-2 border-border bg-surface text-text-muted",
           )}
         >
           <Icon name={icon} size={18} />
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-6 items-center justify-between gap-2">
-            <span className="text-[13px] font-medium">{name}</span>
-            {action ?? <StatusLabel status="ok" label="Always on" />}
-          </div>
-          {children}
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <span className="text-[13px] font-medium">{name}</span>
+          {action ?? <StatusLabel status="ok" label="Always on" />}
         </div>
+        <div className={on ? "col-span-full mt-(--space-12)" : "col-start-2"}>{children}</div>
       </Panel>
     </li>
   );
 }
 
 function UrlLine({ url }: { url: string }) {
+  if (!url) return <ValueFieldSkeleton />;
   return (
-    <div className="mt-1.5 flex min-w-0 items-center gap-1">
-      {url ? (
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-muted">{url}</code>
-      ) : (
-        <Skeleton className="h-4 flex-1" />
-      )}
-      <CopyButton value={url} label="Copy URL" size="xs" />
-    </div>
+    <ValueField buttons={<CopyButton value={url} label="Copy URL" size="xs" />}>{url}</ValueField>
   );
 }
 

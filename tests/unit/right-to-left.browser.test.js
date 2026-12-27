@@ -59,6 +59,21 @@ const STATS = `
     ["live", "Active"].map((label) => <InlineStat key={label} value="12 / 40" label={label} />),
   );
 `;
+const VALUE_FIELDS = `
+  import React from "react";
+  import { createRoot } from "react-dom/client";
+  import { CopyButton } from "${ROOT}/src/ui/CopyButton.tsx";
+  import { ValueField } from "${ROOT}/src/ui/ValueField.tsx";
+
+  const LONG = "https://demo.example/".repeat(10);
+  createRoot(document.getElementById("root")).render(
+    <div style={{ width: 300 }}>
+      <ValueField>{LONG}</ValueField>
+      <ValueField buttons={<CopyButton value={LONG} size="xs" />}>{LONG}</ValueField>
+      <ValueField>short</ValueField>
+    </div>,
+  );
+`;
 const CUSTOMER_USAGE = {
   key: { name: "Demo customer" },
   period: {
@@ -504,6 +519,29 @@ describe("a right-to-left page in Chromium", { tags: ["kind/ui", "feature/ui"] }
       await page.evaluate(() => document.documentElement.setAttribute("dir", "ltr"));
       expect(await alignment("Price")).toBe("end");
       expect(await alignment("Name")).toBe("start");
+    });
+
+    it("keep a value to copy off its box's edges and its buttons", async () => {
+      const page = await openRightToLeft('<div id="root"></div>');
+      await page.addStyleTag({ content: ICON_FOOTPRINT_CSS });
+      await page.addScriptTag({ content: bundleHarness(VALUE_FIELDS) });
+      await page.locator("code").first().waitFor();
+      const [cut, cutBesideButtons, short] = await page.locator("code").evaluateAll((values) =>
+        values.map((value) => {
+          const text = document.createRange();
+          text.selectNodeContents(value);
+          const { left, right } = text.getBoundingClientRect();
+          const box = value.parentElement.getBoundingClientRect();
+          const buttons = value.nextElementSibling?.querySelector("button");
+          return {
+            before: box.right - right,
+            after: left - (buttons?.getBoundingClientRect().right ?? box.left),
+          };
+        }),
+      );
+      expect(cut.after).toBeCloseTo(12, 0);
+      expect(cutBesideButtons.after).toBeCloseTo(12, 0);
+      expect(short.before).toBeCloseTo(12, 0);
     });
 
     const openTranslated = async (harness) => {

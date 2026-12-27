@@ -11,6 +11,7 @@ import {
   Select,
   Switch,
   Tag,
+  ValueField,
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { useEditorRequests } from "@/ui/EditorFooter";
@@ -112,18 +113,21 @@ export function KeyCard({
         />
       </div>
 
-      <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-bg-alt py-1 ps-3 pe-1 max-lg:gap-4">
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-muted">
-          {show ? k.key : mask(k.key)}
-        </code>
-        <IconButton
-          icon={show ? "visibility_off" : "visibility"}
-          label={show ? "Hide key" : "Show key"}
-          size="xs"
-          onClick={() => setShow(!show)}
-        />
-        <CopyButton value={k.key} label="Copy key" size="xs" />
-      </div>
+      <ValueField
+        buttons={
+          <>
+            <IconButton
+              icon={show ? "visibility_off" : "visibility"}
+              label={show ? "Hide key" : "Show key"}
+              size="xs"
+              onClick={() => setShow(!show)}
+            />
+            <CopyButton value={k.key} label="Copy key" size="xs" />
+          </>
+        }
+      >
+        {show ? k.key : mask(k.key)}
+      </ValueField>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-[12px]">

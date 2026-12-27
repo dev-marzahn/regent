@@ -6,6 +6,7 @@ import { CopyButton } from "../CopyButton";
 import { ConfirmDialog, Dialog } from "../Dialog";
 import { Panel, SectionTitle } from "../Panel";
 import { Note, SettingRow } from "../SettingRow";
+import { ValueField } from "../ValueField";
 
 const KEY_REJECTED_MESSAGE =
   "This key no longer works. It may have been rotated in another tab or turned off. Enter your current key. If you don't have it, ask whoever gave you the key for a new one.";
@@ -77,10 +78,9 @@ function RevealKeyDialog({ newKey, onDone }: { newKey: string; onDone: () => voi
       }
     >
       <div className="space-y-3">
-        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
-          <span className="min-w-0 flex-1 font-mono break-all">{newKey}</span>
-          <CopyButton value={newKey} label="Copy new key" size="xs" />
-        </div>
+        <ValueField wrap buttons={<CopyButton value={newKey} label="Copy new key" size="xs" />}>
+          {newKey}
+        </ValueField>
         <Note tone="warning">
           Your old key has stopped working. Replace it in every tool that uses it.
         </Note>
