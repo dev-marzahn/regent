@@ -30,6 +30,7 @@ export function ListRow({
 }) {
   return (
     <button
+      key={id}
       type="button"
       data-id={id}
       disabled={disabled}
@@ -38,7 +39,7 @@ export function ListRow({
       className={cn("ui-control ui-list-row", className)}
     >
       <span aria-hidden className="ui-list-mark" />
-      <LiveHighlight value={version} />
+      <LiveHighlight value={version} rowId={id} />
       {leading}
       <span className="min-w-0 flex-1">
         <span className="ui-cut-line text-title-medium block truncate">{title}</span>

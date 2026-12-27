@@ -1,8 +1,9 @@
 const withDescendants = (root: Element) => [root, ...root.querySelectorAll("*")];
 
 export function stripIdentity(root: Element) {
-  for (const el of [root, ...root.querySelectorAll("[id]:not(svg *), [name]")]) {
+  for (const el of [root, ...root.querySelectorAll("[id]:not(svg *), [name], [data-id]")]) {
     el.removeAttribute("id");
+    el.removeAttribute("data-id");
     el.removeAttribute("name");
   }
 }
