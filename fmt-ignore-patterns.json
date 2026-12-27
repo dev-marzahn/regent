@@ -392,6 +392,8 @@
   "!/tests/unit/dialog-tab.test.js",
   "!/tests/unit/dialogs.test.js",
   "!/tests/unit/dialogs.browser.test.js",
+  "!/tests/unit/dialog-fades.test.js",
+  "!/tests/unit/dialog-fades.browser.test.js",
   "!/tests/unit/menus.browser.test.js",
   "!/tests/unit/menu-keys.test.js",
   "!/tests/unit/menu-keys.browser.test.js",

@@ -151,6 +151,16 @@ describe("request details on Usage", () => {
     expect(panel()).toBe(opened);
   });
 
+  it("starts a stepped-to request at the top of its content", async () => {
+    await show();
+    await click(row(0));
+    const content = panel().querySelector("[data-dialog-body]");
+    content.scrollTop = 150;
+    await press("j");
+    expect(shownModel()).toBe("model-b");
+    expect(content.scrollTop).toBe(0);
+  });
+
   it("keeps focus in the panel when a step replaces the focused content", async () => {
     await show();
     await click(row(0));

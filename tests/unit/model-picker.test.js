@@ -303,7 +303,7 @@ describe("<ModelPicker>", () => {
     expect(trigger.textContent).toContain("Claude Haiku");
     void act(() => trigger.click());
 
-    const headers = [...document.querySelectorAll("[role=group]")].map(
+    const headers = [...document.querySelectorAll("[role=listbox] [role=group]")].map(
       (g) => g.firstElementChild.textContent,
     );
     expect(headers).toEqual(["historyRecent 1", "Anthropic 2", "OpenAI 2"]);
