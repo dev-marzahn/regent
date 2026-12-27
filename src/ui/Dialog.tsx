@@ -1,16 +1,10 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  type ComponentProps,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
+import { DialogBody, type DialogBodyProps } from "./DialogBody";
 import { useClosingMotion } from "./useClosingMotion";
 import { FOCUSABLE, TEXT_ENTRY, useOverlay } from "./useOverlay";
 import { useSheetHeightMotion } from "./useSheetHeightMotion";
@@ -70,11 +64,13 @@ type SurfaceProps = {
   identity?: string;
   onClose: () => void;
   title: ReactNode;
+  toolbar?: ReactNode;
   description?: ReactNode;
   footer?: ReactNode;
   size?: keyof typeof SIZES;
   /** false while a request is in flight: Esc, scrim and × stay inert. */
   dismissible?: boolean;
+  bodyProps?: DialogBodyProps;
   className?: string;
   children?: ReactNode;
 };
@@ -106,8 +102,6 @@ type OverlaySurfaceProps = Omit<ModalProps, "open" | "identity" | "onClose" | "d
   modal: boolean;
   surfaceRef: RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
-  toolbar?: ReactNode;
-  bodyProps?: Pick<ComponentProps<"div">, "ref" | "role" | "aria-label" | "tabIndex">;
 };
 
 function Modal({ open, identity, ...surface }: ModalProps) {
@@ -194,7 +188,10 @@ export function OverlaySurface({
           aria-hidden="true"
           className="mt-4 h-1 w-8 shrink-0 self-center rounded-pill bg-text-subtle md:hidden"
         />
-        <div data-sheet-part className="flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6">
+        <div
+          data-sheet-part
+          className="relative z-2 flex shrink-0 items-center gap-2 px-6 pt-5 md:pt-6"
+        >
           <h2 id={titleId} className="text-headline-small min-w-0 flex-1 wrap-anywhere">
             {title}
           </h2>
@@ -203,27 +200,21 @@ export function OverlaySurface({
           </div>
         </div>
         {toolbar && (
-          <div data-sheet-part className="shrink-0 border-b border-border px-6 py-3 max-lg:pt-4">
+          <div data-sheet-part className="relative z-1 shrink-0">
             {toolbar}
           </div>
         )}
-        <div
-          data-dialog-body
-          {...bodyProps}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-3"
-        >
-          <div data-sheet-part className={footer ? "pb-3" : "pb-6"}>
-            {description && (
-              <p
-                id={descId}
-                className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
-              >
-                {description}
-              </p>
-            )}
-            {children}
-          </div>
-        </div>
+        <DialogBody {...bodyProps} aboveFooter={Boolean(footer)}>
+          {description && (
+            <p
+              id={descId}
+              className="text-body-medium mb-3 wrap-anywhere text-text-muted last:mb-0"
+            >
+              {description}
+            </p>
+          )}
+          {children}
+        </DialogBody>
         <div
           data-sheet-part
           className={cn(

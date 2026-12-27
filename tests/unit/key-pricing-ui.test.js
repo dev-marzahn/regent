@@ -184,7 +184,7 @@ describe.each([
     remove: "Remove budget",
   },
 ])("$name", ({ Dialog, initial, field, edited, save, remove }) => {
-  const footer = () => document.querySelector("[data-dialog-body] + *");
+  const footer = () => document.querySelector("[role=dialog] > :last-child");
   const footerButtons = () => [...footer().querySelectorAll("button")];
   const dialog = (over) =>
     h(Dialog, { title: "Demo", initial, forKey: true, onClose: vi.fn(), onSave: vi.fn(), ...over });

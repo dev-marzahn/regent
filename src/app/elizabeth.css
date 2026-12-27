@@ -182,6 +182,9 @@
   --slider-handle-pressed-width: 2px;
   --slider-handle-gap: 6px;
   --slider-stop: 4px;
+  --progress-thickness-touch: 8px;
+  --progress-thickness-dense: 6px;
+  --progress-stop: 4px;
   --elizabeth-radius-none: 0px;
   --radius-none: var(--elizabeth-radius-none);
   --elizabeth-radius-tag: 4px;

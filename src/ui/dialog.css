@@ -7,6 +7,10 @@
 }
 
 [data-dialog-body]:focus-visible {
+  outline: none;
+}
+
+[data-dialog-body]:focus-visible + [data-dialog-fades] {
   outline: var(--focus-width) solid var(--accent);
   outline-offset: calc(var(--focus-width) * -1);
 }

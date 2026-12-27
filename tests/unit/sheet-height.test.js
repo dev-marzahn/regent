@@ -9,15 +9,20 @@ let host;
 let root;
 let layout;
 let moves;
-let reportContentSize;
+const sizeReports = new Set();
 
 class FakeResizeObserver {
   constructor(report) {
-    reportContentSize = report;
+    this.report = report;
   }
-  observe() {}
-  disconnect() {}
+  observe() {
+    sizeReports.add(this.report);
+  }
+  disconnect() {
+    sizeReports.delete(this.report);
+  }
 }
+const reportContentSize = () => act(() => sizeReports.forEach((report) => report()));
 
 class FakeMotion {
   playState = "running";
