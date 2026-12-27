@@ -15,8 +15,8 @@ import {
   isChatProvider,
   normalizeLiveModel,
   parseProviderModelsPayload,
+  parseSessions,
   readAssistantText,
-  safeParse,
   staticModelsFor,
   textValue,
   type Attachment,
@@ -52,15 +52,7 @@ export function useChat() {
   const [providerLoad, setProviderLoad] = useState<ProviderLoad>("loading");
   const providerMessage = PROVIDER_MESSAGES[providerLoad];
   const [sendError, setSendError] = useState("");
-  const [sessions, setSessions] = useState<ChatSession[]>(() => {
-    const saved = safeParse<unknown>(readStorage(STORAGE_KEYS.sessions) || null, []);
-    return Array.isArray(saved)
-      ? (saved as ChatSession[]).map((s) => ({
-          ...s,
-          messages: Array.isArray(s.messages) ? s.messages : [],
-        }))
-      : [];
-  });
+  const [sessions, setSessions] = useState(() => parseSessions(readStorage(STORAGE_KEYS.sessions)));
   const [activeSessionId, setActiveSessionId] = useState(() =>
     readStorage(STORAGE_KEYS.activeSessionId),
   );
@@ -82,21 +74,21 @@ export function useChat() {
     const initialize = (groups: ProviderGroup[]) => {
       if (groups.length === 0) return;
       const index = new Map(groups.flatMap((g) => g.models.map((m) => [m.id, m] as const)));
-      const savedProvider = groups.find((g) => g.providerId === activeProviderId) || groups[0];
-      const savedModel = savedProvider.models[0];
+      const firstModelOf = (providerId: string) =>
+        (groups.find((g) => g.providerId === providerId) || groups[0]).models[0];
       if (sessions.length > 0) {
         const session = sessions.find((s) => s.id === activeSessionId) || sessions[0];
-        const sessionModel = (session.modelId && index.get(session.modelId)) || savedModel;
+        const sessionModel = index.get(session.modelId) || firstModelOf(session.providerId);
         setActiveSessionId(session.id);
-        setActiveProviderId(sessionModel.providerId || savedProvider.providerId);
+        setActiveProviderId(sessionModel.providerId);
         setActiveModelId(sessionModel.id);
         return;
       }
-      const session = newSession(savedModel);
+      const session = newSession(firstModelOf(activeProviderId));
       setSessions([session]);
       setActiveSessionId(session.id);
-      setActiveProviderId(savedProvider.providerId);
-      setActiveModelId(savedModel.id);
+      setActiveProviderId(session.providerId);
+      setActiveModelId(session.modelId);
     };
 
     async function loadData() {

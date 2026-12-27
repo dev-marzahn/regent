@@ -4,7 +4,7 @@ export interface Connection {
   id: string;
   provider: string;
   isActive?: boolean;
-  providerSpecificData?: { nodeName?: string; apiType?: string };
+  providerSpecificData?: { nodeName?: string; prefix?: string; apiType?: string };
 }
 
 export async function loadConnections(): Promise<Connection[]> {
