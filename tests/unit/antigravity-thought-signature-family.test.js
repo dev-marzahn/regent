@@ -125,4 +125,14 @@ describe("antigravity thought signatures are scoped to the model family", () => 
     expect(functionCallSignatures(request)).toEqual(["PERSISTED_SIGNATURE"]);
     expect(functionCallSignatures(body)).toEqual([DEFAULT_THINKING_GEMINI_CLI_SIGNATURE]);
   });
+
+  it("a request without a model is sent as a Gemini one", async () => {
+    const credentials = { accessToken: "test-token", projectId: "demo-project" };
+    const body = openaiToAntigravityRequest(undefined, toolHistory(uid("call")), true, credentials);
+    expect(functionCallSignatures(body)).toEqual([DEFAULT_THINKING_GEMINI_CLI_SIGNATURE]);
+
+    await new AntigravityExecutor().execute({ body, stream: true, credentials });
+    const sent = JSON.parse(proxyAwareFetch.mock.lastCall[1].body);
+    expect(sent.request.labels.used_claude).toBe("false");
+  });
 });

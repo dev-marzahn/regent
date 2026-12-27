@@ -71,6 +71,18 @@ describe("normalizeClaudePassthrough — Haiku adaptive thinking", () => {
       expect(out.output_config).toBeUndefined();
     }
   });
+
+  it("a Haiku attempt without effort leaves the effort for the next model of a combo", () => {
+    const format = { type: "json_schema", schema: { type: "object" } };
+    const clientRequest = { output_config: { effort: "low", format } };
+
+    const haiku = normalizeClaudePassthrough({ ...clientRequest }, "claude-haiku-4-5");
+    const sonnet = normalizeClaudePassthrough({ ...clientRequest }, "claude-sonnet-4-6");
+
+    expect(haiku.output_config).toEqual({ format });
+    expect(sonnet.output_config).toEqual({ effort: "low", format });
+    expect(clientRequest.output_config).toEqual({ effort: "low", format });
+  });
 });
 
 describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
@@ -95,15 +107,21 @@ describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
     expect(auto.output_config).toEqual({ effort: "high" });
   });
 
-  it("Sonnet 5.5 rewrites disabled thinking to between_tools and clamps max effort to high", () => {
-    const out = prepare({
-      model: "claude-sonnet-5-5",
-      thinking: { type: "disabled" },
-      output_config: { effort: "max" },
-    });
-    expect(out.thinking).toEqual({ type: "between_tools" });
-    expect(out.output_config.effort).toBe("high");
-  });
+  it.each(["xhigh", "max"])(
+    "Sonnet 5.5 rewrites disabled thinking to between_tools and sends %s effort as high, leaving the client's own",
+    (effort) => {
+      const format = { type: "json_schema", schema: { type: "object" } };
+      const clientOutputConfig = { effort, format };
+      const out = prepare({
+        model: "claude-sonnet-5-5",
+        thinking: { type: "disabled" },
+        output_config: clientOutputConfig,
+      });
+      expect(out.thinking).toEqual({ type: "between_tools" });
+      expect(out.output_config).toEqual({ effort: "high", format });
+      expect(clientOutputConfig).toEqual({ effort, format });
+    },
+  );
 
   it.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
     "%s downgrades forced tool_choice to auto while preserving disable_parallel_tool_use",

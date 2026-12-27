@@ -298,6 +298,8 @@
   "/open-sse/translator/*",
   "!/open-sse/translator/concerns",
   "/open-sse/translator/concerns/*",
+  "!/open-sse/translator/concerns/claudeModel.js",
+  "!/open-sse/translator/concerns/outputConfig.js",
   "!/open-sse/translator/concerns/geminiReply.js",
   "!/open-sse/translator/concerns/geminiRequest.js",
   "!/open-sse/translator/concerns/geminiValues.js",

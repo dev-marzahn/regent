@@ -6,6 +6,8 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { getThinkingLevels } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { LEVEL_TO_BUDGET, budgetToLevel, effortToBudget, effortToThinkingLevel } from "./thinking.js";
+import { isClaudeModel } from "./claudeModel.js";
+import { removeEffort } from "./outputConfig.js";
 import {
   REASONING_SUMMARY,
   OMIT_REASONING_SUMMARY,
@@ -302,17 +304,9 @@ function ensureGeminiOutputFloor(body, floor, caps) {
   }
 }
 
-const isClaudeModel = (model) => /claude/i.test(model);
-
-function stripEffort(body) {
-  const { effort: _effort, ...otherFields } = body.output_config ?? {};
-  if (Object.keys(otherFields).length) body.output_config = otherFields;
-  else delete body.output_config;
-}
-
 // Strip every known thinking field from a body (used before re-applying / when unsupported).
 function stripAll(body, targetFormat, model) {
-  if (targetFormat === "claude" && isClaudeModel(model)) stripEffort(body);
+  if (targetFormat === "claude" && isClaudeModel(model)) removeEffort(body);
   else delete body.output_config;
   delete body.thinking;
   delete body.reasoning_effort;

@@ -72,11 +72,18 @@ describe("GithubExecutor headers & transforms", () => {
     expect(ex.supportsResponsesEndpoint("gpt-5-codex")).toBe(true);
     expect(ex.supportsResponsesEndpoint("gemini-2.5-pro")).toBe(false);
     expect(ex.supportsResponsesEndpoint("Claude-x")).toBe(false);
-    expect(ex.isClaudeModel("claude-sonnet-4")).toBe(true);
   });
 });
 
 describe("GithubExecutor.execute routing", () => {
+  it("a request without a model goes to /chat/completions", async () => {
+    fetchMock.mockResolvedValueOnce(jsonRes(200, {}));
+    const ex = new GithubExecutor();
+    const out = await ex.execute({ body: { messages: [{ role: "user", content: "hi" }] }, stream: false, credentials: { copilotToken: "c" } });
+    expect(out.url).toBe(PROVIDERS.github.baseUrl);
+    expect(ex.supportsResponsesEndpoint(undefined)).toBe(true);
+  });
+
   it("gpt model goes to /chat/completions with sanitized body", async () => {
     fetchMock.mockResolvedValueOnce(jsonRes(200, {}));
     const ex = new GithubExecutor();

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { isClaudeModel } from "../translator/concerns/claudeModel.js";
 
 const ANTIGRAVITY_IDE_REQUEST_ID_RE = /^agent\/[^/]+\/\d+\/[^/]+\/\d+$/;
 const SSE_DATA_LINE_RE = /^data:[ \t]*\S/m;
@@ -28,7 +29,7 @@ export function buildIdeIdentity({ body, request, credentials, model, requestTyp
     const step = Number.parseInt(parts[4], 10);
     return {
       requestId: incoming,
-      labels: buildIdentityLabels(parts[3], Number.isFinite(step) ? step : 1, /claude/i.test(model || "")),
+      labels: buildIdentityLabels(parts[3], Number.isFinite(step) ? step : 1, isClaudeModel(model)),
     };
   }
 
@@ -39,7 +40,7 @@ export function buildIdeIdentity({ body, request, credentials, model, requestTyp
   const step = Math.max(1, contentCount * 2 - 1);
   return {
     requestId: `agent/${conversationId}/${Date.now()}/${trajectoryId}/${step}`,
-    labels: buildIdentityLabels(trajectoryId, step, /claude/i.test(model || "")),
+    labels: buildIdentityLabels(trajectoryId, step, isClaudeModel(model)),
   };
 }
 
