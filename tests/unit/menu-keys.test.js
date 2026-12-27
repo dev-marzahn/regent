@@ -7,6 +7,7 @@ import { Dialog } from "@/ui/Dialog";
 import { MenuItem, Popover } from "@/ui/Popover";
 import { useListKeyboard } from "@/ui/useListKeyboard";
 import { useOverlay } from "@/ui/useOverlay";
+import { pressTab } from "./helpers/browserTab.js";
 
 const h = React.createElement;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -149,7 +150,7 @@ describe("Tab in an open menu", () => {
       ),
     );
     await openByPress(trigger);
-    await press("Tab", { shiftKey });
+    await pressTab({ shiftKey });
     expect(menuIsOpen()).toBe(false);
     expect(document.activeElement).toBe(button(target));
   });

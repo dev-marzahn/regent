@@ -3,6 +3,7 @@ import { act, createElement as h, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Dialog } from "@/ui/Dialog";
+import { pressTab } from "./helpers/browserTab.js";
 
 vi.mock("@/shared/components/LanguageSwitcher", () => ({ default: () => null }));
 vi.mock("@/shared/components/ProviderIcon", () => ({ default: () => null }));
@@ -212,7 +213,7 @@ describe("request details on Usage", () => {
     expect(opened.getAttribute("aria-modal")).toBe("true");
     expect(document.activeElement).toBe(opened);
     [...opened.querySelectorAll("button, pre")].at(-1).focus();
-    await press("Tab");
+    await pressTab();
     expect(document.activeElement).toBe(button("Close"));
   });
 

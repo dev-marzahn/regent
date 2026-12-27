@@ -65,3 +65,25 @@ describe("Tab in an open menu in Chromium", { tags: ["kind/ui", "feature/ui"] },
     await expect.poll(() => page.getByRole("menu").count()).toBe(0);
   });
 });
+
+describe("Tab in a dialog in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  it.each([
+    ["Tab", ["Menu", "After", "Close", "Before"]],
+    ["Shift+Tab", ["Close", "After", "Menu", "Before"]],
+  ])("%s goes round the dialog's controls", async (key, stops) => {
+    const page = await ui.openPage('<button>Page</button><div id="root"></div>');
+    await page.evaluate(() => (window.inDialog = true));
+    await page.addScriptTag({ content: harness });
+    await page.getByRole("button", { name: "Before", exact: true }).focus();
+    const visited = [];
+    for (const _stop of stops) {
+      await page.keyboard.press(key);
+      visited.push(
+        await page.evaluate(
+          () => document.activeElement.ariaLabel ?? document.activeElement.textContent,
+        ),
+      );
+    }
+    expect(visited).toEqual(stops);
+  });
+});

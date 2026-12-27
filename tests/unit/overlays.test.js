@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { Dialog } from "@/ui/Dialog";
 import { MenuItem, Popover } from "@/ui/Popover";
+import { pressTab } from "./helpers/browserTab.js";
 
 const h = React.createElement;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -114,7 +115,7 @@ describe("a dialog opened from another dialog", () => {
     await press("Escape");
     expect(titles()).toEqual(["First"]);
     expect(focused()).toBe("Open second");
-    await press("Tab");
+    await pressTab();
     expect(document.activeElement.getAttribute("aria-label")).toBe("Close");
     await press("Escape");
     expect(titles()).toEqual([]);

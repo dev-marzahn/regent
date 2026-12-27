@@ -20,20 +20,69 @@ export const TEXT_ENTRY =
 
 const isTabbable = (el: HTMLElement) =>
   el.tabIndex >= 0 &&
+  !el.matches(":disabled, [inert] *, [inert]") &&
   el.getClientRects().length > 0 &&
   getComputedStyle(el).visibility === "visible";
 
 export const isTopOverlay = (surface: HTMLElement | null) =>
   surface !== null && openOverlays.at(-1)?.surface === surface;
 
-function keepTabInside(surface: HTMLElement, e: KeyboardEvent) {
+const WHAT_BROWSERS_SKIP_BY = ["type", "href", "tabindex"];
+
+function hiddenStop(name: string) {
+  const stop = document.createElement(name);
+  stop.className = "fixed top-0 opacity-0";
+  return stop;
+}
+
+function standInFor(control: HTMLElement) {
+  const standIn = hiddenStop(control.localName);
+  for (const name of WHAT_BROWSERS_SKIP_BY) {
+    const value = control.getAttribute(name);
+    if (value !== null) standIn.setAttribute(name, value);
+  }
+  standIn.addEventListener("focus", () => control.focus());
+  return standIn;
+}
+
+function placeStandIns(
+  surface: HTMLElement,
+  items: HTMLElement[],
+  current: HTMLElement,
+  shiftKey: boolean,
+) {
+  const start = hiddenStop("div");
+  start.tabIndex = -1;
+  const end = hiddenStop("div");
+  end.tabIndex = 0;
+  end.addEventListener("focus", () => current.focus());
+  const standIns = items.map(standInFor);
+  if (shiftKey) surface.before(end, ...standIns, start);
+  else surface.after(start, ...standIns, end);
+  return { start, stops: [start, ...standIns, end] };
+}
+
+function removeOnceTabIsOver(stops: HTMLElement[], current: HTMLElement) {
+  const over = new AbortController();
+  const remove = () => {
+    over.abort();
+    if (stops.some((stop) => stop === document.activeElement)) current.focus();
+    for (const stop of stops) stop.remove();
+  };
+  for (const sign of ["focusin", "keyup", "keydown"])
+    window.addEventListener(sign, remove, { capture: true, signal: over.signal });
+}
+
+function keepTabInside(surface: HTMLElement, { shiftKey }: KeyboardEvent) {
   const items = [...surface.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isTabbable);
-  const current = document.activeElement;
-  const edge = e.shiftKey ? items[0] : items.at(-1);
-  const inside = surface.contains(current) && !(e.shiftKey && current === surface);
-  if (edge && inside && current !== edge) return;
-  e.preventDefault();
-  (e.shiftKey ? items.at(-1) : items[0])?.focus();
+  const focused = document.activeElement;
+  const inside = surface.contains(focused);
+  const current = inside && focused instanceof HTMLElement ? focused : surface;
+  const edge = shiftKey ? items[0] : items.at(-1);
+  const leaves = !edge || !inside || current === edge || (shiftKey && current === surface);
+  const { start, stops } = placeStandIns(surface, items, current, shiftKey);
+  if (leaves) start.focus();
+  removeOnceTabIsOver(stops, current);
 }
 
 function handleTab(overlay: OpenOverlay, e: KeyboardEvent) {
