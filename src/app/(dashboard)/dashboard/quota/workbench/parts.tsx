@@ -207,11 +207,19 @@ export function AccountActions({
   };
 
   return (
-    <div className="flex items-center gap-1.5 max-lg:gap-2">
+    <div
+      className={cn(
+        "flex items-center gap-1.5 max-lg:gap-2",
+        compact && "max-lg:flex-wrap max-lg:justify-end",
+      )}
+    >
       {note && (
         <span
           className={cn(
-            "max-w-56 truncate text-[11px]",
+            "text-[11px]",
+            compact
+              ? "max-lg:order-last max-lg:w-0 max-lg:min-w-full max-lg:wrap-anywhere max-lg:text-end lg:max-w-56 lg:truncate"
+              : "max-w-56 truncate",
             note.tone === "danger" ? "text-danger-text" : "text-text-muted",
           )}
         >

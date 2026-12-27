@@ -1,19 +1,46 @@
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { QuotaWorkbench } from "@/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench";
-import { FrameSlotsProvider } from "@/ui/frame/slots";
-import { embeddedFont, launchUiBrowser } from "./helpers/uiBrowser.js";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { findTextFaults } from "./helpers/textFaults.js";
+import {
+  bundleHarness,
+  embeddedFont,
+  ICON_FOOTPRINT_CSS,
+  launchUiBrowser,
+} from "./helpers/uiBrowser.js";
 
-const query = vi.hoisted(() => ({ current: "" }));
+const SRC = path.resolve(import.meta.dirname, "../../src");
+const HARNESS = `
+  import React from "react";
+  import { flushSync } from "react-dom";
+  import { createRoot } from "react-dom/client";
+  import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+  import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+  import { QuotaWorkbench } from "${SRC}/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx";
+  import { FrameSlotsProvider } from "${SRC}/ui/frame/slots.tsx";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(query.current),
-}));
+  window.showQuota = ({ accounts, search }) =>
+    flushSync(() =>
+      createRoot(document.getElementById("root")).render(
+        <AppRouterContext.Provider value={{ replace() {} }}>
+          <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+            <FrameSlotsProvider>
+              <QuotaWorkbench
+                accounts={accounts}
+                actions={{ autoPingFor: () => ({}) }}
+                onRefreshAll={async () => {}}
+                listFailed={false}
+                listing={false}
+                onRetryList={() => {}}
+              />
+            </FrameSlotsProvider>
+          </SearchParamsContext.Provider>
+        </AppRouterContext.Provider>,
+      ),
+    );
+`;
 
-const h = React.createElement;
 const HOUR = 3_600_000;
+const inHours = (hours) => new Date(Date.now() + hours * HOUR).toISOString();
 
 const headingFont = `
   ${embeddedFont("Embedded Literata", "literata/Literata-Regular.woff2")}
@@ -35,7 +62,7 @@ const account = (provider, limits, label = `Demo ${provider}`) => {
     worst: Math.min(...windows.map((w) => w.remaining)),
     status: "ok",
     sortStatus: "ok",
-    nextReset: new Date(Date.now() + 9.5 * HOUR).toISOString(),
+    nextReset: inHours(9.5),
   };
 };
 
@@ -59,41 +86,70 @@ const shownLimits = [
   ["a:claude", "opus 7d", "41%"],
 ];
 
+const longAccount = (id, label, facts) => ({
+  ...account("claude", [], label),
+  id,
+  plan: "Claude Max 20x",
+  status: "error",
+  windows: [
+    { key: "session (5h)", name: "session (5h)", remaining: 2, resetAt: inHours(3) },
+    { key: "weekly (7d)", name: "weekly (7d)", remaining: 40, resetAt: inHours(20) },
+  ],
+  worst: 2,
+  nextReset: inHours(3),
+  ...facts,
+});
+
+const longAccounts = [
+  longAccount("exhausted", "ada.lovelace.demo@example.com"),
+  longAccount("off", "margaret.demo.off@example.com", { isActive: false, status: "paused" }),
+  longAccount("unreadable", "linus.unreadable@example.com", {
+    windows: [],
+    worst: null,
+    nextReset: null,
+    error: "Couldn't read this account's limits",
+  }),
+  longAccount("no-plan", "katherine.noplan@example.com", { plan: undefined }),
+  longAccount("longer-than-a-row", "grace.hopper.and.the.whole.compiler.team@eng.example.com"),
+];
+
+const LIST_ROWS = ".ui-list-row";
+const PANELS = ".rounded-brand-lg.shadow-soft, .rounded-2xl.shadow-soft";
+const textFaults = (page) => page.evaluate(findTextFaults, `${LIST_ROWS}, ${PANELS}`);
+
 let ui;
+let harness;
 
 beforeAll(async () => {
-  ui = await launchUiBrowser();
+  const launching = launchUiBrowser();
+  harness = bundleHarness(HARNESS);
+  ui = await launching;
 });
 
 afterAll(async () => {
   await ui?.close();
 });
 
-beforeEach(() => {
-  query.current = "";
-});
+const openQuota = async (
+  shownAccounts,
+  width,
+  { search = "", height = 800, extraCss = headingFont } = {},
+) => {
+  const page = await ui.openPage('<div id="root"></div>', {
+    extraCss,
+    contextOptions: { viewport: { width, height }, reducedMotion: "reduce" },
+  });
+  await page.addScriptTag({ content: harness });
+  await page.evaluate((view) => window.showQuota(view), { accounts: shownAccounts, search });
+  return page;
+};
 
-const openQuota = (shownAccounts, width) =>
-  ui.openPage(
-    renderToStaticMarkup(
-      h(
-        FrameSlotsProvider,
-        null,
-        h(QuotaWorkbench, {
-          accounts: shownAccounts,
-          actions: { autoPingFor: () => ({}) },
-          onRefreshAll: async () => {},
-          listFailed: false,
-          listing: false,
-          onRetryList: () => {},
-        }),
-      ),
-    ),
-    {
-      extraCss: headingFont,
-      contextOptions: { viewport: { width, height: 800 }, reducedMotion: "reduce" },
-    },
-  );
+const openLongQuota = (shownAccounts, width, search) =>
+  openQuota(shownAccounts, width, {
+    search,
+    height: 3000,
+    extraCss: `${headingFont} ${ICON_FOOTPRINT_CSS}`,
+  });
 
 describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
   it.each([375, 1440])("shows every limit's name and percentage whole at %i", async (width) => {
@@ -151,8 +207,9 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
     ["grace@example.com", false],
     ["grace.hopper.and.the.whole.compiler.team@engineering.example.com", true],
   ])("keeps the account heading %s on the screen of a phone", async (label, wraps) => {
-    query.current = "account=groq";
-    const page = await openQuota([account("groq", [["Requests / day", 84]], label)], 375);
+    const page = await openQuota([account("groq", [["Requests / day", 84]], label)], 375, {
+      search: "account=groq",
+    });
     const heading = await page.evaluate(async (text) => {
       const [font] = await document.fonts.load('24px "Embedded Literata"');
       const el = [...document.querySelectorAll("h1")].find((h1) => h1.textContent === text);
@@ -167,4 +224,43 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
     expect(heading).toEqual({ font: "loaded", wraps, insideScreen: true, overflows: false });
     await page.context().close();
   });
+
+  describe.each([
+    ["the account list", "", "Running low", 2],
+    ["the overview", "view=overview", "Capacity left", 2],
+    ["an open provider", "provider=claude", "Accounts", 3],
+    ["an exhausted account", "account=exhausted", "Other Claude Code accounts", 3],
+    ["an unreadable account", "account=unreadable", "Other Claude Code accounts", 2],
+  ])("%s with long names and plans", (_, search, landmark, panels) => {
+    it.each([320, 375, 768, 1440])(
+      "keeps text inside its panel and off other text and buttons at %i",
+      async (width) => {
+        const page = await openLongQuota(longAccounts, width, search);
+        expect(await page.getByText(landmark, { exact: true }).first().isVisible()).toBe(true);
+        expect(await page.locator(LIST_ROWS).count()).toBe(longAccounts.length + 2);
+        expect(await page.locator(PANELS).count()).toBe(panels);
+        expect(await textFaults(page)).toEqual([]);
+        await page.context().close();
+      },
+    );
+  });
+
+  it.each([320, 375, 768])(
+    "keeps the message beside an account's buttons off its name, plan and status at %i",
+    async (width) => {
+      const noResetsLeft = longAccount("no-resets", "ada.lovelace.demo@example.com", {
+        authType: "oauth",
+        resetsLeft: 0,
+      });
+      const page = await openLongQuota([noResetsLeft], width, "provider=claude");
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Reset limit…" }).click();
+      const message = page.getByText("No resets left on this account");
+      await message.waitFor();
+      const faults = await textFaults(page);
+      expect(await message.isVisible()).toBe(true);
+      expect(faults).toEqual([]);
+      await page.context().close();
+    },
+  );
 });

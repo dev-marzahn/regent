@@ -713,9 +713,11 @@ function ProviderDetail({
                 <button
                   type="button"
                   onClick={() => onPick(a.id)}
-                  className="flex items-center gap-2 text-start"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-start"
                 >
-                  <span className="text-[13px] font-medium hover:text-accent-text">{a.label}</span>
+                  <span className="min-w-0 wrap-anywhere text-[13px] font-medium hover:text-accent-text">
+                    {a.label}
+                  </span>
                   {a.plan && <Tag>{a.plan}</Tag>}
                   <AccountStatus a={a} />
                 </button>
