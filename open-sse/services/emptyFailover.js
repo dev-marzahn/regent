@@ -98,12 +98,16 @@ function inspectResponsesEvent(obj) {
       alive = nonEmptyString(obj.delta);
       break;
     case RESPONSES_EVENT.OUTPUT_TEXT_DELTA:
+    case RESPONSES_EVENT.REFUSAL_DELTA:
     case RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DELTA:
     case RESPONSES_EVENT.CUSTOM_TOOL_CALL_INPUT_DELTA:
       content = nonEmptyString(obj.delta);
       break;
     case RESPONSES_EVENT.OUTPUT_TEXT_DONE:
       content = nonEmptyString(obj.text);
+      break;
+    case RESPONSES_EVENT.REFUSAL_DONE:
+      content = nonEmptyString(obj.refusal);
       break;
     case RESPONSES_EVENT.OUTPUT_ITEM_ADDED:
     case RESPONSES_EVENT.OUTPUT_ITEM_DONE:

@@ -665,6 +665,7 @@
   "!/tests/unit/security-hardening.test.js",
   "!/tests/unit/streamed-image-note.test.js",
   "!/tests/unit/streamed-images-by-client.test.js",
+  "!/tests/unit/streamed-refusals.test.js",
   "!/tests/unit/whole-reply-images-by-client.test.js",
   "!/tests/unit/tailscale-funnel-reset.test.js",
   "!/tests/unit/thinking-budget-and-clamp-props.test.js",

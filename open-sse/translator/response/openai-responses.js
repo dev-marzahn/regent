@@ -15,6 +15,7 @@ import {
   ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT,
   RESPONSES_STATUS, RESPONSES_INCOMPLETE_REASON,
 } from "../schema/index.js";
+import { RESPONSES_PART_STREAM } from "../schema/streamEvents.js";
 
 /**
  * Translate OpenAI chunk to Responses API events
@@ -132,12 +133,16 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 
     if (content) {
       if (state.inThinking) emitReasoningDelta(state, emit, content);
-      else emitTextContent(state, emit, content);
+      else emitMessageText(state, emit, RESPONSES_ITEM.OUTPUT_TEXT, content);
     }
   }
 
   const imagesText = leftOutImagesText(delta.images);
-  if (imagesText) emitTextContent(state, emit, imagesText);
+  if (imagesText) emitMessageText(state, emit, RESPONSES_ITEM.OUTPUT_TEXT, imagesText);
+
+  if (delta.refusal && typeof delta.refusal === "string") {
+    emitMessageText(state, emit, RESPONSES_ITEM.REFUSAL, delta.refusal);
+  }
 
   // Handle tool_calls (empty array is truthy; require a real call)
   if (delta.tool_calls && delta.tool_calls.length) {
@@ -176,12 +181,12 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 // Helper functions
 function openItem(state, idPrefix) {
   const outputIndex = state.nextOutputIndex++;
-  return { id: `${idPrefix}_${state.responseId}_${outputIndex}`, outputIndex, text: "" };
+  return { id: `${idPrefix}_${state.responseId}_${outputIndex}`, outputIndex };
 }
 
 function openReasoning(state, emit) {
   closeMessage(state, emit);
-  state.currentReasoning = openItem(state, "rs");
+  state.currentReasoning = { ...openItem(state, "rs"), text: "" };
   const { id, outputIndex } = state.currentReasoning;
 
   emit("response.output_item.added", {
@@ -241,7 +246,7 @@ function closeReasoning(state, emit) {
 
 function openMessage(state, emit) {
   closeReasoning(state, emit);
-  state.currentMessage = openItem(state, "msg");
+  state.currentMessage = { ...openItem(state, "msg"), content: [] };
   const { id, outputIndex } = state.currentMessage;
 
   emit("response.output_item.added", {
@@ -249,56 +254,51 @@ function openMessage(state, emit) {
     output_index: outputIndex,
     item: { id, type: RESPONSES_ITEM.MESSAGE, content: [], role: ROLE.ASSISTANT }
   });
-
-  emit("response.content_part.added", {
-    type: "response.content_part.added",
-    item_id: id,
-    output_index: outputIndex,
-    content_index: 0,
-    part: { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text: "" }
-  });
 }
 
-function emitTextContent(state, emit, text) {
+function emptyPart(partType) {
+  const { textField, listFields } = RESPONSES_PART_STREAM.get(partType);
+  const emptyLists = Object.fromEntries(listFields.map((field) => [field, []]));
+  return { type: partType, ...emptyLists, [textField]: "" };
+}
+
+function emitPartEvent({ id, outputIndex, content }, emit, type, data) {
+  emit(type, { type, item_id: id, output_index: outputIndex, content_index: content.length - 1, ...data });
+}
+
+function openPart(state, emit, partType) {
   if (!state.currentMessage) openMessage(state, emit);
-  state.currentMessage.text += text;
-  emit("response.output_text.delta", {
-    type: "response.output_text.delta",
-    item_id: state.currentMessage.id,
-    output_index: state.currentMessage.outputIndex,
-    content_index: 0,
-    delta: text,
-    logprobs: []
-  });
+  closePart(state.currentMessage, emit);
+  state.currentMessage.content.push(emptyPart(partType));
+  emitPartEvent(state.currentMessage, emit, "response.content_part.added", { part: emptyPart(partType) });
+}
+
+function closePart(message, emit) {
+  const part = message.content.at(-1);
+  if (!part) return;
+  const { textField, doneEvent } = RESPONSES_PART_STREAM.get(part.type);
+  emitPartEvent(message, emit, doneEvent, { [textField]: part[textField], logprobs: part.logprobs });
+  emitPartEvent(message, emit, "response.content_part.done", { part });
+}
+
+function emitMessageText(state, emit, partType, text) {
+  if (state.currentMessage?.content.at(-1).type !== partType) openPart(state, emit, partType);
+  const part = state.currentMessage.content.at(-1);
+  const { textField, deltaEvent } = RESPONSES_PART_STREAM.get(partType);
+  part[textField] += text;
+  emitPartEvent(state.currentMessage, emit, deltaEvent, { delta: text, logprobs: part.logprobs });
 }
 
 function closeMessage(state, emit) {
   if (!state.currentMessage) return;
-  const { id, outputIndex, text } = state.currentMessage;
+  const { id, outputIndex, content } = state.currentMessage;
+  closePart(state.currentMessage, emit);
   state.currentMessage = null;
-
-  emit("response.output_text.done", {
-    type: "response.output_text.done",
-    item_id: id,
-    output_index: outputIndex,
-    content_index: 0,
-    text,
-    logprobs: []
-  });
-
-  const part = { type: RESPONSES_ITEM.OUTPUT_TEXT, annotations: [], logprobs: [], text };
-  emit("response.content_part.done", {
-    type: "response.content_part.done",
-    item_id: id,
-    output_index: outputIndex,
-    content_index: 0,
-    part
-  });
 
   completeItem(state, emit, outputIndex, {
     id,
     type: RESPONSES_ITEM.MESSAGE,
-    content: [part],
+    content,
     role: ROLE.ASSISTANT
   });
 }
@@ -541,6 +541,14 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
     return buildChunk(
       { id: state.chatId, created: state.created, model: state.model || MODEL_FALLBACK },
       { content: delta }
+    );
+  }
+
+  if (eventType === RESPONSES_EVENT.REFUSAL_DELTA) {
+    if (!data.delta || typeof data.delta !== "string") return null;
+    return buildChunk(
+      { id: state.chatId, created: state.created, model: state.model || MODEL_FALLBACK },
+      { refusal: data.delta }
     );
   }
 

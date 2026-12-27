@@ -5,7 +5,8 @@
 // non-streaming handler; SDKs iterating SSE still need events, not JSON.
 import { FORMATS } from "../../translator/formats.js";
 import { placeOpenAIStreamUsage } from "../../translator/concerns/streamUsage.js";
-import { RESPONSES_EVENT, RESPONSES_STATUS } from "../../translator/schema/index.js";
+import { RESPONSES_EVENT, RESPONSES_ITEM, RESPONSES_STATUS } from "../../translator/schema/index.js";
+import { RESPONSES_PART_STREAM } from "../../translator/schema/streamEvents.js";
 import { formatSSE } from "../../utils/streamHelpers.js";
 import { SSE_HEADERS_CORS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
@@ -63,6 +64,9 @@ function claudeEvents(json) {
   return events.map((e) => formatSSE(e, FORMATS.CLAUDE)).join("");
 }
 
+const isUnusableRefusal = ({ type, refusal }) =>
+  type === RESPONSES_ITEM.REFUSAL && (typeof refusal !== "string" || !refusal);
+
 function responsesEvents(json) {
   let seq = 0;
   const ev = (event, data) => formatSSE({ event, data: { type: event, sequence_number: seq++, ...data } }, FORMATS.OPENAI_RESPONSES);
@@ -74,11 +78,17 @@ function responsesEvents(json) {
     out += ev("response.output_item.added", { output_index, item });
     if (item.type === "message" && Array.isArray(item.content)) {
       item.content.forEach((part, content_index) => {
+        if (isUnusableRefusal(part)) return;
         const ids = { item_id: item.id, output_index, content_index };
-        out += ev("response.content_part.added", { ...ids, part: { ...part, text: "" } });
-        if (part.type === "output_text") {
-          out += ev("response.output_text.delta", { ...ids, delta: part.text || "" });
-          out += ev("response.output_text.done", { ...ids, text: part.text || "" });
+        const partStream = RESPONSES_PART_STREAM.get(part.type);
+        if (partStream) {
+          const { textField, deltaEvent, doneEvent } = partStream;
+          const text = part[textField] || "";
+          out += ev("response.content_part.added", { ...ids, part: { ...part, [textField]: "" } });
+          out += ev(deltaEvent, { ...ids, delta: text });
+          out += ev(doneEvent, { ...ids, [textField]: text });
+        } else {
+          out += ev("response.content_part.added", { ...ids, part: { ...part, text: "" } });
         }
         out += ev("response.content_part.done", { ...ids, part });
       });

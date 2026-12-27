@@ -70,6 +70,30 @@ function stopTextBlock(state, results) {
   state.textBlockStarted = false;
 }
 
+function emitText(state, results, source, text) {
+  if (!text) return;
+  stopThinkingBlock(state, results);
+  if (state.textBlockSource !== source) stopTextBlock(state, results);
+
+  if (!state.textBlockStarted) {
+    state.textBlockIndex = state.nextBlockIndex++;
+    state.textBlockStarted = true;
+    state.textBlockClosed = false;
+    state.textBlockSource = source;
+    results.push({
+      type: "content_block_start",
+      index: state.textBlockIndex,
+      content_block: { type: CLAUDE_BLOCK.TEXT, text: "" }
+    });
+  }
+
+  results.push({
+    type: "content_block_delta",
+    index: state.textBlockIndex,
+    delta: { type: "text_delta", text }
+  });
+}
+
 export function openaiToClaudeResponse(chunk, state) {
   if (!chunk) return null;
 
@@ -132,27 +156,8 @@ export function openaiToClaudeResponse(chunk, state) {
   }
 
   // Handle regular content
-  const textContent = extractTextContent(delta?.content) + leftOutImagesText(delta?.images);
-  if (textContent) {
-    stopThinkingBlock(state, results);
-
-    if (!state.textBlockStarted) {
-      state.textBlockIndex = state.nextBlockIndex++;
-      state.textBlockStarted = true;
-      state.textBlockClosed = false;
-      results.push({
-        type: "content_block_start",
-        index: state.textBlockIndex,
-        content_block: { type: CLAUDE_BLOCK.TEXT, text: "" }
-      });
-    }
-
-    results.push({
-      type: "content_block_delta",
-      index: state.textBlockIndex,
-      delta: { type: "text_delta", text: textContent }
-    });
-  }
+  emitText(state, results, "content", extractTextContent(delta?.content) + leftOutImagesText(delta?.images));
+  if (typeof delta?.refusal === "string") emitText(state, results, "refusal", delta.refusal);
 
   // Tool calls
   if (delta?.tool_calls) {
