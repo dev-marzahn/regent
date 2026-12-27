@@ -144,17 +144,21 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
     <>
       <TopBarContent>
         <InlineStat value={totals?.live} label="live" />
-        <InlineStat
-          value={totals?.healthy}
-          label={totals ? `of ${totals.accounts} accounts healthy` : "accounts healthy"}
-        />
+        <span className="hidden lg:contents">
+          <InlineStat
+            value={totals?.healthy}
+            label={totals ? `of ${totals.accounts} accounts healthy` : "accounts healthy"}
+          />
+        </span>
         <InlineStat
           value={totals?.failing}
           label="failing"
           tone="danger"
           onClick={() => attention[0] && select(attention[0].id)}
         />
-        <InlineStat value={totals?.free} label="free, no-auth" />
+        <span className="hidden lg:contents">
+          <InlineStat value={totals?.free} label="free, no-auth" />
+        </span>
         <span
           className={cn(
             "ms-auto flex items-center gap-1.5 text-[11px]",
