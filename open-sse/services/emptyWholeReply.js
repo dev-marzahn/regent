@@ -29,6 +29,16 @@ export function isEmptyClaudeMessage({ content }) {
   return Array.isArray(content) && content.every(isEmptyBlock);
 }
 
+function isBlankTextPart(part) {
+  if (typeof part?.text !== "string" || part.text.trim()) return false;
+  return Object.keys(part).every((key) => key === "text" || key === "thought");
+}
+
+export function isEmptyAntigravityReply({ response }) {
+  const parts = response?.candidates?.[0]?.content?.parts;
+  return Array.isArray(parts) && parts.every(isBlankTextPart);
+}
+
 export function isEmptyResponsesReply({ status, output }) {
   return FINISHED_STATUSES.has(status) && Array.isArray(output) && output.every(isEmptyBlock);
 }

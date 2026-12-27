@@ -12,7 +12,7 @@ import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { extractReasoningText } from "../translator/concerns/reasoning.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
-import { isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
+import { isEmptyAntigravityReply, isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
 import {
   getStickyComboModel,
   setStickyComboModel,
@@ -321,7 +321,7 @@ export function isZeroContentResponse(data) {
     if (!hasContent && !hasCompletionText && !hasToolCalls && !hasReasoning && !hasMediaOrRefusal) return true;
   }
 
-  return isEmptyClaudeMessage(data) || isEmptyResponsesReply(data);
+  return isEmptyClaudeMessage(data) || isEmptyResponsesReply(data) || isEmptyAntigravityReply(data);
 }
 
 async function isEmptyWholeReply(response) {
@@ -714,10 +714,10 @@ function extractPanelText(json) {
   const claudeText = extractTextContent(json.content);
   if (claudeText.trim()) return claudeText;
 
-  // Gemini (parts carry .text without a type discriminator)
-  const parts = json.candidates?.[0]?.content?.parts;
+  const { candidates } = json.response ?? json;
+  const parts = candidates?.[0]?.content?.parts;
   if (Array.isArray(parts)) {
-    const t = parts.map((p) => p?.text || "").join("");
+    const t = parts.map((p) => (p?.thought ? "" : p?.text || "")).join("");
     if (t.trim()) return t;
   }
 

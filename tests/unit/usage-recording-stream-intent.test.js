@@ -150,23 +150,27 @@ describe("usage row for every stream-intent case", () => {
 });
 
 describe("resolveClientStreamIntent", () => {
+  const toChatProvider = { body: {}, targetFormat: FORMATS.OPENAI, headers: {} };
+
   it("defaults body-field formats to non-streaming", () => {
-    for (const f of [FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]) {
-      expect(resolveClientStreamIntent({}, f)).toBe(false);
-      expect(resolveClientStreamIntent({ stream: true }, f)).toBe(true);
-      expect(resolveClientStreamIntent({ stream: false }, f, { accept: "text/event-stream" })).toBe(false);
+    for (const sourceFormat of [FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]) {
+      const request = { ...toChatProvider, sourceFormat };
+      expect(resolveClientStreamIntent(request)).toBe(false);
+      expect(resolveClientStreamIntent({ ...request, body: { stream: true } })).toBe(true);
+      expect(resolveClientStreamIntent({ ...request, body: { stream: false }, headers: { accept: "text/event-stream" } })).toBe(false);
     }
   });
 
   it("keeps Gemini-family wires streaming", () => {
-    for (const f of [FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY]) {
-      expect(resolveClientStreamIntent({}, f)).toBe(true);
+    for (const sourceFormat of [FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY]) {
+      expect(resolveClientStreamIntent({ ...toChatProvider, sourceFormat })).toBe(true);
     }
   });
 
   it("treats an SSE-only Accept header as a stream request", () => {
-    expect(resolveClientStreamIntent({}, FORMATS.OPENAI, { accept: "text/event-stream" })).toBe(true);
-    expect(resolveClientStreamIntent({}, FORMATS.OPENAI, { accept: "application/json, text/event-stream" })).toBe(false);
+    const request = { ...toChatProvider, sourceFormat: FORMATS.OPENAI };
+    expect(resolveClientStreamIntent({ ...request, headers: { accept: "text/event-stream" } })).toBe(true);
+    expect(resolveClientStreamIntent({ ...request, headers: { accept: "application/json, text/event-stream" } })).toBe(false);
   });
 });
 

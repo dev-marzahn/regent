@@ -7,7 +7,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
-const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/clientReply.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
 
 // A chat.completion body as returned by a chat-native upstream (e.g. op-ericding)

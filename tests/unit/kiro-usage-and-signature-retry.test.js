@@ -7,7 +7,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...a) =
 const { KiroExecutor } = await import("../../open-sse/executors/kiro.js");
 const { translateResponse, initState } = await import("../../open-sse/translator/index.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
-const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/clientReply.js");
 const { parseSSEEvents, parseSSEToOpenAIResponse } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
 const { extractUsage, filterUsageForFormat } = await import("../../open-sse/utils/usageTracking.js");
 

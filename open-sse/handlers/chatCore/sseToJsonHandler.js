@@ -16,8 +16,9 @@ import { canonicalizeUsage, formatClientUsage } from "../../utils/usageTracking.
 const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPONSES;
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
+import { clientReadsImages } from "./clientEndpoint.js";
+import { chatReplyForClient } from "./clientReply.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
-import { openAICompletionToResponses } from "./responsesReply.js";
 import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
 
 export function parseSSEEvents(rawSSE) {
@@ -34,8 +35,8 @@ export function parseSSEEvents(rawSSE) {
   return events;
 }
 
-export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat = FORMATS.OPENAI) {
-  const toChatChunks = chatChunkReader(upstreamFormat, fallbackModel);
+export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat = FORMATS.OPENAI, { keepImages = false } = {}) {
+  const toChatChunks = chatChunkReader(upstreamFormat, fallbackModel, keepImages);
   const chunks = [];
   let streamError = null;
 
@@ -109,11 +110,6 @@ export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat =
   };
   if (usage) result.usage = usage;
   return result;
-}
-
-function toClaudeReply(completion, events, upstreamFormat, toolNameMap) {
-  if (upstreamFormat !== FORMATS.CLAUDE) return openAICompletionToClaudeMessage(completion);
-  return restoreToolNames(claudeReplyFromSSE(events, completion), toolNameMap);
 }
 
 /**
@@ -199,7 +195,8 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     const sseText = await providerResponse.text();
     const events = parseSSEEvents(sseText);
     const streamFormat = streamedFormat(events, targetFormat);
-    const parsed = restoreToolNames(parseSSEToOpenAIResponse(events, model, streamFormat), toolNameMap);
+    const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
+    const parsed = restoreToolNames(parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages }), toolNameMap);
     if (!parsed) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
     if (parsed.error) {
       // Structured error chunks may carry the real upstream status (e.g. the
@@ -246,15 +243,14 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     // a 90%-cached request from a cheap one without this.
     if (usage && Object.keys(usage).length > 0) parsed.usage = usage;
 
-    // Strip answered reasoning_content (kept when it is the only output, e.g.
-    // Qwen3.5 or Claude extended thinking, and for Gemini-native clients).
-    if (sourceFormat !== FORMATS.CLAUDE) stripAnsweredReasoning(parsed?.choices, clientRawRequest?.endpoint);
+    stripAnsweredReasoning(parsed.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
 
-    const finalBody = sourceFormat === FORMATS.OPENAI_RESPONSES
-      ? openAICompletionToResponses(parsed, customToolNames)
-      : sourceFormat === FORMATS.CLAUDE
-        ? toClaudeReply(parsed, events, streamFormat, toolNameMap)
-        : (parsed.usage ? { ...parsed, usage: formatClientUsage(parsed.usage, FORMATS.OPENAI) } : parsed);
+    const isClaudeThroughout = streamFormat === FORMATS.CLAUDE && sourceFormat === FORMATS.CLAUDE;
+    const finalBody = isClaudeThroughout
+      ? restoreToolNames(claudeReplyFromSSE(events, parsed), toolNameMap)
+      : chatReplyForClient(parsed, { sourceFormat, customToolNames });
+    const isChatReply = Boolean(finalBody.choices);
+    if (isChatReply) finalBody.usage = formatClientUsage(finalBody.usage, FORMATS.OPENAI);
 
     return { success: true, response: new Response(JSON.stringify(finalBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
   } catch (err) {

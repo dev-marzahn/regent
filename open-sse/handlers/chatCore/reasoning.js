@@ -8,16 +8,17 @@
 // its streaming twin does for every delta, so it must survive here or
 // non-streaming and streaming answers disagree.
 
-// Client endpoints whose route renders reasoning as its own content part.
-const REASONING_KEEPING_ENDPOINTS = ["/v1beta/models/"];
+import { FORMATS } from "../../translator/formats.js";
+import { isGeminiEndpoint } from "./clientEndpoint.js";
 
-export function clientKeepsReasoning(endpoint) {
-  return typeof endpoint === "string" && REASONING_KEEPING_ENDPOINTS.some((p) => endpoint.includes(p));
-}
+const FORMATS_WITH_THINKING_BESIDE_THE_ANSWER = new Set([FORMATS.CLAUDE, FORMATS.ANTIGRAVITY]);
+
+const clientKeepsReasoning = ({ sourceFormat, endpoint }) =>
+  FORMATS_WITH_THINKING_BESIDE_THE_ANSWER.has(sourceFormat) || isGeminiEndpoint(endpoint);
 
 /** Drop reasoning_content from choices that also carry an answer, unless the client keeps it. */
-export function stripAnsweredReasoning(choices, endpoint) {
-  if (!Array.isArray(choices) || clientKeepsReasoning(endpoint)) return;
+export function stripAnsweredReasoning(choices, client) {
+  if (!Array.isArray(choices) || clientKeepsReasoning(client)) return;
   for (const choice of choices) {
     if (choice?.message?.reasoning_content && choice.message.content) {
       delete choice.message.reasoning_content;

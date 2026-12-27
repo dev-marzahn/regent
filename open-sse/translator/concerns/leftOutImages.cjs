@@ -1,4 +1,4 @@
-const IMAGE_LEFT_OUT = "\n[Image left out: it can't be passed on in this streamed reply.]\n";
+const IMAGE_LEFT_OUT = "\n[Image left out: it can't be passed on in this reply.]\n";
 
 function leftOutImagesText(images) {
   return Array.isArray(images) ? IMAGE_LEFT_OUT.repeat(images.length) : "";
