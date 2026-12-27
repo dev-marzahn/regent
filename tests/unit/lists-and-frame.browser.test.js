@@ -171,7 +171,7 @@ const changePanesBy = (selector) =>
   }, selector);
 const letPanesSettle = async () => {
   await finishMotions(page);
-  await expect.poll(() => page.locator("[inert]").count()).toBe(0);
+  await expect.poll(() => page.locator("[inert]:not(:empty)").count()).toBe(0);
 };
 
 describe("Lists, workbench and frame in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
@@ -491,7 +491,7 @@ describe("Lists, workbench and frame in Chromium", { tags: ["kind/ui", "feature/
     await listRow("Alpha").click();
     expect(await running()).toBe(0);
     await go("/dashboard/combos");
-    expect(await page.locator("[inert]").count()).toBe(0);
+    expect(await page.locator("[inert]:not(:empty)").count()).toBe(0);
     expect(await running()).toBe(0);
     await page.setViewportSize({ width: 375, height: 900 });
     await page.getByRole("button", { name: "Open menu" }).click();

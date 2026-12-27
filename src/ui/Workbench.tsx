@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BackButton } from "./Button";
 import { cn } from "./cn";
 import { BeforeChange, captureLeaving, fadeInAfterLeaving, isShown, slide } from "./contentMotion";
 import { isRightToLeft } from "./direction";
 import { Icon } from "./Icon";
 import { Kbd } from "./Field";
+import { captureListChange, scrollToPlace } from "./listMotion";
 import { ListRow } from "./ListRow";
+import { FlashesByRow } from "./live/LiveHighlight";
 import { prefersReducedMotion } from "./live/motion";
+import type { Flash } from "./live/useFlashOnChange";
 import { ReturnFocusToList } from "./ReturnFocusToList";
 
 const BEFORE_OVERVIEW = -2;
@@ -65,12 +68,13 @@ export function WorkbenchList({
 }) {
   const labelId = useId();
   const listRef = useRef<HTMLElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const [flashes] = useState(() => new Map<string, Flash>());
   useEffect(() => {
     if (!selected || loading) return;
-    listRef.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({
-      block: "nearest",
-      behavior: prefersReducedMotion() ? "instant" : "smooth",
-    });
+    const row = rowsRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(selected)}"]`);
+    if (row) scrollToPlace(row, prefersReducedMotion() ? "instant" : "smooth");
   }, [selected, loading]);
 
   return (
@@ -95,9 +99,27 @@ export function WorkbenchList({
           return captureDetailChange(listRef.current, from.selected, to.selected);
         }}
       />
+      <BeforeChange
+        of={{ children, loading }}
+        capture={(from, to) =>
+          from.loading || to.loading
+            ? null
+            : captureListChange(rowsRef.current, backdropRef.current)
+        }
+      />
       <div className="space-y-2 p-(--gutter-list-header)">{header}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6">
-        {children}
+      <div className="relative isolate flex min-h-0 flex-1 flex-col">
+        <div
+          ref={backdropRef}
+          inert
+          className="ui-list-leaving absolute inset-0 -z-1 overflow-hidden"
+        />
+        <div
+          ref={rowsRef}
+          className="ui-workbench-rows min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6"
+        >
+          <FlashesByRow value={flashes}>{children}</FlashesByRow>
+        </div>
       </div>
       {hints && hints.length > 0 && (
         <div className="text-label-small hidden gap-3 border-t border-border px-3 py-2 text-text-subtle md:flex">

@@ -98,7 +98,10 @@ export function Eyebrow({ children, className }: { children: ReactNode; classNam
 
 export function ListMessage({ children }: { children: ReactNode }) {
   return (
-    <p className="cf-fade px-(--space-16) py-(--space-24) text-center text-body-medium text-text-muted">
+    <p
+      data-list-message
+      className="cf-fade px-(--space-16) py-(--space-24) text-center text-body-medium text-text-muted"
+    >
       {children}
     </p>
   );

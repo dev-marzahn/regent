@@ -41,6 +41,14 @@
     opacity: 1;
   }
 
+  .ui-workbench-rows {
+    overflow-anchor: none;
+  }
+
+  .ui-workbench-rows [data-list-message] {
+    transition: none;
+  }
+
   .ui-rail-item {
     --ui-layer-inset: var(--space-8) var(--space-6);
     z-index: 1;
@@ -80,9 +88,15 @@
   }
 }
 
-.ui-leaving * {
+.ui-leaving *,
+.ui-list-leaving * {
   animation: none;
   transition: none;
+}
+
+.ui-list-leaving > * {
+  position: absolute;
+  margin: 0;
 }
 
 .ui-leaving > * {

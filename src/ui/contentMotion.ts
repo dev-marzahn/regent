@@ -12,14 +12,20 @@ const spring = (name: Spring): KeyframeAnimationOptions => ({
 });
 
 export function slide(el: HTMLElement, from: string, to: string, name: Spring) {
-  el.animate({ translate: [from, to] }, spring(name));
+  return el.animate({ translate: [from, to] }, spring(name));
 }
 
 export const changeHeight = (el: HTMLElement, from: number, to: number) =>
   el.animate({ height: [`${from}px`, `${to}px`] }, spring("spatial-default"));
 
-export function fadeIn(el: HTMLElement, name: Spring) {
-  el.animate({ opacity: [0, 1] }, spring(name));
+export function fadeIn(el: HTMLElement, name: Spring, from = "0") {
+  el.animate({ opacity: from, offset: 0 }, spring(name));
+}
+
+export function leave(el: HTMLElement, opacity: string, name: Spring, surface = el) {
+  const fade = el.animate({ opacity: [opacity, "0"] }, { ...spring(name), fill: "forwards" });
+  const remove = () => surface.remove();
+  void fade.finished.then(remove, remove);
 }
 
 export function fadeInAfterLeaving(el: HTMLElement) {
@@ -57,12 +63,7 @@ export function captureLeaving(el: HTMLElement) {
     parent?.append(frame);
     restoreScroll();
     if (travelTo) slide(copy, "0 0", travelTo, "spatial-default");
-    const fade = copy.animate(
-      { opacity: [opacity, "0"] },
-      { ...spring("effects-fast"), fill: "forwards" },
-    );
-    const remove = () => frame.remove();
-    void fade.finished.then(remove, remove);
+    leave(copy, opacity, "effects-fast", frame);
   };
 }
 
@@ -72,7 +73,7 @@ export const supportsMotion = () => "animate" in Element.prototype;
 
 export const canMove = () => !prefersReducedMotion() && supportsMotion();
 
-type Watched = Record<string, string | boolean | null>;
+type Watched = Record<string, unknown>;
 type BeforeChangeProps<T extends Watched> = {
   of: T;
   capture: (previous: T, current: T) => PlayChange | null;
