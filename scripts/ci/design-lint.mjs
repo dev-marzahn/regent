@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
 import { childNodes, propKeyName, unwrapExpr } from "./ast-children.mjs";
 import { cssCopyHits, jsxCopyHits } from "./component-copies.mjs";
+import { declarationsIn } from "./constant-values.mjs";
 import { cssSideHits, sourceSideHits } from "./fixed-sides.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -440,6 +441,7 @@ export function lintFile(rel, src) {
     errorRecovery: true,
   });
   if (drawsScreen) sourceSideHits(ast.program, src, push);
+  const declarations = isPageFile(rel) ? declarationsIn(ast.program) : [];
   (function visit(node, inMotionFn) {
     if (!node || typeof node.type !== "string") return;
     let nextMotionFn = inMotionFn;
@@ -460,7 +462,7 @@ export function lintFile(rel, src) {
         );
       }
       checkMotionJsxProps(node, push);
-      if (isPageFile(rel)) jsxCopyHits(node, push);
+      if (isPageFile(rel)) jsxCopyHits(node, declarations, push);
     }
     if (node.type === "ObjectProperty") {
       const name = propKeyName(node);

@@ -191,8 +191,11 @@ describe("design-lint component-copy", () => {
     lintFile(rel, src)
       .filter((h) => h.rule === "component-copy")
       .map((h) => h.msg.replace("hand-made copy of a shared component: use ", ""));
-  const copiesInPage = (jsx) =>
-    copiesIn("src/app/Page.tsx", `export const Page = ({ active, open }) => <>${jsx}</>;`);
+  const copiesInPage = (jsx, constants = "") =>
+    copiesIn(
+      "src/app/Page.tsx",
+      `${constants} export const Page = ({ active, open }) => <>${jsx}</>;`,
+    );
 
   it.each([
     ["Dialog", '<div role="dialog" />'],
@@ -279,6 +282,166 @@ describe("design-lint component-copy", () => {
     '<div className={{ flat: "bg-surface", raised: "shadow-elev" }[tone]} />',
   ])("keeps apart class names that never meet on one element: %s", (jsx) => {
     expect(copiesInPage(jsx)).toEqual([]);
+  });
+
+  it.each([
+    ["Popover", 'const MENU = "border bg-surface shadow-elev";', "<div className={MENU} />"],
+    [
+      "ListRow",
+      'const TONES = { on: "bg-accent-soft" };',
+      "<button className={TONES[tone]} onClick={pick} />",
+    ],
+    ["ListRow", 'const ON = "bg-accent-soft";', '<button className={cn("p-2", active && ON)} />'],
+    [
+      "Popover",
+      'const S = { menu: "bg-surface shadow-elev" } as const;',
+      "<p className={S.menu} />",
+    ],
+    ["Popover", 'const S = { a: { b: "bg-surface fixed" } };', '<p className={S[size]?.["b"]} />'],
+    [
+      "Popover",
+      'const BOX = `${BASE} shadow-elev`; const BASE = "bg-surface";',
+      "<p className={BOX} />",
+    ],
+    ["ListRow", 'const T = ["p-2", "bg-accent-soft"];', "<button className={T[step]} />"],
+    ["Popover", 'const BOX = ["bg-surface", "fixed"];', '<p className={BOX.join(" ")} />'],
+    [
+      "Popover",
+      'const MENU = "bg-surface shadow-elev"; const Other = ({ MENU }) => MENU;',
+      "<p className={MENU} />",
+    ],
+  ])("names %s for class names kept in %s", (component, constants, jsx) => {
+    expect(copiesInPage(jsx, constants)).toEqual([expect.stringContaining(component)]);
+  });
+
+  it("reads a constant declared inside the component", () => {
+    const page = `const Page = ({ active }) => {
+      const tone = active ? "bg-accent-soft" : "";
+      return <button className={cn("p-2", tone)} />;
+    };`;
+    expect(copiesIn("src/app/Page.js", page)).toEqual([expect.stringContaining("ListRow")]);
+  });
+
+  it.each([
+    ['const T = { flat: "bg-surface", raised: "shadow-elev" };', "<p className={T[tone]} />"],
+    ['const T = { flat: "bg-surface", raised: "shadow-elev" };', "<p className={T.flat} />"],
+    ['const T = ["bg-surface", "shadow-elev"];', "<p className={T[step]} />"],
+    ['const T = { "bg-scrim": "p-2" };', "<p className={T[tone]} />"],
+    ['const T = { on: "bg-accent-soft" };', "<button className={T.on} />"],
+    ['const menu = "bg-scrim";', "<p className={styles.menu} />"],
+    ['const menu = "bg-scrim";', "<p className={cn({ menu: open })} />"],
+    ['import { MENU } from "./menu";', "<p className={MENU} />"],
+    ['const menu = () => "bg-scrim";', "<p className={menu()} />"],
+    ['const menu = () => "bg-scrim";', "<p className={menu} />"],
+    ['const S = { menu: () => "bg-scrim" };', "<p className={S.menu()} />"],
+    ['const S = new Map([["a", "bg-surface"], ["b", "fixed"]]);', "<p className={S.get(tone)} />"],
+    ['const open = "bg-scrim";', "<p className={open} />"],
+    ['const isFixed = side === "fixed";', '<p className={cn({ "bg-surface": isFixed })} />'],
+    ["const A = `${B} fixed`; const B = `${A} p-2`;", "<p className={A} />"],
+    ['const K = "a"; const T = { a: "p-1", b: "bg-scrim" };', "<p className={T[K]} />"],
+    ['const K = "a"; const T = { a: "bg-accent-soft" };', "<button className={T[K]} />"],
+    ['const T = { 1: "p-1", 2: "bg-scrim" };', "<p className={T[1]} />"],
+  ])("allows, with %s, %s", (constants, jsx) => {
+    expect(copiesInPage(jsx, constants)).toEqual([]);
+  });
+
+  it.each([
+    ['const K = "a"; const T = { a: "bg-scrim" };', "<p className={T[K]} />"],
+    ['const K = "a"; const T = { [K]: "bg-scrim" };', "<p className={T[K]} />"],
+    ['const T = { 1: "bg-scrim" };', "<p className={T[1]} />"],
+    ['const T = ["p-1", "bg-scrim"];', '<p className={T["1"]} />'],
+    ['const T = Object.freeze({ a: "bg-scrim" } as const);', "<p className={T[tone]} />"],
+  ])("finds the dialog in %s read as %s", (constants, jsx) => {
+    expect(copiesInPage(jsx, constants)).toEqual([expect.stringContaining("Dialog")]);
+  });
+
+  const ROWS = `const T = {
+    flat: { box: "bg-surface", text: "p-1" },
+    raised: { box: "p-2", text: "shadow-elev" },
+  };`;
+  const COPY_ROW =
+    'const T = { flat: { box: "p-1" }, menu: { box: "bg-surface", text: "fixed" } };';
+  const HALF_ROWS = 'const T = { a: { box: "bg-surface fixed" }, b: { text: "p-1" } };';
+  const PARALLEL = `const BOX = { flat: "bg-surface", raised: "p-2" };
+    const TEXT = { flat: "p-1", raised: "shadow-elev" };`;
+
+  it.each([
+    [ROWS, "cn(T[tone].box, T[tone].text)"],
+    [ROWS, "`${T[tone].box} ${T[tone].text}`"],
+    [`${ROWS} const t = T[tone];`, "cn(t.box, t.text)"],
+    [`${ROWS} const t = T[tone];`, "cn(t.box, T[tone].text)"],
+    [`${ROWS} const K = active ? "flat" : "raised";`, "cn(T[K].box, T[K].text)"],
+    [PARALLEL, "cn(BOX[tone], TEXT[tone])"],
+    [
+      `const NAMES = { x: "a", y: "b" }; const BOX = { a: "bg-surface", b: "p-1" };
+        const TEXT = { x: "p-1", y: "fixed" };`,
+      "cn(BOX[NAMES[size]], TEXT[size])",
+    ],
+    [
+      'const FILL = { a: "fixed inset-0" }; const OFF = { a: "pointer-events-none", b: "p-1" };',
+      "cn(FILL[tone], OFF[tone])",
+    ],
+  ])("judges one entry at a time, with %s, in %s", (constants, className) => {
+    expect(copiesInPage(`<p className={${className}} />`, constants)).toEqual([]);
+  });
+
+  it.each([
+    [COPY_ROW, "cn(T[tone].box, T[tone].text)"],
+    [`${COPY_ROW} const t = T[tone];`, "cn(t.box, t.text)"],
+    [HALF_ROWS, "cn(T[tone].box, T[tone].text)"],
+    [ROWS, "cn(T[tone].box, T[other].text)"],
+    [ROWS, "cn(T.flat.box, T.raised.text)"],
+    [PARALLEL, "cn(BOX[tone], TEXT[other])"],
+  ])("finds the copy that entries can make, with %s, in %s", (constants, className) => {
+    expect(copiesInPage(`<p className={${className}} />`, constants)).toEqual([
+      expect.stringContaining("Popover"),
+    ]);
+  });
+
+  it.each([
+    'const isFixed = ["fixed", "sticky"].includes(side);',
+    'const isFixed = modes.has("fixed");',
+    'const isFixed = "fixed";',
+  ])("reads no class names from the condition %s", (constant) => {
+    expect(copiesInPage('<p className={cn({ "bg-surface": isFixed })} />', constant)).toEqual([]);
+    expect(copiesInPage('<p className={cn("bg-surface", { flex: isFixed })} />', constant)).toEqual(
+      [],
+    );
+  });
+
+  it.each(["function MENU() {}", "class MENU {}"])(
+    "reads a name as its nearest declaration, %s",
+    (declaration) => {
+      const page = `const MENU = "bg-scrim";
+        const Page = () => { ${declaration} return <p className={MENU} />; };
+        const Other = () => <p className={MENU} />;`;
+      expect(copiesIn("src/app/Page.js", page)).toHaveLength(1);
+    },
+  );
+
+  it("finds a copy among dozens of independent lookups without trying every mix", () => {
+    const tables = Array.from(
+      { length: 40 },
+      (_, i) => `const T${i} = { a: "border z-${i}", b: "bg-surface-${i}" };`,
+    ).join("\n");
+    const lookups = Array.from({ length: 40 }, (_, i) => `T${i}[k${i}]`).join(", ");
+    expect(copiesInPage(`<p className={cn(${lookups})} />`, tables)).toEqual([]);
+    expect(copiesInPage(`<p className={cn(${lookups}, "fixed")} />`, tables)).toHaveLength(1);
+  });
+
+  it.each([
+    ["one table after the other", (pairs) => pairs.flat()],
+    ["all boxes before all texts", (pairs) => [0, 1].flatMap((i) => pairs.map((p) => p[i]))],
+  ])("judges dozens of tables each read twice by its own key, %s", (_, ordered) => {
+    const entries = ["a", "b", "c", "d", "e"].map(
+      (name, i) => `${name}: { box: "border z-${i}", text: "rounded p-${i}" }`,
+    );
+    const indexes = Array.from({ length: 40 }, (_, i) => i);
+    const tables = indexes.map((i) => `const U${i} = { ${entries.join()} };`).join("\n");
+    const reads = ordered(indexes.map((i) => [`U${i}[k${i}].box`, `U${i}[k${i}].text`]));
+    const jsx = `<p className={cn(open && cn(${reads.join()}), T[tone].box, T[tone].text)} />`;
+    expect(copiesInPage(jsx, `${tables} ${ROWS}`)).toEqual([]);
+    expect(copiesInPage(jsx, `${tables} ${COPY_ROW}`)).toHaveLength(1);
   });
 
   it("finds a copy among dozens of independent conditions without trying every mix", () => {
