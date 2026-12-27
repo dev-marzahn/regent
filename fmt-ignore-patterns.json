@@ -374,6 +374,7 @@
   "!/tests/unit/provider-logo.browser.test.js",
   "!/tests/unit/setting-row-switch.test.js",
   "!/tests/unit/setting-row-switch.browser.test.js",
+  "!/tests/unit/settings-section-links.test.js",
   "!/tests/unit/token-saver-rows.browser.test.js",
   "!/tests/unit/workbench-lists.test.js",
   "!/tests/unit/workbench-lists.browser.test.js",

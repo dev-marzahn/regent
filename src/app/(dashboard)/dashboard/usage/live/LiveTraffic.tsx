@@ -424,7 +424,7 @@ function Feed({
             <p className="border-t border-border px-4 py-3 text-xs text-text-muted">
               Turn on request logging in{" "}
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/profile#request-logging"
                 className="text-accent-text underline underline-offset-2"
               >
                 Settings

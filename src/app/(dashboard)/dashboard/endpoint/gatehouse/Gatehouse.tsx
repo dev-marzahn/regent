@@ -37,8 +37,8 @@ type Confirm = {
 /** What still blocks going public. Mirrors the server check in lib/tunnel/exposureGuard. */
 function gates(s: Security) {
   return [
-    { label: "Require login", ok: s.requireLogin, fix: "/dashboard/profile" },
-    { label: "Password changed from default", ok: s.hasPassword, fix: "/dashboard/profile" },
+    { label: "Require login", ok: s.requireLogin, fix: "/dashboard/profile#login" },
+    { label: "Password changed from default", ok: s.hasPassword, fix: "/dashboard/profile#login" },
     { label: "Require API key", ok: s.requireApiKey, fix: "#require-api-key" },
   ];
 }
