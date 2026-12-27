@@ -5,11 +5,9 @@ const { executeMock } = vi.hoisted(() => ({ executeMock: vi.fn() }));
 vi.mock("../../open-sse/executors/index.js", () => ({
   getExecutor: () => ({ noAuth: true, execute: executeMock }),
 }));
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 

@@ -10,12 +10,9 @@ const { fetchMock, state } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
-  trackPendingRequest: vi.fn(),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 vi.mock("open-sse/utils/proxyFetch.js", () => ({
   default: fetchMock,
   proxyAwareFetch: fetchMock,
