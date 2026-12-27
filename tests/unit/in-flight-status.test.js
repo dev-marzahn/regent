@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -97,11 +98,10 @@ describe("in-flight rows show the pending mark with words", () => {
         ? new Promise(noop)
         : Promise.resolve({ ok: true, json: async () => ({ proxyPools: [pool] }) }),
     );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await render(h(FrameSlotsProvider, null, h(ProxyPoolsWorkbench)));
-    await vi.waitUntil(async () => {
-      await act(async () => {});
-      return host.querySelector(`[data-id="p1"] .${STATUS.ok.dot}`);
-    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host.querySelector(`[data-id="p1"] .${STATUS.ok.dot}`)).not.toBeNull();
 
     const test = [...host.querySelectorAll("button")].find((b) => b.textContent.includes("Test"));
     await act(async () => test.click());
