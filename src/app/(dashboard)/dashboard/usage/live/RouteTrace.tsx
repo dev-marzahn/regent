@@ -94,10 +94,11 @@ export function RouteTrace({ traceId }: { traceId?: string }) {
     };
   }, [traceId]);
 
-  if (state === "loading") return <p className="text-sm text-text-muted">Loading route…</p>;
+  if (state === "loading")
+    return <p className="text-body-medium text-text-muted">Loading route…</p>;
   if (state === "missing" || !trace)
     return (
-      <p className="text-[12px] text-text-muted">
+      <p className="text-body-medium text-text-muted">
         No routing trace for this request. Traces are kept up to the same limit as logged requests
         (Settings → Request logging).
       </p>
@@ -120,7 +121,7 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-medium">
         <span className="font-mono break-all">{trace.requestedModel ?? "—"}</span>
         {trace.combo && (
           <>
@@ -133,7 +134,7 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
       </div>
 
       {trace.combo && trace.combo.models.length > 0 && (
-        <ol className="flex flex-wrap gap-1 text-[11px]">
+        <ol className="flex flex-wrap gap-1 text-label-small">
           {trace.combo.models.map((m, i) => (
             <li
               key={`${m}-${i}`}
@@ -151,12 +152,12 @@ export function RouteTraceView({ trace }: { trace: Trace }) {
         ))}
       </ol>
       {trace.truncatedAttempts ? (
-        <p className="text-[11px] text-text-subtle">
+        <p className="text-body-small text-text-subtle">
           <bdi dir="ltr">+{trace.truncatedAttempts}</bdi> more attempts not recorded
         </p>
       ) : null}
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl bg-bg-alt px-4 py-3 text-[12px] sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl bg-bg-alt px-4 py-3 text-body-medium sm:grid-cols-3">
         <Fact label="Attempts" value={String(trace.attempts.length)} />
         <Fact label="Total latency" value={secs(trace.totalLatencyMs)} />
         <Fact label="Cost" value={trace.cost ? fmtCost(trace.cost) : "—"} />
@@ -198,26 +199,26 @@ function AttemptRow({ attempt: a, last }: { attempt: TraceAttempt; last: boolean
       )}
     >
       <div className="flex items-start gap-2">
-        <StatusDot status={status} className="mt-0.75" />
+        <StatusDot status={status} className="h-[1lh]" />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
-            <span className="text-text-subtle tabular-nums">#{a.index + 1}</span>
-            <span className="font-medium break-all" title={a.provider}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="text-body-large text-text-subtle tabular-nums">#{a.index + 1}</span>
+            <span className="text-title-medium break-all" title={a.provider}>
               {a.providerName ?? a.provider ?? "—"}
             </span>
             <span
-              className="min-w-0 break-all font-mono text-[12px] text-text-muted"
+              className="min-w-0 break-all text-body-medium font-mono text-text-muted"
               title="Model id sent upstream"
             >
               {a.upstreamModel ?? a.model}
             </span>
             {a.requestedModel && a.requestedModel !== (a.upstreamModel ?? a.model) && (
-              <span className="min-w-0 break-all text-[11px] text-text-subtle">
+              <span className="min-w-0 break-all text-body-small text-text-subtle">
                 for <span className="font-mono">{a.requestedModel}</span>
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-small text-text-muted">
             {a.connectionLabel && (
               <span className="flex items-center gap-1">
                 <Icon name="person" size={12} />
@@ -237,23 +238,25 @@ function AttemptRow({ attempt: a, last }: { attempt: TraceAttempt; last: boolean
           ) : (
             <Tag mono>{a.status}</Tag>
           )}
-          <span className="text-[11px] tabular-nums text-text-subtle">{secs(a.latencyMs)}</span>
+          <span className="text-label-small tabular-nums text-text-subtle">
+            {secs(a.latencyMs)}
+          </span>
         </div>
       </div>
       {failed && (a.error || a.reason) && (
-        <p className="mt-1.5 break-words ps-4 text-[12px] text-danger-text">
+        <p className="mt-1.5 break-words ps-4 text-body-medium text-danger-text">
           {a.reason && <span className="font-medium">{REASONS[a.reason] ?? a.reason}</span>}
           {a.reason && a.error && " · "}
           {a.error}
         </p>
       )}
       {failed && a.fallback && !last && (
-        <p className="mt-1 flex items-center gap-1 ps-4 text-[11px] text-text-muted">
+        <p className="mt-1 flex items-center gap-1 ps-4 text-body-small text-text-muted">
           <Icon name="subdirectory_arrow_right" size={14} />
           fell back to the next {a.fallback === "model" ? "model" : "account"}
         </p>
       )}
-      {a.skipped && <p className="mt-1 ps-4 text-[11px] text-text-muted">no request sent</p>}
+      {a.skipped && <p className="mt-1 ps-4 text-body-small text-text-muted">no request sent</p>}
     </li>
   );
 }

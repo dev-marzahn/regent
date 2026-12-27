@@ -25,6 +25,8 @@
 }
 
 .ui-control::before {
+  inset: var(--ui-outline-inset, var(--ui-layer-inset, 0px));
+  border-radius: var(--ui-outline-radius, inherit);
   outline: var(--focus-width) solid var(--ui-focus-color, var(--accent));
   outline-offset: var(--focus-offset);
 }

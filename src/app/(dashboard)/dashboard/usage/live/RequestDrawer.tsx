@@ -113,16 +113,16 @@ function RequestSummary({ item }: { item: FeedItem }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="wrap-anywhere font-mono">{item.model}</div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-small text-text-muted">
+      <div className="mt-1 flex flex-wrap items-center gap-x-(--space-12) gap-y-(--space-2) text-body-small text-text-muted">
         <StatusLabel
           status={failed ? "error" : "ok"}
           label={failed ? "Failed" : "Completed"}
-          className="text-body-small"
+          className="whitespace-nowrap text-body-small"
         />
-        <span>·</span>
-        <span>{item.providerName || item.provider}</span>
-        <span>·</span>
-        <span className="tabular-nums">{new Date(item.timestamp).toLocaleTimeString()}</span>
+        <span className="min-w-0 wrap-anywhere">{item.providerName || item.provider}</span>
+        <span className="whitespace-nowrap tabular-nums">
+          {new Date(item.timestamp).toLocaleTimeString()}
+        </span>
       </div>
     </div>
   );
@@ -278,13 +278,13 @@ function Section({
             size={18}
             className="text-text-subtle"
           />
-          <span className="text-[13px]">{title}</span>
-          <span className="hidden text-[11px] font-normal text-text-subtle sm:inline">{hint}</span>
+          <span>{title}</span>
+          <span className="hidden text-body-small text-text-subtle sm:inline">{hint}</span>
         </button>
       }
       meta={
         !empty && (
-          <span className="ms-auto text-[11px] font-normal tabular-nums text-text-subtle">
+          <span className="ms-auto text-body-small tabular-nums text-text-subtle">
             {fmtCompact(text.length)} chars
           </span>
         )
@@ -292,7 +292,7 @@ function Section({
       copy={empty ? undefined : text}
       text={open && !empty ? text : undefined}
       label={title}
-      preClassName="max-h-80 text-[11px]"
+      preClassName="max-h-80"
       className="rounded-xl"
     >
       {open && empty ? (
@@ -315,17 +315,17 @@ function RegentHeaders({ headers }: { headers?: Record<string, string> }) {
   const entries = headers ? Object.entries(headers) : [];
   return (
     <div className="overflow-hidden rounded-xl border border-border">
-      <div className="flex items-baseline gap-2 px-4 py-2.5 text-[13px] font-medium">
+      <div className="flex items-baseline gap-2 px-4 py-2.5 text-label-medium">
         Regent headers
-        <span className="hidden text-[11px] font-normal text-text-subtle sm:inline">
+        <span className="hidden text-body-small text-text-subtle sm:inline">
           control headers your tool sent
         </span>
       </div>
-      <div className="border-t border-border bg-bg-alt px-4 py-3 text-[11px] leading-relaxed">
+      <div className="border-t border-border bg-bg-alt px-4 py-3">
         {entries.length === 0 ? (
-          <p className="font-mono text-text-subtle [direction:inherit]">None sent.</p>
+          <p className="text-body-small text-text-muted">None sent.</p>
         ) : (
-          <dl dir="ltr" className="text-start font-mono">
+          <dl dir="ltr" className="text-start text-code">
             {entries.map(([k, v]) => (
               <div key={k} className="flex gap-3">
                 <dt className="shrink-0 text-text-muted">{k}</dt>
@@ -343,7 +343,7 @@ function Thinking({ text }: { text: string }) {
   return (
     <div className="rounded-xl border border-border bg-bg-alt px-4 py-3">
       <Eyebrow className="mb-1">Thinking</Eyebrow>
-      <p className="running-text whitespace-pre-wrap text-xs text-text-muted">{text}</p>
+      <p className="running-text whitespace-pre-wrap text-body-medium text-text-muted">{text}</p>
     </div>
   );
 }

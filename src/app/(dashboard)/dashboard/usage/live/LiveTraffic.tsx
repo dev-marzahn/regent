@@ -641,8 +641,9 @@ function FeedRow({
       disabled={!onClick}
       className={cn(
         "relative isolate block w-full border-b border-border px-4 text-start text-[13px] last:border-0",
-        onClick && "hover:bg-surface-2/70",
-        active && "bg-accent-soft ring-1 ring-inset ring-accent-ring",
+        onClick &&
+          "ui-control [--ui-outline-inset:var(--space-6)] [--ui-outline-radius:var(--radius-small)]",
+        active && "ui-no-state-layer bg-accent-soft ring-1 ring-inset ring-accent-ring",
       )}
     >
       <LiveHighlight value={feedVersion(r)} flashOnMount={arrived} />
