@@ -78,8 +78,6 @@ export {
   OAUTH_PROVIDERS,
   APIKEY_PROVIDERS,
   WEB_COOKIE_PROVIDERS,
-  AI_PROVIDERS,
-  AUTH_METHODS,
 } from "./providers.js";
 
 // Re-export from models.js for backward compatibility

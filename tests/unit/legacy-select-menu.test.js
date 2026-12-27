@@ -1,16 +1,10 @@
 // @vitest-environment happy-dom
-import { act, createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import AddApiKeyModal from "@/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal";
-import NewProviderPage from "@/app/(dashboard)/dashboard/providers/new/page";
 import NoAuthProxyCard from "@/shared/components/NoAuthProxyCard";
 import Select from "@/shared/components/Select";
-
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal()),
-  useRouter: () => ({ push: () => {} }),
-}));
 
 const POOLS = [
   { id: "p1", name: "Office egress" },
@@ -72,6 +66,28 @@ async function type(selector, value) {
   });
 }
 
+function RequiredProviderForm() {
+  const [provider, setProvider] = useState("");
+  const [error, setError] = useState(null);
+  const submit = (event) => {
+    event.preventDefault();
+    setError(provider ? null : "Please select a provider");
+  };
+  return h(
+    "form",
+    { onSubmit: submit },
+    h(Select, {
+      label: "Provider",
+      options: [{ value: "openai", label: "OpenAI" }],
+      value: provider,
+      onChange: (event) => setProvider(event.target.value),
+      error,
+      required: true,
+    }),
+    h("button", { type: "submit" }, "Create"),
+  );
+}
+
 describe("dropdowns of the older pages", () => {
   it("saves the proxy pool picked in the add-key dialog", async () => {
     vi.stubGlobal(
@@ -116,8 +132,8 @@ describe("dropdowns of the older pages", () => {
     expect(dropdown("Proxy pool").disabled).toBe(true);
   });
 
-  it("lets the new-provider form name its own missing fields", async () => {
-    await render(h(NewProviderPage));
+  it("lets a form name its own missing fields", async () => {
+    await render(h(RequiredProviderForm));
     expect(dropdown("Provider*").getAttribute("aria-required")).toBe("true");
     await click(host.querySelector("button[type=submit]"));
     expect(host.textContent).toContain("Please select a provider");
@@ -125,7 +141,7 @@ describe("dropdowns of the older pages", () => {
   });
 
   it("closes the menu on a press on its label and leaves it closed", async () => {
-    await render(h(NewProviderPage));
+    await render(h(RequiredProviderForm));
     await press(host.querySelector("label"));
     expect(menu()).not.toBeNull();
     await press(host.querySelector("label"));

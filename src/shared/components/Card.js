@@ -58,21 +58,6 @@ export default function Card({
   );
 }
 
-Card.Section = function CardSection({ children, className, ...props }) {
-  return (
-    <div
-      className={cn(
-        "p-4 rounded-[10px]",
-        "bg-bg border border-border-subtle",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-};
-
 Card.Row = function CardRow({ children, className, ...props }) {
   return (
     <div

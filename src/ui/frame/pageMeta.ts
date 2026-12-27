@@ -40,7 +40,7 @@ const TITLES: [string, string][] = [
 
 export function getPageMeta(pathname: string): PageMeta {
   const provider = pathname.match(/\/dashboard\/providers\/([^/]+)$/);
-  if (provider && provider[1] !== "new") {
+  if (provider) {
     const info = providers[provider[1]];
     if (info?.name) {
       return {
