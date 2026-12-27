@@ -23,19 +23,19 @@ const RENAMED = new Map([
 
 const MODEL = "claude-opus-5-5";
 const MESSAGES = [{ role: "user", content: "hi" }];
-const TYPED_TOOLS = [
+const CUSTOM_TOOLS = [
   { type: "custom", name: "x_ide" },
   { type: "custom", name: "x" },
 ];
 const REQUESTS = {
-  [FORMATS.CLAUDE]: { messages: MESSAGES, tools: [...TYPED_TOOLS, { name: "lookup" }] },
+  [FORMATS.CLAUDE]: { messages: MESSAGES, tools: [...CUSTOM_TOOLS, { name: "lookup" }] },
   [FORMATS.OPENAI]: {
     messages: MESSAGES,
-    tools: [...TYPED_TOOLS, { type: "function", function: { name: "lookup" } }],
+    tools: [...CUSTOM_TOOLS, { type: "function", function: { name: "lookup" } }],
   },
   [FORMATS.OPENAI_RESPONSES]: {
     input: "hi",
-    tools: [...TYPED_TOOLS, { type: "function", name: "lookup" }],
+    tools: [...CUSTOM_TOOLS, { type: "function", name: "lookup" }],
   },
   [FORMATS.ANTIGRAVITY]: {
     request: {
@@ -56,16 +56,19 @@ const toolCall = (name, index) => [
   `data: {"type":"content_block_stop","index":${index}}`,
 ];
 
-function sentToClaudeCode(sourceFormat) {
-  const { tools, _toolNameMap } = translateRequest(
+const requestToClaudeCode = (sourceFormat, body, model = MODEL) =>
+  translateRequest(
     sourceFormat,
     FORMATS.CLAUDE,
-    MODEL,
-    REQUESTS[sourceFormat],
+    model,
+    body,
     true,
     { accessToken: "sk-ant-oat01-invented" },
     "claude",
   );
+
+function sentToClaudeCode(sourceFormat) {
+  const { tools, _toolNameMap } = requestToClaudeCode(sourceFormat, REQUESTS[sourceFormat]);
   return { names: tools.slice(0, 3).map(({ name }) => name), toolNameMap: _toolNameMap };
 }
 
@@ -155,7 +158,7 @@ describe.each(CLIENT_FORMATS)("tool names from Claude Code to a %s client", (sou
     expect(await namesInWholeReply(sentNames, { sourceFormat })).toEqual(["x_ide", "x"]);
   });
 
-  it("are the ones the client declared, also for a typed tool that really ends in _ide", async () => {
+  it("are the ones the client declared, also for a custom tool that really ends in _ide", async () => {
     const { names, toolNameMap } = sentToClaudeCode(sourceFormat);
     const declared = ["x_ide", "x", "lookup"];
 
@@ -179,6 +182,74 @@ describe.each(CLIENT_FORMATS)("tool names from Claude Code to a %s client", (sou
 
     expect(await namesAtClient(["real_ide"], received)).toEqual(["real_ide"]);
     expect(await namesInWholeReply(["real_ide"], received)).toEqual(["real_ide"]);
+  });
+});
+
+describe("a Claude client's tools of type custom", () => {
+  const MODEL_THAT_TAKES_A_FORCED_TOOL = "claude-opus-4-8";
+  const shell = { type: "custom", name: "shell", input_schema: { type: "object" } };
+  const bash = {
+    type: "custom",
+    name: "Bash",
+    description: "Runs a command on the client",
+    input_schema: { type: "object", properties: { command: { type: "string" } } },
+  };
+  const anthropicTools = [
+    { type: "bash_20250124", name: "bash" },
+    { type: "text_editor_20250728", name: "edit_ide" },
+  ];
+  const calledTools = ["shell", "Bash", "bash", "gone"];
+  const sentRequest = () =>
+    requestToClaudeCode(
+      FORMATS.CLAUDE,
+      {
+        tools: [shell, bash, ...anthropicTools],
+        tool_choice: { type: "tool", name: "shell" },
+        messages: [
+          ...MESSAGES,
+          {
+            role: "assistant",
+            content: calledTools.map((name) => ({ type: "tool_use", id: name, name, input: {} })),
+          },
+          {
+            role: "user",
+            content: calledTools.map((name) => ({
+              type: "tool_result",
+              tool_use_id: name,
+              content: [{ type: "tool_reference", tool_name: name }],
+            })),
+          },
+        ],
+      },
+      MODEL_THAT_TAKES_A_FORCED_TOOL,
+    );
+
+  it("are renamed everywhere in the request, and no other tool's past calls are", () => {
+    const { tools, tool_choice, messages } = sentRequest();
+    const [, { content: calls }, { content: results }] = messages;
+    const sentNames = ["shell_ide", "Bash", "bash", "gone"];
+
+    expect(tools[0]).toMatchObject({ type: "custom", name: "shell_ide" });
+    expect(tool_choice).toEqual({ type: "tool", name: "shell_ide" });
+    expect(calls.map(({ name }) => name)).toEqual(sentNames);
+    expect(results.map(({ content }) => content[0].tool_name)).toEqual(sentNames);
+  });
+
+  it("replace the Claude Code tool of the same name", () => {
+    const { tools } = sentRequest();
+
+    expect(tools.filter(({ name }) => name === "Bash")).toEqual([bash]);
+  });
+
+  it("come back under the client's names, beside an Anthropic tool that ends in _ide", async () => {
+    const { tools, _toolNameMap: toolNameMap } = sentRequest();
+    const sentNames = tools.slice(0, 4).map(({ name }) => name);
+    const options = { sourceFormat: FORMATS.CLAUDE, toolNameMap };
+    const declared = ["shell", "Bash", "bash", "edit_ide"];
+
+    expect(sentNames).toEqual(["shell_ide", "Bash", "bash", "edit_ide"]);
+    expect(await namesAtClient(sentNames, options)).toEqual(declared);
+    expect(await namesInWholeReply(sentNames, options)).toEqual(declared);
   });
 });
 

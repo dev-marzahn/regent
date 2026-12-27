@@ -85,7 +85,7 @@ The table and the list are not complete. For example, Regent also fits thinking 
 
 The library does two steps of a Claude Code request, one sent to Claude with a subscription token:
 
-- **Tool names.** On a translated request to the `claude` provider, a tool gets the suffix `_ide` unless it has a `type` (Anthropic's own tools do) or one of Claude Code's tool names. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
+- **Tool names.** On a translated request to the `claude` provider, a tool without a `type` or with `type: "custom"` gets the suffix `_ide`, unless it has one of Claude Code's tool names. Anthropic's own tools, which have another `type` such as `bash_20250124`, keep their names. An earlier call, a tool reference in a tool result or a `tool_choice` gets the suffix only if the tool it names did. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
 - **Signature.** The library puts Claude Code's [billing header](#signature) first in the system prompt.
 
 The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
