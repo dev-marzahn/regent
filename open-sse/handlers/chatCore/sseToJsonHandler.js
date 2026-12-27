@@ -5,11 +5,9 @@ import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { ResponsesJsonIdleTimeoutError } from "../../utils/responsesJsonIdleTimeout.js";
 import { FORMATS } from "../../translator/formats.js";
-import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { extractReasoningText } from "../../translator/concerns/reasoning.js";
-import { responsesBodyToOpenAICompletion } from "../../translator/concerns/responsesBody.js";
 import { canonicalizeUsage, formatClientUsage } from "../../utils/usageTracking.js";
 
 // Responses-API providers (e.g. codex) may emit SSE without content-type + use Responses output shape
@@ -17,7 +15,7 @@ const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPO
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
-import { chatReplyForClient } from "./clientReply.js";
+import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
 
@@ -149,7 +147,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
       if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
       const canonical = canonicalizeUsage(usage);
-      const completion = responsesBodyToOpenAICompletion(jsonResponse, { sourceFormat, clientBody, fallbackModel: model });
+      const completion = chatReplyFromResponses(jsonResponse, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, fallbackModel: model });
       const { content: textContent, reasoning_content: reasoningSummary } = completion.choices[0].message;
       const totalLatency = Date.now() - requestStartTime;
 
@@ -162,23 +160,9 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
         status: "success"
       }, { endpoint: clientRawRequest?.endpoint || null })).catch(() => {});
 
-      let finalResp = completion;
-      if (sourceFormat === FORMATS.OPENAI_RESPONSES) {
-        finalResp = jsonResponse;
-      } else if (sourceFormat === FORMATS.CLAUDE) {
-        finalResp = openAICompletionToClaudeMessage(completion);
-      } else if (sourceFormat === FORMATS.ANTIGRAVITY || sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.GEMINI_CLI) {
-        finalResp = {
-          response: {
-            candidates: [{ content: { role: "model", parts: [{ text: textContent || "" }] }, finishReason: "STOP", index: 0 }],
-            usageMetadata: formatClientUsage(usage, FORMATS.GEMINI),
-            modelVersion: model,
-            responseId: jsonResponse.id || `resp_${Date.now()}`
-          }
-        };
-      }
-
-      const reply = restoreCustomToolCalls(restoreToolNames(finalResp, toolNameMap), customToolNames);
+      const reply = sourceFormat === FORMATS.OPENAI_RESPONSES
+        ? restoreCustomToolCalls(restoreToolNames(jsonResponse, toolNameMap), customToolNames)
+        : chatReplyForClient(restoreToolNames(completion, toolNameMap), { sourceFormat, customToolNames });
       return { success: true, response: new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
     } catch (err) {
       console.error("[ChatCore] Responses API SSE→JSON failed:", err);

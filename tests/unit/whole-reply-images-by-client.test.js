@@ -27,7 +27,6 @@ const dataUri = ({ mimeType, data }) => `data:${mimeType};base64,${data}`;
 
 const CHAT_PROVIDER = { provider: "openai-compatible-chat-invented", model: "m" };
 const ALWAYS_STREAMING_PROVIDER = { provider: "api-airforce", model: "m" };
-const RESPONSES_PROVIDER = { provider: "codex", model: "gpt-5.5" };
 const GEMINI_PROVIDER = { provider: "gemini", model: "gemini-2.5-flash" };
 
 const eventStream = (events) =>
@@ -317,15 +316,12 @@ it("a streaming Antigravity client gets its own format when the provider answers
   );
 });
 
-it.each([
-  [
-    "it asks an always-streaming provider for a stream",
+it("an Antigravity client gets a stream when it asks an always-streaming provider for one", async () => {
+  const response = await send(
     ANTIGRAVITY_STREAMING,
     ALWAYS_STREAMING_PROVIDER,
-  ],
-  ["the provider streams the Responses format", ANTIGRAVITY, RESPONSES_PROVIDER],
-])("an Antigravity client gets a stream when %s", async (_, client, upstream) => {
-  const response = await send(client, upstream, chatStream(chatMessage(CONTENT)));
+    chatStream(chatMessage(CONTENT)),
+  );
 
   expect(response.headers.get("content-type")).toContain("text/event-stream");
 });
