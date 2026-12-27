@@ -26,6 +26,12 @@ const RESPONSES = {
   request: { input: "Open the gates" },
 };
 
+const CHAT = {
+  sourceFormatOverride: "openai",
+  endpoint: "/v1/chat/completions",
+  request: { messages: [{ role: "user", content: "Open the gates" }] },
+};
+
 const CHAT_PROVIDER = { provider: "openai-compatible-chat-invented", model: "m" };
 const RESPONSES_PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
 
@@ -44,6 +50,13 @@ const chatStream = (deltas, finishReason = "stop") =>
       usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
     },
   ]);
+
+const chatDocument = (message) =>
+  Response.json({
+    id: "chatcmpl-1",
+    model: "m",
+    choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "stop" }],
+  });
 
 const chatRefusal = REFUSAL_PIECES.map((refusal) => ({ refusal }));
 
@@ -159,6 +172,17 @@ const partEvents = (events) =>
       delta ?? text ?? refusal ?? part.text ?? part.refusal,
     ]);
 
+const chatPieces = (events) =>
+  events
+    .flatMap(({ choices }) => choices)
+    .flatMap(({ delta }) => [
+      ["content", delta.content],
+      ["refusal", delta.refusal],
+    ])
+    .filter(([, piece]) => typeof piece === "string" && piece);
+
+const chatRefusalPieces = REFUSAL_PIECES.map((piece) => ["refusal", piece]);
+
 const refusalEvents = (index, pieces) => [
   ["response.content_part.added", index, ""],
   ...pieces.map((piece) => ["response.refusal.delta", index, piece]),
@@ -192,13 +216,28 @@ describe("a refusal streamed by a chat-format provider", () => {
     expect(responsesReply(events).usage).toMatchObject({ input_tokens: 3, output_tokens: 4 });
   });
 
+  it("reaches a chat client piece by piece, with the finish reason and token counts", async () => {
+    const events = await ask(CHAT, CHAT_PROVIDER, chatStream(chatRefusal));
+
+    expect(chatPieces(events)).toEqual(chatRefusalPieces);
+    expect(events.at(-1)).toMatchObject({
+      choices: [{ finish_reason: "stop" }],
+      usage: { prompt_tokens: 3, completion_tokens: 4 },
+    });
+  });
+
   it.each([
     ["after the text", [{ content: TEXT }, ...chatRefusal], REFUSAL_PIECES],
     ["in the same piece as the text", [{ content: TEXT, refusal: REFUSAL }], [REFUSAL]],
   ])("stays apart from the text when it comes %s", async (_, deltas, pieces) => {
     const forClaude = await ask(CLAUDE, CHAT_PROVIDER, chatStream(deltas));
     const forResponses = await ask(RESPONSES, CHAT_PROVIDER, chatStream(deltas));
+    const forChat = await ask(CHAT, CHAT_PROVIDER, chatStream(deltas));
 
+    expect(chatPieces(forChat)).toEqual([
+      ["content", TEXT],
+      ...pieces.map((piece) => ["refusal", piece]),
+    ]);
     expect(claudeReply(forClaude).blocks).toEqual([claudeText(TEXT), claudeText(REFUSAL)]);
     expect(partEvents(forResponses)).toEqual([...textEvents(0), ...refusalEvents(1, pieces)]);
     expect(responsesReply(forResponses).output).toHaveLength(1);
@@ -232,7 +271,9 @@ describe("a refusal streamed by a chat-format provider", () => {
       const deltas = [{ refusal }, { content: TEXT, refusal }, { refusal }];
       const forClaude = await ask(CLAUDE, CHAT_PROVIDER, chatStream(deltas));
       const forResponses = await ask(RESPONSES, CHAT_PROVIDER, chatStream(deltas));
+      const forChat = await ask(CHAT, CHAT_PROVIDER, chatStream(deltas));
 
+      expect(chatPieces(forChat)).toEqual([["content", TEXT]]);
       expect(claudeReply(forClaude).blocks).toEqual([claudeText(TEXT)]);
       expect(partEvents(forResponses)).toEqual(textEvents(0));
       expect(messageOf(forResponses).content).toEqual([textPart(TEXT)]);
@@ -250,6 +291,15 @@ describe("a refusal streamed by a Responses-format provider", () => {
     expect(claudeReply(events)).toMatchObject({ blocks, stopReason: "end_turn" });
   });
 
+  it.each([
+    ["alone", [streamedRefusal], chatRefusalPieces],
+    ["after text", [streamedText, streamedRefusal], [["content", TEXT], ...chatRefusalPieces]],
+  ])("reaches a chat client once when it comes %s", async (_, parts, pieces) => {
+    const events = await ask(CHAT, RESPONSES_PROVIDER, responsesProviderStream(parts));
+
+    expect(chatPieces(events)).toEqual(pieces);
+  });
+
   it.each([[null], [""], [{ text: REFUSAL }]])("adds nothing when it is %j", async (delta) => {
     const refusal = { kind: "refusal", field: "refusal", pieces: [delta] };
     const stream = responsesProviderStream([streamedText, refusal]);
@@ -261,18 +311,16 @@ describe("a refusal streamed by a Responses-format provider", () => {
 });
 
 describe("a refusal in one JSON document sent to a streaming client", () => {
-  const chatDocument = (message) =>
-    Response.json({
-      id: "chatcmpl-1",
-      model: "m",
-      choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "stop" }],
-    });
-
-  it("reaches both clients as a stream", async () => {
+  it("reaches every client as a stream", async () => {
     const message = { content: TEXT, refusal: REFUSAL };
     const forClaude = await ask(CLAUDE, CHAT_PROVIDER, chatDocument(message));
     const forResponses = await ask(RESPONSES, CHAT_PROVIDER, chatDocument(message));
+    const forChat = await ask(CHAT, CHAT_PROVIDER, chatDocument(message));
 
+    expect(chatPieces(forChat)).toEqual([
+      ["content", TEXT],
+      ["refusal", REFUSAL],
+    ]);
     expect(claudeReply(forClaude).blocks).toEqual([claudeText(TEXT), claudeText(REFUSAL)]);
     expect(partEvents(forResponses)).toEqual([...textEvents(0), ...refusalEvents(1, [REFUSAL])]);
     expect(messageOf(forResponses).content).toEqual([textPart(TEXT), refusalPart]);
@@ -303,6 +351,9 @@ describe("a combo", () => {
     ["Claude", CLAUDE, RESPONSES_PROVIDER, () => responsesProviderStream([streamedRefusal])],
     ["Responses", RESPONSES, CHAT_PROVIDER, () => chatStream(chatRefusal)],
     ["Responses", RESPONSES, RESPONSES_PROVIDER, () => responsesProviderStream([streamedRefusal])],
+    ["chat", CHAT, CHAT_PROVIDER, () => chatStream(chatRefusal)],
+    ["chat", CHAT, CHAT_PROVIDER, () => chatDocument({ content: null, refusal: REFUSAL })],
+    ["chat", CHAT, RESPONSES_PROVIDER, () => responsesProviderStream([streamedRefusal])],
   ])("keeps a streamed reply holding only a refusal: %s client", async (_, client, ...rest) => {
     const [upstream, refusal] = rest;
     const events = await askCombo(
@@ -311,9 +362,28 @@ describe("a combo", () => {
       [CHAT_PROVIDER, chatStream([{ content: TEXT }])],
     );
 
-    expect(events.map(({ delta }) => delta?.text ?? delta).join("")).toContain(REFUSAL);
+    const pieces = events.map(({ choices, delta }) =>
+      choices ? choices[0].delta.refusal : (delta?.text ?? delta),
+    );
+    expect(pieces.join("")).toContain(REFUSAL);
     expect(providerFetch).toHaveBeenCalledTimes(1);
   });
+
+  it.each([[undefined], [null], [""], [7], [{ text: REFUSAL }], [[REFUSAL]]])(
+    "asks its next model for a chat client when the only content is a refusal of %j",
+    async (refusal) => {
+      const answer = [CHAT_PROVIDER, chatStream([{ content: TEXT }])];
+      const events = await askCombo(
+        CHAT,
+        [CHAT_PROVIDER, chatStream([{ role: "assistant", refusal }])],
+        [CHAT_PROVIDER, chatDocument({ content: null, refusal })],
+        answer,
+      );
+
+      expect(chatPieces(events)).toEqual([["content", TEXT]]);
+      expect(providerFetch).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it("keeps a refusal that a Responses-format provider sends whole, without pieces", async () => {
     const wholeRefusal = { ...streamedRefusal, deltas: [] };

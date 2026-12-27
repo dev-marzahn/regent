@@ -27,6 +27,9 @@ function openAIChatEvents(json, { includeUsage = false, realUsage = null } = {})
     if (typeof msg.content === "string" && msg.content) {
       events.push({ ...base, choices: [{ index, delta: { content: msg.content }, finish_reason: null }] });
     }
+    if (typeof msg.refusal === "string" && msg.refusal) {
+      events.push({ ...base, choices: [{ index, delta: { refusal: msg.refusal }, finish_reason: null }] });
+    }
     if (Array.isArray(msg.images) && msg.images.length) {
       events.push({ ...base, choices: [{ index, delta: { images: msg.images }, finish_reason: null }] });
     }
