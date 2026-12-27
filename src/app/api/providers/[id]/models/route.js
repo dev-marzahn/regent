@@ -188,7 +188,7 @@ function buildQoderModelsResolver(providerId) {
       let warning;
       try {
         const result = await resolveQoderModels(credentials, { forceRefresh: true });
-        if (result?.models?.length) {
+        if (result) {
           return {
             models: result.models.map((m) => ({
               // Use the canonical "<providerId>/<key>" id so the dashboard
@@ -203,7 +203,7 @@ function buildQoderModelsResolver(providerId) {
             })),
           };
         }
-        warning = "Qoder returned no models; falling back to static catalog.";
+        warning = "Failed to fetch Qoder models.";
       } catch (error) {
         warning = `Failed to fetch Qoder models: ${error.message}`;
         console.log("Failed to fetch Qoder models dynamically, falling back to static:", error.message);
@@ -484,7 +484,7 @@ const PROVIDER_MODELS_CONFIG = {
       if (result?.models?.length) return { models: result.models };
       return {
         models: getStaticProviderModels("cline"),
-        warning: "Cline returned no live models; falling back to static catalog.",
+        warning: "Cline returned no live models.",
       };
     },
   },
@@ -497,7 +497,7 @@ const PROVIDER_MODELS_CONFIG = {
       if (result?.models?.length) return { models: result.models };
       return {
         models: getStaticProviderModels("clinepass"),
-        warning: "ClinePass returned no live models; falling back to static catalog.",
+        warning: "ClinePass returned no live models.",
       };
     },
   },

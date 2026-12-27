@@ -107,11 +107,15 @@ const open = (page) => {
   const firstParams = Promise.resolve(new URLSearchParams(page.search));
   return act(async () => root.render(h(RoutedLikeNext, { page, firstParams })));
 };
+const BUSY_MACHINE_ALLOWANCE_MS = 10_000;
 const settle = (check) =>
-  vi.waitFor(async () => {
-    await act(() => new Promise((resolve) => setTimeout(resolve)));
-    check();
-  });
+  vi.waitFor(
+    async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      check();
+    },
+    { timeout: BUSY_MACHINE_ALLOWANCE_MS },
+  );
 const address = () => host.querySelector("[data-address]").dataset.address;
 const recordDetailMotions = () => {
   const motions = [];

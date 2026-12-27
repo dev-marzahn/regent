@@ -15,15 +15,19 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, ResultNote, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
-import { DisabledModelButton, SuggestedModelButton } from "./ModelAddButtons";
+import { DisabledModels, SuggestedModelButton } from "./ModelAddButtons";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import ConnectionRow from "./ConnectionRow";
 import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
-import { listSpeechModels, saveSpeechModel, takesSpeechModels } from "./speechModels";
+import { kindById } from "../../media-providers/workbench/model";
+import { disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
+import { addNewModels, updateQoderModels, useModelImport } from "./modelImport";
+import { ADD_FAILED, saveCustomModel } from "./saveCustomModel";
+import { listSpeechModels, speechModelAlias } from "./speechModels";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
@@ -60,7 +64,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const modelKind = mediaKind || "llm";
   const isMedia = !!mediaKind;
   const isSpeech = mediaKind === "tts";
-  const hasModelsSection = isSpeech ? takesSpeechModels(providerId) : !["webSearch", "webFetch"].includes(mediaKind);
   const router = useRouter();
   const { getCaps } = useModelCaps();
   const [connections, setConnections] = useState([]);
@@ -79,7 +82,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const [showBulkProxyModal, setShowBulkProxyModal] = useState(false);
   const [selectedConnection, setSelectedConnection] = useState(null);
   const [modelAliases, setModelAliases] = useState({});
-  const [customModels, setCustomModels] = useState([]);
+  const [loadedCustomModels, setLoadedCustomModels] = useState(null);
+  const customModels = loadedCustomModels ?? [];
   const [headerImgError, setHeaderImgError] = useState(false);
   const [modelTestResults, setModelTestResults] = useState({});
   const [modelsTestError, setModelsTestError] = useState("");
@@ -108,8 +112,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const [oneByOneResults, setOneByOneResults] = useState({});
   const [oneByOneSummary, setOneByOneSummary] = useState(null);
   const stopOneByOneRef = useRef(false);
-  const [importingQoderModels, setImportingQoderModels] = useState(false);
-  const [importingClineModels, setImportingClineModels] = useState(false);
+  const { note: modelNote, setNote: setModelNote, importing: importingModels, runImport } = useModelImport();
   const { copied, copy } = useCopyToClipboard();
 
   const AG_RISK_STORAGE_KEY = "ag_risk_confirmed";
@@ -184,11 +187,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const models = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId) && liveModels.length > 0
     ? liveModels
     : applyQoderModelNames(staticModels, customModels, getProviderAlias(providerId));
+  const listedModels = [...models, ...kiloFreeModels.filter((free) => !models.some((m) => m.id === free.id))];
   const providerAlias = getProviderAlias(providerId);
-  
+
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
   const isAnthropicCompatible = isAnthropicCompatibleProvider(providerId);
   const isCompatible = isOpenAICompatible || isAnthropicCompatible;
+  const isQoder = providerId === "qoder" || providerId === "qoder-cn";
+  const isCline = providerId === "cline" || providerId === "clinepass";
   const hasDualAuthModes = !isCompatible && isOAuth && supportsApiKeyAuth;
   const oauthConnectionLabel =
     providerId === "xai" ? "Grok Build OAuth"
@@ -198,7 +204,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const apiKeyConnectionLabel =
     providerId === "xai" ? "xAI API Key"
     : providerId === "kimi" ? "Kimi API Key"
-    : (providerId === "qoder" || providerId === "qoder-cn") ? "PAT"
+    : isQoder ? "PAT"
     : "API Key";
   // Resolve suffix "(level)" for a model when a thinking level is picked and the model supports it.
   const resolveThinkingSuffix = (modelId) => {
@@ -220,8 +226,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       const lv = getThinkingLevels(providerId, modelId);
       if (lv) lv.forEach((l) => { if (l !== "none") set.add(l); });
     };
-    for (const m of models) addLevels(m.id);
-    for (const m of kiloFreeModels) addLevels(m.id);
+    for (const m of listedModels) addLevels(m.id);
     for (const entry of customModels) {
       if (entry.providerAlias !== providerStorageAlias) continue;
       if ((entry.kind || entry.type || "llm") !== "llm") continue;
@@ -305,7 +310,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       const res = await fetch("/api/models/custom", { cache: "no-store" });
       const data = await res.json();
       if (res.ok) {
-        setCustomModels(data.models || []);
+        setLoadedCustomModels(data.models || []);
       }
     } catch (error) {
       console.log("Error fetching custom models:", error);
@@ -555,25 +560,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     fetchSuggestedModels(fetcher).then(setSuggestedModels);
   }, [providerId]);
 
-  const handleSetAlias = async (modelId, alias, providerAliasOverride = providerAlias) => {
-    const fullModel = `${providerAliasOverride}/${modelId}`;
-    try {
-      const res = await fetch("/api/models/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: fullModel, alias }),
-      });
-      if (res.ok) {
-        await fetchAliases();
-      } else {
-        const data = await res.json();
-        alert(data.error || "Failed to set alias");
-      }
-    } catch (error) {
-      console.log("Error setting alias:", error);
-    }
-  };
-
   const handleDeleteAlias = async (alias) => {
     try {
       const res = await fetch(`/api/models/alias?alias=${encodeURIComponent(alias)}`, {
@@ -587,55 +573,36 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     }
   };
 
-  // `transport` pins a realtime STT dispatch marker (shared whitelist
-  // STT_TRANSPORT_META); the API only honours it on type "stt" records.
-  const handleAddCustomModel = async (modelId, type = "llm", providerAliasOverride = providerStorageAlias, caps, transport, name) => {
+  const refreshCustomModels = async () => {
+    await Promise.all([fetchCustomModels(), fetchDisabledModels()]);
+    window.dispatchEvent(new CustomEvent("customModelChanged"));
+  };
+
+  const addChatModel = async (id) => {
+    await saveCustomModel("POST", { providerAlias: providerStorageAlias, id, type: "llm" });
+    await refreshCustomModels();
+  };
+
+  const addSuggestedModel = async (id) => {
+    setModelNote(null);
     try {
-      const res = await fetch("/api/models/custom", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerAlias: providerAliasOverride, id: modelId, type, ...(name ? { name } : {}), ...(caps ? { caps } : {}), ...(transport ? { transport } : {}) }),
-      });
-      if (res.ok) {
-        await fetchCustomModels();
-        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("customModelChanged"));
-      } else {
-        const data = await res.json();
-        alert(data.error || "Failed to add custom model");
-      }
-    } catch (error) {
-      console.log("Error adding custom model:", error);
+      await addChatModel(id);
+    } catch {
+      useNotificationStore.getState().error(ADD_FAILED);
     }
   };
 
   const closeCustomModelDialog = () => { setShowAddCustomModel(false); setEditingCustomModel(null); };
 
-  const handleUpdateCustomModel = async (modelId, type, caps, transport, name) => {
-    try {
-      const res = await fetch("/api/models/custom", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerAlias: providerStorageAlias, id: modelId, type, name, caps, transport }),
-      });
-      if (res.ok) {
-        await fetchCustomModels();
-        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("customModelChanged"));
-      } else {
-        const data = await res.json();
-        alert(data.error || "Failed to update custom model");
-      }
-    } catch (error) {
-      console.log("Error updating custom model:", error);
-    }
-  };
-
-  const handleSaveSpeechModel = async (modelId, name) => {
-    const saved = await saveSpeechModel(editingCustomModel ? "PATCH" : "POST", { providerId, customModels, id: modelId, name });
-    await Promise.all([fetchCustomModels(), fetchDisabledModels()]);
-    window.dispatchEvent(new CustomEvent("customModelChanged"));
-    if (!isSpeech) {
-      useNotificationStore.getState().success(`Added ${saved.name}. It's on ${providerInfo.name}'s Speech page in Media Providers.`);
-    }
+  const handleSaveCustomModel = async (id, type, caps, transport, name) => {
+    const aliasForNew = type === "tts" ? speechModelAlias(providerId, customModels, id) : providerStorageAlias;
+    const providerAlias = editingCustomModel?.providerAlias ?? aliasForNew;
+    if (!editingCustomModel) setModelNote(null);
+    const saved = await saveCustomModel(editingCustomModel ? "PATCH" : "POST", { providerAlias, id, type, name, caps, transport });
+    await refreshCustomModels();
+    const otherPage = type === modelKind ? undefined : kindById(type);
+    if (otherPage) useNotificationStore.getState().success(whereAddedModelIs(providerInfo, saved, otherPage));
+    closeCustomModelDialog();
   };
 
   const handleDeleteCustomModel = async (modelId, type = "llm", providerAliasOverride = providerStorageAlias) => {
@@ -648,130 +615,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       }
     } catch (error) {
       console.log("Error deleting custom model:", error);
-    }
-  };
-
-  // Fetch Qoder model list and automatically add to available models
-  const handleImportQoderModels = async () => {
-    if (importingQoderModels) return;
-    const activeConnection = connections.find((conn) => conn.isActive !== false);
-    if (!activeConnection) {
-      alert(translate("Please add an active Qoder connection first"));
-      return;
-    }
-
-    setImportingQoderModels(true);
-    try {
-      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || translate("Failed to fetch models"));
-        return;
-      }
-      const models = data.models || [];
-      if (models.length === 0) {
-        alert(translate("No models returned"));
-        return;
-      }
-
-      if (providerId === "qoder" || providerId === "qoder-cn") {
-        // Save every catalog entry with its upstream display name; existing
-        // records get the latest name. Ids and routing stay the same.
-        for (const model of models) {
-          const id = model.id?.replace(/^(qoder-cn|qoder)\//, "");
-          if (!id) continue;
-          const saved = await fetch("/api/models/custom", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ providerAlias: providerStorageAlias, id, type: "llm", name: model.name || id }),
-          });
-          if (!saved.ok) {
-            const error = await saved.json().catch(() => ({}));
-            throw new Error(error.error || "Failed to save model");
-          }
-        }
-        await fetchCustomModels();
-        window.dispatchEvent(new CustomEvent("customModelChanged"));
-        alert(translate("Successfully updated") + ` ${models.length} ` + translate("models"));
-        return;
-      }
-
-      let importedCount = 0;
-      for (const model of models) {
-        const modelId = model.id || model.name;
-        if (!modelId) continue;
-
-        // Qoder model ID format may be "qoder/auto", "qoder-cn/auto" or "auto",
-        // need to remove the provider prefix before storing.
-        const cleanModelId = modelId.replace(/^(qoder-cn|qoder)\//, "");
-        const alreadyExists = customModels.some(
-          (entry) => entry.providerAlias === providerStorageAlias && entry.id === cleanModelId && (entry.kind || entry.type || "llm") === "llm"
-        ) || Object.values(modelAliases).includes(`${providerStorageAlias}/${cleanModelId}`);
-        if (alreadyExists) {
-          continue;
-        }
-
-        await handleAddCustomModel(cleanModelId, "llm", providerStorageAlias);
-        importedCount += 1;
-      }
-      
-      if (importedCount === 0) {
-        alert(translate("All models already exist, no new models added"));
-      } else {
-        alert(translate("Successfully added") + ` ${importedCount} ` + translate("models"));
-      }
-    } catch (error) {
-      console.log("Error importing Qoder models:", error);
-      alert(translate("Error fetching models") + ": " + error.message);
-    } finally {
-      setImportingQoderModels(false);
-    }
-  };
-  // Fetch the live Cline /models catalog and add every model not yet present.
-  // Cline and ClinePass share the same catalog endpoint (api.cline.bot/api/v1/models).
-  const handleImportClineModels = async () => {
-    if (importingClineModels) return;
-    const activeConnection = connections.find((conn) => conn.isActive !== false);
-    if (!activeConnection) {
-      alert(translate("Please add an active Cline connection first"));
-      return;
-    }
-    setImportingClineModels(true);
-    try {
-      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || translate("Failed to fetch models"));
-        return;
-      }
-      const models = data.models || [];
-      if (models.length === 0) {
-        alert(translate("No models returned"));
-        return;
-      }
-      let importedCount = 0;
-      for (const model of models) {
-        const modelId = model.id || model.name;
-        if (!modelId) continue;
-        const alreadyExists = customModels.some(
-          (entry) => entry.providerAlias === providerStorageAlias && entry.id === modelId && (entry.kind || entry.type || "llm") === "llm"
-        ) || Object.values(modelAliases).includes(`${providerStorageAlias}/${modelId}`);
-        if (alreadyExists) {
-          continue;
-        }
-        await handleAddCustomModel(modelId, "llm", providerStorageAlias);
-        importedCount += 1;
-      }
-      if (importedCount === 0) {
-        alert(translate("All models already exist, no new models added"));
-      } else {
-        alert(translate("Successfully added") + ` ${importedCount} ` + translate("models"));
-      }
-    } catch (error) {
-      console.log("Error importing Cline models:", error);
-      alert(translate("Error fetching models") + ": " + error.message);
-    } finally {
-      setImportingClineModels(false);
     }
   };
 
@@ -1238,10 +1081,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   };
 
   const listChatOrMediaModels = () => {
-    const allModels = [
-      ...models,
-      ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
-    ].filter((m) => { const k = getModelKind(m); return isMedia ? k === mediaKind : !k || k === "llm"; });
+    const allModels = listedModels.filter((m) => { const k = getModelKind(m); return isMedia ? k === mediaKind : !k || k === "llm"; });
     const disabledSet = new Set(disabledModelIds);
     const displayModels = allModels.filter((m) => !disabledSet.has(m.id));
     const aliasOf = (modelId) => Object.entries(modelAliases).find(
@@ -1257,18 +1097,33 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         customModels,
         modelAliases,
         providerAlias: providerStorageAlias,
-        builtInModels: models,
+        builtInModels: listedModels,
         type: modelKind,
+        disabledModelIds,
       }).map((row) => withDetails({ ...row, providerAlias: providerStorageAlias })),
       displayModels: displayModels.map((m) => withDetails({ ...m, alias: aliasOf(m.id) })),
-      disabledDisplayModels: allModels.filter((m) => disabledSet.has(m.id)),
       disableableIds: displayModels.map((m) => m.id),
-      restorableIds: disabledModelIds,
     };
   };
-  const { customModelRows, displayModels, disabledDisplayModels, disableableIds, restorableIds } = isSpeech
+  const { customModelRows, displayModels, disableableIds } = isSpeech
     ? listSpeechModels({ providerId, customModels, disabledModelIds })
     : listChatOrMediaModels();
+  const restorableIds = disabledModelIdsOn(modelKind, {
+    providerId,
+    providerAlias: providerStorageAlias,
+    listedModels,
+    loadedCustomModels,
+    disabledModelIds,
+  });
+
+  const activeConnection = connections.find((conn) => conn.isActive !== false);
+  const importLabel = isQoder ? "Fetch Qoder Models" : isCline ? "Import from /models" : null;
+  const importModels = () => {
+    const source = { connectionId: activeConnection.id, providerAlias: providerStorageAlias, onSaved: refreshCustomModels };
+    if (isQoder) return updateQoderModels(source);
+    const shownRowIds = [...customModelRows, ...displayModels].map((model) => model.id);
+    return addNewModels(source, [...shownRowIds, ...restorableIds]);
+  };
 
   const renderModelsSection = () => {
     if (isCompatible) {
@@ -1278,9 +1133,10 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           providerDisplayAlias={providerDisplayAlias}
           modelAliases={modelAliases}
           customModels={customModels}
-          onSetAlias={handleSetAlias}
+          disabledModelIds={disabledModelIds}
           onDeleteAlias={handleDeleteAlias}
-          onAddCustomModel={(modelId) => handleAddCustomModel(modelId, "llm", providerStorageAlias)}
+          onAddCustomModel={addChatModel}
+          onModelsImported={refreshCustomModels}
           onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
           connections={connections}
           isAnthropic={isAnthropicCompatible}
@@ -1301,7 +1157,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             alias={model.alias}
             copied={copied}
             onCopy={copy}
-            onSetAlias={() => {}}
             onEdit={model.source === "custom" ? () => setEditingCustomModel(customModels.find((entry) => entry.providerAlias === model.providerAlias && entry.id === model.id && (entry.kind || entry.type || "llm") === model.type)) : undefined}
             onDeleteAlias={() => {
               if (model.source === "custom") {
@@ -1328,7 +1183,6 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             alias={model.alias}
             copied={copied}
             onCopy={copy}
-            onSetAlias={(alias) => handleSetAlias(model.id, alias, providerStorageAlias)}
             onDeleteAlias={() => handleDeleteAlias(model.alias)}
             testStatus={modelTestResults[model.id]}
             onTest={!isMedia && (connections.length > 0 || isFreeNoAuth) ? () => handleTestModel(model.id) : undefined}
@@ -1349,20 +1203,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         <div className="flex flex-wrap gap-2">
         <UiButton icon="add" onClick={() => setShowAddCustomModel(true)}>Add model</UiButton>
 
-        {/* Import Qoder models button — only show for qoder/qoder-cn provider */}
-        {(providerId === "qoder" || providerId === "qoder-cn") && connections.some((conn) => conn.isActive !== false) && (
-          <UiButton icon="download" loading={importingQoderModels} onClick={handleImportQoderModels}>
-            {importingQoderModels ? translate("Fetching...") : translate("Fetch Qoder Models")}
-          </UiButton>
-        )}
-
-        {/* Import Cline /models catalog button — only show for cline and clinepass providers */}
-        {(providerId === "cline" || providerId === "clinepass") && connections.some((conn) => conn.isActive !== false) && (
-          <UiButton icon="download" loading={importingClineModels} onClick={handleImportClineModels}>
-            {importingClineModels ? translate("Fetching...") : translate("Import from /models")}
+        {importLabel && activeConnection && (
+          <UiButton icon="download" loading={importingModels} onClick={() => runImport(importModels)}>
+            {translate(importingModels ? "Fetching..." : importLabel)}
           </UiButton>
         )}
         </div>
+
+        <ResultNote result={modelNote} onDismiss={() => setModelNote(null)} className="wrap-anywhere" />
 
         {/* Suggested models from provider API — show only models not yet added */}
         {!isMedia && suggestedModels.length > 0 && (() => {
@@ -1370,9 +1218,9 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             ...Object.values(modelAliases),
             ...customModelRows.map((model) => model.fullModel),
           ]);
-          const hardcodedIds = new Set(models.map((m) => m.id));
+          const hardcodedIds = new Set(listedModels.map((m) => m.id));
           const notAdded = suggestedModels.filter(
-            (m) => !addedFullModels.has(`${providerStorageAlias}/${m.id}`) && !hardcodedIds.has(m.id)
+            (m) => !addedFullModels.has(`${providerStorageAlias}/${m.id}`) && !hardcodedIds.has(m.id) && !disabledModelIds.includes(m.id)
           );
           if (notAdded.length === 0) return null;
           return (
@@ -1383,25 +1231,13 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                   <SuggestedModelButton
                     key={m.id}
                     model={m}
-                    onAdd={() => handleAddCustomModel(m.id, "llm", providerStorageAlias)}
+                    onAdd={() => addSuggestedModel(m.id)}
                   />
                 ))}
               </div>
             </div>
           );
         })()}
-
-        {/* Disabled models — restorable */}
-        {disabledDisplayModels.length > 0 && (
-          <div className="w-full">
-            <Eyebrow className="mb-2">Disabled models · {disabledDisplayModels.length}</Eyebrow>
-            <div className="flex flex-wrap gap-2">
-              {disabledDisplayModels.map((m) => (
-                <DisabledModelButton key={m.id} id={m.id} onRestore={() => handleEnableModels([m.id])} />
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     );
   };
@@ -1664,7 +1500,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       {/* Per-provider user overrides (custom headers / connect timeout) */}
       {!isMedia && <CustomConfigCard providerId={providerId} />}
 
-      {hasModelsSection && (
+      {hasModelsSection(providerId, modelKind) && (
       <section>
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <Eyebrow>Models</Eyebrow>
@@ -1681,16 +1517,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               ))}
             </UiSelect>
           )}
-          {!isCompatible && (
-            <div className="ms-auto flex gap-2">
-              {restorableIds.length > 0 && (
-                <UiButton variant="ghost" icon="restart_alt" onClick={() => handleEnableModels(restorableIds)}>Enable all</UiButton>
-              )}
-              {disableableIds.length > 0 && (
-                <UiButton variant="ghost" icon="block" onClick={() => handleDisableAll(disableableIds)}>Disable all</UiButton>
-              )}
-            </div>
-          )}
+          <div className="ms-auto flex gap-2">
+            {restorableIds.length > 0 && (
+              <UiButton variant="ghost" icon="restart_alt" onClick={() => handleEnableModels(restorableIds)}>Enable all</UiButton>
+            )}
+            {disableableIds.length > 0 && (
+              <UiButton variant="ghost" icon="block" onClick={() => handleDisableAll(disableableIds)}>Disable all</UiButton>
+            )}
+          </div>
         </div>
         {!!modelsTestError && (
           <div className="mb-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2">
@@ -1725,6 +1559,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           <p className="mb-2 break-words rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-text">{liveModelsError}</p>
         )}
         {renderModelsSection()}
+        <DisabledModels ids={restorableIds} onRestore={(id) => handleEnableModels([id])} />
       </section>
       )}
 
@@ -1825,16 +1660,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           providerId={providerId}
           model={editingCustomModel}
           mediaKind={isMedia ? modelKind : undefined}
-          onSave={async (modelId, type, caps, transport, name) => {
-            if (type === "tts") {
-              await handleSaveSpeechModel(modelId, name);
-            } else if (editingCustomModel) {
-              await handleUpdateCustomModel(modelId, editingCustomModel.kind || editingCustomModel.type || "llm", caps, transport, name);
-            } else {
-              await handleAddCustomModel(modelId, type, providerStorageAlias, caps, transport, name);
-            }
-            closeCustomModelDialog();
-          }}
+          onSave={handleSaveCustomModel}
           onClose={closeCustomModelDialog}
         />
       )}

@@ -63,7 +63,7 @@ export async function GET() {
 // POST /api/models/custom - Add custom model
 export async function POST(request) {
   try {
-    const { providerAlias, id: rawId, type, name, caps, transport, upstreamModelId } = await request.json();
+    const { providerAlias, id: rawId, type, name, caps, transport, upstreamModelId, keepDisabled } = await request.json();
     const id = sanitizeId(rawId, providerAlias);
     if (!providerAlias || typeof providerAlias !== "string" || !id) {
       return NextResponse.json({ error: "providerAlias and id required" }, { status: 400 });
@@ -79,6 +79,7 @@ export async function POST(request) {
       ...(cleanCaps ? { caps: cleanCaps } : {}),
       ...(cleanTransport ? { transport: cleanTransport } : {}),
       ...(cleanUpstreamModelId ? { upstreamModelId: cleanUpstreamModelId } : {}),
+      keepDisabled: keepDisabled === true,
     });
     return NextResponse.json({ success: true, added, model });
   } catch (error) {
