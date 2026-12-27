@@ -198,6 +198,65 @@ describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
   });
 });
 
+describe("output_config of a Messages request that also sets an effort or thinking", () => {
+  const format = {
+    type: "json_schema",
+    schema: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
+  };
+  const effort = (level) => ({ output_config: { effort: level, format } });
+  const thinking = (config) => ({ thinking: config, output_config: { format } });
+  const adaptive = thinking({ type: "adaptive" });
+  const budget = thinking({ type: "enabled", budget_tokens: 2048 });
+  const off = thinking({ type: "disabled" });
+
+  const sentOutputConfig = (model, provider, request) =>
+    translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.CLAUDE,
+      model,
+      structuredClone({
+        model,
+        max_tokens: 4096,
+        messages: [{ role: "user", content: "hi" }],
+        ...request,
+      }),
+      true,
+      null,
+      provider,
+    ).output_config;
+
+  it.each([
+    ["claude-sonnet-5-6", "an effort", effort("low"), "low"],
+    ["claude-sonnet-5-6", "adaptive thinking", adaptive, "high"],
+    ["claude-sonnet-5-6", "a thinking budget", budget, "low"],
+    ["claude-opus-5-6", "an effort", effort("low"), "low"],
+    ["claude-opus-5-6", "adaptive thinking", adaptive, "high"],
+    ["claude-opus-5-6", "a thinking budget", budget, "low"],
+    ["claude-opus-5-6", "thinking off", off, "low"],
+    ["claude-sonnet-5-6", "minimal effort", effort("minimal"), "low"],
+    ["claude-sonnet-4-6", "an effort the model lacks", effort("xhigh"), "high"],
+  ])("%s with %s keeps the schema beside the effort", (model, _setting, request, sentEffort) => {
+    expect(sentOutputConfig(model, "claude", request)).toEqual({ format, effort: sentEffort });
+  });
+
+  it.each([
+    ["claude-sonnet-5-6", "thinking off", off],
+    ["claude-haiku-4-5", "an effort", effort("low")],
+    ["claude-haiku-4-5", "adaptive thinking", adaptive],
+    ["claude-haiku-4-5", "a thinking budget", budget],
+    ["claude-haiku-4-5", "thinking off", off],
+  ])("%s with %s keeps the schema and gets no effort", (model, _setting, request) => {
+    expect(sentOutputConfig(model, "claude", request)).toEqual({ format });
+  });
+
+  it("sends a model that isn't Claude the effort without the schema", () => {
+    expect(sentOutputConfig("MiniMax-M3", "minimax-code", effort("low"))).toEqual({
+      effort: "low",
+    });
+    expect(sentOutputConfig("MiniMax-M3", "minimax-code", off)).toBeUndefined();
+  });
+});
+
 describe("thinking stream boundaries across OpenAI and Responses", () => {
   const THINKING = "391 factors as 17 times 23, so it's not prime.";
   const ANSWER = "No — 391 = 17 × 23.";
