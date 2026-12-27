@@ -1,5 +1,7 @@
 // Streaming event "type" discriminators — fixed per client format. Pure data (no logic).
 
+import { RESPONSES_ITEM } from "./blocks.js";
+
 // Anthropic Messages SSE events (client format of /v1/messages).
 export const CLAUDE_EVENT = {
   CONTENT_BLOCK_START: "content_block_start",
@@ -22,6 +24,8 @@ export const RESPONSES_EVENT = {
   OUTPUT_ITEM_DONE: "response.output_item.done",
   OUTPUT_TEXT_DELTA: "response.output_text.delta",
   OUTPUT_TEXT_DONE: "response.output_text.done",
+  REFUSAL_DELTA: "response.refusal.delta",
+  REFUSAL_DONE: "response.refusal.done",
   FUNCTION_CALL_ARGUMENTS_DELTA: "response.function_call_arguments.delta",
   FUNCTION_CALL_ARGUMENTS_DONE: "response.function_call_arguments.done",
   CUSTOM_TOOL_CALL_INPUT_DELTA: "response.custom_tool_call_input.delta",
@@ -33,6 +37,22 @@ export const RESPONSES_EVENT = {
   DONE: "response.done",
   FAILED: "response.failed",
 };
+
+export const RESPONSES_PART_STREAM = new Map([
+  [RESPONSES_ITEM.OUTPUT_TEXT, {
+    textField: "text",
+    listFields: ["annotations", "logprobs"],
+    deltaEvent: RESPONSES_EVENT.OUTPUT_TEXT_DELTA,
+    doneEvent: RESPONSES_EVENT.OUTPUT_TEXT_DONE,
+  }],
+  [RESPONSES_ITEM.REFUSAL, {
+    textField: "refusal",
+    listFields: [],
+    deltaEvent: RESPONSES_EVENT.REFUSAL_DELTA,
+    doneEvent: RESPONSES_EVENT.REFUSAL_DONE,
+  }],
+]);
+
 export const RESPONSES_REPLY_END_EVENTS = new Set([
   RESPONSES_EVENT.COMPLETED,
   RESPONSES_EVENT.INCOMPLETE,

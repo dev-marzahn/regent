@@ -17,11 +17,11 @@ function toolCallsOut(calls) {
   return calls.map((tc) => ({ function: { name: tc.function?.name || "", arguments: parseArgs(tc.function?.arguments) } }));
 }
 
-function answerWithImages(text, images) {
+function answerMessage({ content, refusal, images }) {
   const { inlineImages, leftOutText } = splitImages(images);
   return {
     role: "assistant",
-    content: (typeof text === "string" ? text : "") + leftOutText,
+    content: [content, refusal, leftOutText].filter((text) => typeof text === "string").join(""),
     ...(inlineImages.length > 0 && { images: inlineImages.map(({ data }) => data) }),
   };
 }
@@ -42,7 +42,7 @@ function finalFields(usage, finishReason) {
 export function openAIBodyToOllama(body, model) {
   const choice = body?.choices?.[0] || {};
   const msg = choice.message || {};
-  const message = answerWithImages(msg.content, msg.images);
+  const message = answerMessage(msg);
   const thinking = msg.reasoning_content || msg.reasoning;
   if (typeof thinking === "string" && thinking) message.thinking = thinking;
   if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) message.tool_calls = toolCallsOut(msg.tool_calls);
@@ -127,7 +127,7 @@ export async function transformToOllama(response, model) {
       if (tc.function?.arguments) pendingToolCalls[idx].function.arguments += tc.function.arguments;
     }
     const thinking = delta.reasoning_content || delta.reasoning;
-    const message = answerWithImages(delta.content, delta.images);
+    const message = answerMessage(delta);
     if (typeof thinking === "string" && thinking) message.thinking = thinking;
     if (message.content || message.thinking || message.images) {
       controller.enqueue(line({ model, created_at: new Date().toISOString(), message, done: false }));

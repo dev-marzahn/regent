@@ -126,6 +126,56 @@ describe("OpenAI client, passthrough stream", () => {
   });
 });
 
+describe("a chat provider that sends no token counts", () => {
+  const REFUSAL_PIECES = ["I can't ", "help with that."];
+  const REFUSAL_TOKENS = 5;
+  const HELLO_TOKENS = 1;
+  const deltaChunk = (delta) => line({ ...base, choices: [{ index: 0, delta, finish_reason: null }] });
+  const refusalChunk = (refusal) => deltaChunk({ refusal });
+  const forwardedRefusalChunk = (refusal) => deltaChunk({ role: "assistant", refusal });
+  const ending = finishChunk + "data: [DONE]\n\n";
+
+  const chatStream = (onStreamComplete, clientBody = body) =>
+    createPassthroughStreamWithLogger("test", null, "m", null, clientBody, onStreamComplete);
+  const translatedStream = (clientFormat) => (onStreamComplete) =>
+    createSSETransformStreamWithLogger(FORMATS.OPENAI, clientFormat, "test", null, null, "m", null, body, onStreamComplete);
+
+  const clients = [
+    { client: "chat", stream: chatStream },
+    { client: "Claude", stream: translatedStream(FORMATS.CLAUDE) },
+    { client: "Responses", stream: translatedStream(FORMATS.OPENAI_RESPONSES) },
+  ];
+
+  async function recordedOutputTokens(stream, upstream) {
+    const recorded = [];
+    const s = drive(stream((_reply, usage) => recorded.push(usage)));
+    s.send(upstream);
+    s.end();
+    await s.readAll();
+    expect(recorded).toHaveLength(1);
+    return recorded[0]?.completion_tokens ?? recorded[0]?.output_tokens;
+  }
+
+  it.each(clients)("records an estimate that covers a refusal to a $client client", async ({ stream }) => {
+    const upstream = REFUSAL_PIECES.map(refusalChunk).join("") + ending;
+    expect(await recordedOutputTokens(stream, upstream)).toBe(REFUSAL_TOKENS);
+  });
+
+  it.each(clients)("adds nothing for an unusable refusal to a $client client", async ({ stream }) => {
+    const unusable = ["", null, 42, ["a", "b", "c", "d"], { length: 4000 }].map(forwardedRefusalChunk).join("");
+    expect(await recordedOutputTokens(stream, contentChunk + unusable + ending)).toBe(HELLO_TOKENS);
+  });
+
+  it("sends the requested usage chunk for a reply that holds only a refusal", async () => {
+    const s = drive(chatStream(null, { ...body, stream: true, stream_options: { include_usage: true } }));
+    s.send(REFUSAL_PIECES.map(refusalChunk).join("") + ending);
+    s.end();
+    const usageChunks = dataChunks(await s.readAll()).filter((c) => c.usage);
+    expect(usageChunks).toHaveLength(1);
+    expect(usageChunks[0]).toMatchObject({ choices: [], usage: { completion_tokens: REFUSAL_TOKENS } });
+  });
+});
+
 describe("OpenAI client behind a Responses-API stream", () => {
   const responses = (events) =>
     events.map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`).join("");
