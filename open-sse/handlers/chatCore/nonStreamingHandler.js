@@ -230,10 +230,13 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const chatReply = isInClientFormat ? null : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model, keepImages });
+  const replyBeforeConversion = isInClientFormat
+    ? responseBody
+    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, clientBody, model, keepImages });
+  stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
   const translatedResponse = isInClientFormat
-    ? restoreCustomToolCalls(responseBody, customToolNames)
-    : chatReplyForClient(chatReply, { sourceFormat, customToolNames });
+    ? restoreCustomToolCalls(replyBeforeConversion, customToolNames)
+    : chatReplyForClient(replyBeforeConversion, { sourceFormat, customToolNames });
   const isChatReply = !IS_REPLY_IN_FORMAT[sourceFormat]?.(translatedResponse);
 
   // Fix finish_reason for tool_calls: some providers return non-standard values (e.g. "other")
@@ -261,13 +264,9 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     translatedResponse.usage = clientUsage;
   }
 
-  // Strip answered reasoning_content (kept when it is the only output, and for
-  // Gemini-native clients, which render it as a thought part).
-  stripAnsweredReasoning(translatedResponse?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
-
   reqLogger.logConvertedResponse(translatedResponse);
 
-  const recordedChoice = ((chatReply ?? responseBody)?.choices ?? completion?.choices)?.[0];
+  const recordedChoice = (replyBeforeConversion?.choices ?? completion?.choices)?.[0];
   const totalLatency = Date.now() - requestStartTime;
   recordRequestDetail(traceAttempt, buildRequestDetail({
     provider, model, connectionId,

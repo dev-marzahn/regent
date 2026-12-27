@@ -99,6 +99,43 @@ const claudeSSE = (blocks, delta = { stop_reason: "tool_use" }, cacheUsage = {})
     { type: "message_stop" },
   ]);
 
+const contentBlocks = (text) => (text ? [thinking, { type: "text", text }] : [thinking]);
+const sseResponse = (raw) =>
+  new Response(raw, { headers: { "content-type": "text/event-stream" } });
+
+const chatStream = (text) => ({
+  targetFormat: FORMATS.OPENAI,
+  providerResponse: sseResponse(
+    eventLines([
+      { choices: [{ delta: { reasoning_content: thinking.thinking } }] },
+      { choices: [{ delta: { content: text }, finish_reason: "stop" }] },
+    ]),
+  ),
+});
+const claudeStream = (text) => ({
+  targetFormat: FORMATS.CLAUDE,
+  providerResponse: sseResponse(claudeSSE(contentBlocks(text), { stop_reason: "end_turn" })),
+});
+const chatJson = (text) => ({
+  targetFormat: FORMATS.OPENAI,
+  providerResponse: Response.json({
+    choices: [
+      {
+        message: { role: "assistant", content: text, reasoning_content: thinking.thinking },
+        finish_reason: "stop",
+      },
+    ],
+  }),
+});
+const claudeJson = (text) => ({
+  targetFormat: FORMATS.CLAUDE,
+  providerResponse: Response.json({
+    type: "message",
+    content: contentBlocks(text),
+    stop_reason: "end_turn",
+  }),
+});
+
 const recordedReply = () => saveRequestDetail.mock.lastCall[0].response;
 const recordedTokens = () => saveRequestUsage.mock.lastCall[0].tokens;
 
@@ -338,7 +375,53 @@ describe("handleForcedSSEToJson across client formats", () => {
     },
   );
 
-  it("gives chat and Responses clients the answer of a Claude stream without its thinking", async () => {
+  describe.each([
+    ["chat chunks from a provider that always streams", handleForcedSSEToJson, chatStream],
+    ["a Claude stream from a provider that always streams", handleForcedSSEToJson, claudeStream],
+    ["chat chunks sent unasked", handleNonStreamingResponse, chatStream],
+    ["a Claude stream sent unasked", handleNonStreamingResponse, claudeStream],
+    ["a chat reply in JSON", handleNonStreamingResponse, chatJson],
+    ["a Claude reply in JSON", handleNonStreamingResponse, claudeJson],
+  ])("thinking in a whole reply read from %s", (_, handle, providerSends) => {
+    const replyTo = async (sourceFormat, endpoint, text) => {
+      const { providerResponse, targetFormat } = providerSends(text);
+      const result = await handle(
+        context("", sourceFormat, targetFormat, {
+          providerResponse,
+          clientRawRequest: { endpoint },
+        }),
+      );
+      return result.response.json();
+    };
+
+    it("reaches a Responses client as a reasoning item beside the answer", async () => {
+      const reply = await replyTo(FORMATS.OPENAI_RESPONSES, "/v1/responses", answer.text);
+      expect(reply.output).toEqual([
+        { type: "reasoning", summary: [{ type: "summary_text", text: thinking.thinking }] },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: answer.text, annotations: [] }],
+        },
+      ]);
+    });
+
+    it.each(["/v1/chat/completions", "/v1/api/chat"])(
+      "reaches a client of %s only when there is no answer",
+      async (endpoint) => {
+        const answered = await replyTo(FORMATS.OPENAI, endpoint, answer.text);
+        expect(answered.choices[0].message).toEqual({ role: "assistant", content: answer.text });
+        const unanswered = await replyTo(FORMATS.OPENAI, endpoint, "");
+        expect(unanswered.choices[0].message).toEqual({
+          role: "assistant",
+          content: "",
+          reasoning_content: thinking.thinking,
+        });
+      },
+    );
+  });
+
+  it("gives a chat client the answer and tool call of a Claude stream without its thinking", async () => {
     const raw = claudeSSE([thinking, redacted, answer, toolUse]);
     const chat = await handleForcedSSEToJson(context(raw, FORMATS.OPENAI, FORMATS.CLAUDE));
     expect((await chat.response.json()).choices[0].message).toEqual({
@@ -352,10 +435,15 @@ describe("handleForcedSSEToJson across client formats", () => {
         },
       ],
     });
-    const responses = await handleForcedSSEToJson(
+  });
+
+  it("gives a Responses client the thinking, answer and tool call of a Claude stream in order", async () => {
+    const raw = claudeSSE([thinking, redacted, answer, toolUse]);
+    const result = await handleForcedSSEToJson(
       context(raw, FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE),
     );
-    expect((await responses.response.json()).output.map(({ type }) => type)).toEqual([
+    expect((await result.response.json()).output.map(({ type }) => type)).toEqual([
+      "reasoning",
       "message",
       "function_call",
     ]);
