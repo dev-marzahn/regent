@@ -35,6 +35,8 @@ const STREAM_MODE = {
 const PENDING_COMPLETION_FLUSH_MS = 3000;
 const CLAUDE_MESSAGE_STOP = "message_stop";
 
+const refusalDeltaLength = (delta) => (typeof delta?.refusal === "string" ? delta.refusal.length : 0);
+
 function toClientItem(item) {
   if (item && typeof item === "object" && item.event && item.data && typeof item.data === "object") {
     const data = stripClientUsage(item.data);
@@ -444,6 +446,7 @@ export function createSSEStream(options = {}) {
                 totalContentLength += reasoning.length;
                 accumulatedThinking += reasoning;
               }
+              totalContentLength += refusalDeltaLength(delta);
               totalContentLength += toolCallsDeltaLength(delta?.tool_calls);
 
               const extracted = extractUsage(parsed);
@@ -613,6 +616,7 @@ export function createSSEStream(options = {}) {
           totalContentLength += parsed.choices[0].delta.reasoning_content.length;
           accumulatedThinking += parsed.choices[0].delta.reasoning_content;
         }
+        totalContentLength += refusalDeltaLength(parsed.choices?.[0]?.delta);
         totalContentLength += toolCallsDeltaLength(parsed.choices?.[0]?.delta?.tool_calls);
         
         // Gemini format
