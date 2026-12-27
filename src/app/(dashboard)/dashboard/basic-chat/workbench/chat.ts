@@ -47,6 +47,7 @@ export interface ChatSession {
 export interface ChatModel {
   id: string;
   requestModel: string;
+  shownId: string;
   name: string;
   providerId: string;
   providerName: string;
@@ -66,13 +67,34 @@ export function createId(): string {
   return `chat_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
-export function safeParse<T>(value: string | null, fallback: T): T {
+function parseList(raw: string | null): unknown[] {
   try {
-    return value == null ? fallback : (JSON.parse(value) as T);
+    const parsed: unknown = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return fallback;
+    return [];
   }
 }
+
+const isCustomProvider = (providerId: string): boolean =>
+  isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId);
+
+function modelIdWithProvider({ providerId, modelId }: ChatSession): string {
+  const lacksProvider =
+    modelId && isCustomProvider(providerId) && !modelId.startsWith(`${providerId}/`);
+  return lacksProvider ? `${providerId}/${modelId}` : modelId;
+}
+
+export function parseSessions(raw: string | null): ChatSession[] {
+  return (parseList(raw) as ChatSession[]).map((session) => ({
+    ...session,
+    modelId: modelIdWithProvider(session),
+    messages: Array.isArray(session.messages) ? session.messages : [],
+  }));
+}
+
+export const storedModelLabel = ({ modelId }: ChatSession): string =>
+  isCustomProvider(modelId) ? modelId.slice(modelId.indexOf("/") + 1) : modelId;
 
 export function textValue(value: unknown): string {
   if (typeof value === "string") return value;
@@ -204,9 +226,11 @@ export function normalizeStaticModel(
   connection: Connection,
 ): ChatModel | null {
   if (!model?.id) return null;
+  const id = `${connection.provider}/${model.id}`;
   return {
-    id: `${connection.provider}/${model.id}`,
-    requestModel: `${connection.provider}/${model.id}`,
+    id,
+    requestModel: id,
+    shownId: id,
     name: model.name || model.id,
     providerId: connection.provider,
     providerName: getProviderLabel(connection),
@@ -225,15 +249,14 @@ export function normalizeLiveModel(model: LiveModel, connection: Connection): Ch
   const displayName =
     typeof model === "string" ? model : model?.name || model?.displayName || rawId;
 
-  let requestModel = rawId;
-  const isCompatible =
-    isOpenAICompatibleProvider(connection.provider) ||
-    isAnthropicCompatibleProvider(connection.provider);
-  if (isCompatible && !rawId.includes("/")) requestModel = `${connection.provider}/${rawId}`;
+  const custom = isCustomProvider(connection.provider);
+  const id = custom ? `${connection.provider}/${rawId}` : rawId;
+  const prefix = custom && connection.providerSpecificData?.prefix;
 
   return {
-    id: requestModel,
-    requestModel,
+    id,
+    requestModel: id,
+    shownId: prefix ? `${prefix}/${rawId}` : rawId,
     name: displayName,
     providerId: connection.provider,
     providerName: getProviderLabel(connection),
@@ -297,24 +320,31 @@ export function splitFences(text: string): Segment[] {
   return out.filter((s) => s.kind === "code" || s.text.trim());
 }
 
-/** Provider groups in the shape `ModelPicker` takes (the id sent upstream as detail). */
 export function toPickerGroups(groups: ProviderGroup[]): PickerGroup[] {
   return groups.map((g) => ({
     providerId: g.providerId,
     providerName: g.providerName,
     apiType: g.apiType,
-    models: g.models.map((m) => ({ id: m.id, name: m.name, detail: m.requestModel })),
+    models: g.models.map((m) => ({ id: m.id, name: m.name, detail: m.shownId })),
   }));
+}
+
+export function recentIdsWithProvider(recent: string[], groups: ProviderGroup[]): string[] {
+  const models = groups.flatMap((group) => group.models);
+  const withProvider = (id: string) => {
+    if (!id.includes("/") || models.some((model) => model.id === id)) return id;
+    const lastCustomMatch = models.findLast(
+      ({ id: listedId, providerId }) =>
+        isCustomProvider(providerId) && listedId === `${providerId}/${id}`,
+    );
+    return lastCustomMatch?.id ?? id;
+  };
+  return [...new Set(recent.map(withProvider))];
 }
 
 /** Recently used model ids from storage; anything malformed reads as none. */
 export function parseRecentModels(raw: string | null): string[] {
-  try {
-    const v = JSON.parse(raw || "[]");
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  return parseList(raw).filter((id) => typeof id === "string");
 }
 
 /**
