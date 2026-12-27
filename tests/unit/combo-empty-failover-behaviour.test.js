@@ -11,12 +11,9 @@ import {
 } from "../../open-sse/services/emptyFailover.js";
 import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
-vi.mock("@/lib/usageDb.js", () => ({
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
-  appendRequestLog: vi.fn(async () => {}),
-  trackPendingRequest: vi.fn(),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

@@ -6,11 +6,9 @@ import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJso
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleComboChat } from "../../open-sse/services/combo.js";
 
-vi.mock("@/lib/usageDb.js", () => ({
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 import { RESPONSES_JSON_IDLE_TIMEOUT_MS as IDLE_MS } from "../../open-sse/config/runtimeConfig.js";
 const encoder = new TextEncoder();

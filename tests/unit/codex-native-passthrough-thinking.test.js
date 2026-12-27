@@ -23,11 +23,9 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
   }),
 }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 vi.mock("../../open-sse/handlers/chatCore/sseToJsonHandler.js", () => ({
   handleForcedSSEToJson: forcedSSEToJsonMock,
