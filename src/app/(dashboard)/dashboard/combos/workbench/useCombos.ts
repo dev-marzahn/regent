@@ -19,6 +19,7 @@ export interface Combo {
   name: string;
   kind: string | null;
   models: string[];
+  shadows: string | null;
 }
 export interface ComboSettings {
   fallbackStrategy?: Strategy;
@@ -78,15 +79,12 @@ export function useCombos() {
       setStrategies(s.comboStrategies || {});
       setGlobalStrategy((s.comboStrategy as Strategy) || "fallback");
       setLoadFailed(false);
-    } catch (e) {
+    } catch {
       setLoadFailed(true);
-      throw e;
     } finally {
       setLoading(false);
     }
   }, []);
-
-  const refresh = () => load().catch((e: Error) => notify().error(e.message));
 
   const loadReadiness = useCallback(async () => {
     try {
@@ -97,7 +95,7 @@ export function useCombos() {
   }, []);
 
   const loadAll = useCallback(() => {
-    load().catch(() => {});
+    void load();
     void loadReadiness();
   }, [load, loadReadiness]);
 
@@ -131,6 +129,9 @@ export function useCombos() {
       );
   };
 
+  const applySaved = (id: string, saved: Partial<Combo>) =>
+    setCombos((all) => all && all.map((c) => (c.id === id ? { ...c, ...saved } : c)));
+
   return {
     combos,
     strategies,
@@ -147,30 +148,39 @@ export function useCombos() {
       return saveStrategies(next);
     },
     create: async (name: string, models: string[]) => {
-      const data = await json("/api/combos", {
+      const { warning, ...created } = await json("/api/combos", {
         method: "POST",
         body: JSON.stringify({ name, models }),
       });
-      warn(data, name);
-      await refresh();
+      warn({ warning }, name);
+      setCombos((all) => all && [...all, { ...created, shadows: warning?.model ?? null }]);
       void loadReadiness();
-      return data as Combo;
     },
-    update: async (id: string, patch: Partial<Combo>) => {
-      const data = await json(`/api/combos/${id}`, { method: "PUT", body: JSON.stringify(patch) });
-      if (patch.name) warn(data, patch.name);
-      await refresh();
+    update: async (id: string, patch: Pick<Combo, "models">) => {
+      await json(`/api/combos/${id}`, { method: "PUT", body: JSON.stringify(patch) });
+      applySaved(id, patch);
       void loadReadiness();
-      return data as Combo;
+    },
+    rename: async ({ id, name: oldName }: Combo, name: string) => {
+      const data = await json(`/api/combos/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ name }),
+      });
+      warn(data, name);
+      applySaved(id, { name, shadows: data.warning?.model ?? null });
+      setStrategies(({ [oldName]: settings, ...others }) =>
+        settings ? { ...others, [name]: settings } : others,
+      );
+      void loadReadiness();
     },
     remove: async (c: Combo) => {
       await json(`/api/combos/${c.id}`, { method: "DELETE" });
+      setCombos((all) => all && all.filter(({ id }) => id !== c.id));
       if (strategies[c.name]) {
         const next = { ...strategies };
         delete next[c.name];
-        await saveStrategies(next);
+        void saveStrategies(next);
       }
-      await refresh();
     },
   };
 }

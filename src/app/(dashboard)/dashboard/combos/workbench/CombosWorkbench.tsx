@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { startTransition, useOptimistic, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AddButton,
@@ -49,7 +49,7 @@ export function CombosWorkbench() {
   const api = useCombos();
   const params = useSearchParams();
   const router = useRouter();
-  const sel = params.get("combo");
+  const [sel, setSel] = useOptimistic(params.get("combo"));
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("all");
@@ -58,7 +58,10 @@ export function CombosWorkbench() {
   );
 
   const select = (id: string | null) =>
-    router.replace(id ? `${PATH}?combo=${encodeURIComponent(id)}` : PATH, { scroll: false });
+    startTransition(() => {
+      setSel(id);
+      router.replace(id ? `${PATH}?combo=${encodeURIComponent(id)}` : PATH, { scroll: false });
+    });
   const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
 
   const listLoading = !api.combos;
@@ -117,7 +120,7 @@ export function CombosWorkbench() {
                   shortcut="/"
                 />
               </div>
-              <Button icon="add" onClick={() => setNaming({ mode: "new" })}>
+              <Button icon="add" disabled={listLoading} onClick={() => setNaming({ mode: "new" })}>
                 New
               </Button>
             </div>
@@ -268,10 +271,9 @@ export function CombosWorkbench() {
           }
           onClose={() => setNaming(null)}
           onSave={async (name) => {
-            if (naming.mode === "rename") {
-              await api.update(naming.combo.id, { name });
-              select(name);
-            } else select((await api.create(name, [])).name);
+            if (naming.mode === "rename") await api.rename(naming.combo, name);
+            else await api.create(name, []);
+            select(name);
             setNaming(null);
           }}
         />

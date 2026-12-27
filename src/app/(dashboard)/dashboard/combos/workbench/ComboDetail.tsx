@@ -90,7 +90,7 @@ export function ComboDetail({
   onBack,
   onRename,
 }: {
-  combo: Combo & { shadows?: string | null };
+  combo: Combo;
   api: CombosApi;
   onBack: () => void;
   onRename: () => void;
