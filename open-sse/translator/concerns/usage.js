@@ -21,6 +21,10 @@ export function reportedUsageCost(usage) {
   return usage.is_byok === true && typeof upstream === "number" && Number.isFinite(upstream) && upstream > 0 ? cost + upstream : cost;
 }
 
+export function reportedTokenCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
 // Build OpenAI usage object. Caller computes prompt/completion/total (provider math).
 // Optional details added only when > 0 (matches existing claude/gemini/codex behavior).
 export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, reasoningTokens = 0 }) {
@@ -157,6 +161,8 @@ export function mergeOpenAIUsageAsClaude(prev, rawUsage) {
   const merged = mergeClaudeUsage(prev, patch);
   const costUsd = reportedUsageCost(rawUsage) ?? prev?.cost_usd;
   if (costUsd !== undefined) merged.cost_usd = costUsd;
+  const reasoning = reportedTokenCount(rawUsage.completion_tokens_details?.reasoning_tokens) ?? prev?.reasoning_tokens;
+  if (reasoning > 0) merged.reasoning_tokens = reasoning;
   return merged;
 }
 
@@ -168,8 +174,11 @@ function copyDefined(target, source, keys) {
   return target;
 }
 
-function mergeDetail(rawDetail, patch) {
-  return rawDetail && typeof rawDetail === "object" ? { ...rawDetail, ...patch } : patch;
+function detailsWithCount(rawDetails, countKey, count) {
+  const details = rawDetails && typeof rawDetails === "object" ? { ...rawDetails } : {};
+  if (count === undefined) delete details[countKey];
+  else details[countKey] = count;
+  return Object.keys(details).length > 0 ? details : undefined;
 }
 
 function buildUsageFromCanonical(canonical) {
@@ -210,19 +219,19 @@ const CLIENT_FORMATTERS = {
     return copyDefined(out, raw, ["cache_creation", "server_tool_use", "service_tier", "estimated"]);
   },
   [FORMATS.OPENAI_RESPONSES]: (canonical, raw) => {
-    const cached = canonical.cached_tokens || 0;
-    const reasoning = canonical.reasoning_tokens || 0;
+    const reportsCached = raw?.input_tokens_details?.cached_tokens !== undefined;
+    const cached = canonical.cached_tokens || (reportsCached ? 0 : undefined);
+    const reasoning = canonical.reasoning_tokens ?? reportedTokenCount(raw?.output_tokens_details?.reasoning_tokens);
     const out = {
       input_tokens: canonical.prompt_tokens,
       output_tokens: canonical.completion_tokens,
       total_tokens: canonical.total_tokens,
     };
-    if (cached > 0 || raw?.input_tokens_details?.cached_tokens !== undefined) {
-      out.input_tokens_details = mergeDetail(raw?.input_tokens_details, { cached_tokens: cached });
-    }
-    if (reasoning > 0 || raw?.output_tokens_details?.reasoning_tokens !== undefined) {
-      out.output_tokens_details = mergeDetail(raw?.output_tokens_details, { reasoning_tokens: reasoning });
-    }
+    const details = {
+      input_tokens_details: detailsWithCount(raw?.input_tokens_details, "cached_tokens", cached),
+      output_tokens_details: detailsWithCount(raw?.output_tokens_details, "reasoning_tokens", reasoning),
+    };
+    copyDefined(out, details, ["input_tokens_details", "output_tokens_details"]);
     return copyDefined(out, raw, ["estimated"]);
   },
   [FORMATS.GEMINI]: (canonical) => toGeminiUsageMetadata(buildUsageFromCanonical(canonical)),

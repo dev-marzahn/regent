@@ -4,6 +4,7 @@ import { nowSec } from "./_base.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { CODEX_CLI_VERSION } from "../../config/appConstants.js";
+import { reportedTokenCount } from "../../translator/concerns/usage.js";
 
 const CODEX_RESPONSES_URL = PROVIDERS["codex"].baseUrl;
 // Codex OAuth image generation uses the native Images endpoint. The Responses
@@ -157,19 +158,19 @@ function extractStreamError(data) {
 
 function readImageUsage(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const input = raw.input_tokens ?? raw.prompt_tokens;
-  const output = raw.output_tokens ?? raw.completion_tokens;
-  if (!Number.isSafeInteger(input) || input < 0 || !Number.isSafeInteger(output) || output < 0) return null;
+  const input = reportedTokenCount(raw.input_tokens ?? raw.prompt_tokens);
+  const output = reportedTokenCount(raw.output_tokens ?? raw.completion_tokens);
+  if (input === undefined || output === undefined) return null;
 
   const usage = {
     prompt_tokens: input,
     completion_tokens: output,
     total_tokens: Number.isSafeInteger(raw.total_tokens) ? raw.total_tokens : input + output,
   };
-  const cached = raw.input_tokens_details?.cached_tokens ?? raw.prompt_tokens_details?.cached_tokens;
-  const reasoning = raw.output_tokens_details?.reasoning_tokens ?? raw.completion_tokens_details?.reasoning_tokens;
-  if (Number.isSafeInteger(cached) && cached >= 0) usage.cached_tokens = cached;
-  if (Number.isSafeInteger(reasoning) && reasoning >= 0) usage.reasoning_tokens = reasoning;
+  const cached = reportedTokenCount(raw.input_tokens_details?.cached_tokens ?? raw.prompt_tokens_details?.cached_tokens);
+  const reasoning = reportedTokenCount(raw.output_tokens_details?.reasoning_tokens ?? raw.completion_tokens_details?.reasoning_tokens);
+  if (cached !== undefined) usage.cached_tokens = cached;
+  if (reasoning !== undefined) usage.reasoning_tokens = reasoning;
   return { reported: raw, tokens: usage };
 }
 
