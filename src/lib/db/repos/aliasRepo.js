@@ -1,9 +1,10 @@
-import { aliasesOfProvider } from "@/shared/utils/providerAliases.js";
+import { aliasesOfProvider, namesOfProvider } from "@/shared/utils/providerAliases.js";
 import { modelsChanged } from "../modelChanges.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { makeKv } from "../helpers/kvStore.js";
 import { enableModelsInTransaction } from "./disabledModelsRepo.js";
+import { getProviderNodes } from "./nodesRepo.js";
 
 const aliasKv = makeKv("modelAliases");
 const customKv = makeKv("customModels");
@@ -34,22 +35,24 @@ export async function getCustomModels() {
 
 // Atomic upsert inside transaction to prevent duplicate races.
 // Re-adding an existing model updates caps/name/transport without resetting omitted fields.
-export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, transport, upstreamModelId }) {
+export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, transport, upstreamModelId, keepDisabled = false }) {
   const k = customKey(providerAlias, id, type);
   const db = await getAdapter();
+  const restoredUnder = keepDisabled ? [] : namesOfProvider(providerAlias, await getProviderNodes());
   const cleanUpstream = typeof upstreamModelId === "string" && upstreamModelId.trim()
     ? upstreamModelId.trim()
     : null;
   const result = db.transaction(() => {
     const row = db.get(`SELECT value FROM kv WHERE scope = 'customModels' AND key = ?`, [k]);
+    const stored = row ? parseJson(row.value) : null;
     const model = {
       providerAlias,
       id,
       type,
       name: id,
-      ...(row ? parseJson(row.value) : {}),
+      ...stored,
       ...(name ? { name } : {}),
-      ...(caps ? { caps } : {}),
+      ...(caps ? { caps: { ...stored?.caps, ...caps } } : {}),
       ...(transport ? { transport } : {}),
       ...(cleanUpstream ? { upstreamModelId: cleanUpstream } : {}),
     };
@@ -57,7 +60,7 @@ export async function addCustomModel({ providerAlias, id, type = "llm", name, ca
       `INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
       [k, stringifyJson(model)]
     );
-    if (type === "tts") aliasesOfProvider(providerAlias).forEach((alias) => enableModelsInTransaction(db, alias, [id]));
+    for (const alias of restoredUnder) enableModelsInTransaction(db, alias, [id]);
     return { added: !row, model };
   });
   await modelsChanged();

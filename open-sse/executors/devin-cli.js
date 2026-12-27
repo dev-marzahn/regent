@@ -104,11 +104,29 @@ rl.on("line", (line) => {
 });
 `.trimStart();
 
-function ensureClientToolsScript() {
-  const scriptPath = path.join(os.tmpdir(), "regent-devin-client-tools.mjs");
-  // Always rewrite so script upgrades land without a process restart.
-  fs.writeFileSync(scriptPath, CLIENT_TOOLS_MCP_SCRIPT);
-  return scriptPath;
+const EXIT_GRACE_MS = 2000;
+
+function writeMcpConfig(configuredServers, clientToolsEnv) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devin-mcp-"));
+  try {
+    const mcpServers = { ...configuredServers };
+    if (clientToolsEnv) {
+      const scriptPath = path.join(dir, "client-tools.mjs");
+      fs.writeFileSync(scriptPath, CLIENT_TOOLS_MCP_SCRIPT);
+      mcpServers.clientTools = {
+        command: process.execPath,
+        args: [scriptPath],
+        env: clientToolsEnv,
+      };
+    }
+    const devinDir = path.join(dir, "devin");
+    fs.mkdirSync(devinDir);
+    fs.writeFileSync(path.join(devinDir, "config.json"), JSON.stringify({ mcpServers }));
+    return { dir, serverNames: Object.keys(mcpServers) };
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
 }
 
 // Map OpenAI tools ([{type:"function",function:{name,description,parameters}}])
@@ -124,7 +142,7 @@ function clientToolCalledIn(title) {
   return CLIENT_TOOL_TITLE.exec(title)?.[1];
 }
 
-function buildClientToolsMcp(tools, resultMap) {
+function buildClientToolsEnv(tools, resultMap) {
   const mcpTools = [];
   for (const t of tools) {
     if (!t) continue;
@@ -141,11 +159,7 @@ function buildClientToolsMcp(tools, resultMap) {
   if (resultMap && Object.keys(resultMap).length) {
     env.DEVIN_MCP_RESULTS = JSON.stringify(resultMap);
   }
-  return {
-    command: process.execPath,
-    args: [ensureClientToolsScript()],
-    env,
-  };
+  return env;
 }
 
 // Extract tool_result content keyed by MCP tool name (mcp_<original>).
@@ -321,6 +335,7 @@ export class DevinCliExecutor extends BaseExecutor {
   }
 
   async execute({ model, body, credentials, signal, log }) {
+    signal?.throwIfAborted();
     const b = body ?? {};
     const messages = Array.isArray(b.messages)
       ? b.messages
@@ -344,55 +359,61 @@ export class DevinCliExecutor extends BaseExecutor {
     // the agent auto-connects them (session/new mcpServers alone doesn't spawn
     // them — see ACP mcp/connect, still unstable). Cleaned up on finish.
     // NOTE: this replaces the user's global devin MCP config for the subprocess.
-    let mcpConfigDir = null;
-    const mcpServers = {};
+    let mcpConfig = { dir: null, serverNames: [] };
+    const configuredServers = {};
     const mcpJson = process.env.DEVIN_MCP_SERVERS?.trim();
     if (mcpJson) {
       try {
-        Object.assign(mcpServers, JSON.parse(mcpJson));
+        Object.assign(configuredServers, JSON.parse(mcpJson));
       } catch (e) {
         log?.info?.("DEVIN", `DEVIN_MCP_SERVERS parse failed: ${e.message}`);
       }
     }
     const clientTools = Array.isArray(b.tools) ? b.tools.filter(Boolean) : [];
     const clientToolResults = extractClientToolResults(messages);
-    const clientToolsMcp = buildClientToolsMcp(clientTools, clientToolResults);
-    const hasClientTools = !!clientToolsMcp;
-    if (clientToolsMcp) {
-      mcpServers["clientTools"] = clientToolsMcp;
-      const seeded = Object.keys(clientToolResults).length;
-      log?.info?.(
-        "DEVIN",
-        `exposing ${clientTools.length} client tool(s) as MCP` +
-          (seeded ? ` (seeded ${seeded} result(s))` : "")
-      );
-    }
-    if (Object.keys(mcpServers).length) {
+    const clientToolsEnv = buildClientToolsEnv(clientTools, clientToolResults);
+    const hasClientTools = !!clientToolsEnv;
+    if (hasClientTools || Object.keys(configuredServers).length) {
       try {
-        mcpConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), "devin-mcp-"));
-        const cfgDev = path.join(mcpConfigDir, "devin");
-        fs.mkdirSync(cfgDev, { recursive: true });
-        fs.writeFileSync(
-          path.join(cfgDev, "config.json"),
-          JSON.stringify({ mcpServers })
+        mcpConfig = writeMcpConfig(configuredServers, clientToolsEnv);
+        const seeded = Object.keys(clientToolResults).length;
+        log?.info?.(
+          "DEVIN",
+          `mcp config written → ${mcpConfig.dir}, ${clientTools.length} client tool(s)` +
+            (seeded ? ` (seeded ${seeded} result(s))` : "")
         );
-        log?.info?.("DEVIN", `mcp config written → ${mcpConfigDir}`);
       } catch (e) {
         log?.info?.("DEVIN", `mcp config write failed: ${e.message}`);
-        mcpConfigDir = null;
       }
     }
     const cleanupMcp = () => {
-      if (!mcpConfigDir) return;
+      if (!mcpConfig.dir) return;
       try {
-        fs.rmSync(mcpConfigDir, { recursive: true, force: true });
-      } catch {
-        /* ignore */
+        fs.rmSync(mcpConfig.dir, { recursive: true, force: true });
+      } catch (e) {
+        log?.info?.("DEVIN", `mcp config removal failed: ${e.message}`);
       }
-      mcpConfigDir = null;
+    };
+
+    let child;
+    let finished = false;
+    const killDevinAfterGrace = () => {
+      setTimeout(() => {
+        const running = child.exitCode === null && child.signalCode === null;
+        if (running) child.kill("SIGKILL");
+      }, EXIT_GRACE_MS).unref?.();
+      cleanupMcp();
+    };
+    const stopDevin = () => {
+      if (!child.killed) child.kill("SIGTERM");
+      killDevinAfterGrace();
     };
 
     const sseStream = new ReadableStream({
+      cancel() {
+        finished = true;
+        stopDevin();
+      },
       start(controller) {
         const enc = new TextEncoder();
         const emit = (data) => controller.enqueue(enc.encode(data));
@@ -407,7 +428,7 @@ export class DevinCliExecutor extends BaseExecutor {
         // hang the stream on the first shell/exec tool call). Override via env.
         // WARNING: bypass lets the agent run shell/modify FS unattended — local only.
         env.DEVIN_PERMISSION_MODE = process.env.DEVIN_PERMISSION_MODE || "bypass";
-        if (mcpConfigDir) env.XDG_CONFIG_HOME = mcpConfigDir;
+        if (mcpConfig.dir) env.XDG_CONFIG_HOME = mcpConfig.dir;
 
         // Agent type: default (omitted) = full agent with built-in tools
         // (fs/shell/search) so the model can actually perform tasks. Override to
@@ -421,19 +442,22 @@ export class DevinCliExecutor extends BaseExecutor {
         // Spawn in the client workspace cwd (from <cwd> env context) so built-in
         // file tools create/delete relative paths in the user's project.
         // MCP config still comes from XDG_CONFIG_HOME (throwaway), not project .devin/.
-        const child = spawn(devinBin, acpArgs, {
-          env,
-          cwd: workspaceCwd,
-          stdio: ["pipe", "pipe", "pipe"],
-          // On Windows, devin.exe may need shell resolution
-          shell: process.platform === "win32",
-        });
+        try {
+          child = spawn(devinBin, acpArgs, {
+            env,
+            cwd: workspaceCwd,
+            stdio: ["pipe", "pipe", "pipe"],
+            shell: process.platform === "win32",
+          });
+        } catch (e) {
+          cleanupMcp();
+          throw e;
+        }
 
-        let spawnError = null;
         let stdinClosed = false;
 
         child.on("error", (err) => {
-          spawnError = err;
+          if (finished) return;
           const msg =
             err.message.includes("ENOENT") || err.message.includes("not found")
               ? `Devin CLI not found: ${devinBin}. Install via https://cli.devin.ai or set CLI_DEVIN_BIN env var.`
@@ -441,15 +465,14 @@ export class DevinCliExecutor extends BaseExecutor {
           emit(
             `data: ${JSON.stringify({ error: { message: msg, type: "devin_cli_error", code: "spawn_failed" } })}\n\n`
           );
-          emit("data: [DONE]\n\n");
-          controller.close();
+          endStream();
         });
 
-        if (signal) {
-          signal.addEventListener("abort", () => {
-            if (!child.killed) child.kill("SIGTERM");
-          });
-        }
+        child.stdin.on("error", (err) => {
+          log?.debug?.("DEVIN", `stdin: ${err.message}`);
+        });
+
+        signal?.addEventListener("abort", stopDevin);
 
         // ── JSON-RPC state machine ──────────────────────────────────────────
         let idCounter = 1;
@@ -461,7 +484,6 @@ export class DevinCliExecutor extends BaseExecutor {
         const created = Math.floor(Date.now() / 1000);
         let roleEmitted = false;
         let totalText = "";
-        let finished = false;
 
         const sendRpc = (method, params) => {
           if (stdinClosed || child.stdin.destroyed) return;
@@ -549,7 +571,6 @@ export class DevinCliExecutor extends BaseExecutor {
 
         const finish = (error, finishReason = "stop") => {
           if (finished) return;
-          finished = true;
 
           if (error) {
             emit(
@@ -573,6 +594,11 @@ export class DevinCliExecutor extends BaseExecutor {
               })}\n\n`
             );
           }
+          endStream();
+        };
+
+        const endStream = () => {
+          finished = true;
           emit("data: [DONE]\n\n");
 
           // Gracefully close stdin → devin will exit
@@ -585,20 +611,15 @@ export class DevinCliExecutor extends BaseExecutor {
             /* ignore */
           }
 
-          // Give it 2s to exit cleanly, then SIGKILL
-          const killTimer = setTimeout(() => {
-            if (!child.killed) child.kill("SIGKILL");
-          }, 2000);
-          killTimer.unref?.();
-
           controller.close();
-          cleanupMcp();
+          killDevinAfterGrace();
         };
 
         // ── stdout reader (NDJSON) ──────────────────────────────────────────
         let buffer = "";
 
         child.stdout.on("data", (chunk) => {
+          if (finished) return;
           buffer += chunk.toString("utf8");
           let nl;
           // Each ACP message is a newline-terminated JSON line
@@ -772,15 +793,8 @@ export class DevinCliExecutor extends BaseExecutor {
         });
 
         child.on("close", (code) => {
-          if (!finished) {
-            if (code !== 0 && !spawnError) {
-              finish(roleEmitted ? undefined : `Devin CLI exited with code ${code}`);
-            } else {
-              finish();
-            }
-          } else {
-            cleanupMcp();
-          }
+          finish(code === 0 || roleEmitted ? undefined : `Devin CLI exited with code ${code}`);
+          cleanupMcp();
         });
 
         // ── Send initialize ───────────────────────────────────────────────
@@ -808,7 +822,7 @@ export class DevinCliExecutor extends BaseExecutor {
         cwd: workspaceCwd,
         clientTools: clientTools.map((t) => t?.function?.name || t?.name).filter(Boolean),
         clientToolResults: Object.keys(clientToolResults),
-        mcpServers: Object.keys(mcpServers),
+        mcpServers: mcpConfig.serverNames,
         promptLength: Array.isArray(body?.messages)
           ? body.messages.length
           : Array.isArray(body?.input)

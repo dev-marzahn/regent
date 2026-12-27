@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-vi.mock("@/lib/usageDb.js", () => ({
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {})
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { chatReplyForClient } = await import("../../open-sse/handlers/chatCore/clientReply.js");

@@ -24,6 +24,23 @@ describe("toolDeduper — MCP-equivalent built-in rules (existing behavior)", ()
     expect(stripped.sort()).toEqual(["WebFetch", "WebSearch"]);
   });
 
+  it.each([
+    ["chat", { type: "function", function: { name: "WebSearch" } }],
+    ["Claude", { type: "tool", name: "WebSearch" }],
+    ["Responses", { type: "function", name: "WebSearch" }],
+  ])("keeps the built-in tool a %s tool choice forces, and the references to it", (_, toolChoice) => {
+    const content = [{ type: "tool_reference", tool_name: "WebSearch" }];
+    const messages = [{ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content }] }];
+    const { tools, stripped } = dedupeTools([MCP_EXA, BASH("WebSearch"), BASH("WebFetch")], {
+      clientTool: "claude",
+      messages,
+      toolChoice,
+    });
+    expect(tools.map((t) => t.name)).toEqual(["mcp__exa__web_search_exa", "WebSearch"]);
+    expect(stripped).toEqual(["WebFetch"]);
+    expect(messages[0].content[0].content).toEqual(content);
+  });
+
   it("non-claude client → MCP built-in rules do NOT run (behavior preserved)", () => {
     const { tools, stripped } = dedupeTools(
       [MCP_EXA, { name: "WebSearch", description: "web" }],

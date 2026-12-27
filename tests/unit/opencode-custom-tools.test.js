@@ -275,7 +275,7 @@ describe.each(opencodeProviders)("a Responses client on %s", (_, upstream) => {
 
 it.each([
   ["opencode", "muse-spark-1.2-contributor-free", "run_command"],
-  ["opencode-zen", "muse-spark-1.3-contributor-free", "open_terminal"],
+  ["opencode-zen", "muse-spark-1.2-contributor-free", "open_terminal"],
   ["opencode-go", "muse-spark-1.3-contributor", "open_terminal"],
 ])("allows on %s the functions declared for the tools the client allowed", async (...upstream) => {
   const [provider, model, declaredName] = upstream;

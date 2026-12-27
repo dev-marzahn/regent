@@ -53,7 +53,9 @@ export function StandingPanel({
       onDismiss={onClose}
       title={title}
       headerControls={<IconButton icon="close" label="Close" onClick={onClose} />}
-      toolbar={toolbar}
+      toolbar={
+        toolbar && <div className="border-b border-border px-6 py-3 max-lg:pt-4">{toolbar}</div>
+      }
       footer={standing && footer}
       size="xl"
       bodyProps={{ ref: bodyRef, tabIndex: 0, role: "group", "aria-label": title }}

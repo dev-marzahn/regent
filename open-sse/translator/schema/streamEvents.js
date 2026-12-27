@@ -34,6 +34,7 @@ export const RESPONSES_EVENT = {
   REASONING_SUMMARY_TEXT_DELTA: "response.reasoning_summary_text.delta",
   COMPLETED: "response.completed",
   INCOMPLETE: "response.incomplete",
+  DONE: "response.done",
   FAILED: "response.failed",
 };
 
@@ -50,4 +51,10 @@ export const RESPONSES_PART_STREAM = new Map([
     deltaEvent: RESPONSES_EVENT.REFUSAL_DELTA,
     doneEvent: RESPONSES_EVENT.REFUSAL_DONE,
   }],
+]);
+
+export const RESPONSES_REPLY_END_EVENTS = new Set([
+  RESPONSES_EVENT.COMPLETED,
+  RESPONSES_EVENT.INCOMPLETE,
+  RESPONSES_EVENT.DONE,
 ]);

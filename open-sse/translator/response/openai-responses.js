@@ -8,12 +8,13 @@ import { buildChunk } from "../concerns/chunk.js";
 import { buildUsage } from "../concerns/usage.js";
 import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
+import { responsesToOpenAIFinish } from "../concerns/finishReason.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
 import { leftOutImagesText } from "../concerns/leftOutImages.cjs";
 import {
   ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK, RESPONSES_EVENT,
-  RESPONSES_STATUS, RESPONSES_INCOMPLETE_REASON,
+  RESPONSES_REPLY_END_EVENTS, RESPONSES_STATUS, RESPONSES_INCOMPLETE_REASON,
 } from "../schema/index.js";
 import { RESPONSES_PART_STREAM } from "../schema/streamEvents.js";
 
@@ -480,10 +481,8 @@ function flushEvents(state) {
 
 // currentToolCallId is intentionally sticky for the current turn so flush/completion
   // can still finalize as tool_calls even if the tool call was emitted before stream end.
-function computeFinishReason(state) {
-   return state.toolCallIndex > 0 || state.currentToolCallId
-    ? OPENAI_FINISH.TOOL_CALLS
-    : OPENAI_FINISH.STOP;
+function computeFinishReason(state, response) {
+  return responsesToOpenAIFinish(response, state.toolCallIndex > 0 || !!state.currentToolCallId);
 }
 
 /**
@@ -495,7 +494,7 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
     // Flush: send final chunk with finish_reason
     if (state.finishReasonSent || !state.started) return null;
 
-    const finishReason = computeFinishReason(state);
+    const finishReason = computeFinishReason(state, { status: RESPONSES_STATUS.COMPLETED });
 
     state.finishReasonSent = true;
     state.finishReason = finishReason;
@@ -624,9 +623,8 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
     return null;
   }
 
-  // Response completed
-  if (eventType === "response.completed" || eventType === "response.done") {
-    // Extract usage from response.completed event
+  if (RESPONSES_REPLY_END_EVENTS.has(eventType)) {
+    const wasCutOff = eventType === RESPONSES_EVENT.INCOMPLETE;
     const responseUsage = data.response?.usage;
     if (responseUsage && typeof responseUsage === "object") {
       const inputTokens = responseUsage.input_tokens || responseUsage.prompt_tokens || 0;
@@ -639,7 +637,10 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
     }
     
     if (!state.finishReasonSent) {
-      const finishReason = computeFinishReason(state);
+      const finishReason = computeFinishReason(state, {
+        status: wasCutOff ? RESPONSES_STATUS.INCOMPLETE : RESPONSES_STATUS.COMPLETED,
+        incomplete_details: data.response?.incomplete_details,
+      });
 
       state.finishReasonSent = true;
       state.finishReason = finishReason; // Mark for usage injection in stream.js

@@ -2,7 +2,13 @@
 import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../config/defaultThinkingSignature.js";
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
 import { adjustMaxTokens } from "./maxTokens.js";
-import { removeClientCacheMarkers } from "./claudeCacheMarkers.js";
+import {
+  countMarkersOutsideNestedBlocks,
+  markedBlocks,
+  MAX_MARKERS,
+  removeClientCacheMarkers,
+  trimMessageMarkers,
+} from "./claudeCacheMarkers.js";
 import { removeEffort } from "../concerns/outputConfig.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
@@ -69,48 +75,6 @@ function normalizeMessageContent(msg) {
     msg.content = [c];
   }
   return msg;
-}
-
-// Total blocks carrying cache_control across system, tools, and messages — the
-// upstream Messages API allows at most 4 markers per request.
-function countCacheControlBlocks(body) {
-  let n = 0;
-  if (Array.isArray(body?.system)) for (const b of body.system) if (b?.cache_control) n++;
-  if (Array.isArray(body?.tools)) for (const t of body.tools) if (t?.cache_control) n++;
-  if (Array.isArray(body?.messages)) {
-    for (const m of body.messages) {
-      if (Array.isArray(m?.content)) {
-        for (const b of m.content) if (b?.cache_control) n++;
-      } else if (m?.content && typeof m.content === "object" && m.content.cache_control) n++;
-    }
-  }
-  return n;
-}
-// Trim every marker past the 4-marker budget. The head anchors (last system
-// block, last cacheable tool) are held; the remaining slots go to the tail-most
-// of the other markers in document order. A plain "keep the last 4 in document
-// order" rule would drop the head anchors first — they lead document order, yet
-// they are exactly what re-anchoring exists to pin.
-function capCacheControlBlocks(body) {
-  const isHead = (b) => {
-    const sys = Array.isArray(body?.system) ? body.system : [];
-    if (sys.length && sys[sys.length - 1] === b) return true;
-    const tools = Array.isArray(body?.tools) ? body.tools : [];
-    const lastTool = lastCacheableToolIndex(tools);
-    return lastTool >= 0 && tools[lastTool] === b;
-  };
-  const marked = [];
-  if (Array.isArray(body?.system)) for (const b of body.system) if (b?.cache_control) marked.push(b);
-  if (Array.isArray(body?.tools)) for (const t of body.tools) if (t?.cache_control) marked.push(t);
-  if (Array.isArray(body?.messages)) {
-    for (const m of body.messages) {
-      if (Array.isArray(m?.content)) for (const b of m.content) if (b?.cache_control) marked.push(b);
-    }
-  }
-  const head = marked.filter(isHead);
-  const rest = marked.filter(b => !isHead(b));
-  const keep = Math.max(0, 4 - head.length);
-  for (const b of rest.slice(0, Math.max(0, rest.length - keep))) delete b.cache_control;
 }
 
 // Fix tool_use/tool_result ordering for Claude API
@@ -407,7 +371,6 @@ export function ensureTrailingUserTurn(messages, originalLastRole) {
   return [...messages, { role: ROLE.USER, content: [{ type: CLAUDE_BLOCK.TEXT, text: TRAILING_USER_PLACEHOLDER }] }];
 }
 
-// Put a 5m breakpoint on the last cache-eligible block of a message.
 // thinking/redacted_thinking blocks do not accept cache_control.
 function markLastCacheableBlock(msg) {
   if (!Array.isArray(msg?.content)) return false;
@@ -421,18 +384,12 @@ function markLastCacheableBlock(msg) {
   return false;
 }
 
-// In an agent's tool loop, a request ends with the results of the last
-// assistant turn's tool calls -- after that turn's breakpoint. They go at the
-// full input price, and the next request (which appends to them) writes them
-// into the cache. When the 4-marker budget has room, a 5m breakpoint on that
-// final user turn caches them now, and the next request reads them.
 function markFinalToolResults(body) {
   const messages = body?.messages;
   const last = Array.isArray(messages) ? messages[messages.length - 1] : null;
   if (last?.role !== ROLE.USER || !Array.isArray(last.content)) return false;
   if (!last.content.some((block) => block?.type === CLAUDE_BLOCK.TOOL_RESULT)) return false;
   if (last.content.some((block) => block?.cache_control)) return false;
-  if (countCacheControlBlocks(body) >= 4) return false;
   return markLastCacheableBlock(last);
 }
 
@@ -453,8 +410,17 @@ function markTail(body, asksForAutomaticCaching) {
   else markFinalToolResults(body);
 }
 
-// Re-anchor cache breakpoints on a Claude passthrough body (same policy as
-// prepareClaudeRequest): last tool + last system block at 1h, last assistant at 5m.
+export function applyCacheLifetime(body, asksForOneHour) {
+  if (!asksForOneHour) return;
+  if (markedBlocks(body.messages).length === 0) markLastMessage(body);
+  for (const block of markedBlocks(body.messages)) block.cache_control = { ...CACHE_CONTROL_1H };
+}
+
+export function settlePassthroughCache(body, asksForOneHour) {
+  anchorClaudeCache(body);
+  applyCacheLifetime(body, asksForOneHour);
+}
+
 // The client's own markers point at pre-normalization offsets, so they are dropped.
 // Must run LAST, after every step that can reshape system/tools/messages
 // (normalize, tool dedupe, token savers) — otherwise the anchor drifts off the tail.
@@ -499,8 +465,8 @@ export function anchorClaudeCache(body) {
   // tool pinned, at most 2 slots remain. At >= 4 markers the client has spent
   // the rest of the budget and every remaining marker is itself a valid
   // breakpoint — re-anchoring the tail could only exceed 4, so trim instead.
-  if (countCacheControlBlocks(body) >= 4) {
-    capCacheControlBlocks(body);
+  if (countMarkersOutsideNestedBlocks(body) >= MAX_MARKERS) {
+    trimMessageMarkers(body);
     return body;
   }
 
@@ -529,6 +495,7 @@ export function anchorClaudeCache(body) {
     markTail(body, asksForAutomaticCaching);
   }
 
+  trimMessageMarkers(body);
   return body;
 }
 
@@ -797,6 +764,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
 
   // A tool loop's final tool results: cached now, so the next step reads them.
   markTail(body, asksForAutomaticCaching);
+  trimMessageMarkers(body);
 
   // Apply cloaking for OAuth tokens (billing header + fake user ID)
   // session_id in user_id must match X-Claude-Code-Session-Id for fingerprint consistency

@@ -4,6 +4,7 @@
 
 import { FORMATS } from "../translator/formats.js";
 import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedUsageCost, resolveUsageFormat } from "../translator/concerns/usage.js";
+import { RESPONSES_REPLY_END_EVENTS } from "../translator/schema/index.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
 const DEBUG_USAGE = process.env.LOG_USAGE_VERBOSE === "1";
@@ -318,8 +319,7 @@ export function extractUsage(chunk) {
     });
   }
 
-  // OpenAI Responses API format (response.completed or response.done)
-  if ((chunk.type === "response.completed" || chunk.type === "response.done") && chunk.response?.usage && typeof chunk.response.usage === "object") {
+  if (RESPONSES_REPLY_END_EVENTS.has(chunk.type) && chunk.response?.usage && typeof chunk.response.usage === "object") {
     const usage = chunk.response.usage;
     const cachedTokens = usage.input_tokens_details?.cached_tokens;
     return normalizeUsage({

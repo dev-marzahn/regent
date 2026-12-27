@@ -1,6 +1,16 @@
 // Concern #6: finish_reason / stop_reason mapping.
 // One entry per direction; switch by special format, default handles common providers.
-import { OPENAI_FINISH, CLAUDE_STOP, GEMINI_FINISH } from "../schema/finishReasons.js";
+import {
+  OPENAI_FINISH, CLAUDE_STOP, GEMINI_FINISH, RESPONSES_INCOMPLETE_REASON, RESPONSES_STATUS,
+} from "../schema/finishReasons.js";
+
+export function responsesToOpenAIFinish({ status, incomplete_details }, hasToolCalls) {
+  if (!status || status === RESPONSES_STATUS.COMPLETED || status === RESPONSES_STATUS.DONE)
+    return hasToolCalls ? OPENAI_FINISH.TOOL_CALLS : OPENAI_FINISH.STOP;
+  return incomplete_details?.reason === RESPONSES_INCOMPLETE_REASON.CONTENT_FILTER
+    ? OPENAI_FINISH.CONTENT_FILTER
+    : OPENAI_FINISH.LENGTH;
+}
 
 // upstream finish/stop reason → OpenAI finish_reason
 export function toOpenAIFinish(reason, format) {

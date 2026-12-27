@@ -32,6 +32,7 @@ import {
 } from "@/ui";
 import {
   formatRelativeTime,
+  storedModelLabel,
   textValue,
   toPickerGroups,
   type ChatMessage,
@@ -239,7 +240,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
   const lastLen = textValue(last?.content).length;
   const pickerGroups = useMemo(() => toPickerGroups(chat.providerGroups), [chat.providerGroups]);
   const keys = chat.keys;
-  const [recent, remember] = useRecentModels();
+  const [recent, remember] = useRecentModels(chat.providerGroups);
   const inset = useKeyboardInset();
 
   useEffect(() => {
@@ -263,7 +264,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
             {session.title}
           </h2>
           <div className="mt-1 hidden flex-wrap items-center gap-2 text-[12px] text-text-muted lg:flex">
-            <Tag mono>{chat.activeModel?.requestModel ?? session.modelId}</Tag>
+            <Tag mono>{chat.activeModel?.shownId ?? storedModelLabel(session)}</Tag>
             <span>
               {session.messages.length} message{session.messages.length === 1 ? "" : "s"}
             </span>

@@ -5,7 +5,6 @@ export interface PickerModel {
   id: string;
   /** Display name. */
   name: string;
-  /** Shown under the name when it differs from it (e.g. the id sent upstream). */
   detail?: string;
   /** A caution shown on its own line, wrapped rather than truncated. */
   note?: string;
@@ -43,18 +42,12 @@ const hay = new WeakMap<PickerModel, string>();
 function haystack(m: PickerModel): string {
   let h = hay.get(m);
   if (h === undefined) {
-    h = `${m.id} ${m.name} ${m.detail ?? ""}`.toLowerCase();
+    h = `${m.name} ${m.detail ?? ""}`.toLowerCase();
     hay.set(m, h);
   }
   return h;
 }
 
-/**
- * Groups whose models match `query`: every whitespace-separated term must
- * appear in the model's id, name or detail. A term that matches the provider
- * name keeps the whole group's models (so "groq" lists Groq's models). Empty
- * groups are dropped; order is kept.
- */
 export function filterModelGroups(groups: PickerGroup[], query: string): PickerGroup[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return groups.filter((g) => g.models.length > 0);

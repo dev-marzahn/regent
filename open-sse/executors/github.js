@@ -6,6 +6,7 @@ import { openaiToOpenAIResponsesRequest } from "../translator/request/openai-res
 import { openaiResponsesToOpenAIResponse } from "../translator/response/openai-responses.js";
 import { initState, translateRequest, translateResponse } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
+import { applyCacheLifetime } from "../translator/formats/claude.js";
 import { parseSSELine, formatSSE } from "../utils/streamHelpers.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
@@ -241,7 +242,7 @@ export class GithubExecutor extends BaseExecutor {
   // see the note in execute() above), so we translate to Anthropic-native ourselves.
   // This is what makes prepareClaudeRequest() (translator/formats/claude.js) inject
   // cache_control — /chat/completions never gets there, so it never sees cache tokens.
-  async executeWithMessagesEndpoint({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async executeWithMessagesEndpoint({ model, body, stream, credentials, asksForOneHour, signal, log, proxyOptions = null }) {
     const url = this.config.messagesUrl;
     const headers = this.buildHeaders(credentials, stream);
 
@@ -250,6 +251,7 @@ export class GithubExecutor extends BaseExecutor {
     // knows how to buffer an SSE response into a single JSON reply when the client
     // asked for stream:false.
     const transformedBody = translateRequest(FORMATS.OPENAI, FORMATS.CLAUDE, model, body, true, credentials, "github");
+    applyCacheLifetime(transformedBody, asksForOneHour);
     // _toolNameMap is internal bookkeeping (see openai-to-claude.js) — chatCore.js
     // normally strips it before dispatch and threads it into the response state to
     // restore original tool names; we must do the same here, or Anthropic's strict

@@ -1,4 +1,5 @@
 import { ANTHROPIC_BETA, splitBetaFlags } from "../providers/shared.js";
+import { hasOneHourMarker } from "../translator/formats/claudeCacheMarkers.js";
 import { detectClaudeCodeRequest } from "./claudeCodeDetection.js";
 
 const BETA = ANTHROPIC_BETA;
@@ -65,13 +66,7 @@ function bodyHasToolType(body, predicate) {
 }
 
 function bodyHas1hCacheTtl(body) {
-  const hasTtl = (value) => value?.cache_control?.ttl === "1h";
-  if (Array.isArray(body?.system) && body.system.some(hasTtl)) return true;
-  if (Array.isArray(body?.tools) && body.tools.some(hasTtl)) return true;
-  if (!Array.isArray(body?.messages)) return false;
-  return body.messages.some(
-    (message) => Array.isArray(message?.content) && message.content.some(hasTtl),
-  );
+  return hasOneHourMarker([body?.system, body?.tools, body?.messages]);
 }
 
 const always = () => true;

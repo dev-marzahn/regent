@@ -3,15 +3,11 @@ import { getModelKind, getModelsByProviderId } from "@/shared/constants/models";
 import { getProviderAlias, getProvidersByKind } from "@/shared/constants/providers";
 import { TTS_PROVIDER_CONFIG } from "@/shared/constants/ttsProviders";
 import { aliasesOfProvider } from "@/shared/utils/providerAliases";
+import type { CustomModel } from "./saveCustomModel";
 
 interface SpeechModel {
   id: string;
   name: string;
-}
-
-interface CustomModel extends SpeechModel {
-  providerAlias: string;
-  type: string;
 }
 
 const SPEECH_SETTINGS: Record<string, { hasModelSelector?: boolean; sendsNoModel?: boolean }> =
@@ -45,8 +41,7 @@ export function listSpeechModels({
   customModels: CustomModel[];
   disabledModelIds: string[];
 }) {
-  const isDisabled = ({ id }: SpeechModel) => disabledModelIds.includes(id);
-  const isEnabled = (model: SpeechModel) => !isDisabled(model);
+  const isEnabled = ({ id }: SpeechModel) => !disabledModelIds.includes(id);
 
   const addedById = addedSpeechModels(providerId, customModels);
   const added = [...addedById.values()].map((model) => ({
@@ -55,43 +50,24 @@ export function listSpeechModels({
     source: "custom",
     type: "tts",
   }));
-  const builtIn = firstOfEachId(builtInSpeechModels(providerId)).filter(
-    (model) => !addedById.has(model.id),
+  const enabledBuiltIn = firstOfEachId(builtInSpeechModels(providerId)).filter(
+    (model) => !addedById.has(model.id) && isEnabled(model),
   );
   const listedByRegent: SpeechModel[] = getModelsByProviderId(providerId);
   const offeredIds = new Set(listedByRegent.map((model) => model.id));
-  const enabledBuiltIn = builtIn.filter(isEnabled);
-  const disabled = [...added, ...builtIn].filter(isDisabled);
 
   return {
     customModelRows: added.filter(isEnabled),
     displayModels: enabledBuiltIn,
-    disabledDisplayModels: disabled,
     disableableIds: enabledBuiltIn.map((model) => model.id).filter((id) => offeredIds.has(id)),
-    restorableIds: disabled.map((model) => model.id),
   };
 }
 
-export async function saveSpeechModel(
-  method: "POST" | "PATCH",
-  {
-    providerId,
-    customModels,
-    id,
-    name,
-  }: SpeechModel & {
-    providerId: string;
-    customModels: CustomModel[];
-  },
-): Promise<CustomModel> {
+export function speechModelAlias(
+  providerId: string,
+  customModels: CustomModel[],
+  id: string,
+): string {
   const stored = addedSpeechModels(providerId, customModels).get(id);
-  const providerAlias = stored?.providerAlias ?? getProviderAlias(providerId);
-  const response = await fetch("/api/models/custom", {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ providerAlias, id, type: "tts", name }),
-  });
-  if (!response.ok) throw new Error(`Speech model not saved (HTTP ${response.status})`);
-  const { model } = (await response.json()) as { model: CustomModel };
-  return model;
+  return stored?.providerAlias ?? getProviderAlias(providerId);
 }

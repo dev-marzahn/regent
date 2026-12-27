@@ -156,28 +156,31 @@ function PickerDialog({
       size="lg"
       showClose={false}
       className="h-[calc(var(--space-32)*20)]"
+      bodyProps={{ tabIndex: 0, role: "group", "aria-label": title }}
+      toolbar={
+        <div className="px-(--space-12) pt-(--space-12)">
+          <SearchInput
+            data-autofocus
+            role="combobox"
+            aria-expanded={options.length > 0}
+            aria-controls={options.length > 0 ? listId : undefined}
+            aria-activedescendant={highlighted && optionId(listId, highlighted.key)}
+            placeholder="Search models"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setHighlight({ by: "key" });
+            }}
+            onKeyDown={handleKey}
+          />
+        </div>
+      }
       footer={
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
       }
     >
-      <div className="sticky -top-(--space-12) z-10 -mx-(--space-24) -mt-(--space-12) bg-surface p-(--space-12)">
-        <SearchInput
-          data-autofocus
-          role="combobox"
-          aria-expanded={options.length > 0}
-          aria-controls={options.length > 0 ? listId : undefined}
-          aria-activedescendant={highlighted && optionId(listId, highlighted.key)}
-          placeholder="Search models"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setHighlight({ by: "key" });
-          }}
-          onKeyDown={handleKey}
-        />
-      </div>
       <div role="status" className="wrap-anywhere">
         {options.length === 0 &&
           (searched ? (
@@ -205,7 +208,7 @@ function PickerDialog({
             const pressed = options.find((option) => option.key === key);
             if (pressed) onPick(pressed.id);
           }}
-          className="-mx-(--space-12) outline-none [&_[role=option]]:scroll-mt-[calc(var(--cf-target)+var(--space-24)+var(--space-32))] [&_[role=option]]:scroll-mb-(--space-8)"
+          className="-mx-(--space-12) outline-none [&_[role=option]]:scroll-mt-(--space-32)"
         >
           {sections.map((section) => (
             <Section key={section.key} section={section}>

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
+import { dropToolChoiceWithoutTools, sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { FORMATS } from "../translator/formats.js";
 import {
@@ -182,6 +182,7 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
     sendCustomToolsAsFunctions(out, body);
     sendShortToolNames(out, body);
     normalizeResponsesTools(out);
+    dropToolChoiceWithoutTools(out);
     sanitizeResponsesItems(out);
     return out;
   }

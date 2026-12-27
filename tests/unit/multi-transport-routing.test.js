@@ -32,12 +32,9 @@ vi.mock("uuid", () => ({
   v4: () => "00000000-0000-4000-8000-000000000000",
 }));
 
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
-}));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 vi.mock("../../open-sse/translator/concerns/image.js", () => ({
   encodeDataUri: (mimeType, base64) => `data:${mimeType};base64,${base64}`,

@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
 import { RowSwitch, type SwitchState } from "./Switch";
+import { useNoteMotion } from "./useNoteMotion";
 
 const rowClass = (stack?: boolean) =>
   cn(
@@ -130,39 +131,73 @@ const NOTE_TONE = {
 
 type NoteTone = keyof typeof NOTE_TONE;
 
-export function Note({
-  tone,
-  children,
-  open = true,
-  action,
-  onDismiss,
-  className,
-}: {
+type NoteProps = {
   tone: NoteTone;
   children: ReactNode;
   open?: boolean;
   action?: ReactNode;
   onDismiss?: () => void;
   className?: string;
-}) {
+};
+
+const NOTE_ICON_SIZE = 20;
+const NOTE_STYLE: CSSProperties & Record<"--note-icon-column", string> = {
+  "--note-icon-column": `calc(${NOTE_ICON_SIZE}px + var(--space-12))`,
+};
+
+function NoteBox({
+  ref,
+  tone,
+  children,
+  open,
+  action,
+  onDismiss,
+  className,
+}: NoteProps & { ref: RefObject<HTMLDivElement | null>; open: boolean }) {
   const { icon, mark, box } = NOTE_TONE[tone];
+  const hasAction = Boolean(action);
   return (
     <div
+      ref={ref}
       role={tone === "danger" ? "alert" : "status"}
       data-open={open}
+      inert={!open}
+      style={NOTE_STYLE}
       className={cn(
         "cf-note items-center gap-(--space-12) rounded-brand border border-border bg-surface px-(--space-16) py-(--space-8) text-body-medium text-text-muted",
-        Boolean(action || onDismiss) && "pe-(--space-8)",
+        (hasAction || onDismiss) && "pe-(--space-8)",
         box,
         className,
       )}
     >
-      <Icon name={icon} size={20} className={cn("status-fade", mark)} />
-      <p className="min-w-0 flex-1 py-(--space-6)">{children}</p>
-      {action}
-      {onDismiss && <IconButton icon="close" label="Dismiss" width="narrow" onClick={onDismiss} />}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-wrap items-center gap-x-(--space-12) ps-(--note-icon-column)",
+          hasAction && "self-baseline",
+        )}
+      >
+        <div className="flex min-w-1/2 flex-1 items-center gap-(--space-12)">
+          <Icon
+            name={icon}
+            size={NOTE_ICON_SIZE}
+            className={cn("status-fade -ms-(--note-icon-column)", mark)}
+          />
+          <p className="min-w-0 flex-1 self-baseline py-(--space-6)">{children}</p>
+        </div>
+        {hasAction && <div className="ms-auto">{action}</div>}
+      </div>
+      {onDismiss && (
+        <div className={cn(hasAction && "cf-level-with-first-line")}>
+          <IconButton icon="close" label="Dismiss" width="narrow" onClick={onDismiss} />
+        </div>
+      )}
     </div>
   );
+}
+
+export function Note({ open = true, ...note }: NoteProps) {
+  const ref = useNoteMotion(open);
+  return <NoteBox ref={ref} open={open} {...note} />;
 }
 
 export type Result = { tone: NoteTone; text: string };
@@ -170,18 +205,22 @@ export type Result = { tone: NoteTone; text: string };
 export function ResultNote({
   result,
   onDismiss,
+  onGone,
   className,
 }: {
   result: Result | null;
   onDismiss?: () => void;
+  onGone?: () => void;
   className?: string;
 }) {
+  const open = result !== null;
+  const ref = useNoteMotion(open, onGone);
   const [shown, setShown] = useState(result);
   if (result && (result.tone !== shown?.tone || result.text !== shown.text)) setShown(result);
   if (!shown) return null;
   return (
-    <Note tone={shown.tone} open={result !== null} onDismiss={onDismiss} className={className}>
+    <NoteBox ref={ref} tone={shown.tone} open={open} onDismiss={onDismiss} className={className}>
       {shown.text}
-    </Note>
+    </NoteBox>
   );
 }
