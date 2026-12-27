@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vite-plus/test";
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 
 // `vi.hoisted` runs before the mocked module is evaluated, so the factory can
 // safely reference the mock fn.
@@ -36,8 +38,12 @@ function makeFakeChild() {
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
   child.killed = false;
-  child.kill = () => {
+  child.exitCode = null;
+  child.signalCode = null;
+  child.signals = [];
+  child.kill = (signal) => {
     child.killed = true;
+    child.signals.push(signal);
   };
 
   const send = (obj) =>
@@ -211,7 +217,6 @@ describe("DevinCliExecutor ACP session/new", () => {
   });
 
   it("seeds MCP with tool_result from prior client round-trip", async () => {
-    const fs = await import("node:fs");
     const child = makeFakeChild();
     let capturedCfg = null;
     let capturedPrompt = null;
@@ -402,36 +407,180 @@ describe("DevinCliExecutor ACP session/new", () => {
     expect(child.opts.env.XDG_CONFIG_HOME).toBeUndefined();
   });
 
-  it("exposes body.tools as an MCP server (sets XDG_CONFIG_HOME + writes script)", async () => {
-    const fs = await import("node:fs");
-    const os = await import("node:os");
-    const path = await import("node:path");
+});
+
+describe("the client tools script of a Devin CLI request", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const silentChild = () => {
     const child = makeFakeChild();
-    spawnMock.mockImplementation((bin, args, opts) => {
-      child.args = args;
-      child.opts = opts;
+    child.stdin.write = () => true;
+    return child;
+  };
+
+  function startWithTools({ child = silentChild(), signal } = {}) {
+    const started = { child };
+    spawnMock.mockImplementationOnce((_bin, _args, { env }) => {
+      started.folder = env.XDG_CONFIG_HOME;
+      const config = JSON.parse(
+        fs.readFileSync(path.join(started.folder, "devin", "config.json"), "utf8"),
+      );
+      started.scriptPath = config.mcpServers.clientTools.args[0];
+      started.scriptAtSpawn = fs.readFileSync(started.scriptPath, "utf8");
       return child;
     });
-    const exec = new DevinCliExecutor();
-    const { response } = await exec.execute({
+    started.execution = executeWithTools(signal);
+    return started;
+  }
+
+  function executeWithTools(signal) {
+    return new DevinCliExecutor().execute({
       model: "swe-1.6-fast",
       body: {
         messages: [{ role: "user", content: "weather?" }],
-        tools: [
-          { type: "function", function: { name: "get_weather", description: "Get weather", parameters: { type: "object", properties: { city: { type: "string" } } } } },
-        ],
+        tools: [{ type: "function", function: { name: "get_weather" } }],
       },
       credentials: {},
-      log: { info() {}, debug() {} },
+      signal,
     });
-    const reader = response.body.getReader();
-    await reader.read();
-    // XDG_CONFIG_HOME set so devin loads the generated config.
-    expect(child.opts.env.XDG_CONFIG_HOME).toBeTruthy();
-    // Static MCP bridge script written to disk.
-    const scriptPath = path.join(os.tmpdir(), "regent-devin-client-tools.mjs");
-    expect(fs.existsSync(scriptPath)).toBe(true);
-    expect(fs.readFileSync(scriptPath, "utf8")).toContain("clientTools");
-    expect(fs.readFileSync(scriptPath, "utf8")).toContain("DEVIN_MCP_TOOLS");
+  }
+
+  it("is a whole file of its own for each of two requests at the same time", async () => {
+    const first = startWithTools();
+    const second = startWithTools();
+
+    expect(first.scriptPath).not.toBe(second.scriptPath);
+    for (const { folder, scriptPath, scriptAtSpawn, child, execution } of [first, second]) {
+      expect(path.dirname(scriptPath)).toBe(folder);
+      expect(scriptAtSpawn).toContain("tools/call");
+      expect(fs.readFileSync(scriptPath, "utf8")).toBe(scriptAtSpawn);
+      child.emit("close", 0);
+      await (await execution).response.text();
+    }
+  });
+
+  it("is removed when the request ends", async () => {
+    const { folder, execution } = startWithTools({ child: makeFakeChild() });
+
+    expect(await (await execution).response.text()).toContain("hello world");
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
+  it("is removed when Devin exits with an error", async () => {
+    const { folder, child, execution } = startWithTools();
+    child.emit("close", 1);
+
+    expect(await (await execution).response.text()).toContain("exited with code 1");
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
+  it("is removed when Devin is not found", async () => {
+    const { folder, child, execution } = startWithTools();
+    child.emit("error", new Error("spawn devin ENOENT"));
+    child.emit("close", -2);
+
+    expect(await (await execution).response.text()).toContain("spawn_failed");
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
+  it("is removed when Devin can't be run at all", async () => {
+    let folder;
+    spawnMock.mockImplementationOnce((_bin, _args, { env }) => {
+      folder = env.XDG_CONFIG_HOME;
+      throw new Error("spawn ENOEXEC");
+    });
+
+    await expect(executeWithTools()).rejects.toThrow("spawn ENOEXEC");
+    expect(folder).toBeTruthy();
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
+  it("is removed when the request is aborted", async () => {
+    const abort = new AbortController();
+    const { folder, child, execution } = startWithTools({ signal: abort.signal });
+    abort.abort();
+
+    expect(child.killed).toBe(true);
+    expect(fs.existsSync(folder)).toBe(false);
+    child.emit("close", null);
+    await (await execution).response.text();
+  });
+
+  it("is removed when the client stops reading, and Devin's later output is ignored", async () => {
+    const { folder, child, execution } = startWithTools();
+    await (await execution).response.body.cancel();
+
+    expect(child.killed).toBe(true);
+    expect(fs.existsSync(folder)).toBe(false);
+    const stopped = { jsonrpc: "2.0", method: "_cognition.ai/agent_stopped", params: {} };
+    child.stdout.emit("data", Buffer.from(`${JSON.stringify(stopped)}\n`));
+    child.emit("close", null);
+  });
+
+  it("is removed when the config beside it can't be written", async () => {
+    const makeFolder = vi.spyOn(fs, "mkdtempSync");
+    const writeFile = fs.writeFileSync;
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...rest) => {
+      if (path.basename(file) === "config.json") throw new Error("ENOSPC");
+      writeFile(file, ...rest);
+    });
+    spawnMock.mockReturnValueOnce(makeFakeChild());
+
+    const { response, transformedBody } = await executeWithTools();
+
+    expect(await response.text()).toContain("hello world");
+    expect(fs.existsSync(makeFolder.mock.results[0].value)).toBe(false);
+    expect(transformedBody.mcpServers).toEqual([]);
+  });
+
+  it("is never written, nor Devin started, for a request that is already aborted", async () => {
+    const makeFolder = vi.spyOn(fs, "mkdtempSync");
+    spawnMock.mockReset();
+
+    await expect(executeWithTools(AbortSignal.abort())).rejects.toThrow(
+      expect.objectContaining({ name: "AbortError" }),
+    );
+    expect(makeFolder).not.toHaveBeenCalled();
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  describe("Devin itself", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const endings = [
+      ["the client stops reading", async ({ execution }) => (await execution).response.body.cancel()],
+      ["the request is aborted", async ({ abort }) => abort.abort()],
+      ["the reply ends", async ({ child }) => child.emit("error", new Error("broken"))],
+    ];
+    const startAbortable = () => {
+      const abort = new AbortController();
+      return { abort, ...startWithTools({ signal: abort.signal }) };
+    };
+
+    it.each(endings)("is killed if it keeps running after %s", async (_, end) => {
+      const started = startAbortable();
+      await end(started);
+      expect(started.child.signals).not.toContain("SIGKILL");
+
+      vi.runAllTimers();
+      expect(started.child.signals).toContain("SIGKILL");
+    });
+
+    it.each(endings)("is left alone if it has exited after %s", async (_, end) => {
+      const started = startAbortable();
+      await end(started);
+      started.child.exitCode = 0;
+
+      vi.runAllTimers();
+      expect(started.child.signals).not.toContain("SIGKILL");
+    });
+
+    it("can close its input while the prompt is still being written", async () => {
+      const { child, execution } = startWithTools();
+      await (await execution).response.body.cancel();
+
+      expect(() => child.stdin.emit("error", new Error("write EPIPE"))).not.toThrow();
+    });
   });
 });

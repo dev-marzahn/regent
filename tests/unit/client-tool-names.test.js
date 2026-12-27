@@ -578,13 +578,13 @@ describe("a chat client on Devin CLI", () => {
           return { method: "session/update", params: { update } };
         },
       };
-      child.stdin = {
+      child.stdin = Object.assign(new EventEmitter(), {
         write: (line) => {
           const { method, params } = JSON.parse(line);
           send(replies[method](params));
         },
         end: () => {},
-      };
+      });
       return child;
     };
   }
