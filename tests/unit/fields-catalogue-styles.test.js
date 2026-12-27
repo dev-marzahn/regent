@@ -120,7 +120,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     const fill = (id) => computed(page, box(id), "background-color");
     const layerOpacity = (id) => computed(page, box(id), "opacity", "::after");
 
-    expect(await fill("rest")).toBe(await color(page, "--surface-3"));
+    expect(await fill("rest")).toBe(await color(page, "--container-high"));
     expect(await layerOpacity("rest")).toBe("0");
 
     await page.hover(box("rest"));
@@ -145,6 +145,16 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     expect(await fill("invalid")).toBe(await color(page, "--surface"));
     expect(await computed(page, box("invalid"), "box-shadow")).toContain(
       await color(page, "--danger"),
+    );
+    await page.context().close();
+  });
+
+  it("gives a bare field's placeholder the full-strength subtle colour", async () => {
+    const page = await openFields(
+      h("input", { id: "bare", className: inputClass, placeholder: "Header-Name" }),
+    );
+    expect(await computed(page, "#bare", "color", "::placeholder")).toBe(
+      await color(page, "--text-subtle"),
     );
     await page.context().close();
   });
@@ -205,7 +215,7 @@ describe("Fields in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
     ]) {
       expect(await page.locator(`#${id}`).textContent()).toBe(text);
       expect(await computed(page, box(id), "background-color"), id).toBe(
-        await color(page, "--surface-3"),
+        await color(page, "--container-high"),
       );
       expect(await computed(page, `#${id}`, "color"), id).toBe(subtle);
       for (const part of [`#${id}`, `${box(id)} > :last-child`, label(id)]) {

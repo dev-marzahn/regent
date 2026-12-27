@@ -211,11 +211,11 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
           className={`relative rounded border transition-colors ${
             isDragging
               ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-              : "border-accent/30 bg-sidebar"
+              : "border-accent/30 bg-container-high"
           }`}
         >
           <textarea
-            className="w-full rounded bg-transparent p-2.5 text-sm font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full rounded bg-transparent p-2.5 text-sm font-mono resize-y min-h-[240px] placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-primary"
             placeholder={PLACEHOLDER}
             value={jsonText}
             onChange={(e) => {

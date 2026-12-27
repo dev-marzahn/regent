@@ -486,6 +486,7 @@
   "!/tests/unit/helpers/routedFrame.js",
   "!/tests/unit/helpers/scratchRepo.js",
   "!/tests/unit/helpers/sourceFiles.js",
+  "!/tests/unit/helpers/textFaults.js",
   "!/tests/unit/fake-clock-helper.test.js",
   "!/tests/unit/isolated-git-env.test.js",
   "!/tests/unit/update-hook-secret.test.js",

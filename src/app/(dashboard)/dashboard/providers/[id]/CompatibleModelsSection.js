@@ -124,7 +124,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             }}
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
             placeholder={isAnthropic ? "claude-3-opus-20240229" : "gpt-4o"}
-            className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+            className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-container-high placeholder:text-text-subtle focus:outline-none focus:border-primary"
           />
         </div>
         <Button icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding}>

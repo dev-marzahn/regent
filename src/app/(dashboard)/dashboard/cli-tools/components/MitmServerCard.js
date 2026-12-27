@@ -186,7 +186,7 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
                 placeholder={DEFAULT_MITM_ROUTER_BASE}
                 disabled={isRunning}
                 aria-label={`${DISPLAY_NAME} Base URL`}
-                className="flex-1 min-w-0 max-md:h-10 px-2 py-1.5 bg-surface rounded border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-50"
+                className="flex-1 min-w-0 max-md:h-10 px-2 py-1.5 bg-container-high rounded border border-border text-xs text-text-main placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-50"
               />
             </div>
             {!isRunning && (
@@ -200,7 +200,7 @@ export default function MitmServerCard({ apiKeys, onStatusChange }) {
                   onChange={(e) => setSelectedApiKey(e.target.value)}
                   placeholder="No key (uses first active key)"
                   aria-label="API Key"
-                  className="flex-1 min-w-0 max-md:h-10 px-2 py-1.5 bg-surface rounded border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-primary/50"
+                  className="flex-1 min-w-0 max-md:h-10 px-2 py-1.5 bg-container-high rounded border border-border text-xs text-text-main placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-primary/50"
                 />
                 {apiKeys?.length > 0 && (
                   <datalist id="mitm-api-keys">

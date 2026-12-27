@@ -121,7 +121,7 @@ export function StepCard({
                 spellCheck={false}
                 value={s.regex}
                 onChange={(e) => set({ regex: e.target.value })}
-                className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
+                className="w-full rounded-lg border border-border-strong bg-container-high px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
               />
             </Field>
             <Field label="Replace with" className="min-w-48 flex-1">

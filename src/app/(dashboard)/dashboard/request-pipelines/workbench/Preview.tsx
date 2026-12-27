@@ -120,7 +120,7 @@ export function Preview({
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label="Sample"
-        className="w-full rounded-xl border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
+        className="w-full rounded-xl border border-border-strong bg-container-high px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
       />
       <p className="text-[11px] text-text-subtle">
         {mode === "text"

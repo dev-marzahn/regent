@@ -1,6 +1,6 @@
 @layer components {
   .ui-field-box {
-    --field-fill: var(--surface-3);
+    --field-fill: var(--container-high);
     --field-ink: var(--text);
     --field-focus-edge: var(--accent);
     --field-target: var(--target-touch);
@@ -41,7 +41,7 @@
     @apply text-start;
   }
 
-  .ui-field-slot::placeholder {
+  :is(.ui-field-box, .ui-field-slot)::placeholder {
     color: var(--text-subtle);
   }
 
@@ -86,6 +86,10 @@
     @apply relative inline-grid min-w-[calc(1lh+var(--space-4))] place-items-center rounded-tag bg-bg-alt px-1 py-0.5 font-mono text-text-muted;
     font-size: var(--type-label-small-touch-size);
     line-height: var(--type-label-small-touch-line-height);
+  }
+
+  .ui-search-hint .ui-kbd {
+    @apply bg-container-bright;
   }
 
   @media (min-width: 64rem) {

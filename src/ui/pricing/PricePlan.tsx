@@ -195,7 +195,7 @@ function PlanFields({
         {rates.map((r, i) => (
           <div
             key={i}
-            className="grid grid-cols-[1fr_auto] gap-2 rounded-lg bg-bg-alt p-2 sm:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto] sm:items-center sm:bg-transparent sm:p-0"
+            className="grid grid-cols-[1fr_auto] gap-2 rounded-lg p-2 max-sm:border max-sm:border-border sm:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto] sm:items-center sm:p-0"
           >
             <Input
               mono

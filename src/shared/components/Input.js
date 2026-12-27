@@ -43,7 +43,7 @@ export default function Input({
           disabled={disabled}
           aria-invalid={!!error || undefined}
           className={cn(
-            "h-9 max-md:h-10 w-full rounded-lg border border-border-strong bg-surface px-3 text-[16px] text-text outline-none transition-colors sm:text-[13px] dark:border-border",
+            "h-9 max-md:h-10 w-full rounded-lg border border-border-strong bg-container-high px-3 text-[16px] text-text outline-none transition-colors sm:text-[13px] dark:border-border",
             "placeholder:text-text-subtle focus:border-accent focus:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
             icon && "ps-9",
             error && "border-danger focus:border-danger",
