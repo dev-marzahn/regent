@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from "child_process";
+import { execFile } from "child_process";
 import { realpathSync } from "node:fs";
 import path from "path";
 
@@ -15,7 +15,7 @@ export const EXTRA_MARKERS = {
   ml: ["torch", "huggingface-hub"],
 };
 
-const HEADROOM_PIP_TIMEOUT_MS = 8000;
+const HEADROOM_COMMAND_TIMEOUT_MS = 8000;
 
 const IS_WIN = process.platform === "win32";
 const WHICH_CMD = IS_WIN ? "where" : "which";
@@ -49,14 +49,21 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0
 
 export const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
 
-// Detect whether the headroom CLI is installed and where its binary lives.
-export function findHeadroomBinary() {
-  try {
-    const out = execSync(`${WHICH_CMD} headroom`, {
-      stdio: ["ignore", "pipe", "ignore"],
+function readCommandOutput(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(command, args, {
       windowsHide: true,
+      timeout: HEADROOM_COMMAND_TIMEOUT_MS,
       env: { ...process.env, PATH: EXTENDED_PATH },
-    }).toString().trim();
+    }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim())));
+    child.stdin?.end();
+  });
+}
+
+// Detect whether the headroom CLI is installed and where its binary lives.
+export async function findHeadroomBinary() {
+  try {
+    const out = await readCommandOutput(WHICH_CMD, ["headroom"]);
     // Windows `where` may return multiple lines — take the first.
     return out ? out.split(/\r?\n/)[0].trim() : null;
   } catch {
@@ -70,9 +77,9 @@ export function findHeadroomBinary() {
 // dashboard probes and install action operate on the same interpreter as the CLI.
 // Falls back to the first version-eligible candidate when headroom-ai is not yet
 // installed anywhere (needed for the initial install).
-function pythonCandidates() {
+async function pythonCandidates() {
   const list = [];
-  const bin = findHeadroomBinary();
+  const bin = await findHeadroomBinary();
   if (bin) {
     const launcherDir = path.dirname(bin);
     const dirs = [launcherDir];
@@ -94,28 +101,18 @@ function pythonCandidates() {
   return list;
 }
 
-export function findPython310() {
+export async function findPython310() {
   let fallback = null;
-  for (const candidate of pythonCandidates()) {
+  for (const candidate of await pythonCandidates()) {
     try {
-      const ver = execFileSync(candidate, ["--version"], {
-        stdio: ["ignore", "pipe", "ignore"],
-        windowsHide: true,
-        timeout: HEADROOM_PIP_TIMEOUT_MS,
-        env: { ...process.env, PATH: EXTENDED_PATH },
-      }).toString().trim();
+      const ver = await readCommandOutput(candidate, ["--version"]);
       const match = ver.match(/(\d+)\.(\d+)/);
       if (!match) continue;
       const [major, minor] = [parseInt(match[1], 10), parseInt(match[2], 10)];
       if (!(major > MIN_VERSION[0] || (major === MIN_VERSION[0] && minor >= MIN_VERSION[1]))) continue;
       if (!fallback) fallback = candidate;
       try {
-        execFileSync(candidate, ["-m", "pip", "show", "headroom-ai"], {
-          stdio: ["ignore", "pipe", "ignore"],
-          windowsHide: true,
-          timeout: HEADROOM_PIP_TIMEOUT_MS,
-          env: { ...process.env, PATH: EXTENDED_PATH },
-        });
+        await readCommandOutput(candidate, ["-m", "pip", "show", "headroom-ai"]);
         return candidate;
       } catch {
         // Keep scanning until an interpreter that sees headroom-ai is found.
@@ -150,12 +147,12 @@ export function isLoopbackHeadroomUrl(url) {
 
 // Aggregate status for the dashboard: installed, running, python interpreter.
 export async function getHeadroomStatus(url) {
-  const path = findHeadroomBinary();
-  const python = findPython310();
+  const path = await findHeadroomBinary();
+  const python = await findPython310();
   const installed = Boolean(path);
   const running = await probeProxyRunning(url);
   const localUrl = isLoopbackHeadroomUrl(url);
-  const extrasStatus = installed ? getInstalledHeadroomExtras(python) : { installed: false, version: null, extras: { code: false, ml: false } };
+  const extrasStatus = installed ? await getInstalledHeadroomExtras(python) : { installed: false, version: null, extras: { code: false, ml: false } };
   return {
     installed,
     path,
@@ -173,16 +170,11 @@ export async function getHeadroomStatus(url) {
 // call is enough to answer both questions.
 //
 // Returns: { installed: bool, version: string|null, extras: { code, ml } }
-export function getInstalledHeadroomExtras(python) {
-  const py = python || findPython310();
+export async function getInstalledHeadroomExtras(python) {
+  const py = python || (await findPython310());
   if (!py) return { installed: false, version: null, extras: { code: false, ml: false } };
   try {
-    const out = execFileSync(py, ["-m", "pip", "list", "--format=json", "--disable-pip-version-check"], {
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-      timeout: HEADROOM_PIP_TIMEOUT_MS,
-      env: { ...process.env, PATH: EXTENDED_PATH },
-    }).toString();
+    const out = await readCommandOutput(py, ["-m", "pip", "list", "--format=json", "--disable-pip-version-check"]);
     const packages = JSON.parse(out);
     const names = new Set(packages.map((p) => String(p.name || "").toLowerCase()));
     const installed = names.has("headroom-ai");
