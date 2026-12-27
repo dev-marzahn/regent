@@ -42,10 +42,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 For Gemini, Ollama and Antigravity clients, an image that isn't an `image/*` data URI with valid base64, such as a link, becomes the line `[Image left out: it can't be passed on in this reply.]` (`translator/concerns/leftOutImages.cjs`). Regent never fetches the link.
 
-**Thinking beside an answer:** `stripAnsweredReasoning` in `handlers/chatCore/reasoning.js` keeps the chat completion's `reasoning_content` for Claude, Antigravity and Gemini clients and drops it for chat and Ollama clients. Two cases differ:
-
-- Responses client: `sseToJsonHandler.js` calls the function before the conversion, which drops the thinking. `nonStreamingHandler.js` calls it after the conversion, when the reply has no `choices` left to strip, so the client keeps the thinking.
-- Reply converted from the Responses format: `responsesBody.js` reads its reasoning only for Claude clients.
+**Thinking beside an answer:** `stripAnsweredReasoning` in `handlers/chatCore/reasoning.js` keeps the chat completion's `reasoning_content` for Claude, Responses, Antigravity and Gemini clients and drops it for chat and Ollama clients. A reply converted from the Responses format has thinking only for Claude clients: `responsesBody.js` reads its reasoning for no other client, and not when the request sets `thinking.display` to `omitted`.
 
 ## Directory map
 
