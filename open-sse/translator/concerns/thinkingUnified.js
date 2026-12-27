@@ -302,8 +302,18 @@ function ensureGeminiOutputFloor(body, floor, caps) {
   }
 }
 
+const isClaudeModel = (model) => /claude/i.test(model);
+
+function stripEffort(body) {
+  const { effort: _effort, ...otherFields } = body.output_config ?? {};
+  if (Object.keys(otherFields).length) body.output_config = otherFields;
+  else delete body.output_config;
+}
+
 // Strip every known thinking field from a body (used before re-applying / when unsupported).
-function stripAll(body) {
+function stripAll(body, targetFormat, model) {
+  if (targetFormat === "claude" && isClaudeModel(model)) stripEffort(body);
+  else delete body.output_config;
   delete body.thinking;
   delete body.reasoning_effort;
   delete body.reasoning;
@@ -311,7 +321,6 @@ function stripAll(body) {
   delete body.thinkingConfig;
   delete body.enable_thinking;
   delete body.thinking_budget;
-  delete body.output_config;
   if (body.generationConfig) delete body.generationConfig.thinkingConfig;
   if (body.request?.generationConfig) delete body.request.generationConfig.thinkingConfig;
   if (body.params && typeof body.params === "object") {
@@ -369,11 +378,11 @@ function applyFormat(
       // defaults to "omitted" there, so dropping it hides the thinking text. A
       // thinking-off request (clamped to minimal) asks for no thinking text.
       if (canDisable) body.thinking = { type: "adaptive", ...(display ? { display } : {}) };
-      else if (display && level !== "minimal" && /claude/i.test(model)) body.thinking = { type: "adaptive", display };
+      else if (display && level !== "minimal" && isClaudeModel(model)) body.thinking = { type: "adaptive", display };
       else delete body.thinking;
       // xhigh is model-gated (Opus/Sonnet 4.6 reject it) — clamp when not advertised.
       // Claude effort has no "minimal" (always-on models clamp "none" to it).
-      body.output_config = { effort: level === "auto" ? "high"
+      body.output_config = { ...body.output_config, effort: level === "auto" ? "high"
         : level === "minimal" ? "low"
         : level === "xhigh" && !supportedLevels?.includes("xhigh") ? "high" : level };
       break;
@@ -530,7 +539,7 @@ export function applyThinking(targetFormat, model, body, provider = null, intent
 
   // Model cannot reason → strip any stray thinking fields.
   if (!caps.reasoning) {
-    stripAll(body);
+    stripAll(body, targetFormat, cleanModel);
     return body;
   }
   if (!cfg) return body;
@@ -539,7 +548,7 @@ export function applyThinking(targetFormat, model, body, provider = null, intent
   const supportedLevels = getThinkingLevels(provider, cleanModel);
   const display = intent ? intent.display : readNonEmptyString(body.thinking?.display);
   const responsesSummary = intent ? intent.responsesSummary : resolveResponsesSummary(body);
-  stripAll(body);
+  stripAll(body, targetFormat, cleanModel);
   applyFormat(fmt, body, cfg, {
     caps,
     supportedLevels,
