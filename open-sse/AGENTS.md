@@ -2,7 +2,7 @@
 
 ## Translated streaming chat
 
-Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthrough skips `translateRequest`. [Whole replies](#whole-replies) covers the reply side when the client asked for no stream, or the provider answers a streaming request with JSON. Token savers below run when enabled and applicable:
+Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthrough skips `translateRequest`. [Whole replies](#whole-replies) covers the reply side when the client asked for no stream, or asked for one and the provider answers with JSON. Token savers below run when enabled and applicable:
 
 1. **RTK before translate, for `cursor` only.** Cursor's translator rewrites `tool_result` into user text, so `rtk/index.js` `compressMessages` runs on the source body.
 2. `translator/index.js` `translateRequest` (client format → provider format).
@@ -18,7 +18,34 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
    - JSON body: `readAsChatCompletion` in `nonStreamingHandler.js`, with a branch per provider format. A body in a format without one is returned as it came.
    - Event stream: `parseSSEToOpenAIResponse` in `sseToJsonHandler.js`. `streamedFormat` in `handlers/chatCore/unaskedStream.js` looks at the events themselves: a provider set to Claude's format or one of Gemini's (Gemini CLI, Antigravity and Vertex included) may send its own events or chat chunks. Every other stream is read as chat chunks.
    - Responses event stream: `transformer/streamToJsonConverter.js`, then `translator/concerns/responsesBody.js`.
-2. **Converted for the client:** `handlers/chatCore/responsesReply.js` builds a Responses client's reply and `translator/concerns/claudeMessage.js` a Claude client's. Both handlers call them. Every other client gets the chat completion, except that from a Responses event stream a Gemini, Gemini CLI or Antigravity client gets a Gemini reply whose only content is the text: tool calls and reasoning are left out, and the finish reason is always `STOP`.
+2. **Converted for the client:** `chatReplyForClient` in `handlers/chatCore/clientReply.js` picks the conversion for both handlers. From a Responses event stream, `sseToJsonHandler.js` converts only for Claude clients and calls `claudeMessage.js` itself.
+   - Claude client: `translator/concerns/claudeMessage.js`.
+   - Responses client: `handlers/chatCore/responsesReply.js`.
+   - Antigravity client: `openAICompletionToAntigravity` in `translator/response/openai-to-antigravity.js`.
+   - Gemini client (`/v1beta/models/`) and Ollama client (`/v1/api/chat`): the handlers return the chat completion, and the client's route converts it, with `geminiChatReply` in `translator/concerns/geminiReply.js` or `transformToOllama` in `utils/ollamaTransform.js`.
+   - Every other client gets the chat completion.
+
+**Whether an Antigravity client gets a whole reply** depends on whether it accepts only JSON (`acceptsOnlyJson` in `handlers/chatCore.js`) and on the provider. The next paragraph covers a provider that answers a streaming request with JSON, and image models.
+
+- Client that accepts only JSON, provider that doesn't answer in the Responses format: a whole reply, because `resolveClientStreamIntent` in `handlers/chatCore.js` counts the request as non-streaming.
+- Client that accepts only JSON, provider that answers in the Responses format: a stream if the provider always streams. Otherwise `nonStreamingHandler.js` takes the reply and can read only a JSON body.
+- Every other Antigravity client: a stream, whichever format the provider answers in and whether or not it always streams.
+
+**A streaming client whose provider answers with JSON** gets the converted reply replayed as a stream, images included, by `handlers/chatCore/jsonToSSE.js`. An Antigravity client gets it as JSON. For an image model on `antigravity` or `gemini-cli`, `chatCore.js` asks for a whole reply even when the client wants a stream, and doesn't replay it.
+
+**Images.** Regent reads them from chat and Gemini replies; the other formats' readers in step 1 skip them. `clientReadsImages` in `handlers/chatCore/clientEndpoint.js` is true for Gemini, Ollama and Antigravity clients and reaches the readers as `keepImages`. With it, a Gemini reply's images go into the chat completion's `message.images`, where a chat reply already has its own. Without it, they become Markdown in the text. Step 2 then passes on what is in `message.images`:
+
+- Gemini and Antigravity clients: an `inlineData` part for each image, after the text (`translator/concerns/imageParts.js`).
+- Ollama client: base64 in the message's `images`.
+- Claude and Responses clients: Markdown in a text block of its own, with a link for an `http` or `https` address (`translator/concerns/imageMarkdown.js`). An image it can't write as Markdown is dropped.
+- Chat client: `message.images` as the provider sent it.
+
+For Gemini, Ollama and Antigravity clients, an image that isn't an `image/*` data URI with valid base64, such as a link, becomes the line `[Image left out: it can't be passed on in this reply.]` (`translator/concerns/leftOutImages.cjs`). Regent never fetches the link.
+
+**Thinking beside an answer:** `stripAnsweredReasoning` in `handlers/chatCore/reasoning.js` keeps the chat completion's `reasoning_content` for Claude, Antigravity and Gemini clients and drops it for chat and Ollama clients. Two cases differ:
+
+- Responses client: `sseToJsonHandler.js` calls the function before the conversion, which drops the thinking. `nonStreamingHandler.js` calls it after the conversion, when the reply has no `choices` left to strip, so the client keeps the thinking.
+- Reply converted from the Responses format: `responsesBody.js` reads its reasoning only for Claude clients.
 
 ## Directory map
 
@@ -95,6 +122,7 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
   - If the format has its own finish reasons, map them in `toOpenAIFinish` (`translator/concerns/finishReason.js`) and have the branch set `finish_reason` with `finishInOpenAITerms` (`handlers/chatCore/openAITerms.js`). Without that, no client is told in its own terms that a reply was cut off.
   - If the format has its own token count fields, add them to `USAGE_EXTRACTORS` in `translator/concerns/usage.js` and have the branch set `usage` with `toOpenAIUsage`.
   - If the provider can answer with an event stream in its own format, add a row to `STREAM_BY_FORMAT` in `handlers/chatCore/unaskedStream.js`.
+  - If the format's replies can hold images, [Gemini, Ollama and Antigravity clients](#whole-replies) get them only from `message.images`. When `keepImages` is true, have the branch put each one there as an `image_url` block with a data URI. When it is false, have it add `embeddedImageMarkdown` (`translator/concerns/imageMarkdown.js`) to the text. For an event stream, have the response translator emit them in `delta.images`, in a chunk without text, reasoning or tool calls, as `geminiToOpenAIResponse` (`translator/response/gemini-to-openai.js`) does: `withImagesAsMarkdown` replaces the whole delta, so anything beside the images is lost. Have the row's `toChatChunks` apply `withImagesAsMarkdown` unless its third argument, `keepImages`, is true, as `geminiEventToChatChunks` does.
   - The conversion for the client needs no change.
 
 ## Pitfalls

@@ -15,7 +15,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ default: fetchMock, proxyAwareFetch: fetchMock }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
-const { stripAnsweredReasoning, clientKeepsReasoning } = await import("../../open-sse/handlers/chatCore/reasoning.js");
+const { stripAnsweredReasoning } = await import("../../open-sse/handlers/chatCore/reasoning.js");
 
 const completion = () => ({
   id: "chatcmpl-fake", object: "chat.completion", created: 1700000000, model: "fake-model",
@@ -58,17 +58,17 @@ describe("stripAnsweredReasoning", () => {
     { message: { content: "a", reasoning_content: "r" } },
     { message: { content: "", reasoning_content: "only" } },
   ];
-  it("drops answered reasoning, keeps reasoning-only output", () => {
+  it.each(["/v1/chat/completions", undefined])("drops answered reasoning, keeps reasoning-only output: %s", (endpoint) => {
     const c = choices();
-    stripAnsweredReasoning(c, "/v1/chat/completions");
+    stripAnsweredReasoning(c, { sourceFormat: "openai", endpoint });
     expect(c[0].message.reasoning_content).toBeUndefined();
     expect(c[1].message.reasoning_content).toBe("only");
   });
   it("keeps everything for Gemini-native endpoints and tolerates missing input", () => {
     const c = choices();
-    stripAnsweredReasoning(c, "/v1beta/models/x:generateContent");
+    const geminiClient = { sourceFormat: "openai", endpoint: "/v1beta/models/x:generateContent" };
+    stripAnsweredReasoning(c, geminiClient);
     expect(c[0].message.reasoning_content).toBe("r");
-    expect(() => stripAnsweredReasoning(undefined, null)).not.toThrow();
-    expect(clientKeepsReasoning(undefined)).toBe(false);
+    expect(() => stripAnsweredReasoning(undefined, geminiClient)).not.toThrow();
   });
 });

@@ -1,6 +1,6 @@
 // Transform an OpenAI chat completion (SSE stream or JSON body) to Ollama's /api/chat format.
 
-import { splitStreamedImages } from "../translator/concerns/streamedImages.js";
+import { splitImages } from "../translator/concerns/imageParts.js";
 
 const DONE_REASON = { stop: "stop", length: "length", tool_calls: "stop", content_filter: "stop" };
 
@@ -15,6 +15,15 @@ function parseArgs(args) {
 
 function toolCallsOut(calls) {
   return calls.map((tc) => ({ function: { name: tc.function?.name || "", arguments: parseArgs(tc.function?.arguments) } }));
+}
+
+function answerWithImages(text, images) {
+  const { inlineImages, leftOutText } = splitImages(images);
+  return {
+    role: "assistant",
+    content: (typeof text === "string" ? text : "") + leftOutText,
+    ...(inlineImages.length > 0 && { images: inlineImages.map(({ data }) => data) }),
+  };
 }
 
 // No finish reason (upstream closed early) → no done_reason, so a cut-off reply doesn't look complete.
@@ -33,7 +42,7 @@ function finalFields(usage, finishReason) {
 export function openAIBodyToOllama(body, model) {
   const choice = body?.choices?.[0] || {};
   const msg = choice.message || {};
-  const message = { role: "assistant", content: typeof msg.content === "string" ? msg.content : "" };
+  const message = answerWithImages(msg.content, msg.images);
   const thinking = msg.reasoning_content || msg.reasoning;
   if (typeof thinking === "string" && thinking) message.thinking = thinking;
   if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) message.tool_calls = toolCallsOut(msg.tool_calls);
@@ -118,10 +127,8 @@ export async function transformToOllama(response, model) {
       if (tc.function?.arguments) pendingToolCalls[idx].function.arguments += tc.function.arguments;
     }
     const thinking = delta.reasoning_content || delta.reasoning;
-    const { inlineImages, leftOutText } = splitStreamedImages(delta.images);
-    const message = { role: "assistant", content: (delta.content || "") + leftOutText };
+    const message = answerWithImages(delta.content, delta.images);
     if (typeof thinking === "string" && thinking) message.thinking = thinking;
-    if (inlineImages.length) message.images = inlineImages.map(({ data }) => data);
     if (message.content || message.thinking || message.images) {
       controller.enqueue(line({ model, created_at: new Date().toISOString(), message, done: false }));
     }

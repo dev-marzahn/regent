@@ -9,7 +9,7 @@ import { transformToOllama } from "../../open-sse/utils/ollamaTransform.js";
 
 const { intercept } = createRequire(import.meta.url)("../../src/mitm/handlers/kiro.js");
 
-const NOTE = "\n[Image left out: it can't be passed on in this streamed reply.]\n";
+const NOTE = "\n[Image left out: it can't be passed on in this reply.]\n";
 const FIRST = "Zmlyc3QtaW1hZ2U=";
 const SECOND = "c2Vjb25kLWltYWdlIQ==";
 const imageAt = (url) => ({ type: "image_url", image_url: { url } });

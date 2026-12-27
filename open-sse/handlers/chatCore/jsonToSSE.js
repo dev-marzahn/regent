@@ -26,6 +26,9 @@ function openAIChatEvents(json, { includeUsage = false, realUsage = null } = {})
     if (typeof msg.content === "string" && msg.content) {
       events.push({ ...base, choices: [{ index, delta: { content: msg.content }, finish_reason: null }] });
     }
+    if (Array.isArray(msg.images) && msg.images.length) {
+      events.push({ ...base, choices: [{ index, delta: { images: msg.images }, finish_reason: null }] });
+    }
     if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
       const toolCalls = msg.tool_calls.map((tc, i) => ({ index: i, id: tc.id, type: tc.type || "function", function: tc.function }));
       events.push({ ...base, choices: [{ index, delta: { tool_calls: toolCalls }, finish_reason: null }] });

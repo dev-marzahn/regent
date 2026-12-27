@@ -165,7 +165,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Client intent, per source format. OpenAI Chat Completions, Claude Messages
   // and the Responses API all default to a JSON (non-streaming) response when
   // `stream` is absent; Gemini-family wires stream by endpoint, not body field.
-  const clientRequestedStreaming = resolveClientStreamIntent(body, sourceFormat, clientRawRequest?.headers);
+  const clientRequestedStreaming = resolveClientStreamIntent({ body, sourceFormat, targetFormat, headers: clientRawRequest?.headers });
   const providerRequiresStreaming = PROVIDERS[provider]?.forceStream === true;
   let stream = providerRequiresStreaming ? true : clientRequestedStreaming;
 
@@ -182,14 +182,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   const detectedTool = detectClientTool(clientRawRequest?.headers || {}, body);
   if (detectedTool === "deepseek-tui" && body.stream !== true) stream = false;
 
-  // Check client Accept header preference for non-streaming requests
-  // This fixes AI SDK compatibility where clients send Accept: application/json
-  const acceptHeader = clientRawRequest?.headers?.accept || "";
-  const clientPrefersJson = acceptHeader.includes("application/json");
-  const clientPrefersSSE = acceptHeader.includes("text/event-stream");
-  if (clientPrefersJson && !clientPrefersSSE && body.stream !== true && !providerRequiresStreaming) {
-    stream = false;
-  }
+  if (acceptsOnlyJson(body, clientRawRequest?.headers) && !providerRequiresStreaming) stream = false;
 
   // Credentials this request carries (read live: a token refresh mutates `credentials`).
   // Redacted by value from logs, error messages and stored errors, since some upstreams
@@ -662,16 +655,14 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 // (absent = false, per each API's contract).
 const BODY_STREAM_FIELD_FORMATS = new Set([FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]);
 
-/**
- * Whether the client asked for a streamed response.
- * - Gemini-family wires (gemini, gemini-cli, antigravity) always stream here;
- *   the /v1beta route picks the action by URL and sets `stream` itself.
- * - Body-field formats: `stream: true` streams, `stream: false` does not, and
- *   an absent field means JSON, unless the client accepts only
- *   text/event-stream, which is an explicit request for SSE.
- */
-export function resolveClientStreamIntent(body, sourceFormat, headers = {}) {
-  if (sourceFormat === FORMATS.ANTIGRAVITY || sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.GEMINI_CLI) return true;
+function acceptsOnlyJson(body, headers) {
+  const accept = String(headers?.accept || "");
+  return body?.stream !== true && accept.includes("application/json") && !accept.includes("text/event-stream");
+}
+
+export function resolveClientStreamIntent({ body, sourceFormat, targetFormat, headers }) {
+  if (sourceFormat === FORMATS.ANTIGRAVITY) return targetFormat === FORMATS.OPENAI_RESPONSES || !acceptsOnlyJson(body, headers);
+  if (sourceFormat === FORMATS.GEMINI || sourceFormat === FORMATS.GEMINI_CLI) return true;
   if (body?.stream === true) return true;
   if (body?.stream === false) return false;
   if (!BODY_STREAM_FIELD_FORMATS.has(sourceFormat)) return true;
