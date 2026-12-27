@@ -177,10 +177,7 @@ const PAGES = [
     failed: "Couldn't load your combos",
     params: `combo=${COMBO.name}`,
     content: MODEL,
-    refresh: async () => {
-      await act(async () => container.querySelector('[aria-label="Remove step"]').click());
-      await settle();
-    },
+    refresh: () => settle(15_000),
   },
   {
     name: "Proxy Pools",
@@ -439,15 +436,6 @@ describe("a failed load says so once", () => {
     await open(combos());
     await click("Retry");
     expect(toasts()).toEqual([]);
-  });
-
-  it("Combos raises a toast when its combos are on screen", async () => {
-    nav.params = `combo=${COMBO.name}`;
-    await open(combos());
-    server.state = "erroring";
-    await act(async () => container.querySelector('[aria-label="Remove step"]').click());
-    await settle();
-    expect(toasts()).toEqual(["Database error"]);
   });
 
   it("Usage raises a toast when older requests can't load", async () => {

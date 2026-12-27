@@ -32,17 +32,20 @@ let held;
 let answerHeld;
 let arrival;
 let replies;
-let refusesDeletes;
-let failsAfterDelete;
+let refusesChanges;
+let failsAfterChange;
 let failing;
+let changeReply;
 
-function answerDelete(path) {
-  if (refusesDeletes) return Response.json({ error: "Still in use" }, { status: 500 });
+function answerChange(path, changeItem) {
+  if (refusesChanges) return Response.json({ error: "Still in use" }, { status: 500 });
   const [, collection, id] = path.match(/^(.+)\/([^/]+)$/);
   const [[name, items]] = Object.entries(replies[collection]);
-  replies[collection] = { [name]: items.filter((item) => item.id !== id) };
-  failing = failsAfterDelete;
-  return Response.json({});
+  replies[collection] = {
+    [name]: items.flatMap((item) => (item.id === id ? changeItem(item) : item)),
+  };
+  failing = failsAfterChange;
+  return Response.json(changeReply);
 }
 
 beforeEach(() => {
@@ -58,15 +61,25 @@ beforeEach(() => {
   const answered = new Promise((resolve) => (answer = resolve));
   const heldAnswered = new Promise((resolve) => (answerHeld = resolve));
   replies = structuredClone(REPLIES);
-  refusesDeletes = false;
-  failsAfterDelete = false;
+  refusesChanges = false;
+  failsAfterChange = false;
   failing = false;
+  changeReply = {};
   vi.stubGlobal("fetch", async (url, init) => {
     const path = String(url).split("?")[0];
+    const replyWhenAsked = structuredClone(replies[path] ?? {});
     await (held.has(path) ? heldAnswered : answered);
-    if (init?.method === "DELETE") return answerDelete(path);
+    if (init?.method === "DELETE") return answerChange(path, () => []);
+    if (init?.method === "PUT")
+      return answerChange(path, (item) => ({ ...item, ...JSON.parse(init.body) }));
+    if (init?.method === "POST") {
+      const created = { id: "created", ...JSON.parse(init.body) };
+      Object.values(replies[path])[0].push(created);
+      failing = failsAfterChange;
+      return Response.json(created);
+    }
     if (failing) return Response.json({ error: "Unavailable" }, { status: 500 });
-    return Response.json(replies[path] ?? {});
+    return Response.json(replyWhenAsked);
   });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -76,6 +89,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   delete Element.prototype.animate;
+  delete Element.prototype.getAnimations;
   vi.unstubAllGlobals();
 });
 
@@ -121,8 +135,9 @@ const recordDetailMotions = () => {
   const motions = [];
   Element.prototype.animate = function (frames) {
     if (this.matches("main")) motions.push(frames);
-    return { finished: new Promise(() => {}) };
+    return { finished: new Promise(() => {}), cancel() {} };
   };
+  Element.prototype.getAnimations = () => [];
   return motions;
 };
 const loading = () => host.querySelector(".ui-list-group:has(.skeleton)");
@@ -143,6 +158,32 @@ const WEB_SEARCH = { component: MediaWorkbench, search: "kind=webSearch" };
 const POOLS = { component: ProxyPoolsWorkbench };
 const PIPELINES = { component: PipelinesWorkbench };
 const QUOTA = { component: QuotaPage, props: { initial: null } };
+
+const COMBOS = {
+  page: { component: CombosWorkbench },
+  path: "/api/combos",
+  reply: { combos: ["first", "second"].map((id) => ({ id, name: id, models: [] })) },
+  search: "combo=second",
+  emptied: "__vision",
+};
+
+const press = (el) =>
+  act(async () => {
+    el.focus();
+    el.click();
+  });
+const inBody = (selector, label) =>
+  [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(label));
+const more = () => host.querySelector("[data-detail-pane] [aria-label=More]");
+const labelOf = (el) =>
+  document.getElementById(el.getAttribute("aria-labelledby"))?.textContent ??
+  el.getAttribute("aria-label");
+const focused = () => document.activeElement.dataset.id ?? labelOf(document.activeElement);
+const openItem = async ({ page, path, reply, search }) => {
+  replies[path] = structuredClone(reply);
+  await open({ ...page, search });
+  await load();
+};
 
 describe("a workbench list that loads", () => {
   it.each([
@@ -211,15 +252,163 @@ describe("renaming a pipeline", () => {
   });
 });
 
+describe("renaming a combo", () => {
+  const rename = async (name) => {
+    await press(more());
+    await press(inBody("[role=menuitem]", "Rename"));
+    await type(document.querySelector("[role=dialog] input"), name);
+    await press(inBody("[role=dialog] button", "Rename"));
+  };
+  const title = () => host.querySelector("[data-detail-pane] h1").textContent;
+  const selectedRow = () => host.querySelector("[data-id][aria-current]")?.dataset.id;
+
+  it.each([
+    ["the list reloads", false],
+    ["the list can't be reloaded", true],
+  ])("keeps it open and focused until the new address arrives when %s", async (_name, fails) => {
+    await openItem(COMBOS);
+    const moreBefore = more();
+    failsAfterChange = fails;
+    let arrive;
+    arrival = new Promise((resolve) => (arrive = resolve));
+    await rename("renamed");
+    await settle(() => expect(document.querySelector("[role=dialog]")).toBeNull());
+    expect([title(), selectedRow(), address()]).toEqual(["renamed", "renamed", "combo=second"]);
+    expect(document.activeElement).toBe(moreBefore);
+    arrive();
+    await settle(() => expect(address()).toBe("combo=renamed"));
+    expect([title(), selectedRow()]).toEqual(["renamed", "renamed"]);
+    expect(document.activeElement).toBe(moreBefore);
+  });
+
+  it("keeps its own way of picking when the list can't be reloaded", async () => {
+    replies["/api/settings"] = { comboStrategies: { second: { fallbackStrategy: "fusion" } } };
+    await openItem(COMBOS);
+    failsAfterChange = true;
+    await rename("renamed");
+    await settle(() => expect(title()).toBe("renamed"));
+    expect(host.querySelector("[data-id=renamed]").textContent).toContain("Ask all");
+  });
+
+  it("plays at most one detail change", async () => {
+    const detailMotions = recordDetailMotions();
+    const detailChanges = () =>
+      detailMotions.filter(({ translate }) => translate?.[1] === "0 0").length;
+    await openItem(COMBOS);
+    await press(host.querySelector("[data-id=first]"));
+    await settle(() => expect(address()).toBe("combo=first"));
+    expect(detailChanges()).toBe(1);
+    detailMotions.length = 0;
+    let arrive;
+    arrival = new Promise((resolve) => (arrive = resolve));
+    await rename("renamed");
+    await settle(() => expect(title()).toBe("renamed"));
+    arrive();
+    await settle(() => expect(address()).toBe("combo=renamed"));
+    expect(detailChanges()).toBeLessThanOrEqual(1);
+  });
+
+  describe("while the combos are slow to answer", () => {
+    const letOldAnswersArrive = () => act(async () => answerHeld());
+
+    it("keeps the new name of another combo after a delete", async () => {
+      await openItem(COMBOS);
+      held.add("/api/combos");
+      await press(more());
+      await press(inBody("[role=menuitem]", "Delete"));
+      await press(inBody("[role=alertdialog] button", "Delete"));
+      await settle(() => expect(replies["/api/combos"].combos).toHaveLength(1));
+      await press(host.querySelector("[data-id=first]"));
+      await settle(() => expect(title()).toBe("first"));
+      await rename("renamed");
+      await settle(() => expect(title()).toBe("renamed"));
+      await letOldAnswersArrive();
+      expect(host.querySelector("[data-id=renamed]")).not.toBeNull();
+      expect(host.querySelector("[data-id=first]")).toBeNull();
+    });
+
+    it("keeps a way of picking chosen after the rename", async () => {
+      await openItem(COMBOS);
+      held.add("/api/combos");
+      await rename("renamed");
+      await settle(() => expect(title()).toBe("renamed"));
+      await press(host.querySelector("[data-detail-pane] [role=radio][aria-label='Ask all']"));
+      await letOldAnswersArrive();
+      expect(host.querySelector("[data-id=renamed]").textContent).toContain("Ask all");
+    });
+
+    it("keeps the second of two renames", async () => {
+      await openItem(COMBOS);
+      const moreBefore = more();
+      held.add("/api/combos");
+      await rename("renamed");
+      await settle(() => expect(title()).toBe("renamed"));
+      held.delete("/api/combos");
+      await rename("again");
+      await settle(() => expect(address()).toBe("combo=again"));
+      await letOldAnswersArrive();
+      expect([title(), selectedRow()]).toEqual(["again", "again"]);
+      expect(document.activeElement).toBe(moreBefore);
+    });
+
+    it("keeps the new name after a step was removed", async () => {
+      const reply = structuredClone(COMBOS.reply);
+      reply.combos[1].models = ["codex/demo-a", "codex/demo-b"];
+      await openItem({ ...COMBOS, reply });
+      held.add("/api/combos");
+      await press(host.querySelector("[data-detail-pane] [aria-label^=Remove]"));
+      await settle(() => expect(replies["/api/combos"].combos[1].models).toHaveLength(1));
+      held.delete("/api/combos");
+      await rename("renamed");
+      await settle(() => expect(address()).toBe("combo=renamed"));
+      await letOldAnswersArrive();
+      expect([title(), selectedRow()]).toEqual(["renamed", "renamed"]);
+      expect(host.querySelector("[data-id=renamed]").textContent).toContain("1 step");
+    });
+  });
+
+  it("says which model the new name matches, and no longer the old name's", async () => {
+    const reply = structuredClone(COMBOS.reply);
+    reply.combos[1].shadows = "demo/second";
+    await openItem({ ...COMBOS, reply });
+    const detail = () => host.querySelector("[data-detail-pane]").textContent;
+    expect(detail()).toContain("demo/second");
+    failsAfterChange = true;
+    await rename("renamed");
+    await settle(() => expect(title()).toBe("renamed"));
+    expect(detail()).not.toContain("Same name as the model");
+    changeReply = { warning: { model: "demo/large" } };
+    await rename("large");
+    await settle(() => expect(title()).toBe("large"));
+    expect(detail()).toContain("Same name as the model demo/large");
+  });
+
+  it("keeps the dialog open and the old name selected when the server refuses", async () => {
+    await openItem(COMBOS);
+    refusesChanges = true;
+    await rename("renamed");
+    await settle(() =>
+      expect(document.querySelector("[role=dialog]").textContent).toContain("Still in use"),
+    );
+    expect([title(), selectedRow(), address()]).toEqual(["second", "second", "combo=second"]);
+  });
+});
+
+describe("adding a combo", () => {
+  it("opens it when the list can't be reloaded", async () => {
+    await openItem(COMBOS);
+    failsAfterChange = true;
+    await press(button("Add combo"));
+    await type(document.querySelector("[role=dialog] input"), "added");
+    await press(inBody("[role=dialog] button", "Create"));
+    await settle(() => expect(address()).toBe("combo=added"));
+    expect(host.querySelector("[data-detail-pane] h1").textContent).toBe("added");
+    expect(host.querySelector("[data-id][aria-current]").dataset.id).toBe("added");
+  });
+});
+
 describe("focus after a delete", () => {
   const proxy = (id, name) => ({ id, name, proxyUrl: "http://proxy.test", isActive: true });
-  const COMBOS = {
-    page: { component: CombosWorkbench },
-    path: "/api/combos",
-    reply: { combos: ["first", "second"].map((id) => ({ id, name: id, models: [] })) },
-    search: "combo=second",
-    emptied: "__vision",
-  };
   const PROXY_POOLS = {
     page: POOLS,
     path: "/api/proxy-pools",
@@ -240,23 +429,6 @@ describe("focus after a delete", () => {
     ["pipeline", REQUEST_PIPELINES],
   ];
 
-  const press = (el) =>
-    act(async () => {
-      el.focus();
-      el.click();
-    });
-  const inBody = (selector, label) =>
-    [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(label));
-  const more = () => host.querySelector("[data-detail-pane] [aria-label=More]");
-  const labelOf = (el) =>
-    document.getElementById(el.getAttribute("aria-labelledby"))?.textContent ??
-    el.getAttribute("aria-label");
-  const focused = () => document.activeElement.dataset.id ?? labelOf(document.activeElement);
-  const openItem = async ({ page, path, reply, search }) => {
-    replies[path] = structuredClone(reply);
-    await open({ ...page, search });
-    await load();
-  };
   const askToDelete = async () => {
     await press(more());
     await press(inBody("[role=menuitem]", "Delete"));
@@ -274,11 +446,12 @@ describe("focus after a delete", () => {
     expect(focused()).toBe("first");
   });
 
-  it("stays on the combo's row when the list can't be reloaded", async () => {
+  it("goes to the first row when the combos can't be reloaded", async () => {
     await openItem(COMBOS);
-    failsAfterDelete = true;
+    failsAfterChange = true;
     await deleteOpenItem();
-    expect(focused()).toBe("second");
+    expect(host.querySelector("[data-id=second]")).toBeNull();
+    expect(focused()).toBe("first");
   });
 
   it.each(ALL)("has a place to go after the last %s", async (_name, kind) => {
@@ -297,7 +470,7 @@ describe("focus after a delete", () => {
 
   it.each([ALL[0], ALL[1]])("returns to the menu's button when a %s can't go", async (_n, kind) => {
     await openItem(kind);
-    refusesDeletes = true;
+    refusesChanges = true;
     await askToDelete();
     await answerConfirm("Delete");
     await settle(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
@@ -371,7 +544,7 @@ describe("focus after a delete", () => {
 
     it("goes to the first row when the list can't be reloaded", async () => {
       await openMediaItem();
-      failsAfterDelete = true;
+      failsAfterChange = true;
       await press(deleteButton());
       await answerConfirm("Delete");
       await settle(() => expect(address()).not.toContain("second"));
@@ -381,7 +554,7 @@ describe("focus after a delete", () => {
 
     it("returns to the delete button when it can't go", async () => {
       await openMediaItem();
-      refusesDeletes = true;
+      refusesChanges = true;
       await press(deleteButton());
       await answerConfirm("Delete");
       await settle(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
