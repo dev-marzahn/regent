@@ -12,11 +12,11 @@ Build dashboard pages in TypeScript with the components and helpers in `src/ui/i
 
 ## Tokens
 
-Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/design.md) and [component catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md). The [app-specific patterns](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#what-stays-in-each-app) below describe Regent's workflows.
+Use Elizabeth Design's [tokens, type, shape and motion](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/design.md) and [component catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md). The [app-specific patterns](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#what-stays-in-each-app) below describe Regent's workflows.
 
 `elizabeth-design.json` pins the repository and revision. `src/app/globals.css` imports `src/app/fonts.css` and the generated `src/app/elizabeth.css`. Regent serves Inter, Literata and JetBrains Mono from `public/fonts/`, with an `OFL.txt` per family.
 
-From the repo root, substitute the desired tag or commit for `2e489ba` in `bun run design:update 2e489ba`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
+From the repo root, substitute the desired tag or commit for `9dc6a37` in `bun run design:update 9dc6a37`. Commit the pin, CSS and font assets together and point all Elizabeth Design links in this file at the same revision. Don't edit the generated CSS by hand. Run `bun run design:check` to compare the CSS, fonts and licences byte for byte with the pin. Both commands fetch from GitHub.
 
 ### Type slots
 
@@ -28,7 +28,7 @@ To add a class for a slot, define its utility in `type.css` and list its name in
 
 ## Controls
 
-The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant names:
+The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md) says when to use each control and how it looks. The names in parentheses are the catalogue's variant names:
 
 - **`Button`**: `variant` is `primary` (Filled), `secondary` (Outlined; the default), `ghost` (Text), `tonal`, `inverse`, `danger` or `dangerTonal` (Danger, tonal). For `size`, see [Button sizes](#button-sizes). `shape` is `round` (the default) or `square`. `icon` (or `trailingIcon`) sets the trailing icon; labeled `primary` buttons default to `arrow_forward` inside the accent chip. `phoneIcon` shows only an icon below `sm`, and the label, translated or not, stays the accessible name. Alone, it reuses the `icon` or `trailingIcon` you set. With neither, the label stays, even on a `primary` button with its default arrow. `phoneIcon="undo"` names one to show there instead, such as for a button that has no icon from `sm`. `loading` keeps the label and swaps the trailing slot (inside the chip on `primary`, or in place on an icon-only button) for an arc, spinning unless motion is reduced, at the same width; a labeled button without a trailing icon reserves an empty trailing slot and centers the label while idle.
 - **`Button` as a link**: with an `href`, a `Button` is a real link (`<a>`) with the same look. It passes on a link's attributes, such as `target`, `rel` and `download`, and takes no `loading` or `disabled`. With `href` alone, Next's router opens the page. For a new tab or a file, set `target` or `download`, which makes it a plain link that Next doesn't load ahead.
@@ -82,7 +82,7 @@ The [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/doc
 
 ## Content and feedback
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#content-and-feedback) for how each component looks. For `StatusDot`, `StatusLabel` and `RunningLine`, see [Status](#status).
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#content-and-feedback) for how each component looks. For `StatusDot`, `StatusLabel` and `RunningLine`, see [Status](#status).
 
 ### Panels and headings
 
@@ -116,7 +116,7 @@ Under `prefers-reduced-motion: reduce`, panels open and close instantly, and not
 
 ## Overlays
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#overlays) for how each one looks and moves.
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#overlays) for how each one looks and moves.
 
 | To | Use |
 | --- | --- |
@@ -136,11 +136,14 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 
 - **`Dialog`**: keep `open` in state and clear it in `onClose`, which the ×, Escape and a press on the scrim call. It needs a `title` and takes a `description`, `children` and a `footer`. `size` is `sm`, `md` (the default), `lg` or `xl`. Below `md` every size is a bottom sheet.
 - **Title row:** `headerControls` puts controls before the ×. `showClose={false}` leaves the × out. Escape and the scrim still close the dialog, but give the reader another visible way to close it.
+- **Toolbar:** `toolbar` stays in view under the title while the body scrolls. Put a search field or filters there, not in a `sticky` element in the body. The dialog adds no padding around it, so bring your own.
+- **Scrolling:** the body [fades out](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#dialog-confirmdialog-sheet-drawer) under the title or toolbar and above the footer by itself, and a control that gets focus scrolls clear of the fades. Add nothing for either.
+- **Body attributes:** `bodyProps` passes `ref`, `role`, `aria-label` and `tabIndex` to the scrolling part. When long content has no controls, pass `tabIndex: 0`, `role: "group"` and an `aria-label`, so it is a named Tab stop that the arrow keys scroll.
 - **Height:** when its content changes height, a bottom sheet moves to the new height by itself, so don't animate it. It changes at once while the reader types in a field, when the window is resized and under `prefers-reduced-motion: reduce`. From `md` up, a dialog always changes at once.
 - **Footer:** put the `ghost` button that dismisses first and the `primary` or `danger` one that commits last.
 - **Lock:** pass `dismissible={false}` while a request runs. Escape and the scrim then do nothing and the × is disabled. Disable your own footer buttons yourself.
 - **Mounted only while open:** if you render `{editing && <Dialog open … />}`, also pass a fixed `identity`, such as `"combo-name"`, that no other dialog uses. A dialog reopened while it is closing then continues from where it is.
-- **First focus:** with a mouse, focus goes to the first text field in the body, or to the first control there if it has no text field. If the body has no controls, focus goes to the dialog itself, not to the × or a footer button. On touch it goes to the dialog itself, so the keyboard stays closed. Mark another control with `data-autofocus` to change this; on touch, a marked text field is ignored. Don't use `autoFocus`.
+- **First focus:** with a mouse, focus goes to the first text field in the body, or to the first control there if it has no text field. If the body has no controls, focus goes to the dialog itself, not to the × or a footer button. On touch it goes to the dialog itself, so the keyboard stays closed. Mark another control, such as a search field in `toolbar`, with `data-autofocus` to change this; on touch, a marked text field is ignored. Don't use `autoFocus`.
 - **`ConfirmDialog`**: pass `title`, `message`, `onConfirm` and `onClose`. `confirmText` and `confirmIcon` set the commit button, and `variant` is `danger` (the default) or `primary`. It has no ×, and focus starts on Cancel. Confirming doesn't close it: set `loading` while the request runs, which locks it, then clear `open`. When it deletes the open item of a workbench, clear `open` before `selected` or in the same update, and follow [After a delete](#workbench-list--detail), so that focus goes to the list. It takes no `identity`, so keep it mounted and switch `open`; otherwise a reopen starts the opening motion from the beginning.
 
 ### Standing panel
@@ -148,7 +151,7 @@ The overlay opened last is on top. Escape closes only that one, and a press outs
 From `md`, `StandingPanel` stands at the end edge below the top bar, whose height is `--top-bar-height` in `globals.css`. The page stays usable: Tab can leave the panel, a press outside keeps it open, and the [workbench keys](#workbench-list--detail) except Escape work while focus is on the page. Escape calls the panel's `onClose` and never reaches the workbench keys. Below `md` it is a modal bottom sheet. The request details on Usage (`RequestDrawer.tsx`) use it.
 
 - **Opening:** it has no `open`, so mount it while there is something to show. Pass `title`, `onClose` and a fixed `identity`, as on a [`Dialog`](#dialogs). Its × is built in.
-- **Parts:** `toolbar` stays in view above the scrolling `children`. `footer` shows only from `md`, so put nothing there that a phone needs.
+- **Parts:** `toolbar` stays in view above the scrolling `children`. The panel adds the padding around it and the line under it. `children` scroll and fade as in a [`Dialog`](#dialogs). The scrolling part is a Tab stop named after `title`. `footer` shows only from `md`, so put nothing there that a phone needs.
 - **Room on the page:** the panel covers the end of the page, so make room for content the reader still needs. `LiveTraffic.tsx` measures how much of the feed the panel covers and adds 16px. From `lg` it pads the whole feed by that much. From `md` to `lg` it pads only the table inside its sideways scroll, so the reader can scroll the end of each row out from under the panel.
 - **Focus:** pass `surfaceRef` and `bodyRef`, refs to the panel and its scrolling part. Opening focuses the panel. When the reader picks another item on the page, swap the content and call `surfaceRef.current?.focus()`. On close, focus goes to the element `findReturnTarget` returns, or to whatever had it before the panel opened if that is `null`. From `md`, focus that is already on the page stays there.
 
@@ -159,6 +162,7 @@ From `md`, `StandingPanel` stands at the end edge below the top bar, whose heigh
 - **Groups:** one per provider, in the order to show them, with `providerId`, `providerName` and `models`. For a custom provider, add its current `apiType`, as on [`ProviderLogo`](#facts-and-figures). A model has an `id` and a `name`. Its `detail`, such as the id sent upstream, shows below when it differs from the name, and `note` adds a caution.
 - **Recent:** `recent` takes model ids, newest first. The first five that are in `groups` lead the list until the reader searches. Keep the ids in the page and add each pick with `pushRecent` from `@/ui`.
 - **Search:** each word must occur in the model's name, id or `detail`, or in the provider's name. A provider shows at most 50 models at once, and the reader types to reach the rest.
+- **Keys:** in the search field, ↑, ↓, Home and End move the highlight and Enter picks the highlighted model. The list is a Tab stop between the search field and Cancel, where the arrow keys scroll it.
 - **Closing:** a pick calls `onChange` and closes the dialog, even on the current model. Cancel in the footer, Escape and the scrim keep the choice. There is no ×.
 
 ### Menus
@@ -201,7 +205,7 @@ Then list `pending` (checking, or work in flight), `ok` (working), `ready` (work
 - **`StatusLabel`** draws the dot with the status's own word, or with your `label`.
 - **`RunningLine`** draws the `pending` dot with a `verb` in the accent colour and the rest of the sentence as `children`.
 
-See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
+See the [catalogue](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#statusdot-statuslabel-runningline) for the colours.
 
 ## Right-to-left languages
 
@@ -248,7 +252,7 @@ In Arabic, Hebrew, Persian and Urdu, `<html>` has `dir="rtl"` and every page is 
 - **Single-pane pages** use the padded frame with a title and one-sentence introduction. Keep settings forms at `max-w-3xl` and dashboards and tools at the frame's `max-w-7xl`.
 
 ### Workbench (list → detail)
-- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#workbenchlist-workbenchdetail). Pass the page's title to `WorkbenchList` as `label`, which is required and names the list for screen readers. Put “Needs attention” first in the list.
+- **Panes:** [WorkbenchList and WorkbenchDetail](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#workbenchlist-workbenchdetail). Pass the page's title to `WorkbenchList` as `label`, which is required and names the list for screen readers. Put “Needs attention” first in the list.
 - **Rows:** give each selectable `ListRow` an `id` and set `active` on the selected one. Pass the same id to `WorkbenchList` as `selected`: the list scrolls to that row, and the detail moves in row order. `disabled` fades a row and blocks it. `tone="danger"` on a `ListGroup` colours its heading. A group without rows shows nothing.
 - **List motion:** `WorkbenchList` animates its rows, group headings, `ListAddRow` and empty line by itself, so add no motion of your own. In view, new ones fade in, removed ones fade out, and the rest slide to their new place, or fade when it is further away than the list is high. None of this plays while `loading` is true or when it ends; the [skeleton](#live-data) has its own fade. Under `prefers-reduced-motion: reduce`, every change is instant. For this to work:
   - Make each row's `id` unique in the list and keep it the same when the row moves or changes group. The row then slides there and keeps its focus and its [flash](#live-data). A row with a changed `id` counts as a new one.
@@ -277,7 +281,7 @@ Every overview has a headline, in `font-display` on every page but Request Pipel
 - **Combos and CLI Tools:** an `EmptyState` that says what the page is for.
 
 ### Sections
-- For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/2e489ba/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
+- For settings, follow [SettingsSection and SettingRow](https://github.com/dev-marzahn/elizabeth-design/blob/9dc6a37/docs/catalogue.md#settingssection-settingrow-settingrowskeleton).
 - Use `SectionTitle` above free-form `Panel`s.
 - Don't add a third heading style.
 
