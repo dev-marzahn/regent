@@ -41,6 +41,7 @@
     "design:check": "node scripts/design-tokens.mjs check",
     "design:update": "node scripts/design-tokens.mjs update",
     "registry:index": "bun scripts/registry-index.mjs",
+    "providers:catalog": "bun scripts/provider-catalog.mjs",
     "pretest": "node scripts/build-kotlin.mjs",
     "test": "vp test run",
     "pretest:fast": "node scripts/build-kotlin.mjs",
