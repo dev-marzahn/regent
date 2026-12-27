@@ -10,6 +10,7 @@ import { STOP_APP, stopApp } from "@/ui/frame/stopApp";
 import { logout } from "@/ui/frame/useFrameData";
 import { useUpdate } from "@/ui/frame/useUpdate";
 import {
+  LinkBelow,
   Note,
   ResultNote,
   SettingRow,
@@ -675,17 +676,9 @@ export function About() {
             <VersionWithTag />
             {base ? ` · based on 9router ${base.version}` : ""}
             {update && (
-              <>
-                {" · "}
-                <a
-                  href={update.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent-text underline underline-offset-2"
-                >
-                  v{update.version} available
-                </a>
-              </>
+              <LinkBelow href={update.url} newTab>
+                v{update.version} available
+              </LinkBelow>
             )}
           </>
         }

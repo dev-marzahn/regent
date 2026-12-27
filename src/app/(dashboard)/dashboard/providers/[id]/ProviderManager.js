@@ -1409,7 +1409,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                 {providerStrategy === "round-robin" && (
                   <label className="flex items-center gap-1.5">
                     <span>Sticky</span>
-                    <UiInput type="number" min={1} value={providerStickyLimit} onChange={(e) => handleStickyLimitChange(e.target.value)} placeholder="1" className="h-7 w-14 px-2 text-xs" />
+                    <UiInput type="number" min={1} value={providerStickyLimit} onChange={(e) => handleStickyLimitChange(e.target.value)} placeholder="1" className="w-20" />
                   </label>
                 )}
               </div>
@@ -1458,7 +1458,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                     label={selectedConnectionIds.length > 0 ? `${selectedConnectionIds.length} selected` : "Select all"}
                   />
                   {selectedConnectionIds.length > 0 && (
-                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ms-auto h-7 text-danger-text hover:bg-danger-soft hover:text-danger-text">
+                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ms-auto text-danger-text hover:bg-danger-soft hover:text-danger-text">
                       Delete {selectedConnectionIds.length}
                     </UiButton>
                   )}

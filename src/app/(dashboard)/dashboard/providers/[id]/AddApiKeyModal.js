@@ -4,6 +4,7 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Badge, Input, Select } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
+import { LinkBelow } from "@/ui/LinkBelow";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { planBulkAdd } from "@/shared/utils/bulkAdd";
 import {
@@ -363,12 +364,9 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           <p className="text-xs text-text-muted">
             {authHint}
             {website && (
-              <>
-                {" "}
-                <a href={website} target="_blank" rel="noopener noreferrer" className="text-primary underline">
-                  Open {website.replace(/^https?:\/\//, "")}
-                </a>
-              </>
+              <LinkBelow href={website} newTab>
+                Open {website.replace(/^https?:\/\//, "")}
+              </LinkBelow>
             )}
           </p>
         )}

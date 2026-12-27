@@ -4,6 +4,7 @@ import { useId, useState, type CSSProperties, type ReactNode, type RefObject } f
 import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { LinkBelow } from "./LinkBelow";
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
 import { RowSwitch, type SwitchState } from "./Switch";
@@ -58,9 +59,12 @@ export function SettingRow({ title, hint, toggle, link, children, stack }: Setti
     const row = <SwitchRow title={title} hint={hint} toggle={toggle} />;
     if (!link) return row;
     return (
-      <div>
+      <div className="lg:pb-(--space-4)">
         {row}
-        <LinkBelowRow {...link} />
+        <LinkBelow href={link.href} newTab tone="quiet">
+          {link.label}
+          <Icon name="open_in_new" size={11} />
+        </LinkBelow>
       </div>
     );
   }
@@ -71,20 +75,6 @@ export function SettingRow({ title, hint, toggle, link, children, stack }: Setti
       </div>
       {children && <div className="min-w-0">{children}</div>}
     </div>
-  );
-}
-
-function LinkBelowRow({ label, href }: RowLink) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-h-(--ui-target) w-fit min-w-(--ui-target) items-center gap-(--space-2) text-body-small text-text-subtle hover:text-text lg:mb-(--space-4)"
-    >
-      {label}
-      <Icon name="open_in_new" size={11} />
-    </a>
   );
 }
 

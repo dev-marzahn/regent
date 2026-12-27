@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import {
   useId,
   useImperativeHandle,
   useRef,
-  type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -15,6 +13,7 @@ import { cn } from "./cn";
 import { Tooltip } from "./frame/Tooltip";
 import { HitArea } from "./HitArea";
 import { Icon } from "./Icon";
+import { PageOrFileLink, type LinkAttributes } from "./PageOrFileLink";
 
 const BASE =
   "ui-button text-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent";
@@ -111,17 +110,8 @@ export interface ButtonProps extends ButtonLook, ButtonHTMLAttributes<HTMLButton
   href?: undefined;
 }
 
-type LinkAttributes = AnchorHTMLAttributes<HTMLAnchorElement> & {
-  ref?: Ref<HTMLAnchorElement>;
-  href: string;
-};
 export type ButtonLinkProps = ButtonLook &
   LinkAttributes & { loading?: undefined; disabled?: undefined };
-
-function PageOrFileLink({ children, ...props }: LinkAttributes) {
-  const staysInApp = props.target === undefined && props.download === undefined;
-  return staysInApp ? <Link {...props}>{children}</Link> : <a {...props}>{children}</a>;
-}
 
 export function ProgressArc({ spinning }: { spinning: boolean }) {
   return (

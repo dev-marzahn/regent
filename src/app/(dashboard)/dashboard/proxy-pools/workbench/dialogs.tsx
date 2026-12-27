@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, Select, SettingRow, Textarea } from "@/ui";
+import { Button, Dialog, Field, Input, LinkBelow, Select, SettingRow, Textarea } from "@/ui";
 import { toForm, type PoolForm } from "./pools";
 import type { ProxyPoolsApi } from "./useProxyPools";
 
@@ -186,14 +186,9 @@ interface RelayField {
 }
 
 const tokenLink = (href: string) => (
-  <a
-    href={href}
-    target="_blank"
-    rel="noopener noreferrer"
-    className="text-accent-text underline underline-offset-2"
-  >
+  <LinkBelow href={href} newTab>
     Get token →
-  </a>
+  </LinkBelow>
 );
 
 export const RELAYS: Record<
@@ -252,7 +247,7 @@ export const RELAYS: Record<
         placeholder: "your-cloudflare-api-token",
         hint: (
           <>
-            Requires “Workers Scripts: Edit” permission.{" "}
+            Requires “Workers Scripts: Edit” permission.
             {tokenLink("https://dash.cloudflare.com/profile/api-tokens")}
           </>
         ),
@@ -287,7 +282,7 @@ export const RELAYS: Record<
         placeholder: "your-vercel-api-token",
         hint: (
           <>
-            Token is used once for deployment and not stored.{" "}
+            Token is used once for deployment and not stored.
             {tokenLink("https://vercel.com/account/tokens")}
           </>
         ),
@@ -385,7 +380,7 @@ export const RELAYS: Record<
         placeholder: "nfp_xxxxxxxxxxxxxxxx",
         hint: (
           <>
-            Token is used once for deployment and not stored.{" "}
+            Token is used once for deployment and not stored.
             {tokenLink("https://app.netlify.com/user/applications#personal-access-tokens")}
           </>
         ),

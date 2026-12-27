@@ -211,7 +211,7 @@ export default function PricingDialog({
                             min="0"
                             value={pricing[provider]?.[model]?.[f.key] || 0}
                             onChange={(e) => change(model, f.key, e.target.value)}
-                            className="px-2 text-end tabular-nums"
+                            className="text-end tabular-nums"
                           />
                         </label>
                       ))}

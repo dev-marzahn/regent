@@ -376,6 +376,8 @@
   "!/tests/unit/controls-catalogue.test.js",
   "!/tests/unit/controls-catalogue.browser.test.js",
   "!/tests/unit/control-sizes.browser.test.js",
+  "!/tests/unit/links-below-text.browser.test.js",
+  "!/tests/unit/links-below-text.test.js",
   "!/tests/unit/speech-example.browser.test.js",
   "!/tests/unit/content-components.test.js",
   "!/tests/unit/content-components.browser.test.js",

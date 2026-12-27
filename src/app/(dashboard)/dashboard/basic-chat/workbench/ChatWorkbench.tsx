@@ -365,7 +365,7 @@ function Conversation({ chat, onDelete }: { chat: Chat; onDelete: () => void }) 
               onKeyDown={onKeyDown}
               placeholder={chat.activeModel ? `Message ${chat.activeModel.name}` : "Message AI"}
               rows={2}
-              className="running-text max-h-[25dvh] w-full resize-none bg-transparent px-2 py-1 text-[14px] leading-relaxed text-text outline-none placeholder:text-text-subtle"
+              className="running-text max-h-[25dvh] w-full resize-none bg-transparent px-2 py-1 text-body-large leading-relaxed text-text outline-none placeholder:text-text-subtle"
             />
             <div className="flex items-center gap-1">
               <IconButton
