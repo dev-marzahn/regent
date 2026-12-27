@@ -13,6 +13,7 @@
 @import "../ui/content.css";
 @import "../ui/list.css";
 @import "../ui/type.css";
+@import "../ui/frame/page.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
