@@ -4,6 +4,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 const FIELD_OR_DIALOG =
   "input, textarea, select, [role=combobox], [contenteditable], [role=dialog]";
+const LIFTED_ITEM = "[aria-roledescription=sortable][aria-pressed=true]";
 
 export interface ListKeyboardOptions {
   /** Row ids in display order. */
@@ -30,7 +31,12 @@ export function useListKeyboard(opts: ListKeyboardOptions) {
   });
 
   useEffect(() => {
+    let liftedAtKeyDown = false;
+    const beforeTheDragActs = () => {
+      liftedAtKeyDown = document.querySelector(LIFTED_ITEM) !== null;
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (liftedAtKeyDown) return;
       // Keys belong to an open dialog (e.g. Esc closes it), not to the workbench
       if (document.querySelector("[aria-modal=true]")) return;
       const target = e.target as HTMLElement | null;
@@ -53,7 +59,11 @@ export function useListKeyboard(opts: ListKeyboardOptions) {
       } else if (e.key === "Escape") onSelect(null);
       else if (e.key === "Enter" && selected && onEnter) onEnter(selected);
     };
+    window.addEventListener("keydown", beforeTheDragActs, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", beforeTheDragActs, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 }

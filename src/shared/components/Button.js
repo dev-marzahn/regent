@@ -42,7 +42,7 @@ export default function Button({
         "focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
         variants[variant] || variants.primary,
         pill && "rounded-full !pe-1.5",
-        fullWidth && "w-full",
+        fullWidth && "min-h-(--button-s) w-full shrink",
         className,
       )}
       disabled={disabled || loading}

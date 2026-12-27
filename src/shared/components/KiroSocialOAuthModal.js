@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId } from "react";
 import PropTypes from "prop-types";
 import { Button, Input } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
@@ -11,6 +11,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
  * Handles manual callback URL flow for social login
  */
 export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onClose }) {
+  const urlStepId = useId();
   const [step, setStep] = useState("loading"); // loading | input | success | error
   const [authUrl, setAuthUrl] = useState("");
   const [authData, setAuthData] = useState(null);
@@ -130,9 +131,9 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
           <>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
+                <p id={urlStepId} className="text-sm font-medium mb-2">Step 1: Open this URL in your browser</p>
                 <div className="flex gap-2">
-                  <Input value={authUrl} readOnly className="flex-1 font-mono text-xs" />
+                  <Input value={authUrl} readOnly aria-labelledby={urlStepId} className="flex-1 font-mono text-xs" />
                   <Button 
                     variant="secondary" 
                     icon={copied === "auth_url" ? "check" : "content_copy"} 

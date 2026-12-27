@@ -60,6 +60,71 @@
     "selector": "[role=dialog]"
   },
   {
+    "name": "provider-iflow-cookie",
+    "route": "/dashboard/providers/iflow",
+    "steps": [{ "click": "button:has-text('Cookie')" }],
+    "selector": "[role=dialog]:has(button:has-text('Authenticate'))"
+  },
+  {
+    "name": "provider-claude-sign-in",
+    "route": "/dashboard/providers/claude",
+    "mocks": [
+      {
+        "url": "**/api/oauth/claude/**",
+        "json": { "authUrl": "about:blank", "state": "demo", "codeVerifier": "demo" }
+      }
+    ],
+    "steps": [{ "click": "button:has-text('Sign in to connect'), button:has-text('Add account')" }],
+    "selector": "[role=dialog]:has(button:has-text('Connect'))"
+  },
+  {
+    "name": "provider-zed-sign-in",
+    "route": "/dashboard/providers/zed",
+    "mocks": [
+      {
+        "url": "**/api/oauth/zed/**",
+        "json": {
+          "success": true,
+          "callbackUrl": "http://127.0.0.1/callback",
+          "authUrl": "about:blank",
+          "state": "demo"
+        }
+      }
+    ],
+    "steps": [{ "click": "button:has-text('Sign in to connect')" }],
+    "selector": "[role=dialog]:has(button:has-text('Connect'))"
+  },
+  {
+    "name": "provider-kiro-import-json",
+    "route": "/dashboard/providers/kiro",
+    "steps": [
+      { "click": "button:has-text('Sign in to connect')" },
+      { "click": "[role=dialog] button:has-text('Import CLIProxyAPI JSON')" }
+    ],
+    "selector": "[role=dialog]:has(button:has-text('Back'))"
+  },
+  {
+    "name": "provider-gitlab-token",
+    "route": "/dashboard/providers/gitlab",
+    "steps": [
+      { "click": "button:has-text('Sign in to connect')" },
+      { "click": "[role=dialog] button:has-text('Personal Access Token')" }
+    ],
+    "selector": "[role=dialog]:has(button:has-text('Back'))"
+  },
+  {
+    "name": "provider-codex-bulk-import",
+    "route": "/dashboard/providers/codex",
+    "steps": [{ "click": "button:has-text('Bulk Add')" }],
+    "selector": "[role=dialog]:has(button:has-text('Import All'))"
+  },
+  {
+    "name": "provider-grok-cli-bulk-import",
+    "route": "/dashboard/providers/grok-cli",
+    "steps": [{ "click": "button:has-text('Bulk Add')" }],
+    "selector": "[role=dialog]:has(button:has-text('Import All'))"
+  },
+  {
     "name": "provider-add-speech-model",
     "route": "/dashboard/media-providers/tts/openai",
     "steps": [{ "click": "button:has-text('Add model')" }],

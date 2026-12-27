@@ -64,6 +64,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "EventSource",
     class extends EventTarget {
+      static CLOSED = 2;
+      readyState = 0;
       constructor() {
         super();
         stream = this;

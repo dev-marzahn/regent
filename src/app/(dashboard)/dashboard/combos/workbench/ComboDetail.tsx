@@ -46,6 +46,7 @@ import { STEP_LABEL, STEP_STATUS, splitStep, stepDetail } from "./steps";
 import {
   STRATEGIES,
   STRATEGY_LABEL,
+  notify,
   type Combo,
   type CombosApi,
   type SmartPolicy,
@@ -76,6 +77,13 @@ const POLICY_HOW: Record<SmartPolicy, string> = {
 
 const THRESHOLDS = ["0.7", "0.8", "0.9"] as const;
 
+function uniqueStepIds(models: string[]) {
+  return models.map((model, i) => {
+    const sameModelAbove = models.slice(0, i).filter((other) => other === model).length;
+    return `${sameModelAbove}:${model}`;
+  });
+}
+
 export function ComboDetail({
   combo,
   api,
@@ -102,18 +110,26 @@ export function ComboDetail({
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const [del, setDel] = useState(false);
-  const models = combo.models;
+  const [unsavedModels, setUnsavedModels] = useState<string[] | null>(null);
+  const lastSave = useRef(Promise.resolve());
+  const models = unsavedModels ?? combo.models;
   const next =
     strategy === "fallback"
       ? models.findIndex((m) => !["cooling", "off"].includes(api.readiness[m]?.state ?? "ready"))
       : -1;
 
-  const setModels = (m: string[]) => void api.update(combo.id, { models: m }).catch(() => {});
+  const setModels = (changed: string[]) => {
+    setUnsavedModels(changed);
+    lastSave.current = lastSave.current
+      .then(() => api.update(combo.id, { models: changed }))
+      .catch((e: Error) => notify().error(e.message))
+      .then(() => setUnsavedModels((latest) => (latest === changed ? null : latest)));
+  };
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const ids = models.map((m, i) => `${i}:${m}`);
+  const ids = uniqueStepIds(models);
   const edgeScroll = useEdgeScroll(ids);
   const onDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return;
