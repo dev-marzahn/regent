@@ -12,6 +12,7 @@ import {
   Eyebrow,
   FilterChip,
   FilterRow,
+  HitArea,
   Kbd,
   LiveHighlight,
   Panel,
@@ -335,7 +336,7 @@ function Feed({
           {/* Status bar: always the same height, so pausing never shifts rows. */}
           <div
             className={cn(
-              "flex h-10 items-center gap-3 border-b border-border px-4 text-xs",
+              "flex h-10 items-center gap-3 max-lg:h-12 border-b border-border px-4 text-xs",
               paused ? "bg-surface-2" : "bg-surface",
             )}
           >
@@ -421,12 +422,13 @@ function Feed({
           {logged && hasMore && <LoadOlder onLoad={loadOlder} />}
 
           {!logged && live.length > 0 && (
-            <p className="border-t border-border px-4 py-3 text-xs text-text-muted">
+            <p className="border-t border-border px-4 py-3 text-xs text-text-muted max-lg:py-4">
               Turn on request logging in{" "}
               <Link
                 href="/dashboard/profile#request-logging"
-                className="text-accent-text underline underline-offset-2"
+                className="relative text-accent-text underline underline-offset-2"
               >
+                <HitArea />
                 Settings
               </Link>{" "}
               to capture request bodies and see credits, cost and latency per request.
@@ -746,7 +748,7 @@ function ScopeChips({
   if (!scope.model && !scope.key) return null;
   const keyName = keys.find((k) => k.key === scope.key)?.name ?? "Selected key";
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-(--space-8) max-lg:gap-y-(--space-16)">
       {scope.model && (
         <FilterChip
           label="Model"

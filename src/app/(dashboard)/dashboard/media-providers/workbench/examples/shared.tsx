@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button, CodeBlock, Eyebrow, FieldContext, Icon, Tag, cn } from "@/ui";
+import {
+  Button,
+  CodeBlock,
+  Eyebrow,
+  FieldContext,
+  Icon,
+  Tag,
+  ValueField,
+  ValueFieldMessage,
+  ValueFieldSkeleton,
+} from "@/ui";
 
 const noSubscribe = () => () => {};
 
@@ -97,7 +107,7 @@ export function maskB64(obj: unknown): unknown {
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   const labelId = useId();
   return (
-    <FieldContext value={{ invalid: false, labelId }}>
+    <FieldContext value={{ invalid: false, size: "s", labelId }}>
       <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center sm:gap-3">
         <span id={labelId} className="text-xs font-medium text-text-muted">
           {label}
@@ -108,19 +118,11 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-const readout =
-  "flex h-9 min-w-0 items-center truncate rounded-lg bg-surface-2 px-3 text-xs text-text";
-
 export function EndpointRow({ env, path }: { env: ExampleEnv; path: string }) {
   return (
     <Row label="Endpoint">
       <div className="flex min-w-0 items-center gap-2">
-        <span className={cn(readout, "flex-1")} title={`${env.endpoint}${path}`}>
-          <span className="truncate font-mono">
-            {env.endpoint}
-            {path}
-          </span>
-        </span>
+        <ValueField className="flex-1">{`${env.endpoint}${path}`}</ValueField>
         {env.tunnelUrl && (
           <Button
             variant={env.useTunnel ? "inverse" : "secondary"}
@@ -138,21 +140,13 @@ export function EndpointRow({ env, path }: { env: ExampleEnv; path: string }) {
 }
 
 export function KeyRow({ env, fallback }: { env: ExampleEnv; fallback?: ReactNode }) {
-  return (
-    <Row label="API key">
-      <span className={readout}>
-        {env.keyState === "ok" ? (
-          <span className="font-mono">{maskKey(env.apiKey)}</span>
-        ) : env.keyState === "loading" ? (
-          <span className="font-mono text-text-subtle">Loading…</span>
-        ) : env.keyState === "error" ? (
-          <span className="text-danger-text">Couldn’t load your API keys</span>
-        ) : (
-          <span className="text-text-muted">{fallback ?? "No gateway key — sent without one"}</span>
-        )}
-      </span>
-    </Row>
-  );
+  const field: Record<KeyState, ReactNode> = {
+    loading: <ValueFieldSkeleton />,
+    ok: <ValueField>{maskKey(env.apiKey)}</ValueField>,
+    none: <ValueFieldMessage>{fallback ?? "No gateway key — sent without one"}</ValueFieldMessage>,
+    error: <ValueFieldMessage tone="danger">Couldn’t load your API keys</ValueFieldMessage>,
+  };
+  return <Row label="API key">{field[env.keyState]}</Row>;
 }
 
 /** The whole "Try it" surface: a section like Accounts/Models, form rows in a bordered body. */

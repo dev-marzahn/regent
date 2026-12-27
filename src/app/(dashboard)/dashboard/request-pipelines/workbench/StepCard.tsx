@@ -1,6 +1,6 @@
 "use client";
 
-import { Field, Icon, IconButton, Input, Switch, Tag } from "@/ui";
+import { Checkbox, Field, Icon, IconButton, Input, Switch, Tag, Textarea } from "@/ui";
 import { cn } from "@/ui/cn";
 import { KIND, describe, kindOf, type Step, type StepStat } from "./steps";
 
@@ -116,12 +116,11 @@ export function StepCard({
         {kind === "regex" && (
           <>
             <Field label="Find (regex or /regex/flags)" className="w-full">
-              <textarea
-                rows={2}
+              <Textarea
+                mono
                 spellCheck={false}
                 value={s.regex}
                 onChange={(e) => set({ regex: e.target.value })}
-                className="w-full rounded-lg border border-border-strong bg-container-high px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
               />
             </Field>
             <Field label="Replace with" className="min-w-48 flex-1">
@@ -141,7 +140,7 @@ export function StepCard({
           </p>
         )}
         {canKeep && (
-          <Field label="Keep the latest" className="w-28">
+          <Field label="Keep the latest" className="w-48">
             <Input
               type="number"
               min={0}
@@ -159,14 +158,12 @@ export function StepCard({
           </Field>
         )}
         {canUnclosed && (
-          <label className="flex h-9 items-center gap-2 text-[12px] text-text-muted">
-            <input
-              type="checkbox"
-              checked={!!s.unclosed}
-              onChange={(e) => set({ unclosed: e.target.checked || undefined })}
-            />
-            Also remove when the end is missing
-          </label>
+          <Checkbox
+            className="min-h-(--control-m) text-body-medium text-text-muted"
+            label="Also remove when the end is missing"
+            checked={!!s.unclosed}
+            onChange={(e) => set({ unclosed: e.target.checked || undefined })}
+          />
         )}
       </div>
     </div>

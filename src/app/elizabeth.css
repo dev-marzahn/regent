@@ -160,11 +160,14 @@
   --icon-stroke: 2px;
   --target-touch: 48px;
   --target-dense: 32px;
-  --list-row-touch: 72px;
+  --control-xs: 32px;
+  --control-s: 40px;
+  --control-m: 56px;
+  --list-row-touch: 56px;
   --list-row-dense: 56px;
   --list-pane: 330px;
-  --avatar-touch: 48px;
-  --avatar-dense: 36px;
+  --avatar-touch: 40px;
+  --avatar-dense: 40px;
   --image-tile: 56px;
   --switch-width: 40px;
   --switch-height: 24px;

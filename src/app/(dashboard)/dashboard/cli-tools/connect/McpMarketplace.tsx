@@ -16,6 +16,7 @@ import {
   Segmented,
   Skeleton,
   Tag,
+  ValueField,
   cn,
 } from "@/ui";
 
@@ -295,9 +296,7 @@ export function McpMarketplace({
           </div>
         </div>
         {current.description && <p className="text-text-muted">{current.description}</p>}
-        <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
-          <span className="min-w-0 flex-1 truncate font-mono">{current.url}</span>
-        </div>
+        <ValueField>{current.url}</ValueField>
         {isAdded ? (
           <Note tone="success">
             Already added. Remove it from the MCP servers list to change its tools.

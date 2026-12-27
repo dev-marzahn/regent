@@ -76,56 +76,53 @@ export function PipelineDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-7 px-4 py-6 [font-variant-ligatures:none] md:px-8 md:py-8">
       <header className="space-y-3">
-        <div className="flex items-end gap-3">
-          <Field
-            label="Name"
-            error={name !== p.name ? nameProblem : null}
-            className="min-w-0 flex-1"
-          >
+        <Field label="Name" labelAbove error={name !== p.name ? nameProblem : null}>
+          <div className="flex gap-2">
             <Input
               mono
+              className="flex-1"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onBlur={() => (name !== p.name && !nameProblem ? onRename(name) : setName(p.name))}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             />
-          </Field>
-          <IconButton
-            ref={menuRef}
-            icon="more_horiz"
-            label="More"
-            variant="secondary"
-            onClick={() => setMenu(true)}
-          />
-          <Popover
-            open={menu}
-            onClose={() => setMenu(false)}
-            anchorRef={menuRef}
-            side="bottom-end"
-            className="w-44 py-1"
+            <IconButton
+              ref={menuRef}
+              icon="more_horiz"
+              label="More"
+              variant="secondary"
+              onClick={() => setMenu(true)}
+            />
+          </div>
+        </Field>
+        <Popover
+          open={menu}
+          onClose={() => setMenu(false)}
+          anchorRef={menuRef}
+          side="bottom-end"
+          className="w-44 py-1"
+        >
+          <MenuItem
+            icon="content_copy"
+            onClick={() => {
+              setMenu(false);
+              onDuplicate();
+            }}
           >
-            <MenuItem
-              icon="content_copy"
-              onClick={() => {
-                setMenu(false);
-                onDuplicate();
-              }}
-            >
-              Duplicate
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              icon="delete"
-              danger
-              onClick={() => {
-                setMenu(false);
-                setConfirm(true);
-              }}
-            >
-              Delete
-            </MenuItem>
-          </Popover>
-        </div>
+            Duplicate
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            icon="delete"
+            danger
+            onClick={() => {
+              setMenu(false);
+              setConfirm(true);
+            }}
+          >
+            Delete
+          </MenuItem>
+        </Popover>
         <p className="text-[12px] text-text-subtle">
           {u
             ? `${compact(u.requests)} requests · ${compact(u.charsRemoved)} characters removed · last used ${timeAgo(u.lastUsed)} (since restart)`

@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ButtonHTMLAttributes } from "react";
 import {
   Dialog,
+  HitArea,
   Input,
   SearchInput,
   Segmented,
@@ -428,6 +429,7 @@ export function TtsExample({ providerId }: { providerId: string }) {
             onClick={() => void openPicker()}
             className={cn(inputClass, "flex items-center justify-between gap-2 text-start")}
           >
+            <HitArea />
             <span className={cn("truncate", !lang && "text-text-subtle")}>
               {lang ? languages.find((l) => l.code === lang)?.name || lang : "Choose a language"}
             </span>
@@ -437,19 +439,20 @@ export function TtsExample({ providerId }: { providerId: string }) {
       )}
       {offeredVoices.length > 0 && (
         <Row label="Voice">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-(--space-16) lg:gap-(--space-6)">
             {offeredVoices.map((v) => (
               <ChoiceButton
                 key={v.id}
                 aria-pressed={voice === v.id}
                 onClick={() => pickVoice(v.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                  "relative inline-flex min-h-(--control-xs) items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
                   voice === v.id
                     ? "border-accent-ring bg-accent-soft font-medium text-accent-text"
                     : "border-border text-text-muted hover:text-text",
                 )}
               >
+                <HitArea />
                 {v.name}
                 {v.language ? ` · ${v.language}` : ""}
                 {v.gender ? ` · ${v.gender[0].toUpperCase()}` : ""}
@@ -596,7 +599,7 @@ function LanguagePicker({
                 type="button"
                 onClick={() => onPick(l)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-[13px] hover:bg-surface-2",
+                  "flex min-h-(--ui-target) w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-[13px] hover:bg-surface-2",
                   selected === l.code && "bg-accent-soft text-accent-text",
                 )}
               >

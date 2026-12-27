@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
+import { HitArea } from "./HitArea";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 
@@ -46,14 +47,15 @@ export function ExpandablePanel({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="ui-control flex min-h-(--cf-target) items-center justify-between gap-(--space-16) rounded-small px-(--space-12) text-start"
+        className="ui-control flex min-h-(--control-s) items-center justify-between gap-(--space-16) rounded-small px-(--space-12) text-start"
       >
+        <HitArea />
         <span className="text-title-medium text-text">{title}</span>
         <Icon name="expand_more" size={16} className="cf-turn text-text-muted" />
       </button>
       <div className="cf-reveal" data-open={open} inert={!open}>
         <div>
-          <div className="px-(--space-12) pt-(--space-4) pb-(--space-8)">{children}</div>
+          <div className="px-(--space-12) py-(--space-8) lg:pt-(--space-4)">{children}</div>
         </div>
       </div>
     </section>

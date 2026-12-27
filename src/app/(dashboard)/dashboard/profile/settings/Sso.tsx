@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Button, CopyButton, Field, Input, Segmented } from "@/ui";
-import { inputClass } from "@/ui";
+import { Button, CopyButton, Field, Input, Segmented, Textarea } from "@/ui";
 import { ResultNote, SettingRow, SettingRowSkeleton, SettingsSection, type Result } from "@/ui";
 import { notify, type Settings, type SettingsApi } from "./useSettings";
 
@@ -274,7 +273,7 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
                 href="/api/auth/saml/metadata"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[12px] text-accent-text hover:underline"
+                className="-my-1 inline-flex min-h-(--ui-target) items-center text-[12px] text-accent-text hover:underline"
               >
                 Our metadata
               </a>
@@ -313,11 +312,11 @@ function SsoForm({ s, api }: { s: Settings; api: SettingsApi }) {
                 />
               </Field>
               <Field label="Certificate" className="sm:col-span-2">
-                <textarea
+                <Textarea
+                  mono
                   rows={4}
                   value={saml.samlCert}
                   onChange={(e) => setSaml({ ...saml, samlCert: e.target.value })}
-                  className={`${inputClass} h-auto py-2 font-mono text-[11px]`}
                   placeholder="-----BEGIN CERTIFICATE-----"
                 />
               </Field>

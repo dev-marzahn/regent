@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eyebrow, Icon, Segmented } from "@/ui";
+import { Eyebrow, Icon, Segmented, Textarea } from "@/ui";
 import type { Pipeline, StepStat } from "./steps";
 import { json } from "./usePipelines";
 
@@ -114,13 +114,13 @@ export function Preview({
           ]}
         />
       </div>
-      <textarea
+      <Textarea
+        mono
         rows={mode === "text" ? 6 : 10}
         spellCheck={false}
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label="Sample"
-        className="w-full rounded-xl border border-border-strong bg-container-high px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent dark:border-border"
       />
       <p className="text-[11px] text-text-subtle">
         {mode === "text"

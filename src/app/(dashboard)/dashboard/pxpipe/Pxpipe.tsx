@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import {
   Area,
   AreaChart,
@@ -15,6 +14,7 @@ import {
   Button,
   CodeBlock,
   EmptyState,
+  LinkBelow,
   Note,
   Panel,
   SectionTitle,
@@ -249,13 +249,8 @@ export function Pxpipe() {
       <header>
         <h1 className="font-display text-3xl tracking-tight">PXPIPE</h1>
         <p className="mt-1 text-sm text-text-muted">
-          Renders large Claude-format prompts as images to cut input tokens.{" "}
-          <Link
-            href="/dashboard/token-saver"
-            className="text-accent-text underline underline-offset-2"
-          >
-            Token Saver settings
-          </Link>
+          Renders large Claude-format prompts as images to cut input tokens.
+          <LinkBelow href="/dashboard/token-saver">Token Saver settings</LinkBelow>
         </p>
       </header>
 

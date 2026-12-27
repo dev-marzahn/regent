@@ -15,7 +15,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, Icon, Input as UiInput, Note, ResultNote, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, HitArea, Icon, Input as UiInput, Note, ResultNote, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
 import { DisabledModels, SuggestedModelButton } from "./ModelAddButtons";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -1022,7 +1022,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           <button
             onClick={handleApplyOneToOne}
             disabled={bulkUpdatingProxy || activePools.length === 0}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-(--ui-target) items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-text-muted text-[18px]">sync_alt</span>
             <span className="text-sm text-text-main">One-to-one (rotate)</span>
@@ -1030,7 +1030,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           <button
             onClick={() => handleApplySinglePool(null)}
             disabled={bulkUpdatingProxy}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-(--ui-target) items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-text-muted text-[18px]">link_off</span>
             <span className="text-sm text-text-main">None (unbind all)</span>
@@ -1040,7 +1040,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               key={pool.id}
               onClick={() => handleApplySinglePool(pool.id)}
               disabled={bulkUpdatingProxy || pool.isActive !== true}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-(--ui-target) items-center gap-2 rounded-lg px-3 py-2 text-start transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-text-muted text-[18px]">lan</span>
               <span className="truncate text-sm text-text-main">{pool.name}</span>
@@ -1255,7 +1255,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     return (
       <div className="text-center py-20">
         <p className="text-text-muted">Provider not found</p>
-        <Link href="/dashboard/providers" className="text-primary mt-4 inline-block">
+        <Link href="/dashboard/providers" className="text-primary mt-4 inline-flex min-h-(--ui-target) items-center">
           Back to Providers
         </Link>
       </div>
@@ -1271,7 +1271,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       <div className="min-w-0">
         <Link
           href="/dashboard/providers"
-          className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 max-md:min-h-10"
+          className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 max-lg:min-h-(--target-touch)"
         >
           <span className="material-symbols-outlined text-lg rtl:-scale-x-100">arrow_back</span>
           Back to Providers
@@ -1310,7 +1310,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                   href={providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-accent-text hover:underline inline-flex items-center gap-1 max-md:min-h-10"
+                  className="text-xs text-accent-text hover:underline inline-flex items-center gap-1 max-lg:min-h-(--target-touch)"
                 >
                   <span className="material-symbols-outlined text-sm">open_in_new</span>
                   {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
@@ -1343,7 +1343,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               href={providerInfo.notice.apiKeyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline max-lg:min-h-(--target-touch)"
             >
               Get API key <Icon name="open_in_new" size={14} />
             </a>
@@ -1409,7 +1409,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                 {providerStrategy === "round-robin" && (
                   <label className="flex items-center gap-1.5">
                     <span>Sticky</span>
-                    <UiInput type="number" min={1} value={providerStickyLimit} onChange={(e) => handleStickyLimitChange(e.target.value)} placeholder="1" className="h-7 w-14 px-2 text-xs" />
+                    <UiInput type="number" min={1} value={providerStickyLimit} onChange={(e) => handleStickyLimitChange(e.target.value)} placeholder="1" className="w-20" />
                   </label>
                 )}
               </div>
@@ -1450,7 +1450,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                 </div>
               )}
               <div className="overflow-hidden rounded-xl border border-border bg-surface">
-                <div className="flex h-9 items-center gap-2 border-b border-border px-3 text-xs text-text-muted">
+                <div className="flex min-h-9 items-center gap-2 border-b border-border px-3 text-xs text-text-muted">
                   <Checkbox
                     className="hover:text-text"
                     checked={allSelected}
@@ -1458,7 +1458,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                     label={selectedConnectionIds.length > 0 ? `${selectedConnectionIds.length} selected` : "Select all"}
                   />
                   {selectedConnectionIds.length > 0 && (
-                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ms-auto h-7 text-danger-text hover:bg-danger-soft hover:text-danger-text">
+                    <UiButton variant="ghost" icon="delete" onClick={handleBulkDelete} className="ms-auto text-danger-text hover:bg-danger-soft hover:text-danger-text">
                       Delete {selectedConnectionIds.length}
                     </UiButton>
                   )}
@@ -1510,7 +1510,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
               onChange={(e) => handleThinkingModeChange(e.target.value)}
               aria-label="Thinking level"
               title="Appends (level) suffix to copied model names"
-              className="h-7 w-auto px-2 text-xs"
+              className="w-auto"
             >
               {providerThinkingLevels.map((opt) => (
                 <option key={opt} value={opt}>{`Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}</option>
@@ -1545,8 +1545,9 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                     href={targetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 hover:bg-amber-500/20 dark:text-amber-400 transition-colors"
+                    className="relative inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 hover:bg-amber-500/20 dark:text-amber-400 transition-colors"
                   >
+                    <HitArea />
                     <span>Allow China-hosted models</span>
                     <span className="material-symbols-outlined text-[13px]">open_in_new</span>
                   </a>

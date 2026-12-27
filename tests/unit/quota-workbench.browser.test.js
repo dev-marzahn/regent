@@ -1,5 +1,6 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { findTapFaults } from "./helpers/tapFaults.js";
 import { findTextFaults } from "./helpers/textFaults.js";
 import {
   bundleHarness,
@@ -263,4 +264,15 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
       await page.context().close();
     },
   );
+
+  it.each([
+    ["an open provider", "provider=claude", "Accounts"],
+    ["an open account", "account=exhausted", "Other Claude Code accounts"],
+  ])("gives the accounts of %s whole tap areas on a phone", async (_, search, title) => {
+    const page = await openLongQuota(longAccounts, 375, search);
+    const heading = page.getByRole("heading", { name: title, exact: true });
+    await page.locator("section", { has: heading }).evaluate((el) => (el.id = "accounts"));
+    expect(await findTapFaults(page, "#accounts")).toEqual([]);
+    await page.context().close();
+  });
 });

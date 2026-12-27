@@ -82,7 +82,7 @@ export function SettingsPage() {
               href={`#${x.id}`}
               onClick={() => setAt(x.id)}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px]",
+                "flex min-h-(--ui-target) items-center gap-2 rounded-lg px-3 py-1.5 text-[13px]",
                 at === x.id
                   ? "bg-surface font-medium text-text shadow-sm"
                   : "text-text-muted hover:text-text",

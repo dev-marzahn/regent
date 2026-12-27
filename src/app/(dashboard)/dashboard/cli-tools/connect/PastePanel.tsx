@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, CodeBlock, CopyButton, Field, Panel, Select } from "@/ui";
+import { Button, CodeBlock, CopyButton, Field, Panel, Select, ValueField } from "@/ui";
 import { ModelSelectModal } from "@/shared/components";
 import { CLI_TOOLS } from "@/shared/constants/cliTools.js";
 import { withV1 } from "./specs";
@@ -46,7 +46,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
   return (
     <div className="space-y-4">
       <Panel className="grid gap-3 p-4 sm:grid-cols-3">
-        <Field label="Endpoint">
+        <Field label="Endpoint" labelAbove>
           <Select value={endpoint} onChange={(e) => setEndpoint(e.target.value)}>
             {ctx.endpoints.map((e) => (
               <option key={e.id} value={e.id}>
@@ -55,7 +55,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="API key">
+        <Field label="API key" labelAbove>
           <Select value={keyId || key?.id || ""} onChange={(e) => setKeyId(e.target.value)}>
             {(ctx.keys ?? []).map((k) => (
               <option key={k.id} value={k.id}>
@@ -64,7 +64,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Model">
+        <Field label="Model" labelAbove>
           <Button className="w-full justify-between" onClick={() => setPicking(true)}>
             <span className="block font-mono">{model || "Choose…"}</span>
           </Button>
@@ -103,14 +103,13 @@ export function PastePanel({ toolId }: { toolId: string }) {
               .map((s, i) => (
                 <li key={s.step} className="flex gap-3 text-[13px]">
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px] tabular-nums">{i + 1}</span>
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="font-medium">{s.title}</div>
                     {s.desc && <div className="text-text-muted">{fill(s.desc)}</div>}
                     {s.value && (
-                      <div className="flex items-center gap-1 rounded-lg bg-bg-alt px-3 py-1.5 text-[12px]">
-                        <span className="min-w-0 flex-1 wrap-anywhere font-mono">{fill(s.value)}</span>
-                        {s.copyable && <CopyButton value={fill(s.value, true)} size="xs" />}
-                      </div>
+                      <ValueField wrap buttons={s.copyable && <CopyButton value={fill(s.value, true)} size="xs" />}>
+                        {fill(s.value)}
+                      </ValueField>
                     )}
                   </div>
                 </li>
@@ -128,7 +127,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
       )}
 
       {tool?.docsUrl && (
-        <a href={tool.docsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] text-accent-text hover:underline">
+        <a href={tool.docsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-(--ui-target) items-center gap-1 text-[13px] text-accent-text hover:underline">
           {tool.name} docs
         </a>
       )}

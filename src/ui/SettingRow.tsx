@@ -4,6 +4,7 @@ import { useId, useState, type CSSProperties, type ReactNode, type RefObject } f
 import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
+import { LinkBelow } from "./LinkBelow";
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
 import { RowSwitch, type SwitchState } from "./Switch";
@@ -11,7 +12,7 @@ import { useNoteMotion } from "./useNoteMotion";
 
 const rowClass = (stack?: boolean) =>
   cn(
-    "flex min-h-(--cf-target) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
+    "flex min-h-(--cf-list-row) gap-x-(--space-16) gap-y-(--space-8) py-(--space-12)",
     stack ? "flex-col" : "flex-wrap items-center",
   );
 const rowTextClass = (stack?: boolean) =>
@@ -22,10 +23,15 @@ interface RowText {
   hint?: ReactNode;
 }
 
+export interface RowLink {
+  label: string;
+  href: string;
+}
+
 type SettingRowProps = RowText &
   (
-    | { toggle: SwitchState; children?: never; stack?: never }
-    | { toggle?: never; children?: ReactNode; stack?: boolean }
+    | { toggle: SwitchState; link?: RowLink; children?: never; stack?: never }
+    | { toggle?: never; link?: never; children?: ReactNode; stack?: boolean }
   );
 
 function TitleAndHint({
@@ -48,8 +54,20 @@ function TitleAndHint({
   );
 }
 
-export function SettingRow({ title, hint, toggle, children, stack }: SettingRowProps) {
-  if (toggle) return <SwitchRow title={title} hint={hint} toggle={toggle} />;
+export function SettingRow({ title, hint, toggle, link, children, stack }: SettingRowProps) {
+  if (toggle) {
+    const row = <SwitchRow title={title} hint={hint} toggle={toggle} />;
+    if (!link) return row;
+    return (
+      <div className="lg:pb-(--space-4)">
+        {row}
+        <LinkBelow href={link.href} newTab tone="quiet">
+          {link.label}
+          <Icon name="open_in_new" size={11} />
+        </LinkBelow>
+      </div>
+    );
+  }
   return (
     <div className={rowClass(stack)}>
       <div className={rowTextClass(stack)}>
@@ -64,7 +82,7 @@ function SwitchRow({ title, hint, toggle }: RowText & { toggle: SwitchState }) {
   const titleId = useId();
   const hintId = useId();
   return (
-    <div className="grid grid-cols-1 *:[grid-area:1/1]">
+    <div className="grid min-h-(--cf-list-row) grid-cols-1 *:[grid-area:1/1]">
       <RowSwitch
         {...toggle}
         labelledBy={titleId}

@@ -2,6 +2,7 @@
 import { createElement as h, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { CombosWorkbench } from "@/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench";
+import { Gatehouse } from "@/app/(dashboard)/dashboard/endpoint/gatehouse/Gatehouse";
 import { KeyCard } from "@/app/(dashboard)/dashboard/endpoint/gatehouse/KeyCard";
 import { MediaDetail } from "@/app/(dashboard)/dashboard/media-providers/workbench/MediaDetail";
 import { kindById } from "@/app/(dashboard)/dashboard/media-providers/workbench/model";
@@ -548,6 +549,24 @@ describe("Request Pipelines", () => {
   });
 });
 
+describe("Endpoint", () => {
+  it("asks before it stops requiring a key", async () => {
+    page.routes["GET /api/settings"] = { requireApiKey: true };
+    const savedSettings = () =>
+      page.requests.filter(({ path }) => path === "/api/settings").map(({ body }) => body);
+    await page.render(h(Gatehouse));
+    const keyRequired = await page.settle(() => {
+      const found = document.querySelector("#require-api-key [role=switch]");
+      expect(found).toBeTruthy();
+      return found;
+    });
+    await page.press(keyRequired);
+    expect(savedSettings()).toEqual([]);
+    await page.click("Stop requiring");
+    expect(savedSettings()).toEqual([{ requireApiKey: false }]);
+  });
+});
+
 describe("An API key's card", () => {
   const openCard = async (allow) => {
     const handlers = { onAccess: vi.fn(), onDelete: vi.fn(), confirm: vi.fn() };
@@ -562,6 +581,18 @@ describe("An API key's card", () => {
     await page.render(h(KeyCard, { k, plans: null, planId: "default", ...handlers }));
     return handlers;
   };
+
+  it("copies the whole key while it stays masked, and shows it only on request", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await openCard([]);
+    await page.click("Copy key");
+    expect(writeText).toHaveBeenCalledWith("demo-key-0123456789");
+    expect(document.body.innerHTML).not.toContain("demo-key-0123456789");
+    await page.click("Show key");
+    expect(document.body.textContent).toContain("demo-key-0123456789");
+    await page.click("Hide key");
+    expect(document.body.innerHTML).not.toContain("demo-key-0123456789");
+  });
 
   it("removes the model whose × is pressed", async () => {
     const { onAccess } = await openCard(["openai/gpt-first", "openai/gpt-second"]);

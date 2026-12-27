@@ -210,7 +210,7 @@ export function ComboDetail({
             />
             <Select
               aria-label="How it picks"
-              className="w-full max-md:text-base sm:w-44 xl:hidden"
+              className="w-full sm:w-44 xl:hidden"
               value={strategy}
               onChange={(e) =>
                 void api.setSettings(combo.name, { fallbackStrategy: e.target.value as Strategy })

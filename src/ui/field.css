@@ -3,7 +3,10 @@
     --field-fill: var(--container-high);
     --field-ink: var(--text);
     --field-focus-edge: var(--accent);
-    --field-target: var(--target-touch);
+    --field-tap-reach: max(
+      0px,
+      calc((var(--ui-target) - var(--field-height, var(--control-s))) / 2)
+    );
     --field-line-height: var(--type-body-large-touch-line-height);
     box-sizing: border-box;
     display: flex;
@@ -11,7 +14,7 @@
     gap: var(--space-8);
     width: 100%;
     min-width: 0;
-    min-height: var(--field-min-height, var(--field-target));
+    min-height: var(--field-height, var(--control-s));
     padding-block: 0;
     padding-inline: var(--space-12);
     border: 0;
@@ -37,6 +40,11 @@
     outline: none;
   }
 
+  input.ui-field-slot {
+    margin-block: calc(var(--field-tap-reach) * -1);
+    padding-block: var(--field-tap-reach);
+  }
+
   .ui-field-slot[dir] {
     @apply text-start;
   }
@@ -46,7 +54,10 @@
   }
 
   .ui-select-trigger {
-    padding-block: var(--field-edge, calc((var(--field-target) - var(--field-line-height)) / 2));
+    padding-block: var(
+      --field-edge,
+      max(0px, calc((var(--control-s) - var(--field-line-height)) / 2))
+    );
     cursor: inherit;
   }
 
@@ -54,7 +65,7 @@
     content: "";
     position: absolute;
     z-index: 1;
-    inset: 0;
+    inset: calc(var(--field-tap-reach) * -1) 0;
   }
 
   .ui-select-trigger:is([data-waiting], [data-unset]) {
@@ -69,12 +80,12 @@
   }
 
   textarea.ui-field-slot {
+    box-sizing: content-box;
     min-height: calc(var(--field-line-height) * 3);
     resize: vertical;
   }
 
   .ui-search {
-    --field-min-height: var(--target-touch);
     @apply rounded-pill p-0;
   }
 
@@ -99,7 +110,6 @@
     }
 
     .ui-field-box {
-      --field-target: var(--target-dense);
       --field-line-height: var(--type-body-large-dense-line-height);
       font-size: var(--type-body-large-dense-size);
     }
@@ -150,8 +160,12 @@
 }
 
 .ui-search-end {
-  @apply invisible absolute inset-y-0 end-2 grid place-items-center opacity-0;
+  @apply invisible absolute inset-y-0 end-(--space-4) grid place-items-center opacity-0;
   @apply transition-[opacity,visibility] duration-(--motion-effects-fast-duration) ease-effects-fast motion-reduce:transition-none;
+}
+
+.ui-search-hint {
+  @apply end-(--space-8) max-md:hidden;
 }
 
 .ui-search-end[data-shown]:not(.ui-search:focus-within > .ui-search-hint) {
@@ -159,11 +173,12 @@
 }
 
 .ui-field-control {
-  --field-min-height: var(--target-touch);
+  --field-height: var(--control-m);
   --field-label-room: var(--type-body-small-touch-line-height);
   --field-value-room: var(--type-body-large-touch-line-height);
-  --field-edge: calc(
-    (var(--field-min-height) - var(--field-label-room) - var(--field-value-room)) / 2
+  --field-edge: max(
+    0px,
+    calc((var(--field-height) - var(--field-label-room) - var(--field-value-room)) / 2)
   );
   position: relative;
   display: grid;
@@ -176,6 +191,7 @@
   line-height: var(--type-body-small-touch-line-height);
   font-weight: 500;
   color: var(--text);
+  transition: color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
 }
 
 .ui-field-control:has(.ui-field-box) .ui-field-box {
@@ -201,7 +217,7 @@
   position: absolute;
   z-index: 1;
   inset-inline-start: var(--space-16);
-  inset-block-start: calc((var(--field-min-height) - var(--field-value-room)) / 2);
+  inset-block-start: calc((var(--field-height) - var(--field-value-room)) / 2);
   margin: 0;
   max-width: calc(100% - var(--space-32));
   overflow: hidden;
@@ -219,11 +235,11 @@
     color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
 }
 
-.ui-field-control:focus-within > .ui-field-label {
+.ui-field > label:focus-within > .ui-field-label {
   color: var(--accent-text);
 }
 
-.ui-field-control:has([aria-invalid="true"]) > .ui-field-label {
+.ui-field > label:has([aria-invalid="true"]) > .ui-field-label {
   color: var(--danger-text);
 }
 
@@ -257,11 +273,15 @@
 
 .ui-field-support {
   display: block;
-  padding: var(--space-4) var(--space-16) 0;
+  padding: var(--space-4) var(--space-12) 0;
   font-size: var(--type-body-small-touch-size);
   line-height: var(--type-body-small-touch-line-height);
   color: var(--text-subtle);
   transition: color var(--motion-effects-fast-duration) var(--motion-effects-fast-easing);
+}
+
+.ui-field-control + .ui-field-support-wrap .ui-field-support {
+  padding-inline: var(--space-16);
 }
 
 .ui-field-support[data-error] {

@@ -273,7 +273,11 @@ function PoolLine({
         onChange={(e) => onCheck(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)}
       />
       <StatusDot status={status} />
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-start max-md:min-h-10">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="min-w-0 flex-1 text-start max-lg:min-h-(--target-touch)"
+      >
         <span className="block truncate text-[13px] hover:underline">{p.name}</span>
         <span className="block truncate font-mono text-[11px] text-text-muted">{p.proxyUrl}</span>
       </button>

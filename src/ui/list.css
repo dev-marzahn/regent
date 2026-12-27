@@ -14,9 +14,13 @@
     inline-size: 100%;
     gap: var(--space-12);
     min-block-size: var(--cf-list-row);
-    padding: var(--space-8) var(--space-12);
+    padding: var(--space-6) var(--space-12);
     border-radius: var(--radius-brand);
     @apply text-start;
+  }
+
+  .ui-list-row > * > .ui-cut-line > .font-mono {
+    vertical-align: bottom;
   }
 
   .ui-list-row[aria-current="true"] {

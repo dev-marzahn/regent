@@ -76,43 +76,36 @@ export function PricePlans() {
               {named.length === 0 && (
                 <div className="text-[12px] text-text-muted">No plans yet.</div>
               )}
-              {named.map(([id, p]) => (
-                <div
-                  key={id}
-                  className="flex items-center flex-wrap gap-x-3 rounded-lg bg-bg-alt px-3 py-0.5 *:my-1.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium">{p.name}</div>
-                    <div className="text-[11px] text-text-muted">
-                      {planSummary(p)} · {keysOn(id)} key{keysOn(id) === 1 ? "" : "s"}
-                    </div>
-                  </div>
-                  <div className="flex gap-1 max-md:w-full">
-                    <Button
-                      variant="ghost"
-                      className="max-md:flex-1"
-                      onClick={() => setEditing({ id, plan: p })}
+              <div className="divide-y divide-border-subtle">
+                {named.map(([id, p]) => (
+                  <div key={id}>
+                    <SettingRow
+                      title={<span className="wrap-anywhere">{p.name}</span>}
+                      hint={`${planSummary(p)} · ${keysOn(id)} key${keysOn(id) === 1 ? "" : "s"}`}
                     >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="max-md:flex-1"
-                      onClick={() => setDeleting({ id, name: p.name, keys: keysOn(id) })}
-                    >
-                      Delete
-                    </Button>
+                      <div className="flex gap-(--space-8)">
+                        <Button variant="ghost" onClick={() => setEditing({ id, plan: p })}>
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => setDeleting({ id, name: p.name, keys: keysOn(id) })}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </SettingRow>
+                    <ResultNote
+                      className="mb-(--space-12)"
+                      result={
+                        deleteError && lastTriedId === id
+                          ? { tone: "danger", text: deleteError }
+                          : null
+                      }
+                    />
                   </div>
-                  <ResultNote
-                    className="w-full"
-                    result={
-                      deleteError && lastTriedId === id
-                        ? { tone: "danger", text: deleteError }
-                        : null
-                    }
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
               <Button
                 variant="secondary"
                 icon="add"

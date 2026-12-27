@@ -232,10 +232,9 @@ export function MediaDetail({
               Uses the {p.name} accounts you signed in to under Providers; an API key can&rsquo;t
               stand in for them.
             </p>
-            {/* Own line, 40px tall on touch screens so it is an easy tap target. */}
             <Link
               href={`/dashboard/providers?p=${encodeURIComponent(p.id)}`}
-              className="-my-1 inline-flex min-h-10 items-center gap-1 font-medium text-accent-text underline-offset-2 hover:underline md:min-h-8"
+              className="-my-1 inline-flex min-h-(--ui-target) items-center gap-1 font-medium text-accent-text underline-offset-2 hover:underline"
             >
               Manage {p.name} sign-ins
               <Icon name="arrow_forward" size={14} />

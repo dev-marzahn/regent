@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { HitArea } from "./HitArea";
 import { cn } from "./cn";
 import { LiveNumber } from "./live/LiveNumber";
 import { StatusDot } from "./StatusDot";
@@ -114,6 +115,7 @@ export function InlineStat({
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(cls, "ui-control rounded-small")}>
       {body}
+      <HitArea />
     </button>
   ) : (
     <span className={cls}>{body}</span>

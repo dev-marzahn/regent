@@ -33,7 +33,7 @@ export function ModelPick({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={free ? "flex w-full min-w-0 items-center gap-1.5 sm:w-80" : "flex min-w-0 items-center gap-1.5"}>
+    <div className={free ? "flex w-full min-w-0 items-center gap-2 sm:w-80" : "flex min-w-0 items-center gap-2"}>
       {free ? (
         <Input mono className="min-w-0 flex-1" value={value} placeholder="provider/model-id" aria-label={title} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       ) : value ? (
@@ -166,7 +166,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
       )}
       {adding && (
         <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
-          <Field label="Model">
+          <Field label="Model" labelAbove>
             <ModelPick
               value={model}
               title="Model for the profile"
@@ -176,7 +176,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
               }}
             />
           </Field>
-          <Field label="Name" hint="Letters, digits, - and _.">
+          <Field label="Name" labelAbove hint="Letters, digits, - and _.">
             <Input mono value={name} placeholder="sonnet" onChange={(e) => setName(e.target.value)} />
           </Field>
           <div className="flex gap-2 sm:col-span-2">
@@ -228,16 +228,9 @@ export function CoworkPlugins({ status, extra, setExtra, disabled }: ExtrasProps
           hint={
             <>
               {p.description} Runs locally through <code className="font-mono">npx</code>, so it needs Node.js.
-              {p.extensionUrl && (
-                <>
-                  {" "}
-                  <a href={p.extensionUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
-                    Install the Chrome extension
-                  </a>
-                </>
-              )}
             </>
           }
+          link={p.extensionUrl ? { label: "Install the Chrome extension", href: p.extensionUrl } : undefined}
           toggle={{ checked: localPlugins.includes(p.name), disabled, onChange: (on) => toggleLocal(p.name, on) }}
         />
       ))}

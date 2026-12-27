@@ -252,7 +252,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             </Select>
           </Field>
           {endpoint === "custom" && (
-            <Field label="Custom address" className="min-w-0 sm:col-span-2" hint="Saved in this browser when you connect, or now with Save.">
+            <Field label="Custom address" labelAbove className="min-w-0 sm:col-span-2" hint="Saved in this browser when you connect, or now with Save.">
               <div className="flex gap-2">
                 <Input mono className="min-w-0 flex-1" value={custom} placeholder="https://regent.example.com" onChange={(e) => setCustom(e.target.value)} />
                 <Button className="shrink-0"

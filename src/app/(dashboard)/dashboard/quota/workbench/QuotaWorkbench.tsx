@@ -425,7 +425,7 @@ function AccountRow({
       version={a.worst}
       className={cn(hovered && !active && "bg-surface-2", !a.isActive && "opacity-55")}
       leading={
-        <span className="grid w-(--avatar-touch) shrink-0 place-items-center lg:w-(--avatar-dense)">
+        <span className="grid w-(--cf-avatar) shrink-0 place-items-center">
           <StatusDot status={a.status} />
         </span>
       }
@@ -619,7 +619,11 @@ function CapacityCard({
   const broken = group.accounts.filter((a) => a.isActive && a.error).length;
   return (
     <Panel className={cn("space-y-4 p-4", group.status === "error" && "border-danger-border")}>
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 text-start">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-(--ui-target) w-full items-center gap-2 text-start"
+      >
         <ProviderLogo providerId={group.provider} name={providerName(group.provider)} size="row" />
         <span className="font-medium">{providerName(group.provider)}</span>
         <span className="text-xs text-text-subtle">{group.accounts.length}</span>
@@ -713,7 +717,7 @@ function ProviderDetail({
                 <button
                   type="button"
                   onClick={() => onPick(a.id)}
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-start"
+                  className="flex min-h-(--ui-target) min-w-(--ui-target) flex-wrap items-center gap-x-2 gap-y-1 text-start"
                 >
                   <span className="min-w-0 wrap-anywhere text-[13px] font-medium hover:text-accent-text">
                     {a.label}
@@ -866,7 +870,7 @@ function AccountDetail({
                 key={s.id}
                 type="button"
                 onClick={() => onPick(s.id)}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[13px] hover:bg-surface-2/60"
+                className="flex min-h-(--ui-target) w-full items-center gap-3 px-4 py-2.5 text-start text-[13px] hover:bg-surface-2/60"
               >
                 <StatusDot status={s.status} />
                 <span className="min-w-0 flex-1 truncate">{s.label}</span>

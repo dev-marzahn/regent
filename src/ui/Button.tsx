@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import {
   useId,
   useImperativeHandle,
   useRef,
-  type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -13,12 +11,12 @@ import {
 import { guardActivation, guardKeyActivation } from "./activation";
 import { cn } from "./cn";
 import { Tooltip } from "./frame/Tooltip";
+import { HitArea } from "./HitArea";
 import { Icon } from "./Icon";
+import { PageOrFileLink, type LinkAttributes } from "./PageOrFileLink";
 
 const BASE =
   "ui-button text-label-large ui-control ui-press-shape inline-flex flex-none items-center justify-center whitespace-nowrap border border-transparent bg-transparent";
-export const HIT_AREA =
-  "absolute top-1/2 left-1/2 min-h-[max(100%,var(--ui-target))] min-w-[max(100%,var(--ui-target))] -translate-x-1/2 -translate-y-1/2";
 const CENTER_IDLE =
   "transition-transform duration-[var(--motion-effects-fast-duration)] ease-[var(--motion-effects-fast-easing)] motion-reduce:transition-none";
 const SHIFT_IDLE =
@@ -112,17 +110,8 @@ export interface ButtonProps extends ButtonLook, ButtonHTMLAttributes<HTMLButton
   href?: undefined;
 }
 
-type LinkAttributes = AnchorHTMLAttributes<HTMLAnchorElement> & {
-  ref?: Ref<HTMLAnchorElement>;
-  href: string;
-};
 export type ButtonLinkProps = ButtonLook &
   LinkAttributes & { loading?: undefined; disabled?: undefined };
-
-function PageOrFileLink({ children, ...props }: LinkAttributes) {
-  const staysInApp = props.target === undefined && props.download === undefined;
-  return staysInApp ? <Link {...props}>{children}</Link> : <a {...props}>{children}</a>;
-}
 
 export function ProgressArc({ spinning }: { spinning: boolean }) {
   return (
@@ -279,7 +268,7 @@ function ButtonBase({
   };
   const content = (
     <>
-      <span aria-hidden data-hit-area className={HIT_AREA} />
+      <HitArea />
       {iconPosition === "start" && iconSlot}
       {label}
       {iconPosition === "end" && iconSlot}
