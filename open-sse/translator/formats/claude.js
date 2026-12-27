@@ -2,6 +2,7 @@
 import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../config/defaultThinkingSignature.js";
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
 import { adjustMaxTokens } from "./maxTokens.js";
+import { removeClientCacheMarkers } from "./claudeCacheMarkers.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature } from "../../utils/claudeSignature.js";
@@ -435,6 +436,23 @@ function markFinalToolResults(body) {
   return markLastCacheableBlock(last);
 }
 
+function putStringContentInTextBlock(msg) {
+  if (typeof msg?.content === "string") msg.content = [{ type: CLAUDE_BLOCK.TEXT, text: msg.content }];
+}
+
+function markLastMessage(body) {
+  const last = body.messages?.at?.(-1);
+  putStringContentInTextBlock(last);
+  if (!Array.isArray(last?.content)) return;
+  const nonEmpty = last.content.filter((block) => block?.type !== CLAUDE_BLOCK.TEXT || block.text?.trim());
+  markLastCacheableBlock({ content: nonEmpty });
+}
+
+function markTail(body, asksForAutomaticCaching) {
+  if (asksForAutomaticCaching) markLastMessage(body);
+  else markFinalToolResults(body);
+}
+
 // Re-anchor cache breakpoints on a Claude passthrough body (same policy as
 // prepareClaudeRequest): last tool + last system block at 1h, last assistant at 5m.
 // The client's own markers point at pre-normalization offsets, so they are dropped.
@@ -442,6 +460,8 @@ function markFinalToolResults(body) {
 // (normalize, tool dedupe, token savers) — otherwise the anchor drifts off the tail.
 export function anchorClaudeCache(body) {
   if (!body || typeof body !== "object") return body;
+  const asksForAutomaticCaching = Boolean(body.cache_control);
+  if (asksForAutomaticCaching) removeClientCacheMarkers(body);
   if (Array.isArray(body.messages)) {
     for (const msg of body.messages) normalizeMessageContent(msg);
   }
@@ -506,7 +526,7 @@ export function anchorClaudeCache(body) {
     }
 
     // ...and a tool loop's final tool results, so the next step reads them.
-    markFinalToolResults(body);
+    markTail(body, asksForAutomaticCaching);
   }
 
   return body;
@@ -541,6 +561,11 @@ export function hoistToolResultImages(body) {
 }
 
 export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, apiKeyId = null) {
+  const asksForAutomaticCaching = Boolean(body.cache_control);
+  if (asksForAutomaticCaching) {
+    body = { ...body };
+    removeClientCacheMarkers(body);
+  }
   const restoredThinking = [];
   const outputConfigModels = PROVIDERS[provider]?.quirks?.outputConfigModels;
   if (outputConfigModels && !outputConfigModels.includes(body.model)) {
@@ -792,7 +817,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   }
 
   // A tool loop's final tool results: cached now, so the next step reads them.
-  markFinalToolResults(body);
+  markTail(body, asksForAutomaticCaching);
 
   // Apply cloaking for OAuth tokens (billing header + fake user ID)
   // session_id in user_id must match X-Claude-Code-Session-Id for fingerprint consistency

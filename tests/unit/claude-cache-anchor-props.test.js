@@ -35,6 +35,117 @@ function markerPositions(body) {
   return out;
 }
 
+const FIVE_MINUTES = { type: "ephemeral" };
+const ONE_HOUR = { type: "ephemeral", ttl: "1h" };
+const documentOf = (...content) => ({ type: "document", source: { type: "content", content } });
+
+function markersInPromptOrder({ tools, system, messages }) {
+  const markers = [];
+  JSON.stringify([tools, system, messages], (key, value) => {
+    if (key === "cache_control") markers.push(value);
+    return value;
+  });
+  return markers;
+}
+
+describe.each([
+  [
+    "Claude Code",
+    (body) => anchorClaudeCache(normalizeClaudePassthrough({ ...body }, body.model, "claude")),
+  ],
+  ["any other client", (body) => prepareClaudeRequest(body, "claude")],
+])("top-level cache_control from %s", (_client, prepare) => {
+  const toolConversation = (marker = {}) => ({
+    model: "claude-sonnet-4-5",
+    max_tokens: 1024,
+    system: [text("You are an agent.", marker)],
+    tools: [tool("read_file", marker)],
+    messages: [
+      {
+        role: "user",
+        content: [documentOf(text("The bug report.", marker)), text("Fix the bug.", marker)],
+      },
+      toolUseTurn("t1"),
+      {
+        role: "user",
+        content: [
+          { ...result("t1", [text("file", marker), documentOf(text("page", marker))]), ...marker },
+        ],
+      },
+    ],
+  });
+
+  it.each([
+    ["no block", {}],
+    ["every block, nested ones too", { cache_control: ONE_HOUR }],
+  ])("sends a tool conversation with four markers when the client marks %s", (_marked, marker) => {
+    const out = prepare({ ...toolConversation(marker), cache_control: CC });
+
+    expect(out.cache_control).toBeUndefined();
+    expect(markerPositions(out)).toEqual([
+      "system[0]",
+      "tools[0]",
+      "messages[1].1",
+      "messages[2].0",
+    ]);
+    expect(markersInPromptOrder(out)).toHaveLength(4);
+  });
+
+  it.each([
+    ["a first message", [{ role: "user", content: [text("hi")] }]],
+    ["a first message sent as a string", [{ role: "user", content: "hi" }]],
+    [
+      "a chat sent as strings",
+      [
+        { role: "user", content: "hi" },
+        { role: "assistant", content: "hello" },
+        { role: "user", content: "and now?" },
+      ],
+    ],
+    [
+      "a chat after a tool result",
+      [
+        ...toolConversation().messages,
+        toolUseTurn("t2"),
+        { role: "user", content: [result("t2"), text("go on")] },
+      ],
+    ],
+    [
+      "a last message that ends in an empty text",
+      [{ role: "user", content: [text("hi"), text("")] }],
+    ],
+  ])("marks the last cacheable block of %s for five minutes", (_name, messages) => {
+    const lastMessage = prepare({
+      model: "claude-sonnet-4-5",
+      max_tokens: 1024,
+      messages,
+      cache_control: ONE_HOUR,
+    }).messages.at(-1);
+
+    const lastCacheable = lastMessage.content.filter((block) => block.text !== "").at(-1);
+    expect(lastCacheable.cache_control).toEqual(FIVE_MINUTES);
+    expect(markersInPromptOrder({ messages: [lastMessage] })).toHaveLength(1);
+  });
+
+  it("puts no one-hour marker after a five-minute one", () => {
+    const out = prepare({
+      ...toolConversation({ cache_control: ONE_HOUR }),
+      cache_control: ONE_HOUR,
+    });
+
+    expect(markersInPromptOrder(out)).toEqual([ONE_HOUR, ONE_HOUR, FIVE_MINUTES, FIVE_MINUTES]);
+  });
+
+  it("leaves the client's request as it came, for a fallback to another provider", () => {
+    const body = { ...toolConversation({ cache_control: CC }), cache_control: ONE_HOUR };
+    const asSent = structuredClone(body);
+
+    prepare(body);
+
+    expect(body).toEqual(asSent);
+  });
+});
+
 describe("Claude cache anchor properties", () => {
   it("never exceeds four markers, preserves 1h head anchors, and never marks deferred tools", async () => {
     const toolSpecArb = fc.array(
