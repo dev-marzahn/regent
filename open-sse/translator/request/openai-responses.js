@@ -13,7 +13,7 @@ import {
   coerceResponsesOutput,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
-import { customToolArguments, customToolFunction, shortenToolNames } from "../../utils/customTools.js";
+import { customToolArguments, customToolFunction, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -425,6 +425,8 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
       return tool;
     }).filter(Boolean);
   }
+  const toolChoice = responsesToolChoice(body.tool_choice, result.tools);
+  if (toolChoice) result.tool_choice = toolChoice;
   const clientToolNames = shortenToolNames(result);
   if (clientToolNames.size > 0) result._toolNameMap = clientToolNames;
 

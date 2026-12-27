@@ -346,7 +346,7 @@ const RESPONSES_PROVIDERS = [
   ["Grok CLI", GROK],
   ["Codex", CODEX],
   ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
-  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.3-contributor-free" }],
+  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.2-contributor-free" }],
   ["a GPT model on OpenCode Zen", { provider: "opencode-zen", model: "gpt-5.5" }],
   ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
 ];
