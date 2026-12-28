@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AddButton,
   Button,
@@ -20,6 +20,7 @@ import {
 import { ModelSelectModal } from "@/shared/components";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { useNotificationStore } from "@/store/notificationStore";
+import { ComboSetting } from "../../combos/workbench/ComboSetting";
 import type { Connection } from "../../providers/model";
 import { parseComboEntry, type MediaCombo, type MediaKind } from "./model";
 import {
@@ -155,6 +156,12 @@ export function MediaComboDetail({
     if (!(await save({ models: next }))) setModels(prev);
   };
 
+  const swap = (from: number, to: number) => {
+    const next = [...models];
+    [next[from], next[to]] = [next[to], next[from]];
+    void setAndSave(next);
+  };
+
   const validate = (v: string) => {
     const err = !v.trim()
       ? "Name is required"
@@ -274,15 +281,14 @@ export function MediaComboDetail({
             />
           </Field>
         </div>
-        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 sm:max-w-sm">
-            <div className="text-[13px] font-medium">How it picks</div>
-            <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-              {roundRobin
-                ? "Takes turns between the providers across requests."
-                : "Top to bottom: the next provider is only tried when the one before fails."}
-            </div>
-          </div>
+        <ComboSetting
+          title="How it picks"
+          hint={
+            roundRobin
+              ? "Takes turns between the providers across requests."
+              : "Top to bottom: the next provider is only tried when the one before fails."
+          }
+        >
           <Segmented<"fallback" | "round-robin">
             label="How it picks"
             className="shrink-0"
@@ -293,7 +299,7 @@ export function MediaComboDetail({
               { value: "round-robin", label: "Take turns" },
             ]}
           />
-        </div>
+        </ComboSetting>
       </Panel>
 
       <section className="space-y-2">
@@ -324,7 +330,7 @@ export function MediaComboDetail({
               const ready = conns.filter((c) => c.isActive !== false).length;
               return (
                 <li key={`${entry}-${i}`}>
-                  <Panel className="flex items-center gap-3 p-3">
+                  <Panel className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-3 wide-pane:flex">
                     <span className="w-4 text-center text-[11px] tabular-nums text-text-subtle">
                       {i + 1}
                     </span>
@@ -345,26 +351,20 @@ export function MediaComboDetail({
                             : "no account"}
                       </div>
                     </div>
-                    <IconButton
-                      icon="arrow_upward"
-                      label="Move up"
-                      disabled={i === 0}
-                      onClick={() => {
-                        const next = [...models];
-                        [next[i - 1], next[i]] = [next[i], next[i - 1]];
-                        void setAndSave(next);
-                      }}
-                    />
-                    <IconButton
-                      icon="arrow_downward"
-                      label="Move down"
-                      disabled={i === models.length - 1}
-                      onClick={() => {
-                        const next = [...models];
-                        [next[i + 1], next[i]] = [next[i], next[i + 1]];
-                        void setAndSave(next);
-                      }}
-                    />
+                    <span className="col-span-2 col-start-3 row-start-2 flex gap-3 justify-self-end">
+                      <IconButton
+                        icon="arrow_upward"
+                        label="Move up"
+                        disabled={i === 0}
+                        onClick={() => swap(i, i - 1)}
+                      />
+                      <IconButton
+                        icon="arrow_downward"
+                        label="Move down"
+                        disabled={i === models.length - 1}
+                        onClick={() => swap(i, i + 1)}
+                      />
+                    </span>
                     <IconButton
                       icon="close"
                       label={`Remove ${p?.name || providerId}`}

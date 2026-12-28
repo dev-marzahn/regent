@@ -149,7 +149,7 @@ export function WorkbenchDetail({
     <main
       data-detail-pane
       className={cn(
-        "min-w-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]",
+        "@container/detail-pane min-w-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]",
         !detailOpen && "hidden md:block",
       )}
     >

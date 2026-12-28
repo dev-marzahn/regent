@@ -219,7 +219,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
       {spec.scopes && (
         <Panel className="px-4">
           <SettingRow title={spec.scopes.label} hint={spec.scopes.hint}>
-            <Select className="sm:w-56" value={scope} disabled={!!busy} onChange={(e) => setScope(e.target.value)} aria-label={spec.scopes.label}>
+            <Select className="wide-pane:w-56" value={scope} disabled={!!busy} onChange={(e) => setScope(e.target.value)} aria-label={spec.scopes.label}>
               {(scopes.length ? scopes : [{ id: scope, label: scope }]).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
@@ -230,7 +230,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
         </Panel>
       )}
       <Panel className="divide-y divide-border px-4">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 py-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 py-4 wide-pane:grid-cols-2">
           <Field className="min-w-0" label="Endpoint" hint="Where the tool sends requests.">
             <Select className="min-w-0" value={endpoint} onChange={(e) => setEndpoint(e.target.value)}>
               {endpoints.map((e) => (
@@ -252,7 +252,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             </Select>
           </Field>
           {endpoint === "custom" && (
-            <Field label="Custom address" labelAbove className="min-w-0 sm:col-span-2" hint="Saved in this browser when you connect, or now with Save.">
+            <Field label="Custom address" labelAbove className="min-w-0 wide-pane:col-span-2" hint="Saved in this browser when you connect, or now with Save.">
               <div className="flex gap-2">
                 <Input mono className="min-w-0 flex-1" value={custom} placeholder="https://regent.example.com" onChange={(e) => setCustom(e.target.value)} />
                 <Button className="shrink-0"
@@ -270,7 +270,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             </Field>
           )}
           {endpoint.startsWith("saved:") && (
-            <div className="flex min-w-0 items-center gap-2 text-[12px] text-text-muted sm:col-span-2">
+            <div className="flex min-w-0 items-center gap-2 text-[12px] text-text-muted wide-pane:col-span-2">
               <Icon name="bookmark" size={14} />
               <span className="min-w-0 flex-1 truncate">
                 Saved address <span className="font-mono">{base}</span>
@@ -289,9 +289,9 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
         </div>
         {!spec.noMainModel && (
         <div className="space-y-2 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="text-[13px] font-medium">{spec.multi ? "Models" : "Model"}</div>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {spec.comboShortcut && (
                 <Button variant="ghost" icon="add" disabled={!!busy} onClick={() => setCombo(true)}>
                   New combo
@@ -330,7 +330,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
             {spec.slotsTitle && <div className="pt-2 text-[13px] font-medium">{spec.slotsTitle}</div>}
             <div className="divide-y divide-border">
               {shownSlots.map((x) => (
-                <div key={x.id} className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <div key={x.id} className="flex flex-col gap-1.5 py-2.5 wide-pane:flex-row wide-pane:items-center wide-pane:justify-between wide-pane:gap-4">
                   <div className="min-w-0">
                     <div className="text-[12px] font-medium">{x.label}</div>
                     {x.hint && <div className="text-[11px] text-text-muted">{x.hint}</div>}
@@ -349,7 +349,7 @@ export function ConnectPanel({ toolId, toolName, onChanged }: { toolId: string; 
         {spec.options?.map((o) =>
           o.choices ? (
             <SettingRow key={o.id} title={o.label} hint={o.hint}>
-              <Select className="sm:w-40" value={String(options[o.id] ?? "")} disabled={!!busy} aria-label={o.label} onChange={(e) => setOptions({ ...options, [o.id]: e.target.value })}>
+              <Select className="wide-pane:w-40" value={String(options[o.id] ?? "")} disabled={!!busy} aria-label={o.label} onChange={(e) => setOptions({ ...options, [o.id]: e.target.value })}>
                 {o.choices.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}

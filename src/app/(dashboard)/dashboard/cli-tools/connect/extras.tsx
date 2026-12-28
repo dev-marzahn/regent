@@ -33,7 +33,7 @@ export function ModelPick({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={free ? "flex w-full min-w-0 items-center gap-2 sm:w-80" : "flex min-w-0 items-center gap-2"}>
+    <div className={free ? "flex w-full min-w-0 items-center gap-2 wide-pane:w-80" : "flex min-w-0 items-center gap-2"}>
       {free ? (
         <Input mono className="min-w-0 flex-1" value={value} placeholder="provider/model-id" aria-label={title} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       ) : value ? (
@@ -157,7 +157,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{p.name}</span> <span className="font-mono text-text-muted">{p.model}</span>
               </span>
-              <code className="hidden font-mono text-text-muted sm:inline">{p.command}</code>
+              <code className="hidden font-mono text-text-muted wide-pane:inline">{p.command}</code>
               <CopyButton value={p.command} size="xs" />
               <IconButton icon="delete" label={`Delete ${p.name}`} size="xs" loading={busy === p.name} disabled={disabled || !!busy} onClick={() => void send("DELETE", { name: p.name }, p.name)} />
             </li>
@@ -165,7 +165,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
         </ul>
       )}
       {adding && (
-        <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-lg border border-border p-3 wide-pane:grid-cols-[3fr_2fr]">
           <Field label="Model" labelAbove>
             <ModelPick
               value={model}
@@ -179,7 +179,7 @@ export function CodexProfiles({ disabled }: ExtrasProps) {
           <Field label="Name" labelAbove hint="Letters, digits, - and _.">
             <Input mono value={name} placeholder="sonnet" onChange={(e) => setName(e.target.value)} />
           </Field>
-          <div className="flex gap-2 sm:col-span-2">
+          <div className="flex gap-2 wide-pane:col-span-2">
             <Button variant="primary" icon="check" loading={busy === "add"} disabled={!name.trim() || !model} onClick={() => void add()}>
               Add
             </Button>
