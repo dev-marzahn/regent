@@ -164,7 +164,33 @@ describe.each(CLIENTS)("a %s client's tool choice", (_, client) => {
   });
 
   it.each([
+    ["Muse Spark", ZEN],
+    ["a GPT model", ZEN_GPT],
+  ])("keeps Zen's own tools from being called by %s when it is none", async (_, upstream) => {
+    for (const names of [undefined, []]) {
+      const sent = await sentFor(client, upstream, { names, tool_choice: client.choices.none });
+      expect(sent.tools.map(({ name }) => name)).toEqual(["bash", "glob", "grep", "read"]);
+      expect(sent.tool_choice).toBe("none");
+    }
+  });
+
+  it.each([
+    ["required on Zen", ZEN_GPT, client.choices.required],
+    ["a forced tool on Zen", ZEN_GPT, client.force("search")],
+    ["none on OpenCode Free", FREE, client.choices.none],
+    ["none on a free Zen model", ZEN_FREE, client.choices.none],
+  ])(
+    "sends no %s when only the provider's own tools are there",
+    async (_, upstream, tool_choice) => {
+      const sent = await sentFor(client, upstream, { tool_choice });
+      expect(sent.tools.length).toBeGreaterThan(0);
+      expect(sent.tool_choice ?? "auto").toBe("auto");
+    },
+  );
+
+  it.each([
     ["the request declares no tools", undefined, client.choices.required],
+    ["the request declares no tools and forbids calls", undefined, client.choices.none],
     ["the tool list is empty", [], client.choices.none],
     ["the forced tool isn't declared", ["search"], client.force("fetch")],
     ["the client makes none", ["search"], undefined],

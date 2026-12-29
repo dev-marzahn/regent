@@ -125,8 +125,8 @@ const FORCEABLE_TOOL_TYPES = new Set(["function", "custom"]);
 
 const trimmedToolName = (named) => (typeof named?.name === "string" ? named.name.trim() : "");
 
-export function responsesToolChoice(choice, tools = []) {
-  if (tools.length === 0) return undefined;
+export function responsesToolChoice(choice, tools = [], { executorAddsTools = false } = {}) {
+  if (tools.length === 0) return executorAddsTools && choice === "none" ? choice : undefined;
   if (TOOL_CHOICE_MODES.has(choice)) return choice;
   const name = trimmedToolName(choice?.function ?? choice?.custom ?? choice);
   if (!name) return undefined;
