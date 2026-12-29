@@ -9,6 +9,7 @@ import {
   removeClientCacheMarkers,
   trimMessageMarkers,
 } from "./claudeCacheMarkers.js";
+import { isClaudeModel } from "../concerns/claudeModel.js";
 import { removeEffort } from "../concerns/outputConfig.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
@@ -145,8 +146,9 @@ function isAdaptiveThinkingUnsupported(model = "") {
   return m ? Number(m[1] || m[2]) < 5 : true;
 }
 
-function handlesThinkingBlocks(provider) {
-  return provider === "claude" || provider?.startsWith("anthropic-compatible") || provider === "deepseek";
+function acceptsOnlyClaudeSignatures(provider, model) {
+  if (provider === "claude") return true;
+  return PROVIDERS[provider]?.quirks?.claudeModelsNeedClaudeSignatures === true && isClaudeModel(model);
 }
 
 const warnedSignaturePrefixes = new Set();
@@ -618,6 +620,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     const len = body.messages.length;
     const originalLastRole = body.messages[len - 1]?.role;
     let filtered = [];
+    const onlyClaudeSignatures = acceptsOnlyClaudeSignatures(provider, body.model);
 
     // Pass 1: remove cache_control + filter empty messages
     for (let i = 0; i < len; i++) {
@@ -635,7 +638,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
       const isFinalAssistant = i === len - 1 && msg.role === "assistant";
       if (isFinalAssistant || hasValidContent(msg)) {
         filtered.push(msg);
-      } else if (isAnthropicServing) {
+      } else if (isAnthropicServing || onlyClaudeSignatures) {
         const thinkingTurn = redactedThinkingTurn(msg, provider, body.model);
         if (thinkingTurn) filtered.push(thinkingTurn);
       }
@@ -684,19 +687,17 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
         }
 
         // Handle thinking blocks for Anthropic-compatible endpoints.
-        if (handlesThinkingBlocks(provider) || deepSeekServed) {
+        if (onlyClaudeSignatures || provider?.startsWith("anthropic-compatible") || deepSeekServed) {
           let hasToolUse = false;
           let hasKeptThinking = false;
 
-          // Claude native: preserve valid signatures, drop invalid blocks.
           // DeepSeek (official + opencode-go models): keep existing thinking as-is;
           // add an unsigned placeholder only if missing.
-          const isClaudeNative = provider === "claude";
           const kept = [];
           for (const block of msg.content) {
             const isThinking = block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING;
             if (isThinking) {
-              const mustBeClaudes = isClaudeNative || (!deepSeekServed && block.type === CLAUDE_BLOCK.REDACTED_THINKING);
+              const mustBeClaudes = onlyClaudeSignatures || (!deepSeekServed && block.type === CLAUDE_BLOCK.REDACTED_THINKING);
               const takesDefaultSignature = !mustBeClaudes && !deepSeekServed;
               const isKept = mustBeClaudes
                 ? isKeepableClaudeSignature(thinkingSignature(block), provider, body.model)
@@ -712,7 +713,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
           }
           msg.content = kept;
 
-          if (isClaudeNative && hasToolUse) {
+          if (onlyClaudeSignatures && hasToolUse) {
             const restored = restoreSignedThinking(msg, body, { provider, connectionId, apiKeyId });
             if (restored.length) {
               restoredThinking.push(...restored);

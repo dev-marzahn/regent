@@ -692,6 +692,7 @@
   "!/tests/unit/ollama-usage-quota.test.js",
   "!/tests/unit/openai-responses-multiturn-behaviour.test.js",
   "!/tests/unit/openai-responses-usage-behaviour.test.js",
+  "!/tests/unit/opencode-claude-reasoning-history.test.js",
   "!/tests/unit/opencode-effort-variants.test.js",
   "!/tests/unit/opencode-executor-behaviour.test.js",
   "!/tests/unit/opencode-go-headers.test.js",
