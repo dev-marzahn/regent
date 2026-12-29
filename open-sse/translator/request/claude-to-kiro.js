@@ -33,6 +33,7 @@ import {
 } from "../../config/kiroConstants.js";
 import { DEFAULT_IMAGE_MIME } from "../schema/index.js";
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
+import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import {
   canonicalizeKiroConversation,
   normalizeKiroToolSpecs,
@@ -243,7 +244,7 @@ function extractClaudeSystemText(system) {
  */
 export function claudeToKiroRequest(model, body, stream, credentials) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
-  const tools = Array.isArray(body.tools) ? body.tools : [];
+  const { tools } = withoutToolsAnthropicRuns(body);
   const maxTokens = body.max_tokens || 32000;
   const temperature = body.temperature;
   const topP = body.top_p;

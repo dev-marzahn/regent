@@ -26,8 +26,9 @@ const messagesTools = [{ type: "custom", ...readFile }, listFiles, webSearch];
 
 const withoutCacheMarker = ({ cache_control: _marker, ...tool }) => tool;
 
-async function toolsSentTo({ provider, model }, tools, { endpoint, format }) {
-  const body = { model, max_tokens: 64, messages: [{ role: "user", content: "Hi" }], tools };
+async function bodySentTo({ provider, model }, toolFields, { endpoint, format }) {
+  const messages = [{ role: "user", content: "Hi" }];
+  const body = { model, max_tokens: 64, messages, ...structuredClone(toolFields) };
   await handleChatCore({
     body,
     modelInfo: { provider, model },
@@ -36,7 +37,11 @@ async function toolsSentTo({ provider, model }, tools, { endpoint, format }) {
     clientRawRequest: { endpoint, body, headers: { "user-agent": "demo-client/1.0" } },
     connectionId: "test-connection",
   });
-  return JSON.parse(providerFetch.mock.lastCall[1].body).tools?.map(withoutCacheMarker);
+  return JSON.parse(providerFetch.mock.lastCall[1].body);
+}
+
+async function toolsSentTo(target, tools, client) {
+  return (await bodySentTo(target, { tools }, client)).tools?.map(withoutCacheMarker);
 }
 
 const messagesClient = { endpoint: "/v1/messages", format: "claude" };
@@ -84,6 +89,140 @@ describe("Tools a Messages client declares", () => {
       { name: "read_file" },
       { name: "list_files" },
     ]);
+  });
+});
+
+describe("The tools Anthropic runs itself", () => {
+  const webFetch = { type: "web_fetch_20250910", name: "web_fetch" };
+  const codeExecution = { type: "code_execution_20250825", name: "code_execution" };
+  const toolsAnthropicRuns = [webSearch, webFetch, codeExecution];
+  const bash = { type: "bash_20250124", name: "bash" };
+  const ownWebSearch = { ...readFile, name: "web_search" };
+  const forced = (name) => ({ type: "tool", name });
+
+  beforeEach(() => {
+    const refusal = { error: { message: "Refused" } };
+    providerFetch.mockImplementation(async () => Response.json(refusal, { status: 400 }));
+  });
+
+  const topLevelTools = ({ tools }) => tools;
+  const copilotClaude = { provider: "github", model: "claude-sonnet-4.5" };
+  const openRouter = { provider: "openrouter", model: "anthropic/claude-sonnet-4.5" };
+  const codex = { provider: "codex", model: "gpt-5.4" };
+  const gemini = { provider: "gemini", model: "gemini-2.5-flash" };
+  const kiro = { provider: "kiro", model: "claude-sonnet-4.5" };
+
+  const otherProviders = [
+    ["Copilot's Claude models", copilotClaude, topLevelTools, (tool) => tool.name],
+    ["OpenRouter", openRouter, topLevelTools, (tool) => tool.function.name],
+    ["Codex", codex, topLevelTools, (tool) => tool.name],
+    [
+      "Gemini",
+      gemini,
+      ({ tools }) => tools?.flatMap((tool) => tool.functionDeclarations),
+      (tool) => tool.name,
+    ],
+    [
+      "Kiro",
+      kiro,
+      ({ conversationState }) =>
+        conversationState.currentMessage.userInputMessage.userInputMessageContext?.tools,
+      (tool) => tool.toolSpecification.name,
+    ],
+  ];
+
+  it.each(otherProviders)("are left out for %s", async (_label, target, declaredIn, nameOf) => {
+    const tools = [readFile, ...toolsAnthropicRuns];
+    const sent = await bodySentTo(target, { tools }, messagesClient);
+    expect(declaredIn(sent).map(nameOf)).toEqual(["read_file"]);
+  });
+
+  it.each(otherProviders)(
+    "leave the client's own tools for %s as they were",
+    async (_label, target, declaredIn, nameOf) => {
+      const own = [ownWebSearch, { name: "list_files" }, bash];
+      const alone = declaredIn(await bodySentTo(target, { tools: own }, messagesClient));
+      const tools = [webFetch, codeExecution, ...own];
+      const beside = declaredIn(await bodySentTo(target, { tools }, messagesClient));
+      expect(beside.map(nameOf)).toEqual(["web_search", "list_files", "bash"]);
+      expect(beside).toEqual(alone);
+    },
+  );
+
+  describe.each(["any", "none"])("with the choice %s and no other tools", (type) => {
+    it.each(otherProviders)(
+      "leave no tools and no choice for %s",
+      async (_label, target, declaredIn) => {
+        const toolFields = { tools: toolsAnthropicRuns, tool_choice: { type } };
+        const sent = await bodySentTo(target, toolFields, messagesClient);
+        expect(declaredIn(sent)).toBeUndefined();
+        expect(sent).not.toHaveProperty("tool_choice");
+      },
+    );
+  });
+
+  describe("for a provider whose executor adds its own tools", () => {
+    const zenChat = { provider: "opencode-zen", model: "gemini-3.5-flash" };
+    const zenResponses = { provider: "opencode-zen", model: "gpt-5.4" };
+    const zenMuseSpark = { provider: "opencode-zen", model: "muse-spark-1.3" };
+    const zenFree = { provider: "opencode-zen", model: "deepseek-v4-flash-free" };
+    const openCodeFree = { provider: "opencode", model: "deepseek-v4-flash-free" };
+    const paidZenModels = [
+      ["Zen's chat models", zenChat],
+      ["Zen's Responses models", zenResponses],
+      ["Zen's Muse Spark", zenMuseSpark],
+    ];
+
+    const sentWithChoice = async (target, tool_choice) => {
+      const toolFields = { tools: toolsAnthropicRuns, tool_choice };
+      const { tools, ...sent } = await bodySentTo(target, toolFields, messagesClient);
+      return { ...sent, toolNames: tools.map((tool) => tool.name ?? tool.function.name) };
+    };
+
+    it.each(paidZenModels)("keep the added tools from being called by %s", async (_label, zen) => {
+      const { toolNames, tool_choice } = await sentWithChoice(zen, { type: "none" });
+      expect(toolNames).toEqual(["bash", "glob", "grep", "read"]);
+      expect(tool_choice).toBe("none");
+    });
+
+    it.each(paidZenModels)("leave out every other choice for %s", async (_label, zen) => {
+      for (const choice of [{ type: "auto" }, { type: "any" }, forced("web_search")]) {
+        expect(await sentWithChoice(zen, choice)).not.toHaveProperty("tool_choice");
+      }
+    });
+
+    it.each([
+      ["Zen's free models", zenFree],
+      ["OpenCode Free's models", openCodeFree],
+    ])("leave out the none that %s refuse", async (_label, free) => {
+      const { toolNames, tool_choice } = await sentWithChoice(free, { type: "none" });
+      expect(toolNames).not.toHaveLength(0);
+      expect(tool_choice).not.toBe("none");
+    });
+  });
+
+  it.each([
+    ["Copilot's Claude models", copilotClaude, forced("read_file")],
+    ["OpenRouter", openRouter, { type: "function", function: { name: "read_file" } }],
+    ["Codex", codex, { type: "function", name: "read_file" }],
+  ])("are not forced on %s, but the client's own are", async (_label, target, ownForced) => {
+    const choiceSent = async (name) => {
+      const toolFields = { tools: [readFile, ...toolsAnthropicRuns], tool_choice: forced(name) };
+      return (await bodySentTo(target, toolFields, messagesClient)).tool_choice;
+    };
+    expect(await choiceSent("web_search")).toBeUndefined();
+    expect(await choiceSent("read_file")).toEqual(ownForced);
+  });
+
+  it("reach Claude with the choice that forces one", async () => {
+    const tool_choice = forced("web_search");
+    const sent = await bodySentTo(
+      claude,
+      { tools: toolsAnthropicRuns, tool_choice },
+      messagesClient,
+    );
+    expect(sent.tools.map(withoutCacheMarker)).toEqual(toolsAnthropicRuns);
+    expect(sent.tool_choice).toEqual(tool_choice);
   });
 });
 
