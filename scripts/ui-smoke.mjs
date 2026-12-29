@@ -7,8 +7,6 @@
 //                             [--changed <git-ref>] [--concurrency 4] [--dev] [--update-baseline]
 //   bun run smoke
 //
-// Each route and state is checked at desktop 1440x900 and mobile 375x812 (touch
-// phone emulation), light theme; a few routes also in dark. Checks:
 //   overflow  document scrolls horizontally (scrollWidth > clientWidth), or
 //             vertically past the app frame (a <main> that clips or scrolls its
 //             own content); the elements causing it are listed in the report.
@@ -63,6 +61,8 @@ const BASELINE = join(root, "scripts/ui-smoke/baseline.txt");
 const STATES_FILE = join(root, "scripts/ui-smoke/states.json");
 const DARK_ROUTES = ["/dashboard/endpoint", "/dashboard/providers", "/dashboard/usage"];
 const MIN_TAP = 40;
+const TABLET = { width: 800, height: 1280 };
+const TABLET_LAYOUT_MS = 300;
 /** Set on a state's `selector` element by openState(). */
 const SCOPE = "[data-smoke-scope]";
 /** `route#state` entries that need sessionStorage set before load (demo key from seed.mjs). */
@@ -123,7 +123,6 @@ const instance = await startInstance({
 const { base } = instance;
 if (instance.mode === "dev") await prewarm();
 const bootSecs = Math.round((Date.now() - started) / 1000);
-/** @type {{ check: string, viewport: string, route: string, detail: string, extra?: string }[]} */
 const issues = [];
 const visited = [];
 try {
@@ -134,7 +133,7 @@ try {
   for (const [vp] of VIEWPORTS) {
     for (const route of routes) jobs.push({ vp, theme: "light", route });
     for (const state of states)
-      if (!state.viewports || state.viewports.includes(vp))
+      if (opensAt(vp, state))
         jobs.push({ vp, theme: "light", route: `state:${state.name}`, state });
   }
   for (const route of routes.filter((r) => DARK_ROUTES.includes(r)))
@@ -331,13 +330,51 @@ async function visit(p, job, retried = false) {
     });
   }
   sink.current = [];
-  const file = `${slug(route)}-${viewport}.png`;
-  await page.screenshot({ path: join(outDir, file), fullPage: !state }).catch(() => {});
-  for (const { raw, ...i } of current)
-    issues.push({ viewport, route, ...i, detail: raw ? i.detail : norm(i.detail) });
-  visited.push({ route, viewport, ms: Date.now() - t0 });
+  await saveScreenshot(page, viewport, job);
+  record({ viewport, width: page.viewportSize().width, route }, current, t0);
+  const reached = !current.some(({ check }) => check === "load" || check === "state");
+  if (vp === "mobile" && reached && opensAt("tablet", state)) await visitWidened(page, job);
+}
+
+function opensAt(vp, state) {
+  return !state?.viewports || state.viewports.includes(vp);
+}
+
+async function saveScreenshot(page, viewport, { route, state }) {
+  const path = join(outDir, `${slug(route)}-${viewport}.png`);
+  await page.screenshot({ path, fullPage: !state }).catch(() => {});
+}
+
+async function visitWidened(page, job) {
+  const t0 = Date.now();
+  const phone = page.viewportSize();
+  await page.setViewportSize(TABLET);
+  await page.waitForTimeout(TABLET_LAYOUT_MS);
+  const findings = await findOverlaps(page, job.state).catch((e) => [
+    { check: "load", detail: e.message.split("\n")[0] },
+  ]);
+  if (findings.length) await saveScreenshot(page, "tablet", job);
+  await page.setViewportSize(phone);
+  record({ viewport: "tablet", width: TABLET.width, route: job.route }, findings, t0);
+}
+
+async function findOverlaps(page, state) {
+  if (state && !(await page.locator(openMarker(state)).first().isVisible()))
+    return [{ check: "state", detail: "closed when the page became as wide as a tablet" }];
+  const found = await page.evaluate(runPageChecks, { selector: state?.selector ? SCOPE : null });
+  return found.filter(({ check }) => check === "tap-overlap");
+}
+
+function openMarker({ selector, steps = [] }) {
+  return selector ? SCOPE : steps.findLast((step) => step.waitFor)?.waitFor;
+}
+
+function record({ viewport, width, route }, findings, startedAt) {
+  for (const { raw, ...i } of findings)
+    issues.push({ viewport, width, route, ...i, detail: raw ? i.detail : norm(i.detail) });
+  visited.push({ route, viewport });
   console.log(
-    `${viewport.padEnd(12)} ${route}  ${current.length} finding(s)  ${Date.now() - t0}ms`,
+    `${viewport.padEnd(12)} ${route}  ${findings.length} finding(s)  ${Date.now() - startedAt}ms`,
   );
 }
 
@@ -443,6 +480,7 @@ function loadStates() {
     names.add(s.name);
     if (!/^\/[\w\-/]*(\?[\w=&-]*)?(#[\w-]+)?$/.test(s.route ?? ""))
       throw new Error(`state "${s.name}" needs a plain "route"`);
+    if (!openMarker(s)) throw new Error(`state "${s.name}" needs a "selector" or a "waitFor" step`);
   }
   return list;
 }
@@ -500,6 +538,7 @@ function todo(check) {
     console: "fix console error",
     http: "fix failing request",
     tap: "enlarge tap target to 40px",
+    "tap-overlap": "move the overlapping controls apart",
     axe: "fix accessibility violation",
     load: "fix page load",
     state: "fix the state's steps in states.json",
@@ -539,8 +578,19 @@ function matches(b, i) {
   return ["check", "viewport", "route", "detail"].every((f) => b[f] === "*" || b[f] === i[f]);
 }
 
-function renderReport() {
+function issueTable(list) {
   const esc = (s) => String(s).replace(/\|/g, "\\|").replace(/</g, "&lt;");
+  return [
+    "| Route | Viewport | Width | Check | Issue | Details |",
+    "|---|---|---|---|---|---|",
+    ...list.map(
+      (i) =>
+        `| \`${i.route}\` | ${i.viewport} | ${i.width} | ${i.check} | ${esc(i.detail)} | ${esc(i.extra ?? "")} |`,
+    ),
+  ];
+}
+
+function renderReport() {
   const secs = Math.round((Date.now() - started) / 1000);
   const lines = [
     `## UI smoke ${fresh.length ? "failed" : "passed"}`,
@@ -554,14 +604,7 @@ function renderReport() {
     lines.push(
       "### New issues",
       "",
-      "| Route | Viewport | Check | Issue | Details |",
-      "|---|---|---|---|---|",
-    );
-    for (const i of fresh)
-      lines.push(
-        `| \`${i.route}\` | ${i.viewport} | ${i.check} | ${esc(i.detail)} | ${esc(i.extra ?? "")} |`,
-      );
-    lines.push(
+      ...issueTable(fresh),
       "",
       "Fix them, or if one is expected add it to `ALLOWED_HTTP` (with a reason) / `scripts/ui-smoke/baseline.txt` (with a TODO).",
       "",
@@ -575,12 +618,7 @@ function renderReport() {
   const known = unique.filter((i) => !fresh.includes(i));
   if (known.length) {
     lines.push("<details><summary>Known issues (baseline)</summary>", "");
-    lines.push("| Route | Viewport | Check | Issue | Details |", "|---|---|---|---|---|");
-    for (const i of known)
-      lines.push(
-        `| \`${i.route}\` | ${i.viewport} | ${i.check} | ${esc(i.detail)} | ${esc(i.extra ?? "")} |`,
-      );
-    lines.push("", "</details>", "");
+    lines.push(...issueTable(known), "", "</details>", "");
   }
   return lines.join("\n");
 }

@@ -35,6 +35,34 @@ WREQ_LIVE_PROXY_TESTS=1 vp test run tests/unit/opencode-wreq-proxy.live.test.js
 
 The chat tests in the two RTK files check only the response status, not that RTK shortened anything. They also pass when Regent rejects the API key, and `rtk.multi-provider.e2e` passes without a connection. Leave `RTK_E2E_LOG` unset: with it, they all fail. They wait for a log line that Regent writes only for Cursor, and the Cursor test starts looking after that line is written.
 
+## Browser smoke
+
+`bun run smoke` builds the app into `.next-smoke/` and starts it with demo data in a temporary data folder. In [Chromium](../CLAUDE.md#commands), it opens the dashboard and customer pages and the states in `scripts/ui-smoke/states.json`, such as an open dialog or menu:
+
+| Viewport | Size | Checks |
+|---|---|---|
+| `mobile` | 375x812, an emulated phone | all |
+| `tablet` | 800x1280, the phone page made wider | `tap-overlap`, and `state` if a state closes |
+| `desktop` | 1440x900 | all but `tap` |
+
+It uses the light theme, and opens a few pages again in dark at 1440. A state's `viewports` limits it to the ones listed; `tablet` also needs `mobile`. In a state with a `selector`, `tap`, `tap-overlap` and `axe` check only what is inside that element.
+
+| Check | Reports |
+|---|---|
+| `overflow` | a page or state that scrolls sideways, content that sticks out of a state, or a page that scrolls past the app frame |
+| `console`, `http` | console errors and uncaught exceptions; failed requests to Regent |
+| `tap` | an enabled control with a tap area under 40x40 px, except a link in running text |
+| `tap-overlap` | [two controls whose tap areas overlap](../docs/DESIGN.md#control-sizes) |
+| `axe` | serious and critical accessibility violations |
+| `load`, `state` | a page that doesn't open; a state whose step fails or `selector` isn't found |
+
+```bash
+bun run smoke --routes /dashboard/usage   # one page
+bun run smoke --states combos-new         # one state
+```
+
+Separate several pages or states with commas. An unknown state name is ignored, and the run can still pass: check the number of states it prints. `--dev` skips the build. The report and screenshots go to `ui-smoke/`, with a screenshot at 800 only if something was found there.
+
 ## Writing a test
 
 - Use the root dependencies and import from `vite-plus/test`. Resolve paths relative to `import.meta.dirname`; the working directory is the repo root.
