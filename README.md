@@ -122,7 +122,7 @@ For Docker, remote servers and tools that show setup instructions, follow the [c
 
   <img alt="Request pipeline with its steps and a live preview" src="docs/images/readme/request-pipelines.webp" width="720">
 
-- **Token saver.** Compresses tool output (command logs, file listings, diffs) before the model sees it. If anything goes wrong it leaves the request untouched.
+- **Token saver.** Shortens long command output (`git status`, `ls -l`, `find`, build and install logs) before the model sees it. If shortening fails, the request still goes out.
 - **TLS fingerprint impersonation (opt-in).** Per connection, upstream calls can present a Chrome, Edge, Firefox, Safari or OkHttp TLS/HTTP2 fingerprint (via the optional `wreq-js` package).
 
 ### Observability

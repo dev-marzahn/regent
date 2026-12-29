@@ -1351,7 +1351,7 @@
   "every request bills all panel models + the judge": "សំណើនីមួយៗគិតថ្លៃលើម៉ូដែល Panel ទាំងអស់ + Judge",
   "export": "នាំចេញ",
   "failed": "បរាជ័យ",
-  "git/grep/ls/tree/logs → 60-90% fewer input tokens": "git/grep/ls/tree/logs → កាត់បន្ថយ Input Tokens 60-90%",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "បង្រួញ Output វែងៗរបស់ Command ដែល Agent របស់អ្នកផ្ញើត្រឡប់មកវិញ មុនពេលវាទៅដល់ម៉ូដែល៖ git status, ls -l, find និងកំណត់ហេតុ Build និងការដំឡើង។ កំហុសត្រូវបានទុកឱ្យនៅដដែល។",
   "h ago": "ម៉ោងមុន",
   "has been connected.": "ត្រូវបានភ្ជាប់។",
   "iFlow AI": "iFlow AI",

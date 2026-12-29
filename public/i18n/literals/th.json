@@ -1346,7 +1346,7 @@
   "every request bills all panel models + the judge": "ทุก request จะคิดค่าใช้จ่าย panel models ทั้งหมด + judge",
   "export": "ส่งออก",
   "failed": "ล้มเหลว",
-  "git/grep/ls/tree/logs → 60-90% fewer input tokens": "git/grep/ls/tree/logs → ลด input tokens 60-90%",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "ย่อ output ยาว ๆ ของคำสั่งที่ agent ของคุณส่งกลับมา ก่อนที่จะไปถึงโมเดล: git status, ls -l, find และ log ของการ build และการติดตั้ง ส่วนข้อผิดพลาดจะคงไว้ตามเดิม",
   "h ago": "ชั่วโมงที่แล้ว",
   "has been connected.": "เชื่อมต่อแล้ว",
   "iFlow AI": "iFlow AI",

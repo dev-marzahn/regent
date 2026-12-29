@@ -216,6 +216,7 @@
   "Enter your sudo password to start/stop MITM server": "Nhập mật khẩu sudo của bạn để khởi động/dừng máy chủ MITM",
   "Sudo Password": "Mật khẩu Sudo",
   "Click to add, click again to remove. Changes are saved automatically.": "Nhấp để thêm, nhấp lại để xóa. Thay đổi được lưu tự động.",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "Rút gọn đầu ra lệnh dài mà agent của bạn gửi lại trước khi đến mô hình: git status, ls -l, find, cùng nhật ký build và cài đặt. Lỗi được giữ nguyên.",
   "Using your account here, outside this provider's own apps, can get it restricted or banned. Use an account you can afford to lose.": "Sử dụng tài khoản của bạn ở đây, bên ngoài các ứng dụng của chính provider này, có thể khiến tài khoản bị hạn chế hoặc cấm. Hãy dùng tài khoản mà bạn chấp nhận mất.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM chặn lưu lượng HTTPS của các IDE tools (Antigravity, GitHub Copilot, Kiro) qua CA cục bộ để chuyển hướng request đến providers của bạn. Có thể vi phạm ToS → rủi ro bị ban tài khoản. Sử dụng với rủi ro của bạn.",
   "Endpoint is exposed without an API key.": "Endpoint đang mở mà không có API key."

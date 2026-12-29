@@ -136,7 +136,7 @@ export function TokenSaver() {
             <SettingRow
               title="Shrink tool output"
               link={{ label: "RTK", href: "https://github.com/rtk-ai/rtk" }}
-              hint="Trims long command output your agent sends back (git, grep, ls, tree, logs) before it reaches the model. Usually 60–90% fewer input tokens. Errors are left as they are."
+              hint="Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are."
               toggle={{
                 checked: value("rtkEnabled") !== false,
                 onChange: (v) => set({ rtkEnabled: v }),

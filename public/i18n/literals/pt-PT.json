@@ -216,6 +216,7 @@
   "Enter your sudo password to start/stop MITM server": "Introduza a sua palavra-passe sudo para iniciar/parar o servidor MITM",
   "Sudo Password": "Palavra-passe sudo",
   "Click to add, click again to remove. Changes are saved automatically.": "Clique para adicionar, clique novamente para remover. As alterações são guardadas automaticamente.",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "Encurta as saídas longas de comandos que o seu agente devolve antes de chegarem ao modelo: git status, ls -l, find e registos de compilação e instalação. Os erros ficam como estão.",
   "Using your account here, outside this provider's own apps, can get it restricted or banned. Use an account you can afford to lose.": "Utilizar a sua conta aqui, fora das aplicações do próprio fornecedor, pode fazer com que seja restringida ou banida. Utilize uma conta que possa dar-se ao luxo de perder.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM interceta tráfego HTTPS de ferramentas IDE (Antigravity, GitHub Copilot, Kiro) via CA local para redirecionar pedidos para os seus fornecedores. Pode violar ToS → risco de banimento de conta. Use por sua conta e risco.",
   "Endpoint is exposed without an API key.": "O endpoint está exposto sem uma chave de API."

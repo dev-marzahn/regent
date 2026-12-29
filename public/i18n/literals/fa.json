@@ -1346,7 +1346,7 @@
   "every request bills all panel models + the judge": "هر درخواست همه مدل‌های پنل + داور را صورتحساب می‌کند",
   "export": "خروجی",
   "failed": "ناموفق",
-  "git/grep/ls/tree/logs → 60-90% fewer input tokens": "git/grep/ls/tree/logs → ۶۰-۹۰٪ توکن ورودی کمتر",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "خروجی طولانی دستورهایی را که عامل کدنویسی شما برمی‌گرداند، پیش از رسیدن به مدل کوتاه می‌کند: git status، ls -l، find و لاگ‌های ساخت و نصب. خطاها بدون تغییر می‌مانند.",
   "h ago": "ساعت قبل",
   "has been connected.": "متصل شده است.",
   "iFlow AI": "iFlow AI",
