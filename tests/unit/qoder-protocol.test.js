@@ -38,12 +38,12 @@ describe("Qoder model map, encoding, and inference base", () => {
     expect(PROVIDER_MODELS.qd.some((model) => model.id === "qmodel_latest")).toBe(true);
   });
 
-  it("encodes arbitrary byte buffers deterministically into the custom alphabet with base64 length", () => {
+  it("encodes arbitrary byte buffers deterministically into the custom alphabet with base64 length", async () => {
     expect(qoderEncodeBody(Buffer.alloc(0))).toBe("");
     expect(qoderEncodeBody("hello")).toBe(qoderEncodeBody(Buffer.from("hello", "utf8")));
     expect(qoderEncodeBody("abc")).not.toBe(qoderEncodeBody("xyz"));
 
-    void fc.assert(
+    await fc.assert(
       fc.property(fc.uint8Array({ minLength: 1, maxLength: 64 }), (bytes) => {
         const buf = Buffer.from(bytes);
         const encoded = qoderEncodeBody(buf);

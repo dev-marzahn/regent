@@ -113,11 +113,7 @@ const README_FACTS = [
 ];
 
 function collectTokens(rootTokens) {
-  const tokens = [];
-  void marked.walkTokens(rootTokens, (token) => {
-    tokens.push(token);
-  });
-  return tokens;
+  return marked.walkTokens(rootTokens, (token) => token);
 }
 
 function hasFactBullet(tokens, label, value) {

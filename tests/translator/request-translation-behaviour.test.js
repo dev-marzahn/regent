@@ -250,8 +250,8 @@ describe("request translation contracts", () => {
     expect(out.messages).toEqual([{ role: "user", content: "hi" }]);
   });
 
-  it("preserves system text, distinct parallel tool call ids and valid JSON args across Claude and OpenAI", () => {
-    void fc.assert(
+  it("preserves system text, distinct parallel tool call ids and valid JSON args across Claude and OpenAI", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 40 }).filter((s) => s.trim().length > 0),
         fc.uniqueArray(
@@ -608,12 +608,12 @@ describe("Claude and OpenAI bridge preservation", () => {
     expect(dsAsst.content[0].signature).toBeUndefined();
   });
 
-  it("reconciles Claude max_tokens against thinking.budget_tokens and per-model output ceilings", () => {
+  it("reconciles Claude max_tokens against thinking.budget_tokens and per-model output ceilings", async () => {
     const ceilings = [
       { model: "claude-opus-4-20250514", ceiling: 64000 },
       { model: "claude-fable-5", ceiling: 128000 },
     ];
-    void fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1024, max: 140000 }),
         fc.integer({ min: 1024, max: 140000 }),
@@ -770,8 +770,8 @@ describe("OpenAI Responses and CommandCode request translation", () => {
     ).toBeUndefined();
   });
 
-  it("clamps OpenAI-to-Responses tool call ids to at most 64 characters", () => {
-    void fc.assert(
+  it("clamps OpenAI-to-Responses tool call ids to at most 64 characters", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^call_[a-z0-9]{60,120}$/), (longId) => {
         const out = translateRequest(
           FORMATS.OPENAI,

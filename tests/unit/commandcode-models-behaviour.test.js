@@ -107,7 +107,7 @@ describe("parseCommandCodeModels", () => {
     expect(parseCommandCodeModels(catalog)).toEqual([]);
   });
 
-  it("keeps exactly the visible rows and derives capability flags from modalities and efforts", () => {
+  it("keeps exactly the visible rows and derives capability flags from modalities and efforts", async () => {
     const rowArb = fc.record(
       {
         id: fc.stringMatching(/^[a-z0-9/.:-]{1,12}$/),
@@ -121,7 +121,7 @@ describe("parseCommandCodeModels", () => {
       { requiredKeys: ["id"] },
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(rowArb, { maxLength: 8 }), (rows) => {
         const parsed = parseCommandCodeModels({ data: rows });
         const visible = rows.filter((row) => !row.hidden);

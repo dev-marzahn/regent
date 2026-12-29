@@ -236,7 +236,7 @@ describe("mcode data dir, broker trust, and reply validation", () => {
     }
   });
 
-  it("accepts printable tokens with numeric expiry and rejects invalid tokens or expiries", () => {
+  it("accepts printable tokens with numeric expiry and rejects invalid tokens or expiries", async () => {
     const exp = Date.now() + 300000;
     expect(
       validateLeaseResult({ accessToken: "eyJ.abc-_", expiresAtMs: exp, generation: 2 }),
@@ -246,7 +246,7 @@ describe("mcode data dir, broker trust, and reply validation", () => {
       generation: 2,
     });
 
-    void fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 32 }),
         fc.constantFrom(" ", "\t", "\r", "\n", "\r\n"),

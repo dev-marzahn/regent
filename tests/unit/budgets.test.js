@@ -221,7 +221,7 @@ describe("enforcement", () => {
 });
 
 describe("UTC periods", () => {
-  it("day and month bounds always follow UTC regardless of local timezone", () => {
+  it("day and month bounds always follow UTC regardless of local timezone", async () => {
     expect(new Date().getTimezoneOffset()).toBe(600);
     expect(budgets.periodBounds("day", new Date("2026-10-19T03:00:00.000Z"))).toMatchObject({
       key: "d:2026-10-19",
@@ -233,7 +233,7 @@ describe("UTC periods", () => {
       "m:2026-11",
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: Date.UTC(2020, 0, 1), max: Date.UTC(2035, 11, 31) }), (ts) => {
         const d = new Date(ts);
         const day = budgets.periodBounds("day", d);

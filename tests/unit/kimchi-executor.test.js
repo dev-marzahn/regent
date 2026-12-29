@@ -28,8 +28,8 @@ describe("kimchi registry entry", () => {
 describe("KimchiExecutor.transformRequest", () => {
   const executor = new KimchiExecutor();
 
-  it("strips assistant reasoning_content longer than 8 chars and preserves placeholders up to 8 chars", () => {
-    void fc.assert(
+  it("strips assistant reasoning_content longer than 8 chars and preserves placeholders up to 8 chars", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 8 }),
         fc.string({ minLength: 9, maxLength: 200 }),

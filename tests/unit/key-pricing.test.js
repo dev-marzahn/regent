@@ -91,8 +91,8 @@ describe("computeCharge", () => {
     ...extra,
   });
 
-  it("applies markup and enforces minFee floor on non-empty requests", () => {
-    fc.assert(
+  it("applies markup and enforces minFee floor on non-empty requests", async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 0, max: 100, noNaN: true }),
         fc.double({ min: 0, max: 500, noNaN: true }),

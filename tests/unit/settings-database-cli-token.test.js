@@ -87,15 +87,15 @@ describe("settings/database CLI token", () => {
     expect(mocks.importDb).toHaveBeenCalledTimes(2);
   });
 
-  it("cliTokenMatches accepts only identical non-empty strings", () => {
-    fc.assert(
+  it("cliTokenMatches accepts only identical non-empty strings", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1, maxLength: 64 }), (token) => {
         expect(cliTokenMatches(token, token)).toBe(true);
         expect(cliTokenMatches(token, "")).toBe(false);
         expect(cliTokenMatches("", token)).toBe(false);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 64 }),
         fc.string({ minLength: 1, maxLength: 64 }),

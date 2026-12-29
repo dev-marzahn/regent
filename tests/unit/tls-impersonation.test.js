@@ -160,17 +160,11 @@ beforeAll(async () => {
 describe("real wreq-js binding", () => {
   it("streams SSE chunks incrementally", async (ctx) => {
     if (!realWreq) ctx.skip();
-    let releaseSecond;
-    const secondChunkGate = new Promise((resolve) => {
-      releaseSecond = resolve;
-    });
+    let sendSecond;
     const server = http.createServer((req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write("data: 1\n\n");
-      void secondChunkGate.then(() => {
-        res.write("data: 2\n\n");
-        res.end();
-      });
+      sendSecond = () => res.end("data: 2\n\n");
     });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     try {
@@ -181,14 +175,14 @@ describe("real wreq-js binding", () => {
       const dec = new TextDecoder();
       const first = await reader.read();
       expect(dec.decode(first.value)).toContain("data: 1");
-      releaseSecond();
+      sendSecond();
       let rest = "";
       for (let c = await reader.read(); !c.done; c = await reader.read())
         rest += dec.decode(c.value);
       expect(rest).toContain("data: 2");
     } finally {
-      releaseSecond();
       server.close();
+      server.closeAllConnections();
     }
   });
 });

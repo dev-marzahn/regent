@@ -6,7 +6,7 @@ const fx = vi.hoisted(() => ({
   customModels: [],
   readCustomModels: async () => fx.customModels,
   connections: [],
-  upstream: () => {},
+  upstream: async () => {},
   spokenWith: [],
   cooledDown: [],
 }));
