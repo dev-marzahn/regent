@@ -2,6 +2,7 @@
 // Config-driven: thinking format/limits come from capabilities.js + registry transport,
 // never hardcoded per-model here. See .docs/thinking/plan.md MATRIX VI-A.
 
+import { isAnthropicCompatible } from "../../providers/anthropicCompatible.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { getThinkingLevels } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
@@ -155,7 +156,6 @@ const RESPONSES_TARGETS = new Set(["openai-responses", "openai-response"]);
 // Self-hosted gateways (vLLM/SGLang) validate thinking.budget_tokens; first-party
 // DeepSeek ignores it. Only dynamic compat nodes opt into the passthrough.
 const isOpenAICompatibleNode = (provider) => String(provider || "").startsWith("openai-compatible-");
-const isAnthropicCompatibleNode = (provider) => String(provider || "").startsWith("anthropic-compatible-");
 
 // Model-name formats a dynamic compat node keeps. On a user's own endpoint (LM Studio,
 // llama-server, vLLM, Ollama, a relay) the model name says who trained the model, not
@@ -170,7 +170,7 @@ const COMPAT_NODE_FORMATS = {
 
 function compatNodeWire(provider) {
   if (isOpenAICompatibleNode(provider)) return "openai";
-  if (isAnthropicCompatibleNode(provider)) return "claude";
+  if (isAnthropicCompatible(provider)) return "claude";
   return null;
 }
 

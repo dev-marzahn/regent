@@ -6,6 +6,9 @@
 //   3. MODEL_PRICING[model]               — canonical model price (provider-agnostic)
 //   4. PATTERN_PRICING                    — glob pattern match (e.g. "codex-*")
 
+import { isClaudeModel } from "../translator/concerns/claudeModel.js";
+import { isAnthropicCompatible } from "./anthropicCompatible.js";
+
 /**
  * Namespaces upstream meters at $0. A free model must never inherit a paid
  * rate: the vendor-prefix strip in getPricingForModel() would turn
@@ -539,6 +542,16 @@ export function calculateCostFromTokens(tokens, pricing) {
   }
 
   return cost;
+}
+
+const ANTHROPIC_USD_PER_WEB_SEARCH = 0.01;
+
+const billsAnthropicSearches = (provider, model) =>
+  (provider === "claude" || provider === "anthropic" || isAnthropicCompatible(provider)) &&
+  isClaudeModel(model);
+
+export function webSearchCost(provider, model, tokens) {
+  return billsAnthropicSearches(provider, model) ? (tokens.web_search_requests ?? 0) * ANTHROPIC_USD_PER_WEB_SEARCH : 0;
 }
 
 /**

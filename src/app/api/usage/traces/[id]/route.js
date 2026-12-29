@@ -33,9 +33,11 @@ export async function GET(_request, { params }) {
         completion_tokens: t.out || 0,
         cached_tokens: t.cached,
         cache_creation_input_tokens: t.cacheWrite,
+        cache_creation_1h_input_tokens: t.cacheWrite1h,
         reasoning_tokens: t.reasoning,
         credits: t.credits,
         cost_usd: t.costUsd,
+        web_search_requests: t.webSearches,
       }).catch(() => 0);
     }
     return NextResponse.json({ ...trace, attempts, cost }, { headers: { "Cache-Control": "private, no-store" } });
