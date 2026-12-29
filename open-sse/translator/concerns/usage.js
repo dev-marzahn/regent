@@ -29,9 +29,15 @@ export function reportedWebSearches(claudeUsage) {
   return reportedTokenCount(claudeUsage?.server_tool_use?.web_search_requests) || undefined;
 }
 
+export const CLAUDE_BILLING_COUNTS = ["cache_creation_1h_input_tokens", "web_search_requests"];
+
+function reportedOneHourCacheWrites(claudeUsage) {
+  return reportedTokenCount(claudeUsage?.cache_creation?.ephemeral_1h_input_tokens);
+}
+
 // Build OpenAI usage object. Caller computes prompt/completion/total (provider math).
 // Optional details added only when > 0 (matches existing claude/gemini/codex behavior).
-export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, reasoningTokens = 0, webSearches = 0 }) {
+export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, oneHourCacheWrites = 0, reasoningTokens = 0, webSearches = 0 }) {
   const usage = { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: totalTokens };
   if (cachedTokens > 0 || cacheCreationTokens > 0) {
     usage.prompt_tokens_details = {};
@@ -41,6 +47,7 @@ export function buildUsage({ promptTokens, completionTokens, totalTokens, cached
   if (reasoningTokens > 0) {
     usage.completion_tokens_details = { reasoning_tokens: reasoningTokens };
   }
+  if (oneHourCacheWrites > 0) usage.cache_creation_1h_input_tokens = oneHourCacheWrites;
   if (webSearches > 0) usage.web_search_requests = webSearches;
   return usage;
 }
@@ -54,7 +61,7 @@ const USAGE_EXTRACTORS = {
     const input = n(raw.input_tokens), output = n(raw.output_tokens);
     const cacheRead = n(raw.cache_read_input_tokens), cacheCreate = n(raw.cache_creation_input_tokens);
     const prompt = input + cacheRead + cacheCreate;
-    return { promptTokens: prompt, completionTokens: output, totalTokens: prompt + output, cachedTokens: cacheRead, cacheCreationTokens: cacheCreate, webSearches: reportedWebSearches(raw) };
+    return { promptTokens: prompt, completionTokens: output, totalTokens: prompt + output, cachedTokens: cacheRead, cacheCreationTokens: cacheCreate, oneHourCacheWrites: reportedOneHourCacheWrites(raw), webSearches: reportedWebSearches(raw) };
   },
   gemini(raw) {
     const cached = n(raw.cachedContentTokenCount);
@@ -135,6 +142,8 @@ export function claudeUsageFromOpenAI(usage) {
   };
 }
 
+const highestCount = (reported, prev, patch) => Math.max(reported(prev) ?? 0, reported(patch) ?? 0);
+
 export function mergeClaudeUsage(prev, patch) {
   const input = typeof patch.input_tokens === "number" ? patch.input_tokens : n(prev?.input_tokens);
   const output = typeof patch.output_tokens === "number" ? patch.output_tokens : n(prev?.output_tokens);
@@ -149,6 +158,10 @@ export function mergeClaudeUsage(prev, patch) {
   const merged = { input_tokens: input, output_tokens: output };
   if (cacheRead > 0) merged.cache_read_input_tokens = cacheRead;
   if (cacheCreate > 0) merged.cache_creation_input_tokens = cacheCreate;
+  const oneHourCacheWrites = highestCount(reportedOneHourCacheWrites, prev, patch);
+  const webSearches = highestCount(reportedWebSearches, prev, patch);
+  if (oneHourCacheWrites > 0) merged.cache_creation = { ephemeral_1h_input_tokens: oneHourCacheWrites };
+  if (webSearches > 0) merged.server_tool_use = { web_search_requests: webSearches };
   return merged;
 }
 
@@ -168,10 +181,14 @@ export function mergeOpenAIUsageAsClaude(prev, rawUsage) {
   if (costUsd !== undefined) merged.cost_usd = costUsd;
   const reasoning = reportedTokenCount(rawUsage.completion_tokens_details?.reasoning_tokens) ?? prev?.reasoning_tokens;
   if (reasoning > 0) merged.reasoning_tokens = reasoning;
+  for (const field of CLAUDE_BILLING_COUNTS) {
+    const count = highestCount((usage) => reportedTokenCount(usage?.[field]), prev, rawUsage);
+    if (count > 0) merged[field] = count;
+  }
   return merged;
 }
 
-function copyDefined(target, source, keys) {
+export function copyDefined(target, source, keys) {
   if (!source || typeof source !== "object") return target;
   for (const key of keys) {
     if (source[key] !== undefined) target[key] = source[key];

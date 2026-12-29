@@ -297,16 +297,54 @@ describe("handleForcedSSEToJson across client formats", () => {
     expect(recordedTokens()).toMatchObject({ prompt_tokens: 8, completion_tokens: 2 });
   });
 
-  it("records the one-hour cache writes of a Claude stream sent unasked", async () => {
+  it.each(
+    [
+      ["a provider that only streams", handleForcedSSEToJson],
+      ["a provider that streams unasked", handleNonStreamingResponse],
+    ].flatMap(([kind, handle]) =>
+      [FORMATS.CLAUDE, FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES].map((client) => [
+        client,
+        kind,
+        handle,
+      ]),
+    ),
+  )("records the one-hour cache writes for a %s client of %s", async (client, _, handle) => {
     const raw = claudeSSE([answer], undefined, {
       cache_creation_input_tokens: 70,
       cache_creation: { ephemeral_5m_input_tokens: 20, ephemeral_1h_input_tokens: 50 },
     });
-    await handleNonStreamingResponse(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    await handle(context(raw, client, FORMATS.CLAUDE));
     expect(recordedTokens()).toMatchObject({
       prompt_tokens: 78,
       cache_creation_input_tokens: 70,
       cache_creation_1h_input_tokens: 50,
+    });
+  });
+
+  it.each([
+    ["a provider that only streams", handleForcedSSEToJson],
+    ["a provider that streams unasked", handleNonStreamingResponse],
+  ])("gives a Claude client the last reported server tool use: %s", async (_, handle) => {
+    const reported = (usage) => ({ type: "message_delta", delta: {}, usage });
+    const raw = eventLines([
+      ...blockEvents([answer]),
+      reported({ output_tokens: 1, server_tool_use: { web_search_requests: 1 } }),
+      reported({
+        output_tokens: 1,
+        server_tool_use: { web_search_requests: 2, web_fetch_requests: 1 },
+      }),
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { input_tokens: 8, output_tokens: 2 },
+      },
+      { type: "message_stop" },
+    ]);
+    const result = await handle(context(raw, FORMATS.CLAUDE, FORMATS.CLAUDE));
+    expect((await result.response.json()).usage).toEqual({
+      input_tokens: 8,
+      output_tokens: 2,
+      server_tool_use: { web_search_requests: 2, web_fetch_requests: 1 },
     });
   });
 

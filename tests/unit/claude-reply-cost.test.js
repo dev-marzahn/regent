@@ -35,7 +35,7 @@ function forgetDatabase() {
 }
 
 beforeAll(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-web-search-cost-"));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "regent-claude-reply-cost-"));
   process.env.DATA_DIR = dataDir;
   forgetDatabase();
   vi.resetModules();
@@ -117,27 +117,43 @@ const messagesOf = (sourceFormat) =>
     ? { input: "hi" }
     : { max_tokens: 50, messages: [{ role: "user", content: "hi" }] };
 
-async function send({ client, provider = "anthropic", stream, reply }) {
+const API_KEY_CREDENTIALS = {
+  apiKey: "sk-ant-fake",
+  providerSpecificData: { baseUrl: "https://api.anthropic.com/v1" },
+};
+const CREDENTIALS = {
+  claude: { accessToken: "sk-ant-oat-fake" },
+  zed: {
+    accessToken: "zed-fake",
+    providerSpecificData: { userId: "user-test", organizationId: "org-test" },
+  },
+};
+
+const zedAnswering = (reply) => async (url) => {
+  const { pathname } = new URL(url);
+  if (pathname === "/client/llm_tokens") return Response.json({ token: "zed-llm-fake" });
+  if (pathname === "/models")
+    return Response.json({ models: [{ id: MODEL, provider: "anthropic" }] });
+  const lines = (await reply().text()).split("\n").filter((line) => line.startsWith("data: "));
+  return new Response(lines.map((line) => `{"event":${line.slice("data: ".length)}}\n`).join(""));
+};
+
+async function send({ client, provider = "anthropic", stream, reply, apiKey }) {
   const { endpoint, sourceFormat, userAgent } = CLIENTS[client];
   const body = { model: MODEL, stream, ...messagesOf(sourceFormat) };
   const headers = userAgent ? { "user-agent": userAgent } : {};
   const trace = requestTrace.startTrace({ endpoint, requestedModel: MODEL });
-  fetchMock.mockImplementation(async () => reply());
+  fetchMock.mockImplementation(provider === "zed" ? zedAnswering(reply) : async () => reply());
   adapter.run("DELETE FROM usageHistory");
 
   const result = await handleChatCore({
     traceAttempt: requestTrace.beginAttempt({ provider, model: MODEL }, trace),
     body,
     modelInfo: { provider, model: MODEL },
-    credentials:
-      provider === "claude"
-        ? { accessToken: "sk-ant-oat-fake" }
-        : {
-            apiKey: "sk-ant-fake",
-            providerSpecificData: { baseUrl: "https://api.anthropic.com/v1" },
-          },
+    credentials: CREDENTIALS[provider] ?? API_KEY_CREDENTIALS,
     clientRawRequest: { endpoint, body, headers },
     connectionId: "conn-test",
+    apiKey,
     userAgent,
     sourceFormatOverride: sourceFormat,
   });
@@ -187,6 +203,23 @@ describe("a reply that reports web searches", () => {
     },
   );
 
+  it.each(
+    Object.keys(CLIENTS).flatMap((client) => [
+      [client, "stream", true],
+      [client, "whole reply", false],
+    ]),
+  )(
+    "%s client on zed, %s: has its searches recorded, not charged or sent",
+    async (client, _kind, stream) => {
+      const provider = "zed";
+      const plain = await send({ client, provider, stream, reply: streamedNoSearch });
+      const search = await send({ client, provider, stream, reply: streamedTwoSearches });
+      expect(search.tokens).toEqual({ ...plain.tokens, web_search_requests: 2 });
+      expect(search.cost).toBe(plain.cost);
+      expect(search.text).not.toContain("web_search");
+    },
+  );
+
   it.each(["Claude", "OpenAI"])(
     "a %s client that wants a whole reply is charged when the provider streams anyway",
     async (client) => {
@@ -233,6 +266,114 @@ describe("the trace of a request with 1-hour cache writes", () => {
       reply: () => eventStream(usage, [usage]),
     });
     expect(traceCost).toBeCloseTo(cost, 10);
+  });
+});
+
+describe("a Claude stream with 5-minute and 1-hour cache writes", () => {
+  const COST_OF_WRITES = (30_000 * 5 + 70_000 * 8) / 1_000_000;
+  const COST_AT_5_MINUTE_PRICE = (100_000 * 5) / 1_000_000;
+  const total = { cache_creation_input_tokens: 100_000 };
+  const withBreakdown = (cache_creation) => ({ ...total, cache_creation });
+  const split = withBreakdown({
+    ephemeral_5m_input_tokens: 30_000,
+    ephemeral_1h_input_tokens: 70_000,
+  });
+  const splitReported = {
+    "at the start only": () => eventStream(split, [total, total]),
+    "in every event": () => eventStream(split, [split, split]),
+    "at the end only": () => eventStream(total, [split]),
+  };
+  const noWrites = () => eventStream({}, [{}]);
+  const noBreakdown = () => eventStream(total, [total]);
+  const streamedOrWhole = Object.keys(CLIENTS).flatMap((client) => [
+    [client, "stream", true],
+    [client, "whole reply", false],
+  ]);
+
+  const usagesSentIn = (text) =>
+    text
+      .split("\n")
+      .map((line) => line.replace(/^data: /, ""))
+      .filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line))
+      .map((sent) => sent.usage ?? sent.response?.usage)
+      .filter(Boolean);
+
+  const fromAnthropicOrZed = ["anthropic", "zed"].flatMap((provider) =>
+    streamedOrWhole.map(([client, kind, stream]) => [client, provider, kind, stream]),
+  );
+  const getsNoBreakdown = ([client, provider]) =>
+    provider === "zed" || CLIENTS[client].sourceFormat !== "claude";
+
+  it.each(fromAnthropicOrZed)(
+    "%s client on %s, %s: charges each at its own price, once",
+    async (client, provider, _kind, stream) => {
+      const plain = await send({ client, provider, stream, reply: noWrites });
+      for (const reply of Object.values(splitReported)) {
+        const { cost, tokens, traceCost } = await send({ client, provider, stream, reply });
+        expect(cost - plain.cost).toBeCloseTo(COST_OF_WRITES, 10);
+        expect(traceCost).toBeCloseTo(cost, 10);
+        expect(tokens.cache_creation_1h_input_tokens).toBe(70_000);
+      }
+    },
+  );
+
+  it.each(fromAnthropicOrZed.filter(getsNoBreakdown))(
+    "%s client on %s, %s: gets the same usage as without the breakdown",
+    async (client, provider, _kind, stream) => {
+      const without = await send({ client, provider, stream, reply: noBreakdown });
+      const usages = usagesSentIn(without.text);
+      expect(usages.length).toBeGreaterThan(0);
+      for (const reply of Object.values(splitReported)) {
+        const { text } = await send({ client, provider, stream, reply });
+        expect(usagesSentIn(text)).toEqual(usages);
+      }
+    },
+  );
+
+  it.each([
+    null,
+    "x",
+    {},
+    { ephemeral_1h_input_tokens: null },
+    { ephemeral_1h_input_tokens: "x" },
+    { ephemeral_1h_input_tokens: -5 },
+  ])("charges the 5-minute price for a breakdown of %j", async (breakdown) => {
+    const malformed = withBreakdown(breakdown);
+    for (const [client, , stream] of streamedOrWhole) {
+      const plain = await send({ client, stream, reply: noWrites });
+      const { cost } = await send({
+        client,
+        stream,
+        reply: () => eventStream(malformed, [malformed]),
+      });
+      expect(cost - plain.cost).toBeCloseTo(COST_AT_5_MINUTE_PRICE, 10);
+    }
+  });
+
+  it("raises the global budget and a markup plan's key alike for every client", async () => {
+    const { id, key } = await db.createApiKey("cache-writes", "machine-fixture");
+    const plansRepo = await import("@/lib/db/repos/pricePlansRepo.js");
+    const plan = { name: "cache-writes", markupPercent: 50, rates: [] };
+    await plansRepo.setPricePlan("cache-writes", plan);
+    await plansRepo.setKeyPlanId(id, "cache-writes");
+    billing.invalidateBillingCache();
+    const limits = { period: "month", spendLimit: 1000 };
+    const { value: budget } = budgets.validateBudget(limits, { isKey: false });
+
+    const spendAfter = async (client, reply) => {
+      await send({ client, stream: true, reply, apiKey: key });
+      const [{ charge }] = adapter.all("SELECT charge FROM usageHistory");
+      budgets.invalidateBudgetCache({ counters: true });
+      const { spend } = await budgets.budgetStatus("global", budget);
+      return { charge, spend };
+    };
+    for (const client of Object.keys(CLIENTS)) {
+      const plain = await spendAfter(client, noWrites);
+      const written = await spendAfter(client, splitReported["at the start only"]);
+      expect(written.spend - plain.spend).toBeCloseTo(COST_OF_WRITES, 10);
+      expect(written.charge - plain.charge).toBeCloseTo(COST_OF_WRITES * 1.5, 10);
+    }
   });
 });
 

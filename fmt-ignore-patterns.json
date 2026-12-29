@@ -374,7 +374,7 @@
   "!/tests/unit/claude-code-golden.test.js",
   "!/tests/unit/kotlin-providers.test.js",
   "!/tests/unit/management-usage-routing.test.js",
-  "!/tests/unit/web-search-cost.test.js",
+  "!/tests/unit/claude-reply-cost.test.js",
   "!/tests/unit/model-pattern-matching.test.js",
   "!/tests/unit/next-config-dev-memory.test.js",
   "!/tests/unit/idle-route-modules.test.js",
