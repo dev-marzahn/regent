@@ -27,6 +27,7 @@ export default {
       scope: "all",
     },
     quirks: {
+      executorAddsTools: true,
       forceAutoToolChoiceModels: ["muse-spark-1.3-contributor-free"],
       // The free lane's MiMo route (OpenRouter-backed) streams thinking as
       // `reasoning` + `reasoning_details[]`, not reasoning_content. stream.js lifts

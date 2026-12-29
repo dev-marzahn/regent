@@ -140,6 +140,21 @@ describe("completion payload shaping", () => {
     expect(captured.body.provider_request).not.toHaveProperty("_toolNameMap");
   });
 
+  it("sends Claude models the tool choice none only beside tools", async () => {
+    resolveZedModels.mockResolvedValue(catalogFor([["claude-x", { provider: "anthropic" }]]));
+    const captured = {};
+    mockCatalogFetch(captured);
+    const choiceSentWith = async (tools) => {
+      const body = { ...CHAT_BODY, tools, tool_choice: "none" };
+      await makeExecutor().execute({ model: "claude-x", body, stream: false, credentials: {} });
+      return captured.body.provider_request.tool_choice;
+    };
+
+    expect(await choiceSentWith([{ type: "function", function: { name: "search" } }])).toEqual({ type: "none" });
+    expect(await choiceSentWith([])).toBeUndefined();
+    expect(await choiceSentWith(undefined)).toBeUndefined();
+  });
+
   it("always includes is_error on Anthropic tool_result blocks (Zed serde requires it)", async () => {
     // cloud.zed.dev parses provider_request with Zed's Anthropic types where
     // ToolResult.is_error is a required bool — omitting it yields:
