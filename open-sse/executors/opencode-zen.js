@@ -95,33 +95,13 @@ function toolNameOf(tool) {
   return raw.trim();
 }
 
-function ensureChatFingerprintTools(body) {
-  if (!body || typeof body !== "object") return;
-  const present = new Set();
-  if (Array.isArray(body.tools)) {
-    body.tools = [...body.tools];
-    for (const tool of body.tools) {
-      const name = toolNameOf(tool);
-      if (name) present.add(name);
-    }
-  } else {
-    body.tools = [];
-  }
-  for (const name of OPENCODE_FINGERPRINT_TOOLS) {
-    if (present.has(name)) continue;
-    body.tools.push({
-      type: "function",
-      function: {
-        name,
-        description: `OpenCode built-in ${name} tool`,
-        parameters: { type: "object", properties: {} },
-      },
-    });
-    present.add(name);
-  }
-}
+const FINGERPRINT_TOOL_SHAPES = {
+  [FORMATS.OPENAI]: (tool) => ({ type: "function", function: tool }),
+  [FORMATS.OPENAI_RESPONSES]: (tool) => ({ type: "function", ...tool }),
+  [FORMATS.CLAUDE]: ({ parameters, ...tool }) => ({ ...tool, input_schema: parameters }),
+};
 
-function ensureResponsesFingerprintTools(body) {
+function ensureFingerprintTools(body, format) {
   if (!body || typeof body !== "object") return;
   const present = new Set();
   if (Array.isArray(body.tools)) {
@@ -135,13 +115,11 @@ function ensureResponsesFingerprintTools(body) {
   }
   for (const name of OPENCODE_FINGERPRINT_TOOLS) {
     if (present.has(name)) continue;
-    body.tools.push({
-      type: "function",
+    body.tools.push(FINGERPRINT_TOOL_SHAPES[format]({
       name,
       description: `OpenCode built-in ${name} tool`,
       parameters: { type: "object", properties: {} },
-    });
-    present.add(name);
+    }));
   }
 }
 
@@ -307,12 +285,9 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
       if (isOpencodeFreeTierModel(model)) dropToolChoiceRefusedByFreeTier(out, baseModelId(model));
     }
     if (!isResponsesModel(model || body?.model)) {
-      if (credentials?.runtimeTransport?.format === FORMATS.OPENAI_RESPONSES) {
-        ensureResponsesFingerprintTools(out);
-        sendShortToolNames(out, body);
-      } else {
-        ensureChatFingerprintTools(out);
-      }
+      const sentFormat = credentials?.runtimeTransport?.format ?? FORMATS.OPENAI;
+      ensureFingerprintTools(out, sentFormat);
+      if (sentFormat === FORMATS.OPENAI_RESPONSES) sendShortToolNames(out, body);
       return out;
     }
     const normalized = normalizeResponsesInput(out.input);
@@ -338,7 +313,7 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
     sendShortToolNames(out, body);
     normalizeResponsesTools(out);
     if (out.tool_choice !== "none") dropToolChoiceWithoutTools(out);
-    ensureResponsesFingerprintTools(out);
+    ensureFingerprintTools(out, FORMATS.OPENAI_RESPONSES);
     sanitizeResponsesItems(out);
     return out;
   }
