@@ -29,6 +29,7 @@ import {
   resolveZedModels,
   zedLlmFetch,
 } from "../shared/zedAuth.js";
+import { withCustomToolsAsChatFunctions } from "../utils/customTools.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 
 // Wire values for the `provider` field of POST /completions. These are NOT
@@ -61,12 +62,12 @@ function normalizeZedProvider(value, model) {
 
 function buildProviderRequest(provider, model, body, stream, credentials, asksForOneHour) {
   if (provider === ZED_PROVIDER.anthropic) {
-    const claudeRequest = openaiToClaudeRequest(model, body, true);
+    const claudeRequest = openaiToClaudeRequest(model, withCustomToolsAsChatFunctions(body), true);
     applyCacheLifetime(claudeRequest, asksForOneHour);
     return claudeRequest;
   }
   if (provider === ZED_PROVIDER.google) {
-    const geminiRequest = openaiToGeminiRequest(model, body, true);
+    const geminiRequest = openaiToGeminiRequest(model, withCustomToolsAsChatFunctions(body), true);
     // Zed's hosted Gemini backend speaks the Vertex safety vocabulary, not the
     // public Gemini API enum the shared translator emits (`OFF`, `CIVIC_INTEGRITY`,
     // `DANGEROUS_CONTENT`). Drop client-side safetySettings for the Zed Google
