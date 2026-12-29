@@ -29,7 +29,7 @@ export default {
     usage: {
       url: "https://opencode.ai/zen/v1/usage",
     },
-    quirks: { claudeModelsNeedClaudeSignatures: true },
+    quirks: { claudeModelsNeedClaudeSignatures: true, executorAddsTools: true },
   },
   // Multi-endpoint: pick the transport matching the client sourceFormat to skip
   // translation. Mirrors opencode-go, pointed at /zen/v1 (see https://opencode.ai/docs/zen/).

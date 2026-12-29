@@ -16,7 +16,7 @@
 
 import { BaseExecutor } from "./base.js";
 import { FORMATS } from "../translator/formats.js";
-import { applyCacheLifetime } from "../translator/formats/claude.js";
+import { applyCacheLifetime, withoutNoneWhenNoTools } from "../translator/formats/claude.js";
 import { initState } from "../translator/index.js";
 import { openaiToClaudeRequest } from "../translator/request/openai-to-claude.js";
 import { openaiToGeminiRequest } from "../translator/request/openai-to-gemini.js";
@@ -66,7 +66,7 @@ function buildProviderRequest(provider, model, body, stream, credentials, asksFo
   if (provider === ZED_PROVIDER.anthropic) {
     const claudeRequest = openaiToClaudeRequest(model, withCustomToolsAsChatFunctions(body), true);
     applyCacheLifetime(claudeRequest, asksForOneHour);
-    return claudeRequest;
+    return withoutNoneWhenNoTools(claudeRequest);
   }
   if (provider === ZED_PROVIDER.google) {
     const geminiRequest = openaiToGeminiRequest(model, withCustomToolsAsChatFunctions(body), true);

@@ -290,3 +290,79 @@ describe("a chat client's tool choice beside tools that are not functions", () =
     expect(sent.tool_choice).toBe("none");
   });
 });
+
+const ANTHROPIC = { provider: "anthropic", model: "claude-opus-5" };
+const ZEN_CLAUDE = { provider: "opencode-zen", model: "claude-opus-5" };
+const COPILOT_CLAUDE = { provider: "github", model: "claude-opus-5" };
+
+const expectNeitherToolsNorChoice = (sent) => {
+  expect(sent.messages.length).toBeGreaterThan(0);
+  expect(sent).not.toHaveProperty("tools");
+  expect(sent).not.toHaveProperty("tool_choice");
+};
+
+describe.each([
+  ["chat", CHAT, { type: "web_search" }, [ANTHROPIC, COPILOT_CLAUDE]],
+  ["Claude", CLAUDE, { type: "web_search_20250305", name: "web_search" }, [ANTHROPIC]],
+])(
+  "a %s client's tool choice none in Claude's format",
+  (_, client, hosted, upstreamsDroppingHosted) => {
+    const tool_choice = client.choices.none;
+
+    it.each([
+      ["declares no tools", undefined],
+      ["has an empty tool list", []],
+      ["declares only a tool Zen doesn't get", [hosted]],
+    ])("keeps Zen's own tools from being called when the request %s", async (_, tools) => {
+      const sent = await sentFor(client, ZEN_CLAUDE, { tools, tool_choice });
+      expect(sent.tools.map(({ name }) => name)).toEqual(["bash", "glob", "grep", "read"]);
+      expect(sent.tool_choice).toEqual({ type: "none" });
+    });
+
+    it.each([
+      ["Anthropic", ANTHROPIC],
+      ["GitHub Copilot", COPILOT_CLAUDE],
+    ])("is left out for %s when the request has no tools", async (_, upstream) => {
+      for (const tools of [undefined, []]) {
+        expectNeitherToolsNorChoice(await sentFor(client, upstream, { tools, tool_choice }));
+      }
+    });
+
+    it("is left out when the provider gets none of the request's tools", async () => {
+      for (const upstream of upstreamsDroppingHosted) {
+        expectNeitherToolsNorChoice(
+          await sentFor(client, upstream, { tools: [hosted], tool_choice }),
+        );
+      }
+    });
+  },
+);
+
+describe("a chat client's tool choice in Claude's format", () => {
+  const search = CHAT.tool("search");
+
+  it.each([
+    ["Anthropic", ANTHROPIC],
+    ["OpenCode Zen", ZEN_CLAUDE],
+    ["GitHub Copilot", COPILOT_CLAUDE],
+  ])("reaches %s as the client made it", async (_, upstream) => {
+    for (const [tool_choice, expected] of [
+      ["none", { type: "none" }],
+      ["auto", { type: "auto" }],
+      ["required", { type: "any" }],
+      [CHAT.force("search"), { type: "tool", name: "search" }],
+      [undefined, undefined],
+    ]) {
+      const sent = await sentFor(CHAT, upstream, { tools: [search], tool_choice });
+      expect(sent.tools.map(({ name }) => name)).toContain("search");
+      expect(sent.tool_choice).toEqual(expected);
+    }
+  });
+
+  it("is not sent to OpenCode's free tier when it is none", async () => {
+    const free = { provider: "opencode", model: "union-alpha" };
+    const sent = await sentFor(CHAT, free, { tools: [search], tool_choice: "none" });
+    expect(sent.tools.map(({ name }) => name)).toContain("search");
+    expect(sent).not.toHaveProperty("tool_choice");
+  });
+});
