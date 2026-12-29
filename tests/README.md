@@ -81,6 +81,8 @@ PR CI can pass with a failed fast test: one whose file has an open `flaky-test` 
 - [When failures count](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#when-failures-count): which changes make every failure count.
 - [Limits in a Vitest repo](https://github.com/dev-marzahn/conventions/blob/main/docs/workflows.md#limits-in-a-vitest-repo): which broken tests can pass as flaky.
 
+In the nightly, every failed fast test counts, also one whose file has an open `flaky-test` issue: the nightly publishes nothing. If the test is flaky, open the run and choose **Re-run failed jobs** ([only on the newest run](../CLAUDE.md#ci-tiers-and-test-tagging)) to test the same commit again, or fix the test and start a new nightly.
+
 ### Slow tests
 
 A fast test may take 2 s. The local check times each test over that again by itself, up to three times, and fails if it never passes within 2 s. PR CI doesn't apply the limit.

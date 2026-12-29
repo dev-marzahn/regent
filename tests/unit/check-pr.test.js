@@ -51,24 +51,33 @@ function repoWithAnUncoveredChange(checks) {
   return { cwd, write };
 }
 
-function check({ eventName, event = {}, checks = PASSING }) {
+function check({
+  eventName,
+  event = {},
+  checks = PASSING,
+  workflow = "check.yml",
+  baseSha = "HEAD~1",
+}) {
   const { cwd, write } = repoWithAnUncoveredChange(checks);
   write("event.json", JSON.stringify(event));
-  const { status, stdout } = spawnSync("bash", [CHECK], {
+  const { status, stdout, stderr } = spawnSync("bash", [CHECK], {
     cwd,
     encoding: "utf8",
     env: {
       ...process.env,
       PATH: `${join(cwd, "bin")}:${dirname(process.execPath)}:${process.env.PATH}`,
-      BASE_SHA: "HEAD~1",
+      BASE_SHA: baseSha,
       GITHUB_EVENT_NAME: eventName,
       GITHUB_EVENT_PATH: join(cwd, "event.json"),
       GITHUB_STEP_SUMMARY: join(cwd, "summary.md"),
+      GITHUB_WORKFLOW_REF: `owner/repo/.github/workflows/${workflow}@refs/heads/a/b@c`,
     },
   });
   const refused = [...stdout.matchAll(/^::error::(.+) failed$/gm)].map(([, name]) => name);
-  return { status, refused, stdout };
+  return { status, refused, stdout, stderr };
 }
+
+const NIGHTLY = { eventName: "schedule", workflow: "nightly.yml", baseSha: "" };
 
 const pullRequest = (...labels) => ({
   eventName: "pull_request",
@@ -120,5 +129,51 @@ describe("the pull request check", () => {
 
   it.each(["merge_group", "push"])("leaves the changed-line rule out on a %s", (eventName) => {
     expect(check({ eventName })).toMatchObject({ status: 0, refused: [] });
+  });
+
+  it.each(["pull_request", "merge_group", "push"])(
+    "refuses a %s without a commit to compare with",
+    (eventName) => {
+      const { status, stderr } = check({ eventName, baseSha: "" });
+
+      expect(status).not.toBe(0);
+      expect(stderr).toContain("BASE_SHA");
+    },
+  );
+});
+
+describe("the nightly check", () => {
+  it("runs every check that needs no commit to compare with", () => {
+    expect(check({ ...NIGHTLY, checks: FAILING })).toMatchObject({
+      status: 1,
+      refused: [
+        "Node version",
+        "Bun version",
+        "ffmpeg version",
+        "Kotlin tests",
+        "Typecheck",
+        "Design lint",
+        "Design tokens",
+        "Production build",
+        "Overall coverage",
+      ],
+    });
+  });
+
+  it("passes when those checks pass", () => {
+    expect(check(NIGHTLY)).toMatchObject({ status: 0, refused: [] });
+  });
+
+  it("names the nightly's workflow file for a forgotten Node or Bun bump", () => {
+    const { refused, stdout } = check({
+      ...NIGHTLY,
+      checks: { ...PASSING, pinnedNode: "0.0.1", pinnedBun: "2.0.0" },
+    });
+
+    expect(refused).toEqual(["Node version", "Bun version"]);
+    expect(stdout.match(/Set the version in .+/g)).toEqual([
+      "Set the version in .github/workflows/nightly.yml.",
+      "Set the version in .github/workflows/nightly.yml.",
+    ]);
   });
 });

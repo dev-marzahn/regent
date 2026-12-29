@@ -17,7 +17,7 @@ const runByTestsAsProcesses = [
   "**/scripts/ci/coverage-ratchet.mjs",
   "**/scripts/ci/coverage-summary.mjs",
   "**/scripts/ci/diff-coverage.mjs",
-  "**/scripts/ci/heavy-junit-reporter.mjs",
+  "**/scripts/ci/tier-junit-reporter.mjs",
 ];
 
 export const testedOutsideTheImportGraph = [

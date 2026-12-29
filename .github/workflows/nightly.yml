@@ -13,15 +13,22 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: dev-marzahn/conventions/.github/workflows/command-nightly.yml@108.1.0
+    uses: dev-marzahn/conventions/.github/workflows/command-nightly.yml@109.0.0
     with:
       bun-version: "1.3.14"
       node-version: "24.22.1"
       jobs: |
         [
           {
+            "name": "Check",
+            "run": "fast_tests=0\nbun run test:fast --coverage --coverage.reportOnFailure --reporter=default --reporter=./scripts/ci/tier-junit-reporter.mjs --outputFile.junit=junit.xml || fast_tests=$?\nbun run check:pr\nexit $fast_tests",
+            "system-packages": ["ffmpeg"],
+            "timeout-minutes": 45,
+            "junit": ["junit.xml"]
+          },
+          {
             "name": "Heavy tests",
-            "run": "bunx playwright-core install --with-deps chromium\nbun run test:heavy --reporter=default --reporter=./scripts/ci/heavy-junit-reporter.mjs --outputFile.junit=junit.xml",
+            "run": "bunx playwright-core install --with-deps chromium\nbun run test:heavy --reporter=default --reporter=./scripts/ci/tier-junit-reporter.mjs --outputFile.junit=junit.xml",
             "timeout-minutes": 45,
             "junit": ["junit.xml"]
           },
@@ -38,13 +45,13 @@ jobs:
     if: needs.tests.outputs.tested == 'true'
     permissions:
       contents: read
-    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@108.1.0
+    uses: dev-marzahn/conventions/.github/workflows/prerelease-version.yml@109.0.0
   images:
     needs: version
     permissions:
       contents: read
       packages: write
-    uses: dev-marzahn/conventions/.github/workflows/docker-images.yml@108.1.0
+    uses: dev-marzahn/conventions/.github/workflows/docker-images.yml@109.0.0
     with:
       version: ${{ needs.version.outputs.version }}
       channel: nightly
@@ -61,7 +68,7 @@ jobs:
     needs: [version, images]
     permissions:
       contents: write
-    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@108.1.0
+    uses: dev-marzahn/conventions/.github/workflows/publish-prerelease.yml@109.0.0
     with:
       channel: nightly
       built-version: ${{ needs.version.outputs.version }}
@@ -70,6 +77,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: dev-marzahn/conventions/.github/workflows/tag-docker-images.yml@108.1.0
+    uses: dev-marzahn/conventions/.github/workflows/tag-docker-images.yml@109.0.0
     with:
       channel: nightly
