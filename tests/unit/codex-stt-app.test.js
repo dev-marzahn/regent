@@ -9,6 +9,9 @@ vi.mock("@/sse/services/keyAccess.js", () => ({ getKeyAccessContext: async () =>
 vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: mocks.refresh }));
 vi.mock("@/lib/network/connectionProxy.js", () => ({ resolveConnectionProxyConfig: mocks.proxy }));
 vi.mock("open-sse/handlers/sttCore.js", () => ({ handleSttCore: mocks.core }));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 import { handleStt } from "@/sse/handlers/stt.js";
 const credentials = { authType: "oauth", accessToken: "initial", refreshToken: "refresh", connectionId: "one", providerSpecificData: { workspaceId: "test-account" } };
 function request() {
