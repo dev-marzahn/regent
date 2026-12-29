@@ -85,19 +85,26 @@ describe("Tools a Messages client declares", () => {
       { name: "list_files" },
     ]);
   });
+});
 
-  it("do not include a chat client's custom tool, whose name is nested under `custom`", async () => {
-    const chatTools = [
-      { type: "custom", custom: { name: "run_program", format: { type: "text" } } },
-      {
-        type: "function",
-        function: {
-          name: readFile.name,
-          description: readFile.description,
-          parameters: readFile.input_schema,
-        },
+it("A chat client's nested custom tool reaches Anthropic beside its function tool", async () => {
+  const chatTools = [
+    { type: "custom", custom: { name: "run_program", format: { type: "text" } } },
+    {
+      type: "function",
+      function: {
+        name: readFile.name,
+        description: readFile.description,
+        parameters: readFile.input_schema,
       },
-    ];
-    expect(await toolsSentTo(anthropic, chatTools, chatClient)).toEqual([readFile]);
-  });
+    },
+  ];
+  expect(await toolsSentTo(anthropic, chatTools, chatClient)).toEqual([
+    {
+      name: "run_program",
+      description: "",
+      input_schema: expect.objectContaining({ required: ["input"] }),
+    },
+    readFile,
+  ]);
 });
