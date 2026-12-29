@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { dropToolChoiceWithoutTools, sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
+import { dropToolChoiceWithoutTools, nameSentAsFunction, sendCustomToolsAsFunctions, sendShortToolNames } from "../utils/customTools.js";
 import { dropToolChoiceRefusedByFreeTier } from "../utils/opencodeFingerprint.js";
 import { isMuseSparkModel, isOpencodeFreeTierModel } from "../providers/models/helpers.js";
 import { FORMATS } from "../translator/formats.js";
@@ -10,7 +10,6 @@ import {
   clampResponsesCallId,
   coerceResponsesArguments,
   coerceResponsesOutput,
-  MAX_TOOL_NAME_LEN,
 } from "../translator/formats/responsesApi.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 
@@ -185,7 +184,7 @@ function normalizeResponsesTools(body) {
     if (!tool || typeof tool !== "object" || Array.isArray(tool)) return false;
     const fn = tool.function && typeof tool.function === "object" && !Array.isArray(tool.function) ? tool.function : null;
     const rawName = typeof tool.name === "string" ? tool.name : (typeof fn?.name === "string" ? fn.name : "");
-    const name = rawName.trim();
+    const name = nameSentAsFunction(rawName);
     if (!name) return false;
     const description = typeof tool.description === "string" ? tool.description : (typeof fn?.description === "string" ? fn.description : "");
     let parameters = (tool.parameters && typeof tool.parameters === "object" && !Array.isArray(tool.parameters))
@@ -196,7 +195,7 @@ function normalizeResponsesTools(body) {
     if (parameters.type === "object" && !parameters.properties) parameters = { ...parameters, properties: {} };
     for (const k of Object.keys(tool)) delete tool[k];
     tool.type = "function";
-    tool.name = name.slice(0, MAX_TOOL_NAME_LEN);
+    tool.name = name;
     if (description) tool.description = description;
     tool.parameters = parameters;
     validNames.add(tool.name);
@@ -225,7 +224,7 @@ function sanitizeResponsesItems(body) {
     delete item.reasoning_encrypted_content;
     if (item.type === "function_call") {
       if (!item.name || typeof item.name !== "string" || item.name.trim() === "") return false;
-      item.name = item.name.trim().slice(0, MAX_TOOL_NAME_LEN);
+      item.name = nameSentAsFunction(item.name);
       item.call_id = clampResponsesCallId(item.call_id);
       item.arguments = coerceResponsesArguments(item.arguments);
       return true;

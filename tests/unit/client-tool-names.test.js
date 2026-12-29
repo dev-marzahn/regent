@@ -324,31 +324,44 @@ const declaredByClient = ({ tools }) =>
     .flatMap((tool) => (tool.type === "namespace" ? tool.tools : tool))
     .filter((tool) => tool.type === "custom" || tool.parameters.properties.input);
 
-function responsesCallingEachTool(url, { body }) {
-  if (url.endsWith("/chat/completions")) {
-    return new Response("The requested model is not supported", { status: 400 });
-  }
-  const output = declaredByClient(JSON.parse(body)).map(({ type, name }, index) => ({
-    ...(type === "custom" ? CUSTOM : RESPONSES).call(name),
-    id: `item_${index}`,
-    call_id: `call_${index}`,
-  }));
-  return eventStream([
-    ...output.flatMap((item, output_index) => [
-      { type: "response.output_item.added", output_index, item },
-      { type: "response.output_item.done", output_index, item },
-    ]),
-    { type: "response.completed", response: { id: "resp_1", status: "completed", output } },
-  ]);
-}
+const callsToEachTool = (sent) =>
+  declaredByClient(sent).map(({ type, name }) =>
+    (type === "custom" ? CUSTOM : RESPONSES).call(name),
+  );
+const earlierCallsAgain = (sent) => sent.input.filter(isCall);
 
+const responsesWith =
+  (callsFor) =>
+  (url, { body }) => {
+    if (url.endsWith("/chat/completions")) {
+      return new Response("The requested model is not supported", { status: 400 });
+    }
+    const output = callsFor(JSON.parse(body)).map((call, index) => ({
+      ...call,
+      id: `item_${index}`,
+      call_id: `call_${index}`,
+    }));
+    return eventStream([
+      ...output.flatMap((item, output_index) => [
+        { type: "response.output_item.added", output_index, item },
+        { type: "response.output_item.done", output_index, item },
+      ]),
+      { type: "response.completed", response: { id: "resp_1", status: "completed", output } },
+    ]);
+  };
+const responsesCallingEachTool = responsesWith(callsToEachTool);
+const responsesRepeatingEarlierCalls = responsesWith(earlierCallsAgain);
+
+const PROVIDERS_SENT_A_NAMESPACE_AS_A_FUNCTION = [
+  ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
+  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.2-contributor-free" }],
+  ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
+];
 const RESPONSES_PROVIDERS = [
   ["Grok CLI", GROK],
   ["Codex", CODEX],
-  ["OpenCode Free", { provider: "opencode", model: "muse-spark-1.2-contributor-free" }],
-  ["OpenCode Zen", { provider: "opencode-zen", model: "muse-spark-1.2-contributor-free" }],
+  ...PROVIDERS_SENT_A_NAMESPACE_AS_A_FUNCTION,
   ["a GPT model on OpenCode Zen", { provider: "opencode-zen", model: "gpt-5.5" }],
-  ["OpenCode Go", { provider: "opencode-go", model: "muse-spark-1.3-contributor" }],
 ];
 const RESPONSES_PROVIDERS_AND_COPILOT = [
   ...RESPONSES_PROVIDERS,
@@ -392,6 +405,58 @@ describe.each(RESPONSES_PROVIDERS_AND_COPILOT)(
         LONG_NAMES.map((name) => expect.objectContaining(RESPONSES.call(name))),
       );
     });
+  },
+);
+
+describe.each(RESPONSES_PROVIDERS_AND_COPILOT)("an earlier call on %s", (_, upstream) => {
+  it.each([
+    ["a chat client", CHAT],
+    ["a Claude client", CLAUDE],
+    ["a Responses client", RESPONSES],
+  ])("gives %s its long name back when no tool declares it", async (_, client) => {
+    providerFetch.mockImplementation(async (...args) => responsesRepeatingEarlierCalls(...args));
+    const [name] = LONG_NAMES;
+    const request = { ...client.request(["search"]), ...client.earlierCall(name) };
+
+    for (const stream of [false, true]) {
+      expect(await ask(client, upstream, request, stream)).toEqual([
+        expect.objectContaining(client.call(name)),
+      ]);
+    }
+  });
+
+  it.each([
+    ["a function", RESPONSES],
+    ["a custom tool", CUSTOM],
+  ])("leaves the declared name to %s with other spaces around it", async (_, client) => {
+    providerFetch.mockImplementation(async (...args) => responsesCallingEachTool(...args));
+
+    for (const declared of ["search", "search ", LONG_NAMES[0]]) {
+      const request = { ...client.request([declared]), ...client.earlierCall(` ${declared}`) };
+      for (const stream of [false, true]) {
+        expect(await ask(client, upstream, request, stream)).toEqual([
+          expect.objectContaining(client.call(declared)),
+        ]);
+      }
+    }
+  });
+});
+
+it.each(PROVIDERS_SENT_A_NAMESPACE_AS_A_FUNCTION)(
+  "an earlier call on %s leaves the declared name to a namespace with other spaces around it",
+  async (_, upstream) => {
+    const callingTheFirstTool = responsesWith(({ tools }) => [RESPONSES.call(tools[0].name)]);
+    providerFetch.mockImplementation(async (...args) => callingTheFirstTool(...args));
+
+    for (const declared of ["files", "files ", LONG_NAMES[0]]) {
+      const tools = [{ type: "namespace", name: declared, tools: [functionTool("read_it")] }];
+      const request = { tools, ...RESPONSES.earlierCall(` ${declared}`) };
+      for (const stream of [false, true]) {
+        expect(await ask(RESPONSES, upstream, request, stream)).toEqual([
+          expect.objectContaining(RESPONSES.call(declared)),
+        ]);
+      }
+    }
   },
 );
 
