@@ -34,7 +34,7 @@ Where a guide links to this section, a value goes only if Regent wrote it and it
 - the default model and each agent's own in [Open Claw](openclaw.md#configuration)
 - the default and explorer models in [OpenCode](opencode.md#configuration)
 
-It also brings back two [Claude Code compaction settings](claude.md#configuration) and [Cowork's provider, models, runtime flags, approvals and `deploymentMode`](cowork.md#configuration), unless you changed them since. Other replaced values don't come back.
+It also brings back two [Claude Code compaction settings](claude.md#configuration) and [Cowork's provider, models, runtime flags, approvals and `deploymentMode`](cowork.md#configuration), unless you changed them since. In two cases that the Cowork guide lists, `deploymentMode` stays `3p` instead. Other replaced values don't come back.
 
 Regent has no record of a setup written by version 102.11.0 or older or by hand. It recognises such a setup in Codex's `config.toml` by a `model_provider` of `regent` or `9router`, and elsewhere by a Regent key or address. It then removes the values that go with it, including a model you changed. Outside Codex's `config.toml`, it does the same when neither the tool's address nor its key matches the record. A key or address it can't recognise, such as an old tunnel URL without a Regent key, stays: delete it by hand.
 

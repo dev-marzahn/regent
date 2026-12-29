@@ -30,11 +30,18 @@ If the third-party app root has no `configLibrary`, **Connect** copies the one f
 
 **Connect** and **Update** change nothing if `managedMcpServers` isn't a list or `operonSkipMcpApprovals` isn't an object. The error names the file, the field and the type it needs.
 
-**Disconnect** follows [the shared rules](README.md#what-disconnect-removes):
+Cowork's config library can hold several entries, and `appliedId` names the applied one. **Connect** and **Update** write only to that entry. The dashboard shows Cowork as connected while any entry holds Regent's address or API key, applied or not.
+
+**Disconnect** cleans every entry that Regent connected, applied or not. If it can't read one of the library's files, it changes nothing, and [the dashboard names the file](README.md#files-regent-cant-read). It follows [the shared rules](README.md#what-disconnect-removes) in each entry and in the two files that all entries share, `Claude-3p/config.json` (approvals) and `claude_desktop_config.json` (`deploymentMode`):
 
 - **Removed:** the gateway address and API key, the plugins and their approvals, and the provider, models, runtime flags and `deploymentMode` that **Connect** wrote. A plugin that runs through Regent, such as Browser MCP, goes even if you edited it, because it holds a Regent token.
-- **Brought back:** the provider, models, runtime flags, approvals and `deploymentMode` you had before.
-- **Kept:** your own servers and approvals, what you changed after connecting, and the rest of each file. If you switched to another provider, that provider and `"deploymentMode": "3p"` stay, and the rest of Regent's setup goes.
+- **Brought back:** the provider, models, runtime flags, approvals and, except in the two cases below, `deploymentMode` you had before.
+- **Kept:** your own servers and approvals, what you changed after connecting, and the rest of each file. If you switched an entry to another provider, that provider stays, and the rest of Regent's setup goes.
+
+`"deploymentMode": "3p"` stays in two cases:
+
+- The applied entry uses a provider or gateway of your own when you disconnect.
+- Regent had already set `3p` when **Connect** or **Update** replaced a provider or gateway of your own, for example because you connected another entry first. If one of the entries is a setup [Regent has no record of](README.md#what-disconnect-removes), this holds only when **Disconnect** brings back the applied entry's provider.
 
 If **Connect** replaced a gateway of your own, **Disconnect** doesn't bring back its address, key or `"inferenceProvider": "gateway"`. [**Restore previous**](README.md#backups) does, until the next **Update** or **Disconnect**.
 
@@ -42,6 +49,5 @@ If **Connect** replaced a gateway of your own, **Disconnect** doesn't bring back
 
 - You must quit and reopen Claude Desktop after every **Connect**, **Update**, or **Disconnect** for changes to take effect.
 - Local MCP bridge plugins point at `http://localhost:20128/api/mcp/<name>/sse` and require Regent to run locally on the same machine.
-- Switching Claude Desktop to `"deploymentMode": "3p"` disables first-party Anthropic cloud features until **Disconnect** or you change it back in `claude_desktop_config.json`.
-- **Disconnect** cleans only the applied entry of Cowork's config library. If you applied another entry after connecting, switch back to the connected one before you use **Disconnect**. Otherwise the API key stays in it.
+- Switching Claude Desktop to `"deploymentMode": "3p"` disables first-party Anthropic cloud features. If `3p` stays after **Disconnect**, they stay off until you change it in `claude_desktop_config.json`.
 - In a setup [Regent has no record of](README.md#what-disconnect-removes), **Disconnect** also removes any server that looks like a plugin: one identical to the default Exa or Tavily plugin, or one with `"custom": true` or an approval of `true`, and no fields that a plugin doesn't have.
