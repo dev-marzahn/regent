@@ -340,6 +340,47 @@ describe("adding an id that is already added", () => {
   });
 });
 
+describe("a page whose API is sent no model", () => {
+  const addedEarlier = { ...added("my-transcriber", "stt"), providerAlias: "cx" };
+
+  it("lists the built-in model and has no way to add another", async () => {
+    await open("codex", "stt");
+    await settle(() => expect(rows()).toEqual(["cx/transcribe"]));
+    expect(button("Add model")).toBeUndefined();
+  });
+
+  it("restores and removes a model added earlier", async () => {
+    server.stored = [addedEarlier];
+    server.disabled = [addedEarlier.id];
+    await open("codex", "stt");
+    await settle(() => expect(chips()).toEqual([addedEarlier.id]));
+
+    await click(chip(addedEarlier.id));
+    expect(rows()).toEqual(["cx/my-transcriber", "cx/transcribe"]);
+
+    await click(action("cx/my-transcriber", "Remove custom model"));
+    await settle(() => expect(rows()).toEqual(["cx/transcribe"]));
+    expect(server.stored).toEqual([]);
+  });
+
+  it("points to the disabled models when none is listed", async () => {
+    server.disabled = ["transcribe"];
+    await open("codex", "stt");
+    await settle(() => expect(chips()).toEqual(["transcribe"]));
+    expect(host.textContent).toContain("All models here are disabled. Restore one below.");
+    expect(host.textContent).not.toContain("add one by id");
+  });
+
+  it.each([
+    ["codex", undefined],
+    ["codex", "image"],
+    ...["openai", ...NOT_ON_THE_PROVIDERS_PAGE].map((id) => [id, "stt"]),
+  ])("leaves the button on other pages (%s, %s)", async (providerId, page) => {
+    await open(providerId, page);
+    expect(button("Add model")).toBeDefined();
+  });
+});
+
 describe("a transcription model on the Providers page", () => {
   it("is offered at the providers whose transcription API is sent the model", () => {
     const transcribes = Object.values(AI_PROVIDERS)

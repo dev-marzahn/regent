@@ -1,6 +1,7 @@
 import { builtInSpeechModels } from "open-sse/config/builtInSpeechModels.js";
 import { getModelKind, getModelsByProviderId } from "@/shared/constants/models";
 import {
+  AI_PROVIDERS,
   MEDIA_PROVIDER_KINDS,
   getProvidersByKind,
   isAnthropicCompatibleProvider,
@@ -48,10 +49,20 @@ function pagesWithModels(providerId: string): string[] {
   return isOnProvidersPage(providerId) ? [CHAT, ...mediaPages] : mediaPages;
 }
 
+function transcribesWithoutModel(providerId: string): boolean {
+  return AI_PROVIDERS[providerId]?.sttConfig?.format === "codex-transcribe";
+}
+
+export function canAddModelsOn(page: string, providerId: string): boolean {
+  return page !== "stt" || !transcribesWithoutModel(providerId);
+}
+
 function takesTranscriptionModels(providerId: string): boolean {
-  const provider = getProvidersByKind("stt").find(({ id }) => id === providerId);
-  const isSentTheModel = provider?.sttConfig?.format !== "codex-transcribe";
-  return provider !== undefined && isSentTheModel && isOnProvidersPage(providerId);
+  return (
+    hasMediaPage(providerId, "stt") &&
+    canAddModelsOn("stt", providerId) &&
+    isOnProvidersPage(providerId)
+  );
 }
 
 export function takesModelsOfKind(providerId: string, kind: string): boolean {
