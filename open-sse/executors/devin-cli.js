@@ -24,6 +24,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import { BaseExecutor } from "./base.js";
+import { withCustomToolsAsChatFunctions } from "../utils/customTools.js";
 
 // ─── Binary discovery ────────────────────────────────────────────────────────
 
@@ -336,7 +337,7 @@ export class DevinCliExecutor extends BaseExecutor {
 
   async execute({ model, body, credentials, signal, log }) {
     signal?.throwIfAborted();
-    const b = body ?? {};
+    const b = withCustomToolsAsChatFunctions(body ?? {});
     const messages = Array.isArray(b.messages)
       ? b.messages
       : Array.isArray(b.input)
