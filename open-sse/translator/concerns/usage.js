@@ -25,9 +25,13 @@ export function reportedTokenCount(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+export function reportedWebSearches(claudeUsage) {
+  return reportedTokenCount(claudeUsage?.server_tool_use?.web_search_requests) || undefined;
+}
+
 // Build OpenAI usage object. Caller computes prompt/completion/total (provider math).
 // Optional details added only when > 0 (matches existing claude/gemini/codex behavior).
-export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, reasoningTokens = 0 }) {
+export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, reasoningTokens = 0, webSearches = 0 }) {
   const usage = { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: totalTokens };
   if (cachedTokens > 0 || cacheCreationTokens > 0) {
     usage.prompt_tokens_details = {};
@@ -37,6 +41,7 @@ export function buildUsage({ promptTokens, completionTokens, totalTokens, cached
   if (reasoningTokens > 0) {
     usage.completion_tokens_details = { reasoning_tokens: reasoningTokens };
   }
+  if (webSearches > 0) usage.web_search_requests = webSearches;
   return usage;
 }
 
@@ -49,7 +54,7 @@ const USAGE_EXTRACTORS = {
     const input = n(raw.input_tokens), output = n(raw.output_tokens);
     const cacheRead = n(raw.cache_read_input_tokens), cacheCreate = n(raw.cache_creation_input_tokens);
     const prompt = input + cacheRead + cacheCreate;
-    return { promptTokens: prompt, completionTokens: output, totalTokens: prompt + output, cachedTokens: cacheRead, cacheCreationTokens: cacheCreate };
+    return { promptTokens: prompt, completionTokens: output, totalTokens: prompt + output, cachedTokens: cacheRead, cacheCreationTokens: cacheCreate, webSearches: reportedWebSearches(raw) };
   },
   gemini(raw) {
     const cached = n(raw.cachedContentTokenCount);

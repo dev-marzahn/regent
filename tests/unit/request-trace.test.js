@@ -208,6 +208,14 @@ describe("chatCore detail folding", () => {
     expect(getTrace(trace.id).attempts[0]).toMatchObject({ status: "ok", tokens: { in: 3, out: 2 } });
   });
 
+  it("counts the cache of a Claude-shaped usage once in the prompt", () => {
+    const trace = startTrace({});
+    const attempt = beginAttempt({ provider: "claude", model: "m" }, trace);
+    const tokens = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 40 };
+    recordRequestDetail(attempt, buildRequestDetail({ provider: "claude", model: "m", tokens }));
+    expect(getTrace(trace.id).attempts[0].tokens).toEqual({ in: 140, out: 20, cached: 40 });
+  });
+
   it("still saves the detail without a trace", () => {
     const detail = buildRequestDetail({ provider: "p", model: "m" });
     recordRequestDetail(null, detail);

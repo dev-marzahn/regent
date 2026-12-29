@@ -3,7 +3,7 @@
  */
 
 import { FORMATS } from "../translator/formats.js";
-import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, resolveUsageFormat } from "../translator/concerns/usage.js";
+import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches, resolveUsageFormat } from "../translator/concerns/usage.js";
 import { RESPONSES_REPLY_END_EVENTS } from "../translator/schema/index.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
@@ -166,6 +166,7 @@ export function normalizeUsage(usage) {
   assignNumber("credits", usage?.credits);
   // USD an aggregator reported for the request (OpenRouter); preferred over a price-table guess.
   assignNumber("cost_usd", usage?.cost_usd);
+  assignNumber("web_search_requests", usage.web_search_requests);
 
   // Preserve nested details objects for OpenAI format forwarding
   if (usage?.prompt_tokens_details && typeof usage.prompt_tokens_details === "object") {
@@ -252,6 +253,8 @@ export function canonicalizeUsage(usage) {
   // 0 is a real reported cost (free models), so only absence is skipped.
   const costUsd = Number(usage.cost_usd);
   if (usage.cost_usd != null && Number.isFinite(costUsd) && costUsd >= 0) result.cost_usd = costUsd;
+  const webSearches = reportedTokenCount(usage.web_search_requests);
+  if (webSearches > 0) result.web_search_requests = webSearches;
   return result;
 }
 
@@ -303,7 +306,8 @@ export function extractUsage(chunk) {
       completion_tokens: u.output_tokens || 0,
       cache_read_input_tokens: u.cache_read_input_tokens,
       cache_creation_input_tokens: u.cache_creation_input_tokens,
-      cache_creation_1h_input_tokens: u.cache_creation?.ephemeral_1h_input_tokens
+      cache_creation_1h_input_tokens: u.cache_creation?.ephemeral_1h_input_tokens,
+      web_search_requests: reportedWebSearches(u)
     });
   }
 
@@ -315,7 +319,8 @@ export function extractUsage(chunk) {
       cache_read_input_tokens: chunk.usage.cache_read_input_tokens,
       cache_creation_input_tokens: chunk.usage.cache_creation_input_tokens,
       credits: chunk.usage.credits,
-      cache_creation_1h_input_tokens: chunk.usage.cache_creation?.ephemeral_1h_input_tokens
+      cache_creation_1h_input_tokens: chunk.usage.cache_creation?.ephemeral_1h_input_tokens,
+      web_search_requests: reportedWebSearches(chunk.usage)
     });
   }
 

@@ -100,6 +100,7 @@ For Docker, remote servers and tools that show setup instructions, follow the [c
 
 - **Per-person API keys and allow-lists.** Issue a separate key per teammate, customer, or tool, pause or revoke it anytime, and optionally restrict it to specific models or combos.
 - **Price plans per key.** Charge each key by a plan: a markup over upstream cost, an optional minimum per request, and custom per-model rates. Usage records both what you pay (cost) and what the key is charged.
+- **Anthropic's web searches.** Cost includes $0.01 for each web search the reply reports, on top of the tokens. This covers Claude models through Claude Code accounts, Anthropic API keys and Anthropic-compatible endpoints. The token prices you set don't change it. A key with a custom rate for the model isn't charged for searches, but your cost still includes them.
 - **Budgets and hard stops.** Per key (on what it's charged) and global (on what you pay), per day or month: spend, token and request limits, warnings at chosen percentages, and an optional hard stop that refuses requests once a limit is reached. Alerts go out by email over SMTP or Resend, to you and optionally to the key's holder.
 
   <img alt="API key card with its price plan and budget bar" src="docs/images/readme/key-billing.webp" width="320">

@@ -11,7 +11,7 @@ import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { parseSSEEvents, parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
-import { buildRequestDetail, recordRequestDetail, extractRequestConfig, extractUsageFromResponse, saveUsageStats, formatDoneLine } from "./requestDetail.js";
+import { buildRequestDetail, recordRequestDetail, extractRequestConfig, usageToRecord, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { restoreClaudeToolNames } from "@regent/providers";
 import { restoreToolNames } from "../../utils/opencodeFingerprint.js";
@@ -226,7 +226,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
     ? restoreClaudeToolNames(responseBody, claudeToolNames)
     : restoreToolNames(responseBody, toolNameMap);
 
-  const usage = extractUsageFromResponse(responseBody);
+  const usage = usageToRecord(responseBody, completion);
   appendLog({ tokens: usage, status: "200 OK" });
   saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, apiKeyId, traceId: traceAttempt?.traceId, endpoint: clientRawRequest?.endpoint, silent: true });
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));

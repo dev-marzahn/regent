@@ -166,6 +166,8 @@ Neither translator runs when a Claude client's request goes to a provider in Cla
 
 [How to add](#how-to-add) says what a new translator has to do for this.
 
+**Cost of a search:** `webSearchCost` in `providers/pricing.js` gives [Anthropic's charge for web searches](../README.md#keys-pricing-and-budgets), which is added to the token cost. `reportedWebSearches` in `translator/concerns/usage.js` reads the count from `server_tool_use` in Claude's usage, and Regent's own usage objects carry it as `web_search_requests`. Code that builds a new usage object from a Claude reply has to keep that field, or the searches cost nothing.
+
 ## Tool results RTK keeps whole
 
 RTK keeps a tool result whole if it recognises it as failed or as a file read. One it doesn't recognise can be shortened, unless it is one RTK never touches: a result in a CommandCode request, whose shape RTK doesn't read, the result of a custom call in a Responses request (last bullet), or a result that is already message text when RTK runs. Both Kiro translators write a result into the message text when they can't send it as a tool result, for example because the request doesn't declare the tool. Except for Cursor, RTK sees a translated request only after translation, when the client's error flag may be gone and the tool may have another name.

@@ -2,7 +2,7 @@ import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, OPENAI_FINISH } from "../schema/index.js";
 import { buildChunk } from "../concerns/chunk.js";
-import { claudeUsageFromOpenAI, mergeClaudeUsage, toOpenAIUsage } from "../concerns/usage.js";
+import { claudeUsageFromOpenAI, mergeClaudeUsage, reportedWebSearches, toOpenAIUsage } from "../concerns/usage.js";
 import { reasoningDelta } from "../concerns/reasoning.js";
 import { toOpenAIFinish } from "../concerns/finishReason.js";
 
@@ -121,7 +121,9 @@ export function claudeToOpenAIResponse(chunk, state) {
           ...chunk.usage,
           output_tokens: typeof chunk.usage.output_tokens === "number" ? chunk.usage.output_tokens : 0,
         });
+        const webSearches = Math.max(state.usage?.web_search_requests ?? 0, reportedWebSearches(chunk.usage) ?? 0);
         state.usage = toOpenAIUsage(merged, "claude");
+        if (webSearches > 0) state.usage.web_search_requests = webSearches;
       }
 
       if (chunk.delta?.stop_reason) {
