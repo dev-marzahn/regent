@@ -105,6 +105,7 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
     preserveCacheControl: targetFormat === FORMATS.OPENAI && !!providerQuirks?.preserveCacheControl,
     preserveTopLevelCacheControl: targetFormat === FORMATS.OPENAI && !!providerQuirks?.topLevelCacheControl,
     emitToolStrict: targetFormat === FORMATS.OPENAI_RESPONSES,
+    executorAddsTools: providerQuirks?.executorAddsTools,
   };
 
   // If same format, skip translation steps
@@ -133,7 +134,7 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
       if (targetFormat !== FORMATS.OPENAI) {
         const fromOpenAI = requestRegistry.get(`${FORMATS.OPENAI}:${targetFormat}`);
         if (fromOpenAI) {
-          result = fromOpenAI(model, result, stream, credentials);
+          result = fromOpenAI(model, result, stream, credentials, translationOptions);
         }
       }
     }

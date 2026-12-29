@@ -300,7 +300,7 @@ function buildReasoningInputItem(msg) {
 /**
  * Convert OpenAI Chat Completions to OpenAI Responses API format
  */
-export function openaiToOpenAIResponsesRequest(model, body, stream, credentials) {
+export function openaiToOpenAIResponsesRequest(model, body, stream, credentials, { executorAddsTools } = {}) {
   // Body already in Responses API format (e.g. Cursor CLI calling /chat/completions with input[])
   if (body.input) {
     const out = { ...body, model, stream: true };
@@ -434,7 +434,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
       return tool;
     }).filter(Boolean);
   }
-  const toolChoice = responsesToolChoice(body.tool_choice, result.tools);
+  const toolChoice = responsesToolChoice(body.tool_choice, result.tools, { executorAddsTools });
   if (toolChoice) result.tool_choice = toolChoice;
   const clientToolNames = shortenToolNames(result);
   if (clientToolNames.size > 0) result._toolNameMap = clientToolNames;
