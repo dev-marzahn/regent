@@ -63,3 +63,6 @@ export function parseResponsesFailure(error) {
   );
   return { statusCode, message: upstreamErrorMessage(error) };
 }
+
+export const isKnownResponsesError = (error) =>
+  STATUS_BY_RESPONSES_ERROR.has(error?.code) || STATUS_BY_RESPONSES_ERROR.has(error?.type);

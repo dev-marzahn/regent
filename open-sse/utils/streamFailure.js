@@ -3,7 +3,13 @@ import { extractReasoningText } from "../translator/concerns/reasoning.js";
 import { FORMATS } from "../translator/formats.js";
 import { RESPONSES_EVENT } from "../translator/schema/index.js";
 import { errorInStreamEvent } from "./errorInReply.js";
-import { statusOfReportedError, upstreamErrorMessage } from "./providerError.js";
+import {
+  isKnownResponsesError,
+  parseResponsesFailure,
+  statusOfReportedError,
+  upstreamErrorMessage,
+} from "./providerError.js";
+import { reportedError } from "./responsesFailure.js";
 
 const RESPONSES_THINKING_EVENTS = new Set([
   RESPONSES_EVENT.REASONING_TEXT_DELTA,
@@ -49,8 +55,16 @@ const ANSWER_READERS = new Map([
   [FORMATS.ANTIGRAVITY, readGeminiChunk],
 ]);
 
-function storedFailure(error) {
-  const status = statusOfReportedError(error);
+function statusOfStreamError(event, error, providerFormat) {
+  if (providerFormat === FORMATS.OPENAI_RESPONSES) {
+    const reported = reportedError(event.type, event);
+    if (isKnownResponsesError(reported)) return parseResponsesFailure(reported).statusCode;
+  }
+  return statusOfReportedError(error);
+}
+
+function failureIn(event, error, providerFormat) {
+  const status = statusOfStreamError(event, error, providerFormat);
   const defaultMessage = DEFAULT_ERROR_MESSAGES[status] ?? `Upstream error: ${status}`;
   return { error: upstreamErrorMessage(error) || defaultMessage, status };
 }
@@ -68,7 +82,7 @@ export function streamFailureReader(format) {
       const answer = readAnswer(event);
       content += textOf(answer.content);
       thinking += textOf(answer.thinking);
-      if (error) failure = storedFailure(error);
+      if (error) failure = failureIn(event, error, format);
       return error;
     },
     failedReply: () => failure && { content, thinking, failure },

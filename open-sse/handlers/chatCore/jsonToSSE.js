@@ -3,6 +3,7 @@ import { placeOpenAIStreamUsage } from "../../translator/concerns/streamUsage.js
 import { RESPONSES_EVENT, RESPONSES_ITEM, RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { RESPONSES_PART_STREAM } from "../../translator/schema/streamEvents.js";
 import { onlyErrorIn } from "../../utils/errorInReply.js";
+import { statusOfReportedError } from "../../utils/providerError.js";
 import { formatSSE, providerErrorBytes } from "../../utils/streamHelpers.js";
 import { SSE_HEADERS_CORS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
@@ -117,7 +118,7 @@ export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeader
   try { json = await result.response.clone().json(); } catch { return result; }
   const error = onlyErrorIn(json);
   const events = error
-    ? providerErrorBytes(error, sourceFormat)
+    ? providerErrorBytes(error, statusOfReportedError(error), sourceFormat)
     : jsonResponseToSSE(json, sourceFormat, { includeUsage, realUsage: result.clientUsage });
   return {
     ...result,

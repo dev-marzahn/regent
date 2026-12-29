@@ -164,6 +164,61 @@ describe.each(PATHS)("%s that ends in an error", (_path, client, upstream, strea
   });
 });
 
+const responsesFailed = (error) =>
+  data({ type: "response.failed", response: { status: "failed", error } });
+const responsesErrorEvent = (error) => data({ type: "error", error });
+
+describe.each([
+  ["passed on", RESPONSES, RESPONSES_PROVIDER],
+  ["reframed", RESPONSES, REFRAMED_RESPONSES_PROVIDER],
+  ["translated", CHAT, RESPONSES_PROVIDER],
+])("the status of an error in a Responses stream %s", (_path, client, upstream) => {
+  it.each([
+    [400, { code: "context_length_exceeded" }],
+    [503, { code: "server_is_overloaded" }],
+    [429, { code: "insufficient_quota" }],
+    [429, { type: "insufficient_quota" }],
+    [400, { code: "model_not_found", status: 400 }],
+    [502, { code: "invented_code" }],
+  ])("is stored as %i for %o", async (status, reported) => {
+    const error = { ...reported, message: "busy" };
+    for (const text of [
+      responsesFailed(error),
+      RESPONSES_STREAM.answer + responsesErrorEvent(error),
+    ]) {
+      const { response, attempt } = await ask(client, upstream, { text });
+      await response.text();
+
+      expect(storedDetail()).toMatchObject({ status: "error", response: { status } });
+      expect(attempt()).toMatchObject({ status: "error", statusCode: status });
+    }
+  });
+
+  it.each([
+    [503, { status: 503, error: { type: "server_error" } }],
+    [400, { status: 400, error: { type: "server_error" } }],
+    [400, { code: "context_length_exceeded", error: { message: "busy" } }],
+    [502, { status: 503, error: { code: "invented_code" } }],
+  ])("is stored as %i for an error event with %o", async (status, fields) => {
+    const { response, attempt } = await ask(client, upstream, {
+      text: data({ type: "error", ...fields }),
+    });
+    await response.text();
+
+    expect(storedDetail()).toMatchObject({ status: "error", response: { status } });
+    expect(attempt()).toMatchObject({ status: "error", statusCode: status });
+  });
+});
+
+it("a chat provider's insufficient_quota is stored with status 403", async () => {
+  const text = data({ error: { code: "insufficient_quota", message: "busy" } });
+  const { response, attempt } = await ask(CLAUDE, CHAT_PROVIDER, { text });
+  await response.text();
+
+  expect(storedDetail().response.status).toBe(403);
+  expect(attempt().statusCode).toBe(403);
+});
+
 it("a key in the answer before an error is not stored", async () => {
   const text = data(chatChunk({ content: `${ANSWER} ${API_KEY}` })) + CHAT_STREAM.errorWith("busy");
   const { response } = await ask(CHAT, CHAT_PROVIDER, { text });

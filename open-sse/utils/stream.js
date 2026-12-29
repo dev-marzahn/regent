@@ -312,7 +312,8 @@ export function createSSEStream(options = {}) {
     for (const item of [...translated, ...waitingCallsBeforeError(sourceFormat, state)]) {
       if (hasValuableContent(item, sourceFormat)) emitTranslated(item, controller);
     }
-    endWithError(providerErrorBytes(error, sourceFormat), controller);
+    const { status } = failureReader.failedReply().failure;
+    endWithError(providerErrorBytes(error, status, sourceFormat), controller);
   };
 
   const isChatPassthrough = isPassthrough && sourceFormat === FORMATS.OPENAI;

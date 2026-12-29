@@ -17,7 +17,9 @@ function asOneFailure([first, second]) {
   const error = mergeFailures(errorOf(first), errorOf(second));
   const ending = [first, second].find(endsTheResponse);
   if (!ending) {
-    return { ...error, type: RESPONSES_ERROR_EVENT, sequence_number: first.sequence_number };
+    const { sequence_number } = first;
+    const event = { ...error, type: RESPONSES_ERROR_EVENT, sequence_number };
+    return error.type ? { ...event, error } : event;
   }
   return { ...ending, error: undefined, response: { ...ending.response, error } };
 }
