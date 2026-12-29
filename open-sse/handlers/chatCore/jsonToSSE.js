@@ -1,15 +1,11 @@
-// Replay a complete (non-streaming) response as an SSE stream in the client's
-// wire format. Used when the client asked to stream but the upstream ignored
-// `stream` and answered with one JSON document: the response has already been
-// translated to the client's format and its usage recorded by the
-// non-streaming handler; SDKs iterating SSE still need events, not JSON.
 import { FORMATS } from "../../translator/formats.js";
 import { placeOpenAIStreamUsage } from "../../translator/concerns/streamUsage.js";
 import { RESPONSES_EVENT, RESPONSES_ITEM, RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { RESPONSES_PART_STREAM } from "../../translator/schema/streamEvents.js";
-import { formatSSE } from "../../utils/streamHelpers.js";
+import { buildStreamErrorBytes, formatSSE } from "../../utils/streamHelpers.js";
 import { SSE_HEADERS_CORS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
+import { upstreamErrorMessage, upstreamErrorStatus } from "../../utils/providerError.js";
 
 /** Client formats this module can replay. Others keep the JSON response. */
 export const JSON_REPLAY_FORMATS = new Set([FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]);
@@ -115,19 +111,18 @@ export function jsonResponseToSSE(json, sourceFormat, options = {}) {
   return build ? build(json, options) : null;
 }
 
-/**
- * Turn the non-streaming handler's JSON Response into an SSE Response for a
- * streaming client (`includeUsage`: append the OpenAI usage-only trailer the
- * client asked for with stream_options.include_usage). Error results and unknown formats are returned unchanged.
- */
-export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeaders, { includeUsage = false } = {}) {
-  if (!result?.success || !result.response || !JSON_REPLAY_FORMATS.has(sourceFormat)) return result;
+const holdsOnlyAnError = ({ error, choices, content, output }) =>
+  Boolean(error) && !choices && !content && !output;
+
+export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeaders, { includeUsage, redact }) {
+  if (!result.success) return result;
   let json;
   try { json = await result.response.clone().json(); } catch { return result; }
-  const text = jsonResponseToSSE(json, sourceFormat, { includeUsage, realUsage: result.clientUsage || null });
-  if (!text) return result;
+  const events = holdsOnlyAnError(json)
+    ? buildStreamErrorBytes(upstreamErrorStatus(json.error.code), redact(upstreamErrorMessage(json.error)), sourceFormat)
+    : jsonResponseToSSE(json, sourceFormat, { includeUsage, realUsage: result.clientUsage });
   return {
     ...result,
-    response: new Response(text, { headers: { ...SSE_HEADERS_CORS, ...upstreamResponseHeaders(upstreamHeaders) } }),
+    response: new Response(events, { headers: { ...SSE_HEADERS_CORS, ...upstreamResponseHeaders(upstreamHeaders) } }),
   };
 }

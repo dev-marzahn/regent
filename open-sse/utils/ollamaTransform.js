@@ -1,6 +1,7 @@
 // Transform an OpenAI chat completion (SSE stream or JSON body) to Ollama's /api/chat format.
 
 import { splitImages } from "../translator/concerns/imageParts.js";
+import { upstreamErrorMessage } from "./providerError.js";
 
 const DONE_REASON = { stop: "stop", length: "length", tool_calls: "stop", content_filter: "stop" };
 
@@ -58,8 +59,7 @@ export async function transformToOllama(response, model) {
     let message = text;
     try {
       const body = JSON.parse(text);
-      const err = body?.error?.message ?? body?.error ?? body?.message;
-      if (err !== undefined) message = typeof err === "string" ? err : JSON.stringify(err);
+      message = upstreamErrorMessage(body?.error ?? body?.message ?? text);
     } catch {}
     return Response.json({ error: message || `HTTP ${response.status}` }, { status: response.status, headers: JSON_HEADERS });
   }
@@ -112,8 +112,7 @@ export async function transformToOllama(response, model) {
     }
     // Mid-stream failure (e.g. upstream connection lost): Ollama's NDJSON error line.
     if (parsed?.error) {
-      const err = parsed.error.message ?? parsed.error;
-      controller.enqueue(line({ error: typeof err === "string" ? err : JSON.stringify(err) }));
+      controller.enqueue(line({ error: upstreamErrorMessage(parsed.error) }));
       return;
     }
     if (parsed.usage) usage = parsed.usage;

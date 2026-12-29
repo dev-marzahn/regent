@@ -1,5 +1,6 @@
 import { FORMATS } from "../translator/formats.js";
 import { fallbackToolCallId } from "../translator/concerns/toolCall.js";
+import { RESPONSES_EVENT, RESPONSES_STATUS } from "../translator/schema/index.js";
 import { buildErrorBody } from "./error.js";
 import { SSE_DONE } from "./sseConstants.js";
 
@@ -219,6 +220,16 @@ export function formatSSE(data, sourceFormat) {
   return `data: ${JSON.stringify(data)}\n\n`;
 }
 
+export function formatResponsesFailure(error) {
+  return formatSSE({
+    event: RESPONSES_EVENT.FAILED,
+    data: {
+      type: RESPONSES_EVENT.FAILED,
+      response: { id: `resp_${Date.now()}`, status: RESPONSES_STATUS.FAILED, error }
+    }
+  }, FORMATS.OPENAI_RESPONSES);
+}
+
 // Terminal frames for a stream that aborted after HTTP 200 was already sent, so
 // the status code can no longer change. OpenAI-compatible clients (openai-python
 // raises APIError on any `data:` payload carrying an `error` key, checked before
@@ -232,6 +243,9 @@ export function formatSSE(data, sourceFormat) {
 // practice because detectFormatByEndpoint never resolves to OLLAMA.
 export function buildStreamErrorBytes(statusCode, message, clientFormat) {
   const { error } = buildErrorBody(statusCode, message);
+  if (clientFormat === FORMATS.OPENAI_RESPONSES) {
+    return sharedEncoder.encode(formatResponsesFailure(error) + SSE_DONE);
+  }
 
   const sse = clientFormat === FORMATS.CLAUDE
     ? formatSSE({ type: "error", error }, FORMATS.CLAUDE)
