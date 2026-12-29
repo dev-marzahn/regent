@@ -1346,7 +1346,7 @@
   "every request bills all panel models + the judge": "setiap permintaan menagih semua model panel + juri",
   "export": "ekspor",
   "failed": "gagal",
-  "git/grep/ls/tree/logs → 60-90% fewer input tokens": "git/grep/ls/tree/logs → 60-90% lebih sedikit token masukan",
+  "Trims long command output your agent sends back before it reaches the model: git status, ls -l, find, and build and install logs. Errors are left as they are.": "Memangkas keluaran perintah panjang yang dikirim balik oleh agen Anda sebelum sampai ke model: git status, ls -l, find, serta log build dan instalasi. Kesalahan dibiarkan apa adanya.",
   "h ago": "jam yang lalu",
   "has been connected.": "telah terhubung.",
   "iFlow AI": "iFlow AI",
