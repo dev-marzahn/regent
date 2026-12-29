@@ -532,10 +532,6 @@ async function fetchUpstream(sess, url, init, cookieValue) {
   return loginFetch(url, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(20000) }, sess?.proxyUrl || null);
 }
 
-function browserCookieHeader(req) {
-  return req.headers.get("cookie") || "";
-}
-
 // Headers never forwarded to the upstream account host.
 const STRIP_UPSTREAM_HEADERS = new Set([
   "host", "cookie", "connection", "content-length", "transfer-encoding",
@@ -618,11 +614,11 @@ export async function proxyAccountRequest(sess, req, origin) {
   // Follow same-host redirects server-side (they carry Set-Cookie we must keep).
   let current = upstreamStr;
   let res = null;
-  const requestCookies = cookieHeaderFor(sess, current) || browserCookieHeader(req);
+  const requestCookies = cookieHeaderFor(sess, current);
   const exchanged = {
     addresses: [headers.Referer],
     cookies: cookieValuesOf(sess),
-    browserCookies: browserCookieHeader(req),
+    browserCookies: req.headers.get("cookie") || "",
     form: { text: init.body?.toString("utf8") ?? "", contentType: headers["content-type"] ?? "" },
   };
   for (let hop = 0; hop < 8; hop++) {
