@@ -66,7 +66,7 @@ export function PiModelCaps({ values, extra, setExtra, disabled }: ExtrasProps) 
         {values.models.map((id) => {
           const caps = capsFor(extra, id);
           return (
-            <div key={id} className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div key={id} className="flex flex-col gap-1.5 py-2.5 wide-pane:flex-row wide-pane:items-center wide-pane:justify-between wide-pane:gap-4">
               <span className="min-w-0 truncate font-mono text-[12px]">{id}</span>
               <div className="flex shrink-0 gap-2">
                 <Select

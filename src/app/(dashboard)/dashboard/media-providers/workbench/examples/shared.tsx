@@ -103,12 +103,11 @@ export function maskB64(obj: unknown): unknown {
   );
 }
 
-/** Label + control; stacked on mobile, side by side from sm. */
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   const labelId = useId();
   return (
     <FieldContext value={{ invalid: false, size: "s", labelId }}>
-      <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+      <div className="grid min-w-0 gap-1.5 wide-pane:grid-cols-[7.5rem_minmax(0,1fr)] wide-pane:items-center wide-pane:gap-3">
         <span id={labelId} className="text-xs font-medium text-text-muted">
           {label}
         </span>

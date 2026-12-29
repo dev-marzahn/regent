@@ -45,7 +45,7 @@ export function PastePanel({ toolId }: { toolId: string }) {
 
   return (
     <div className="space-y-4">
-      <Panel className="grid gap-3 p-4 sm:grid-cols-3">
+      <Panel className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4 wide-pane:grid-cols-3">
         <Field label="Endpoint" labelAbove>
           <Select value={endpoint} onChange={(e) => setEndpoint(e.target.value)}>
             {ctx.endpoints.map((e) => (
@@ -65,8 +65,8 @@ export function PastePanel({ toolId }: { toolId: string }) {
           </Select>
         </Field>
         <Field label="Model" labelAbove>
-          <Button className="w-full justify-between" onClick={() => setPicking(true)}>
-            <span className="block font-mono">{model || "Choose…"}</span>
+          <Button className="w-full min-w-0 justify-between" onClick={() => setPicking(true)}>
+            <span className="block truncate font-mono">{model || "Choose…"}</span>
           </Button>
         </Field>
       </Panel>

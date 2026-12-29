@@ -88,7 +88,7 @@ export function StepCard({
         )}
         {kind === "markers" && (
           <>
-            <Field label="Start marker" className="w-56 flex-1">
+            <Field label="Start marker" className="w-full grow wide-pane:w-56">
               <Input
                 mono
                 value={s.start ?? ""}
@@ -96,7 +96,7 @@ export function StepCard({
                 onChange={(e) => set({ start: e.target.value })}
               />
             </Field>
-            <Field label="End marker" className="w-56 flex-1">
+            <Field label="End marker" className="w-full grow wide-pane:w-56">
               <Input
                 mono
                 value={s.end ?? ""}
