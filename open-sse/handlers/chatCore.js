@@ -39,7 +39,7 @@ import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
 import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { resolveSessionId, clientIpFromHeaders } from "../utils/sessionManager.js";
 import { normalizeTlsImpersonation } from "../config/tlsImpersonation.js";
-import { knownSecrets, redactValues, maskString } from "../utils/maskSecrets.cjs";
+import { knownSecrets, redactTextDeep } from "../utils/maskSecrets.cjs";
 import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection, rememberStreamUsageRejected } from "../translator/concerns/streamUsage.js";
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
 import { withBodyActivity } from "../utils/bodyActivity.js";
@@ -190,7 +190,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Redacted by value from logs, error messages and stored errors, since some upstreams
   // echo the key back in their error body.
   const requestSecrets = () => knownSecrets(credentials, apiKey);
-  const redact = (text) => maskString(redactValues(text, requestSecrets()));
+  const redact = (value) => redactTextDeep(value, requestSecrets());
   const reqLogger = await createRequestLogger(sourceFormat, targetFormat, model, requestSecrets);
   if (clientRawRequest) reqLogger.logClientRawRequest(clientRawRequest.endpoint, clientRawRequest.body, clientRawRequest.headers);
   reqLogger.logRawRequest(body);
@@ -622,7 +622,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   toolNameMap = takeRenamedToolNames(translatedBody);
   customToolNames ??= customToolsSentAsFunctions(translatedBody);
-  const sharedCtx = { traceAttempt, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
+  const sharedCtx = { traceAttempt, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, redact, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
   pending?.touch();
   providerResponse = withBodyActivity(providerResponse, pending?.touch);
@@ -645,7 +645,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       const replaysAsStream = clientGetsStream && JSON_REPLAY_FORMATS.has(sourceFormat);
       const result = await handleNonStreamingResponse({ ...sharedCtx, replaysAsStream, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
       streamController.handleComplete();
-      if (replaysAsStream) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body), redact });
+      if (replaysAsStream) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body) });
       return result;
     }
 

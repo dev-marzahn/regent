@@ -114,12 +114,12 @@ export function jsonResponseToSSE(json, sourceFormat, options = {}) {
 const holdsOnlyAnError = ({ error, choices, content, output }) =>
   Boolean(error) && !choices && !content && !output;
 
-export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeaders, { includeUsage, redact }) {
+export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeaders, { includeUsage }) {
   if (!result.success) return result;
   let json;
   try { json = await result.response.clone().json(); } catch { return result; }
   const events = holdsOnlyAnError(json)
-    ? buildStreamErrorBytes(upstreamErrorStatus(json.error.code), redact(upstreamErrorMessage(json.error)), sourceFormat)
+    ? buildStreamErrorBytes(upstreamErrorStatus(json.error.code), upstreamErrorMessage(json.error), sourceFormat)
     : jsonResponseToSSE(json, sourceFormat, { includeUsage, realUsage: result.clientUsage });
   return {
     ...result,

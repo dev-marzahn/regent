@@ -35,7 +35,7 @@ function jsonContext(stream, success = vi.fn()) {
   return {
     provider: "codex", model: "test", providerResponse: stream.response,
     sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI_RESPONSES,
-    body: { messages: [] }, onRequestSuccess: success, trackDone: vi.fn(), appendLog: vi.fn(),
+    body: { messages: [] }, onRequestSuccess: success, trackDone: vi.fn(), appendLog: vi.fn(), redact: (value) => value,
   };
 }
 

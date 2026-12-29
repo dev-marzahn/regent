@@ -103,7 +103,7 @@ describe("forced-SSE JSON path for a Responses-API client behind a chat upstream
       requestStartTime: Date.now(),
       connectionId: "test-connection",
       clientRawRequest: { endpoint: "/v1/responses" },
-      trackDone: vi.fn(),
+      trackDone: vi.fn(), redact: (value) => value,
       appendLog: vi.fn()
     };
   };

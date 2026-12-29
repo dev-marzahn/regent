@@ -31,6 +31,7 @@ function context(raw, sourceFormat, targetFormat, extra = {}) {
     connectionId: "test-connection",
     clientRawRequest: { endpoint: "/v1/messages" },
     trackDone: vi.fn(),
+    redact: (value) => value,
     appendLog: vi.fn(),
     reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
     ...extra,

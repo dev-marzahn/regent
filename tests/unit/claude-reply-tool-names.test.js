@@ -130,6 +130,7 @@ async function wholeReply(
     reqLogger: { logProviderResponse() {}, logConvertedResponse() {} },
     appendLog() {},
     trackDone() {},
+    redact: (value) => value,
   });
   return response.text();
 }
