@@ -48,6 +48,8 @@ const STREAM_BY_FORMAT = {
   [FORMATS.VERTEX]: GEMINI_STREAM,
 };
 
+export const readsGeminiEvents = (format) => STREAM_BY_FORMAT[format] === GEMINI_STREAM;
+
 const isChatChunk = (event) => Array.isArray(event?.choices);
 
 export function streamedFormat(events, declaredFormat) {
