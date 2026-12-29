@@ -306,6 +306,23 @@ describe.each(SHRUNK_IN_THE_CHAT_SHAPE)("earlier custom tool calls sent to $name
   });
 });
 
+it.each([
+  { declaration: "custom", client: customToolClient(nestedCustomCall) },
+  {
+    declaration: "a function",
+    client: { ...customToolClient(nestedCustomCall), tool: chatClient.tool },
+  },
+])(
+  "OpenAI Codex gets a file read by an earlier custom call whole, the tool declared as $declaration",
+  async ({ client }) => {
+    await database.db.updateSettings({ rtkEnabled: true });
+    await send({ client, model: "cx/gpt-5.4", calls: [readWith("Read")], tools: ["Read"] });
+
+    expect(sentBodies).toHaveLength(1);
+    expect(textEndingIn("read", sentBodies[0])).toContain(buildLog("read"));
+  },
+);
+
 const PROVIDERS_WITHOUT_A_FAILURE_FIELD = PROVIDERS.filter(({ name }) =>
   ["OpenAI Codex", "Gemini", "Vertex", "Groq", "Ollama Cloud"].includes(name),
 );
