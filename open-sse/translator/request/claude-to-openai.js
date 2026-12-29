@@ -24,7 +24,7 @@ function toOpenAIFunctionTool(tool, opts) {
 
 // Convert Claude request to OpenAI format
 export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {}) {
-  body = withoutToolsAnthropicRuns(body);
+  body = withoutToolsAnthropicRuns(body, opts);
   const result = {
     model: model,
     messages: [],

@@ -149,15 +149,57 @@ describe("The tools Anthropic runs itself", () => {
     },
   );
 
-  it.each(otherProviders)(
-    "leave no tools and no choice for %s when the client has no others",
-    async (_label, target, declaredIn) => {
-      const toolFields = { tools: toolsAnthropicRuns, tool_choice: { type: "any" } };
-      const sent = await bodySentTo(target, toolFields, messagesClient);
-      expect(declaredIn(sent)).toBeUndefined();
-      expect(sent).not.toHaveProperty("tool_choice");
-    },
-  );
+  describe.each(["any", "none"])("with the choice %s and no other tools", (type) => {
+    it.each(otherProviders)(
+      "leave no tools and no choice for %s",
+      async (_label, target, declaredIn) => {
+        const toolFields = { tools: toolsAnthropicRuns, tool_choice: { type } };
+        const sent = await bodySentTo(target, toolFields, messagesClient);
+        expect(declaredIn(sent)).toBeUndefined();
+        expect(sent).not.toHaveProperty("tool_choice");
+      },
+    );
+  });
+
+  describe("for a provider whose executor adds its own tools", () => {
+    const zenChat = { provider: "opencode-zen", model: "gemini-3.5-flash" };
+    const zenResponses = { provider: "opencode-zen", model: "gpt-5.4" };
+    const zenMuseSpark = { provider: "opencode-zen", model: "muse-spark-1.3" };
+    const zenFree = { provider: "opencode-zen", model: "deepseek-v4-flash-free" };
+    const openCodeFree = { provider: "opencode", model: "deepseek-v4-flash-free" };
+    const paidZenModels = [
+      ["Zen's chat models", zenChat],
+      ["Zen's Responses models", zenResponses],
+      ["Zen's Muse Spark", zenMuseSpark],
+    ];
+
+    const sentWithChoice = async (target, tool_choice) => {
+      const toolFields = { tools: toolsAnthropicRuns, tool_choice };
+      const { tools, ...sent } = await bodySentTo(target, toolFields, messagesClient);
+      return { ...sent, toolNames: tools.map((tool) => tool.name ?? tool.function.name) };
+    };
+
+    it.each(paidZenModels)("keep the added tools from being called by %s", async (_label, zen) => {
+      const { toolNames, tool_choice } = await sentWithChoice(zen, { type: "none" });
+      expect(toolNames).toEqual(["bash", "glob", "grep", "read"]);
+      expect(tool_choice).toBe("none");
+    });
+
+    it.each(paidZenModels)("leave out every other choice for %s", async (_label, zen) => {
+      for (const choice of [{ type: "auto" }, { type: "any" }, forced("web_search")]) {
+        expect(await sentWithChoice(zen, choice)).not.toHaveProperty("tool_choice");
+      }
+    });
+
+    it.each([
+      ["Zen's free models", zenFree],
+      ["OpenCode Free's models", openCodeFree],
+    ])("leave out the none that %s refuse", async (_label, free) => {
+      const { toolNames, tool_choice } = await sentWithChoice(free, { type: "none" });
+      expect(toolNames).not.toHaveLength(0);
+      expect(tool_choice).not.toBe("none");
+    });
+  });
 
   it.each([
     ["Copilot's Claude models", copilotClaude, forced("read_file")],

@@ -159,13 +159,16 @@ export function fixMissingToolResponses(body) {
 
 const TOOL_TYPE_ANTHROPIC_RUNS = /^(web_search|web_fetch|code_execution)_/;
 
-export function withoutToolsAnthropicRuns(claudeBody) {
+export function withoutToolsAnthropicRuns(claudeBody, { executorAddsTools = false } = {}) {
   if (!Array.isArray(claudeBody.tools)) return claudeBody;
   const clientTools = claudeBody.tools.filter(tool => !TOOL_TYPE_ANTHROPIC_RUNS.test(tool?.type));
   if (clientTools.length === claudeBody.tools.length) return claudeBody;
 
   const { tools: _tools, tool_choice, ...rest } = claudeBody;
-  if (clientTools.length === 0) return rest;
+  if (clientTools.length === 0) {
+    const forbidsAddedTools = executorAddsTools && tool_choice?.type === "none";
+    return forbidsAddedTools ? { ...rest, tool_choice } : rest;
+  }
   const forcesLeftOutTool =
     tool_choice?.type === "tool" && !clientTools.some(tool => tool?.name === tool_choice.name);
   return { ...rest, tools: clientTools, ...(!forcesLeftOutTool && { tool_choice }) };
