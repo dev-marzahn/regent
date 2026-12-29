@@ -23,7 +23,7 @@ import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
 import { kindById } from "../../media-providers/workbench/model";
-import { disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
+import { canAddModelsOn, disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
 import { addNewModels, updateQoderModels, useModelImport } from "./modelImport";
 import { ADD_FAILED, saveCustomModel } from "./saveCustomModel";
 import { listSpeechModels, speechModelAlias } from "./speechModels";
@@ -1115,6 +1115,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     disabledModelIds,
   });
 
+  const canAddModels = canAddModelsOn(modelKind, providerId);
   const activeConnection = connections.find((conn) => conn.isActive !== false);
   const importLabel = isQoder ? "Fetch Qoder Models" : isCline ? "Import from /models" : null;
   const importModels = () => {
@@ -1195,19 +1196,23 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
 
           </div>
           {customModelRows.length === 0 && displayModels.length === 0 && (
-            <p className="px-3 py-4 text-[13px] text-text-muted">No models listed yet — add one by id.</p>
+            <p className="px-3 py-4 text-[13px] text-text-muted">
+              {canAddModels ? "No models listed yet — add one by id." : "All models here are disabled. Restore one below."}
+            </p>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-        <UiButton icon="add" onClick={() => setShowAddCustomModel(true)}>Add model</UiButton>
+        {canAddModels && (
+          <div className="flex flex-wrap gap-2">
+            <UiButton icon="add" onClick={() => setShowAddCustomModel(true)}>Add model</UiButton>
 
-        {importLabel && activeConnection && (
-          <UiButton icon="download" loading={importingModels} onClick={() => runImport(importModels)}>
-            {translate(importingModels ? "Fetching..." : importLabel)}
-          </UiButton>
+            {importLabel && activeConnection && (
+              <UiButton icon="download" loading={importingModels} onClick={() => runImport(importModels)}>
+                {translate(importingModels ? "Fetching..." : importLabel)}
+              </UiButton>
+            )}
+          </div>
         )}
-        </div>
 
         <ResultNote result={modelNote} onDismiss={() => setModelNote(null)} className="wrap-anywhere" />
 

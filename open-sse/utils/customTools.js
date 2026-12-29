@@ -10,11 +10,17 @@ import { recordRenamedToolNames } from "./opencodeFingerprint.js";
 
 const customToolNamesByRequest = new WeakMap();
 
+const responsesFormat = (format) =>
+  isObject(format?.grammar)
+    ? { type: format.type, syntax: format.grammar.syntax, definition: format.grammar.definition }
+    : format;
+
 export function customToolFunction(tool) {
-  const format = [tool.format?.syntax, tool.format?.definition].filter(Boolean).join("\n");
+  const format = responsesFormat(tool.format);
+  const grammar = [format?.syntax, format?.definition].filter(Boolean).join("\n");
   return {
     name: tool.name,
-    description: [String(tool.description || ""), format].filter(Boolean).join("\n\n"),
+    description: [String(tool.description || ""), grammar].filter(Boolean).join("\n\n"),
     parameters: {
       type: "object",
       properties: {
@@ -27,10 +33,7 @@ export function customToolFunction(tool) {
 }
 
 export function responsesCustomTool({ name, description, format }) {
-  const responsesFormat = isObject(format?.grammar)
-    ? { type: format.type, syntax: format.grammar.syntax, definition: format.grammar.definition }
-    : format;
-  return { type: "custom", name, description, format: responsesFormat };
+  return { type: "custom", name, description, format: responsesFormat(format) };
 }
 
 export function customToolArguments(input) {
@@ -108,6 +111,35 @@ export function responsesToolChoice(choice, tools = []) {
     (tool) => FORCEABLE_TOOL_TYPES.has(tool.type) && trimmedToolName(tool) === name,
   );
   return forced && { type: forced.type, name };
+}
+
+const customToolBehindFunction = new WeakMap();
+
+export const isCustomToolWithoutSchema = (tool) => isCustomTool(tool) && !tool.input_schema;
+
+export function chatFunctionForCustomTool(tool) {
+  const chatFunction = { type: "function", function: customToolFunction(tool) };
+  customToolBehindFunction.set(chatFunction, tool);
+  return chatFunction;
+}
+
+export const customToolSentAsChatFunction = (chatTool) => customToolBehindFunction.get(chatTool);
+
+export function chatToolChoice(choice, tools) {
+  if (!Array.isArray(tools)) return choice;
+  const sentAsFunctions = tools.filter((tool) => customToolBehindFunction.has(tool));
+
+  const namingFunctions = (named) => {
+    if (Array.isArray(named?.tools)) return { ...named, tools: named.tools.map(namingFunctions) };
+    if (isObject(named?.allowed_tools)) {
+      return { ...named, allowed_tools: namingFunctions(named.allowed_tools) };
+    }
+    if (named?.type !== "custom") return named;
+    const name = trimmedToolName(named.custom ?? named);
+    const sent = sentAsFunctions.find((tool) => trimmedToolName(tool.function) === name);
+    return sent ? { type: "function", function: { name: sent.function.name } } : named;
+  };
+  return namingFunctions(choice);
 }
 
 const functionTool = (tool) =>

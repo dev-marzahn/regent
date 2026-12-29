@@ -10,7 +10,12 @@ import {
   readExistingConfig,
 } from "../existingConfig.js";
 import { saveOwned } from "../ownedValues.js";
-import { UnmergeableConfigError, trackCowork } from "./coworkConfig.js";
+import {
+  UnmergeableConfigError,
+  disconnectCowork,
+  trackCowork,
+  trackEntries,
+} from "./coworkConfig.js";
 import { resolveCliApiKey } from "../resolveApiKey.js";
 import fs from "fs/promises";
 import path from "path";
@@ -146,8 +151,13 @@ const checkInstalled = async () => {
   return false;
 };
 
+const readJson = async (file, readConfig) => ({
+  file,
+  config: (await readConfig(file, "json")).config,
+});
+
 const readCowork = async (readConfig) => {
-  const read = async (file) => ({ file, config: (await readConfig(file, "json")).config });
+  const read = (file) => readJson(file, readConfig);
   const configDir = await getConfigDir();
   const [meta, approvals, desktop] = await Promise.all([
     read(path.join(configDir, "_meta.json")),
@@ -155,15 +165,44 @@ const readCowork = async (readConfig) => {
     read(get1pConfigPath()),
   ]);
   const { appliedId } = meta.config;
-  const library = appliedId ? await read(path.join(configDir, `${appliedId}.json`)) : null;
-  return { configDir, meta, library, approvals, desktop };
+  const applied = appliedId ? await read(path.join(configDir, `${appliedId}.json`)) : null;
+  return { configDir, meta, applied, approvals, desktop };
+};
+
+const listLibraryFiles = async (configDir) => {
+  try {
+    const found = await fs.readdir(configDir, { withFileTypes: true });
+    return found
+      .filter((item) => !item.isDirectory() && item.name.endsWith(".json") && item.name !== "_meta.json")
+      .map(({ name }) => path.join(configDir, name));
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw new UnreadableConfigError(configDir);
+  }
+};
+
+const listLibraryFilesForStatus = async (configDir) => {
+  try {
+    return await listLibraryFiles(configDir);
+  } catch (error) {
+    if (error instanceof UnreadableConfigError) return [];
+    throw error;
+  }
+};
+
+const readCoworkLibrary = async (readConfig, listFiles) => {
+  const files = await readCowork(readConfig);
+  const { configDir, applied } = files;
+  const otherFiles = (await listFiles(configDir)).filter((file) => file !== applied?.file);
+  const others = await Promise.all(otherFiles.map((file) => readJson(file, readConfig)));
+  return { ...files, entries: applied ? [applied, ...others] : others };
 };
 
 const inWriteRoot = (name, config) => ({ file: path.join(getWriteConfigDir(), name), config });
 
-const planLibraryWrites = ({ meta, library }) => {
-  if (library) {
-    return { newMeta: null, library: inWriteRoot(path.basename(library.file), library.config) };
+const planLibraryWrites = ({ meta, applied }) => {
+  if (applied) {
+    return { newMeta: null, library: inWriteRoot(path.basename(applied.file), applied.config) };
   }
   const { entries = [] } = meta.config;
   if (!Array.isArray(entries)) throw new UnmergeableConfigError(meta.file, "entries", "a list");
@@ -209,11 +248,14 @@ export async function GET(request) {
     if (!installed) {
       return NextResponse.json({ installed: false, config: null, message: "Claude Desktop (Cowork mode) not detected" });
     }
-    const files = await readCowork(readConfigForStatus);
+    const files = await readCoworkLibrary(readConfigForStatus, listLibraryFilesForStatus);
     const appliedId = files.meta.config.appliedId || null;
-    const configPath = files.library?.file ?? null;
-    const config = files.library?.config;
-    const tracked = files.library && (await trackCowork(files, request));
+    const entries = await trackEntries(files, request);
+    const tracked =
+      entries.find(({ isConnected }) => isConnected) ??
+      entries.find(({ library }) => library === files.applied);
+    const configPath = tracked?.library.file ?? null;
+    const config = tracked?.library.config;
     const hasRegent = tracked?.isConnected ?? false;
 
     const baseUrl = config?.inferenceGatewayBaseUrl || null;
@@ -325,19 +367,17 @@ export async function POST(request) {
 
 export async function DELETE(request) {
   try {
-    const files = await readCowork(readExistingConfig);
-    if (!files.library) {
+    const files = await readCoworkLibrary(readExistingConfig, listLibraryFiles);
+    if (files.entries.length === 0) {
       return NextResponse.json({ success: true, message: "No active config to reset" });
     }
-    const tracked = await trackCowork(files, request);
-    const { changedLibrary, changedApprovals, changedDesktop, libraryClaims } =
-      tracked.disconnect();
+    const { changedEntries, changedApprovals, changedDesktop } = await disconnectCowork(files, request);
     if (changedDesktop) await writeTracked(files.desktop);
     if (changedApprovals) await writeTracked(files.approvals);
-    if (changedLibrary) {
-      saveOwned(files.library.file, libraryClaims.owned, libraryClaims.replaced);
-      await writeTracked(files.library);
+    for (const { library, libraryClaims } of changedEntries) {
+      saveOwned(library.file, libraryClaims.owned, libraryClaims.replaced);
     }
+    for (const { library } of changedEntries) await writeTracked(library);
     return NextResponse.json({ success: true, message: "Cowork config reset" });
   } catch (error) {
     console.log("Error resetting cowork settings:", error);

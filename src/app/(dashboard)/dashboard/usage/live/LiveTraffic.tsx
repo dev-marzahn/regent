@@ -5,13 +5,21 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   Button,
   EmptyState,
   Eyebrow,
   FilterChip,
   FilterRow,
+  Icon,
   Kbd,
   LiveHighlight,
   Panel,
@@ -45,6 +53,9 @@ import {
 
 type FeedFilter = "all" | "errors";
 
+const LIST_COLUMNS =
+  "grid-cols-[var(--space-14)_minmax(0,1fr)_7.75rem_4rem_5rem_3.75rem_4rem] lg:grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem]";
+
 export function LiveTraffic() {
   const [period, setPeriod] = useState<Period>("today");
   const [scope, setScope] = useState<Scope>(NO_SCOPE);
@@ -67,7 +78,7 @@ export function LiveTraffic() {
         <LoadFailed title="Couldn't load usage" loading={loading} onRetry={reconnect} />
       </div>
     );
-  if (!data) return <p className="text-sm text-text-muted">Loading usage…</p>;
+  if (!data) return <p className="text-body-medium text-text-muted">Loading usage…</p>;
   return (
     <Feed
       u={data}
@@ -250,38 +261,38 @@ function Feed({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <TopBarContent>
-        <span className="flex items-center gap-2 text-xs text-text-muted">
+        <span className="flex items-center gap-2 whitespace-nowrap text-body-medium text-text-muted">
           <StatusDot status={hasInFlight ? "pending" : "none"} />
           <span className={hasInFlight ? "text-accent-text" : undefined}>
-            <b className={cn("inline-block w-3 tabular-nums", !hasInFlight && "text-text")}>
+            <StripFigure
+              className={cn("inline-block min-w-[1ch]", hasInFlight && "text-accent-text")}
+            >
               {inFlight}
-            </b>{" "}
+            </StripFigure>{" "}
             in flight
           </span>
           <span className="text-text-subtle">·</span>
           <span>
-            <b className="tabular-nums text-text">{rpm}</b>
+            <StripFigure>{rpm}</StripFigure>
             <InlineGap />
             req/min
           </span>
           <span className="text-text-subtle">·</span>
           <span title="Median time to first token over the live window">
-            TTFT <b className="tabular-nums text-text">{latency.ttft}</b>
+            TTFT <StripFigure>{latency.ttft}</StripFigure>
           </span>
           <span className="text-text-subtle">·</span>
           <span title="Median total request time over the live window">
-            total <b className="tabular-nums text-text">{latency.total}</b>
+            total <StripFigure>{latency.total}</StripFigure>
           </span>
           <span className="text-text-subtle">·</span>
           <span
             title="Failed requests in the live window"
             className={latency.errors > 0 ? "text-danger-text" : undefined}
           >
-            <b
-              className={cn("tabular-nums", latency.errors > 0 ? "text-danger-text" : "text-text")}
-            >
+            <StripFigure className={latency.errors > 0 ? "text-danger-text" : undefined}>
               {latency.errorPct}
-            </b>{" "}
+            </StripFigure>{" "}
             errors
           </span>
         </span>
@@ -290,8 +301,8 @@ function Feed({
       <div ref={feedRef} className="min-w-0 space-y-4 lg:pe-(--panel-room)" style={roomStyle}>
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-4">
           <div>
-            <h1 className="font-display text-3xl tracking-tight">Live traffic</h1>
-            <p className="mt-1 text-sm text-text-muted">
+            <h1 className="text-headline-large">Live traffic</h1>
+            <p className="mt-1 text-body-large text-text-muted">
               {scope.model ? (
                 <>
                   Requests to <span className="break-all font-mono text-text">{scope.model}</span>.
@@ -335,13 +346,13 @@ function Feed({
           {/* Status bar: always the same height, so pausing never shifts rows. */}
           <div
             className={cn(
-              "flex h-10 items-center gap-3 max-lg:h-12 border-b border-border px-4 text-xs",
+              "flex h-10 items-center gap-3 max-lg:h-12 border-b border-border px-4 text-body-medium",
               paused ? "bg-surface-2" : "bg-surface",
             )}
           >
             {paused ? (
               <>
-                <span className="material-symbols-outlined text-[16px] text-text-muted">pause</span>
+                <Icon name="pause" size={16} className="text-text-muted" />
                 <span className="min-w-0 truncate text-text-muted">
                   Paused
                   {selectedId
@@ -384,12 +395,19 @@ function Feed({
           {/* Below md rows stack; from md up the table scrolls sideways rather than squeezing columns. */}
           <div ref={tableRef} className="md:overflow-x-auto md:overscroll-x-contain">
             <div className="md:box-content md:min-w-[640px] md:max-lg:pe-(--panel-room)">
-              <div className="hidden grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] gap-3 border-b border-border px-4 py-2 text-[11px] uppercase md:grid tracking-wider text-text-muted">
+              <div
+                className={cn(
+                  "hidden gap-3 border-b border-border px-4 py-2 text-label-small text-text-muted md:grid",
+                  LIST_COLUMNS,
+                )}
+              >
                 <span />
                 <span>Model</span>
-                <Figure>
-                  <bdi>In</bdi> → <bdi>out</bdi>
-                </Figure>
+                <span className="text-end">
+                  <bdi dir="ltr">
+                    <bdi>In</bdi> → <bdi>out</bdi>
+                  </bdi>
+                </span>
                 <span className="text-end">Cached</span>
                 <span className="text-end">{hasCredits ? "Cost / cr" : "Cost"}</span>
                 <span className="text-end">Time</span>
@@ -421,7 +439,7 @@ function Feed({
           {logged && hasMore && <LoadOlder onLoad={loadOlder} />}
 
           {!logged && live.length > 0 && (
-            <p className="border-t border-border px-4 py-3 text-xs text-text-muted">
+            <p className="border-t border-border px-4 py-3 text-body-medium text-text-muted">
               Turn on request logging in{" "}
               <Link
                 href="/dashboard/profile#request-logging"
@@ -474,7 +492,7 @@ function Feed({
         <Panel className="p-4">
           <div className="mb-3 flex items-center justify-between">
             <Eyebrow>Requests / min</Eyebrow>
-            <span className="text-[11px] text-text-subtle">last 10 min</span>
+            <span className="text-body-small text-text-subtle">last 10 min</span>
           </div>
           <Spark values={u.perMinute.length ? u.perMinute : [0]} className="h-14" />
         </Panel>
@@ -491,7 +509,7 @@ function Feed({
                 { value: "cost", label: "$" },
                 ...(hasCredits ? [{ value: "credits" as const, label: "Cr" }] : []),
               ]}
-              className={hasCredits ? "w-44 max-md:w-52" : "w-36 max-md:w-44"}
+              className={hasCredits ? "w-44 max-lg:w-52" : "w-36 max-lg:w-44"}
             />
           </div>
           <AreaChart points={u.chart} metric={metric as Metric} height={90} />
@@ -508,7 +526,7 @@ function Feed({
             onSelect={(key) => changeScope({ ...scope, key })}
           />
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-text-subtle">
+        <p className="flex items-center gap-1.5 text-body-small text-text-subtle">
           <Kbd>j</Kbd>
           <Kbd>k</Kbd> step through requests once one is open
         </p>
@@ -526,6 +544,10 @@ function Feed({
       )}
     </div>
   );
+}
+
+function StripFigure({ children, className }: { children: ReactNode; className?: string }) {
+  return <b className={cn("text-label-large tabular-nums text-text", className)}>{children}</b>;
 }
 
 function NoRequests({
@@ -576,15 +598,11 @@ function InFlight({ active }: { active: Usage["active"] }) {
   const slots = Math.max(SLOTS, rows.length);
   return (
     <Panel className="overflow-hidden border-accent-ring">
-      <div className="flex h-12 items-center gap-2 bg-accent-soft px-4 text-[11px] font-medium uppercase tracking-wider text-accent-text">
+      <div className="flex h-12 items-center gap-2 bg-accent-soft px-4 text-label-medium text-accent-text">
         <StatusDot status={active.length ? "pending" : "none"} /> In flight
-        <span className="tabular-nums normal-case tracking-normal opacity-70">{active.length}</span>
+        <span className="tabular-nums opacity-70">{active.length}</span>
         {(extra > 0 || expanded) && (
-          <Button
-            variant="ghost"
-            onClick={() => setExpanded(!expanded)}
-            className="ms-auto normal-case"
-          >
+          <Button variant="ghost" onClick={() => setExpanded(!expanded)} className="ms-auto">
             {expanded ? "Show less" : `+${extra} more`}
           </Button>
         )}
@@ -592,12 +610,15 @@ function InFlight({ active }: { active: Usage["active"] }) {
       {Array.from({ length: slots }, (_, i) => {
         const a = rows[i];
         return (
-          <div key={i} className="flex h-9 items-center gap-3 border-t border-border px-4 text-xs">
+          <div
+            key={i}
+            className="flex h-9 items-center gap-3 border-t border-border px-4 text-body-medium"
+          >
             {a ? (
               <>
                 <StatusDot status="pending" />
                 <span className="truncate font-mono">{a.model}</span>
-                <span className="truncate text-text-muted">
+                <span className="shrink-0 grow basis-16 truncate text-text-muted">
                   {a.providerName || a.provider}
                   {a.account ? ` · ${a.account}` : ""}
                 </span>
@@ -640,7 +661,7 @@ function FeedRow({
       onClick={onClick}
       disabled={!onClick}
       className={cn(
-        "relative isolate block w-full border-b border-border px-4 text-start text-[13px] last:border-0",
+        "relative isolate block w-full border-b border-border px-4 text-start last:border-0",
         onClick &&
           "ui-control [--ui-outline-inset:var(--space-6)] [--ui-outline-radius:var(--radius-small)]",
         active && "ui-no-state-layer bg-accent-soft ring-1 ring-inset ring-accent-ring",
@@ -648,26 +669,26 @@ function FeedRow({
     >
       <LiveHighlight value={feedVersion(r)} flashOnMount={arrived} />
       <MobileFeedRow r={r} now={now} failed={failed} />
-      <span className="hidden h-12 grid-cols-[var(--space-14)_minmax(0,1fr)_6.5rem_4rem_5rem_3.5rem_4rem] items-center gap-3 md:grid">
+      <span className={cn("hidden h-12 items-center gap-3 text-body-medium md:grid", LIST_COLUMNS)}>
         <StatusDot status={failed ? "error" : "ok"} />
         <span className="min-w-0">
-          <span className="block truncate font-mono text-xs">{r.model}</span>
-          <span className="block truncate text-[11px] text-text-muted">
+          <span className="block truncate font-mono">{r.model}</span>
+          <span className="block truncate text-body-small text-text-muted">
             {r.providerName || r.provider}
           </span>
         </span>
-        <Figure className="text-xs text-text-muted">
+        <Figure className="text-text-muted">
           {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
           {fmtCompact(r.outTokens)}
         </Figure>
-        <Figure className="text-xs text-text-muted">
+        <Figure className="text-text-muted">
           {r.cachedTokens ? (
             fmtCompact(r.cachedTokens)
           ) : (
             <span className="text-text-subtle">—</span>
           )}
         </Figure>
-        <Figure className="text-xs">
+        <Figure>
           {failed ? (
             <Tag tone="danger" mono>
               ERR
@@ -680,32 +701,31 @@ function FeedRow({
             <span className="text-text-subtle">—</span>
           )}
         </Figure>
-        <Figure className="text-xs text-text-muted">
+        <Figure className="text-text-muted">
           {r.total != null ? `${(r.total / 1000).toFixed(1)}s` : "—"}
         </Figure>
-        <Figure className="text-[11px] text-text-subtle">{timeAgo(r.timestamp, now)}</Figure>
+        <Figure className="text-label-small text-text-subtle">{timeAgo(r.timestamp, now)}</Figure>
       </span>
     </button>
   );
 }
 
 function MobileFeedRow({ r, now, failed }: { r: FeedItem; now: number; failed: boolean }) {
-  const sub = "text-[11px] tabular-nums text-text-muted";
   return (
-    <span className="flex items-start gap-3 py-2.5 md:hidden">
-      <StatusDot status={failed ? "error" : "ok"} className="mt-0.75" />
+    <span className="flex items-start gap-3 py-2.5 text-body-medium md:hidden">
+      <StatusDot status={failed ? "error" : "ok"} className="h-[1lh]" />
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate font-mono text-xs">{r.model}</span>
-          <span className="shrink-0 text-[11px] tabular-nums text-text-subtle">
+          <span className="min-w-0 flex-1 truncate font-mono">{r.model}</span>
+          <span className="shrink-0 text-label-small tabular-nums text-text-subtle">
             {timeAgo(r.timestamp, now)}
           </span>
         </span>
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[11px] text-text-muted">
+          <span className="min-w-0 flex-1 truncate text-body-small text-text-muted">
             {r.providerName || r.provider}
           </span>
-          <span className="shrink-0 text-xs tabular-nums">
+          <span className="shrink-0 tabular-nums">
             {failed ? (
               <Tag tone="danger" mono>
                 ERR
@@ -719,7 +739,7 @@ function MobileFeedRow({ r, now, failed }: { r: FeedItem; now: number; failed: b
             )}
           </span>
         </span>
-        <span className={cn("flex flex-wrap gap-x-3", sub)}>
+        <span className="flex flex-wrap gap-x-3 whitespace-nowrap text-body-small tabular-nums text-text-muted">
           <span dir="ltr">
             {fmtCompact(r.inTokens)} <span className="text-text-subtle">→</span>{" "}
             {fmtCompact(r.outTokens)}
@@ -785,11 +805,11 @@ export function ByModel({
     <Panel className="p-4">
       <Eyebrow className="mb-3">By model</Eyebrow>
       {rows.length ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-xs">
-          <span className="text-[11px] text-text-subtle">Model</span>
-          <span className="text-end text-[11px] text-text-subtle">Req</span>
-          <span className="text-end text-[11px] text-text-subtle">Tokens</span>
-          <span className="text-end text-[11px] text-text-subtle">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-body-medium">
+          <span className="text-label-small text-text-subtle">Model</span>
+          <span className="text-end text-label-small text-text-subtle">Req</span>
+          <span className="text-end text-label-small text-text-subtle">Tokens</span>
+          <span className="text-end text-label-small text-text-subtle">
             {hasCredits ? "Cost / cr" : "Cost"}
           </span>
           {shown.map((r) => (
@@ -810,7 +830,7 @@ export function ByModel({
           ))}
         </div>
       ) : (
-        <p className="text-xs text-text-muted">No requests in this window.</p>
+        <p className="text-body-medium text-text-muted">No requests in this window.</p>
       )}
       {rows.length > MODEL_ROWS && (
         <Button variant="ghost" className="mt-3" onClick={() => setAll(!all)}>
@@ -840,15 +860,15 @@ export function ByKey({
     <Panel className="p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <Eyebrow>By key</Eyebrow>
-        <span className="text-[11px] tabular-nums text-text-subtle">
+        <span className="text-body-small tabular-nums text-text-subtle">
           margin <bdi dir="ltr">{signedCost(total.charge - total.cost)}</bdi>
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-xs">
-        <span className="text-[11px] text-text-subtle">Key</span>
-        <span className="text-end text-[11px] text-text-subtle">Charged</span>
-        <span className="text-end text-[11px] text-text-subtle">Cost</span>
-        <span className="text-end text-[11px] text-text-subtle">Margin</span>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-0.5 text-body-medium">
+        <span className="text-label-small text-text-subtle">Key</span>
+        <span className="text-end text-label-small text-text-subtle">Charged</span>
+        <span className="text-end text-label-small text-text-subtle">Cost</span>
+        <span className="text-end text-label-small text-text-subtle">Margin</span>
         {shown.map((r) => {
           const margin = r.charge - r.cost;
           return (
