@@ -56,17 +56,21 @@ function contentBlocks(events) {
   return entries.map(finishedBlock).filter(hasContent);
 }
 
-function cacheWritesByLifetime(events) {
-  return events.map((event) => (event?.message ?? event)?.usage?.cache_creation).findLast(Boolean);
+function lastReportedUsage(events, field) {
+  const value = events.map((event) => (event?.message ?? event)?.usage?.[field]).findLast(Boolean);
+  return value && { [field]: value };
 }
 
 export function claudeReplyFromSSE(events, completion) {
   const message = openAICompletionToClaudeMessage(completion);
   const content = contentBlocks(events);
-  const cacheCreation = cacheWritesByLifetime(events);
   return {
     ...message,
     ...(content.length > 0 && { content }),
-    ...(cacheCreation && { usage: { ...message.usage, cache_creation: cacheCreation } }),
+    usage: {
+      ...message.usage,
+      ...lastReportedUsage(events, "cache_creation"),
+      ...lastReportedUsage(events, "server_tool_use"),
+    },
   };
 }

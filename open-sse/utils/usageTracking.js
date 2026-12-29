@@ -3,7 +3,7 @@
  */
 
 import { FORMATS } from "../translator/formats.js";
-import { fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches, resolveUsageFormat } from "../translator/concerns/usage.js";
+import { CLAUDE_BILLING_COUNTS, copyDefined, fromCanonicalUsage, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches, resolveUsageFormat } from "../translator/concerns/usage.js";
 import { RESPONSES_REPLY_END_EVENTS } from "../translator/schema/index.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
@@ -339,6 +339,7 @@ export function extractUsage(chunk) {
   // OpenAI format (also covers DeepSeek which uses prompt_cache_hit_tokens)
   if (chunk.usage && typeof chunk.usage === "object" && chunk.usage.prompt_tokens !== undefined) {
     return normalizeUsage({
+      ...copyDefined({}, chunk.usage, CLAUDE_BILLING_COUNTS),
       prompt_tokens: chunk.usage.prompt_tokens,
       completion_tokens: chunk.usage.completion_tokens || 0,
       cached_tokens:

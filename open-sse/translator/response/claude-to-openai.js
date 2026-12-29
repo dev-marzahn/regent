@@ -2,7 +2,7 @@ import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, OPENAI_FINISH } from "../schema/index.js";
 import { buildChunk } from "../concerns/chunk.js";
-import { claudeUsageFromOpenAI, mergeClaudeUsage, reportedWebSearches, toOpenAIUsage } from "../concerns/usage.js";
+import { mergeClaudeUsage, toOpenAIUsage } from "../concerns/usage.js";
 import { reasoningDelta } from "../concerns/reasoning.js";
 import { toOpenAIFinish } from "../concerns/finishReason.js";
 
@@ -32,7 +32,8 @@ export function claudeToOpenAIResponse(chunk, state) {
       // delta (output-only) doesn't reset it to zero.
       const startUsage = chunk.message?.usage;
       if (startUsage && typeof startUsage === "object") {
-        state.usage = toOpenAIUsage({ ...startUsage, output_tokens: 0 }, "claude");
+        state.claudeUsage = mergeClaudeUsage(null, { ...startUsage, output_tokens: 0 });
+        state.usage = toOpenAIUsage(state.claudeUsage, "claude");
       }
       results.push(createChunk(state, { role: ROLE.ASSISTANT }));
       break;
@@ -117,13 +118,11 @@ export function claudeToOpenAIResponse(chunk, state) {
       // Anthropic sends input/cache in message_start and only output here, so
       // fall back to cache captured in message_start when the delta omits it.
       if (chunk.usage && typeof chunk.usage === "object") {
-        const merged = mergeClaudeUsage(claudeUsageFromOpenAI(state.usage), {
+        state.claudeUsage = mergeClaudeUsage(state.claudeUsage, {
           ...chunk.usage,
           output_tokens: typeof chunk.usage.output_tokens === "number" ? chunk.usage.output_tokens : 0,
         });
-        const webSearches = Math.max(state.usage?.web_search_requests ?? 0, reportedWebSearches(chunk.usage) ?? 0);
-        state.usage = toOpenAIUsage(merged, "claude");
-        if (webSearches > 0) state.usage.web_search_requests = webSearches;
+        state.usage = toOpenAIUsage(state.claudeUsage, "claude");
       }
 
       if (chunk.delta?.stop_reason) {

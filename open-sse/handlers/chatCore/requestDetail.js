@@ -2,7 +2,7 @@ import { saveRequestUsage, appendRequestLog, saveRequestDetail } from "@/lib/usa
 import { COLORS } from "../../utils/stream.js";
 import { traceDetail } from "@/lib/requestTrace.js";
 import { canonicalizeUsage } from "../../utils/usageTracking.js";
-import { openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches } from "../../translator/concerns/usage.js";
+import { CLAUDE_BILLING_COUNTS, copyDefined, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches } from "../../translator/concerns/usage.js";
 import { REQUEST_DETAIL_FIELDS } from "../../config/requestDetailConfig.js";
 
 // Router control headers (x-regent-*, plus the legacy x-9router-* names) the client sent.
@@ -99,8 +99,7 @@ export function extractUsageFromResponse(responseBody) {
 
 export function usageToRecord(responseBody, collectedCompletion) {
   const usage = extractUsageFromResponse(responseBody);
-  const webSearches = collectedCompletion?.usage?.web_search_requests;
-  return usage && webSearches ? { ...usage, web_search_requests: webSearches } : usage;
+  return usage && copyDefined(usage, collectedCompletion?.usage, CLAUDE_BILLING_COUNTS);
 }
 
 export function buildRequestDetail(base, overrides = {}) {
