@@ -27,7 +27,8 @@ function writePid(pid) {
   fs.writeFileSync(PID_FILE, String(pid));
 }
 
-function clearPid() {
+function clearPid(pid) {
+  if (readPid() !== pid) return;
   try { if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE); } catch { /* ignore */ }
 }
 
@@ -69,15 +70,19 @@ export async function startHeadroomProxy({ port = DEFAULT_PORT, codeAware = fals
   const outFd = fs.openSync(LOG_FILE, "a");
 
   const args = ["proxy", "--port", String(safePort), ...extrasProxyArgs({ codeAware, kompress })];
-  const child = spawn(binary, args, {
-    stdio: ["ignore", outFd, outFd],
-    detached: true,
-    windowsHide: true,
-    env: { ...process.env },
-  });
+  let child;
+  try {
+    child = spawn(binary, args, {
+      stdio: ["ignore", outFd, outFd],
+      detached: true,
+      windowsHide: true,
+      env: { ...process.env },
+    });
+  } finally {
+    fs.closeSync(outFd);
+  }
 
   if (!child.pid) {
-    fs.closeSync(outFd);
     const err = new Error("Failed to spawn headroom proxy");
     err.code = "SPAWN_FAILED";
     throw err;
@@ -95,16 +100,12 @@ export async function startHeadroomProxy({ port = DEFAULT_PORT, codeAware = fals
 
     child.once("exit", (code) => {
       clearTimeout(startupTimer);
-      clearPid();
-      fs.closeSync(outFd);
+      clearPid(child.pid);
       const e = new Error(`headroom proxy exited early (code=${code}) — see proxy.log`);
       e.code = "EARLY_EXIT";
       reject(e);
     });
   });
-
-  // Close parent's copy of the fd; child retains its own after unref.
-  fs.closeSync(outFd);
 
   return { pid: child.pid, alreadyRunning: false };
 }
@@ -120,10 +121,10 @@ export function stopHeadroomProxy() {
         try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
       }
     }, 2000);
-    clearPid();
+    clearPid(pid);
     return { stopped: true, pid };
   } catch (e) {
-    clearPid();
+    clearPid(pid);
     const err = new Error(`Failed to stop headroom proxy: ${e.message}`);
     err.code = "STOP_FAILED";
     throw err;
@@ -144,7 +145,7 @@ export async function restartHeadroomProxy(opts = {}) {
       try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
       await new Promise((r) => setTimeout(r, 300));
     }
-    clearPid();
+    clearPid(pid);
   }
   return startHeadroomProxy(opts);
 }
