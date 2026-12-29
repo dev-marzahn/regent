@@ -410,6 +410,7 @@
   "!/tests/unit/workbench-lists.browser.test.js",
   "!/tests/unit/workbench-list-motion.test.js",
   "!/tests/unit/workbench-list-motion.browser.test.js",
+  "!/tests/unit/quota-account-lists.test.js",
   "!/tests/unit/quota-workbench.browser.test.js",
   "!/tests/unit/in-flight-status.test.js",
   "!/tests/unit/detail-pane-width.browser.test.js",

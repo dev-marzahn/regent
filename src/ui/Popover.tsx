@@ -128,6 +128,7 @@ export function MenuItem({
   trailing,
   checked,
   disabled,
+  wrap,
 }: {
   icon?: string;
   children: ReactNode;
@@ -139,6 +140,7 @@ export function MenuItem({
   trailing?: ReactNode;
   checked?: boolean;
   disabled?: boolean;
+  wrap?: boolean;
 }) {
   const row = {
     role: checked === undefined ? "menuitem" : "menuitemcheckbox",
@@ -154,7 +156,7 @@ export function MenuItem({
     </>
   );
   const body = (
-    <OptionRowContent icon={icon} detail={detail} trailing={end} checked={checked}>
+    <OptionRowContent icon={icon} detail={detail} trailing={end} checked={checked} wrap={wrap}>
       {children}
     </OptionRowContent>
   );

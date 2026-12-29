@@ -6,7 +6,7 @@
 // narrows the same views to it.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
@@ -38,6 +38,8 @@ import {
 import { STATUS_ORDER, type Status } from "@/ui/status";
 import { cn } from "@/ui/cn";
 import { InlineGap } from "../../InlineGap";
+import { HoldAccounts, useHeldAccounts } from "./heldAccounts";
+import { LimitBar } from "./LimitBar";
 import {
   AccountActions,
   AccountStatus,
@@ -50,6 +52,7 @@ import {
   type Actions,
 } from "./parts";
 import { ResetTimeline, type Span } from "./ResetTimeline";
+import { useAccountOpening } from "./useAccountOpening";
 import { LEGACY_LAST_VIEW_KEY, SPAN_TO_RANGE, quotaViewFromParams, type Sel } from "./viewState";
 import {
   EXHAUSTED,
@@ -60,7 +63,6 @@ import {
   shortName,
   someRoutingUnread,
   sortAccounts,
-  untilText,
   useNow,
   windowLabel,
   type QuotaAccount,
@@ -96,7 +98,16 @@ function groupsOf(accounts: QuotaAccount[]): Group[] {
     );
 }
 
-export function QuotaWorkbench({
+export function QuotaWorkbench({ accounts, ...page }: ComponentProps<typeof Workbench>) {
+  const [shownAccounts, holdAccounts] = useHeldAccounts(accounts);
+  return (
+    <HoldAccounts value={holdAccounts}>
+      <Workbench accounts={shownAccounts} {...page} />
+    </HoldAccounts>
+  );
+}
+
+function Workbench({
   accounts,
   actions,
   onRefreshAll,
@@ -178,6 +189,7 @@ export function QuotaWorkbench({
   const selAccount =
     sel?.kind === "account" ? (accounts.find((a) => a.id === sel.id) ?? null) : null;
   const selProvider = sel?.kind === "provider" ? sel.id : (selAccount?.provider ?? null);
+  const { openedNameRef, openAccount } = useAccountOpening(selAccount?.id ?? null, setSel);
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
 
   // List rows: each provider group starts with its summary row, then its accounts.
@@ -314,7 +326,8 @@ export function QuotaWorkbench({
               span={span}
               setSpan={setSpan}
               actions={actions}
-              onPick={(id) => setSel({ kind: "account", id })}
+              nameRef={openedNameRef}
+              onPick={openAccount}
             />
           ) : selProvider && allGroups.some((g) => g.provider === selProvider) ? (
             <ProviderDetail
@@ -325,7 +338,7 @@ export function QuotaWorkbench({
               setSpan={setSpan}
               hover={hover}
               setHover={setHover}
-              onPick={(id) => setSel({ kind: "account", id })}
+              onPick={openAccount}
               actions={actions}
             />
           ) : sel && !loading ? (
@@ -361,7 +374,8 @@ export function QuotaWorkbench({
                 setSpan={setSpan}
                 highlight={hover}
                 onHover={setHover}
-                onPick={(id) => setSel({ kind: "account", id })}
+                onPick={openAccount}
+                namesProviders
                 title="Coming back"
                 listFailed={listFailed}
                 loading={loading}
@@ -385,6 +399,7 @@ export function QuotaWorkbench({
                       onOpen={() => setSel({ kind: "provider", id: g.provider })}
                       hover={hover}
                       setHover={setHover}
+                      onPick={openAccount}
                     />
                   ))}
                 </div>
@@ -505,16 +520,16 @@ function Capacity({
   group: Group;
   listFailed: boolean;
   now: number;
-  hover?: string | null;
-  setHover?: (id: string | null) => void;
-  onPick?: (id: string) => void;
+  hover: string | null;
+  setHover: (id: string | null) => void;
+  onPick: (id: string) => void;
 }) {
   const routing = group.accounts.filter((a) => a.isActive);
   const live = routing.filter((a) => !a.error);
-  const cells = live.flatMap((a) => a.windows.map((w) => ({ a, w, label: windowLabel(w.name) })));
-  const kinds = [...new Set(cells.map((c) => c.label))].map((label) => ({
+  const pieces = live.flatMap((a) => a.windows.map((w) => ({ a, w, label: windowLabel(w.name) })));
+  const kinds = [...new Set(pieces.map((p) => p.label))].map((label) => ({
     label,
-    cells: cells.filter((c) => c.label === label),
+    pieces: pieces.filter((p) => p.label === label),
   }));
   if (!kinds.length && (listFailed || live.length) && routing.some((a) => a.loading))
     return (
@@ -533,69 +548,19 @@ function Capacity({
   if (!kinds.length && someRoutingUnread(live))
     return <p className="text-xs text-text-muted">{LIMITS_NOT_READ}</p>;
   return (
-    <div className="space-y-3">
-      {kinds.map((k) => {
-        const pct = k.cells.filter((c) => c.w.remaining != null);
-        const sum = pct.reduce((s, c) => s + (c.w.remaining ?? 0), 0) / 100;
-        const usable = pct.filter((c) => (c.w.remaining ?? 0) > EXHAUSTED).length;
-        const nextReset = k.cells
-          .map((c) => c.w.resetAt)
-          .filter((r): r is string => !!r && new Date(r).getTime() > now)
-          .sort()[0];
-        return (
-          <div key={k.label} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="text-text-muted">{k.label}</span>
-              <span className="tabular-nums">
-                {pct.length ? (
-                  <>
-                    <b className={cn("font-semibold", usable === 0 && "text-danger-text")}>
-                      {usable}
-                    </b>
-                    <span className="text-text-muted">
-                      {" "}
-                      of {pct.length} usable · {sum.toFixed(1)} accounts&rsquo; worth
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-text-muted">{pctText(k.cells[0].w)}</span>
-                )}
-                {nextReset && (
-                  <span className="text-text-subtle">
-                    {" "}
-                    · <ResetCountdown at={nextReset} now={now} />
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex gap-0.5">
-              {k.cells.map((c) => (
-                <button
-                  key={c.a.id}
-                  type="button"
-                  aria-label={`${c.a.label}: ${pctText(c.w)} left`}
-                  onMouseEnter={() => setHover?.(c.a.id)}
-                  onMouseLeave={() => setHover?.(null)}
-                  onClick={() => onPick?.(c.a.id)}
-                  title={`${c.a.label}: ${pctText(c.w)} left${c.w.resetAt ? ` · resets in ${untilText(c.w.resetAt, now)}` : ""}`}
-                  className={cn(
-                    "relative h-2.5 flex-1 overflow-hidden rounded-[3px] bg-surface-3 transition",
-                    hover && hover !== c.a.id && "opacity-40",
-                  )}
-                >
-                  <span
-                    className={cn("absolute inset-y-0 start-0", barTone(c.w.remaining))}
-                    style={{
-                      width: c.w.remaining == null ? "100%" : `${Math.max(0, c.w.remaining)}%`,
-                      opacity: c.w.remaining == null ? 0.35 : 1,
-                    }}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+    <div className="-my-(--space-6) text-[11px]">
+      {kinds.map((k) => (
+        <LimitBar
+          key={k.label}
+          provider={group.provider}
+          label={k.label}
+          pieces={k.pieces}
+          now={now}
+          hover={hover}
+          setHover={setHover}
+          onPick={onPick}
+        />
+      ))}
     </div>
   );
 }
@@ -607,6 +572,7 @@ function CapacityCard({
   onOpen,
   hover,
   setHover,
+  onPick,
 }: {
   group: Group;
   listFailed: boolean;
@@ -614,6 +580,7 @@ function CapacityCard({
   onOpen: () => void;
   hover: string | null;
   setHover: (id: string | null) => void;
+  onPick: (id: string) => void;
 }) {
   const off = group.accounts.filter((a) => !a.isActive).length;
   const broken = group.accounts.filter((a) => a.isActive && a.error).length;
@@ -639,7 +606,7 @@ function CapacityCard({
         now={now}
         hover={hover}
         setHover={setHover}
-        onPick={onOpen}
+        onPick={onPick}
       />
     </Panel>
   );
@@ -727,7 +694,7 @@ function ProviderDetail({
                 </button>
                 {a.error && <p className="text-xs text-danger-text">{a.error}</p>}
                 {a.windows.length > 0 && (
-                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-x-6 gap-y-3 wide-pane:grid-cols-2 xl:wide-pane:grid-cols-3">
                     {a.windows.map((w) => (
                       <WindowBar key={w.name} w={w} now={now} size="sm" />
                     ))}
@@ -751,6 +718,7 @@ function AccountDetail({
   span,
   setSpan,
   actions,
+  nameRef,
   onPick,
 }: {
   a: QuotaAccount;
@@ -760,6 +728,7 @@ function AccountDetail({
   span: Span;
   setSpan: (s: Span) => void;
   actions: Actions;
+  nameRef: RefObject<HTMLHeadingElement | null>;
   onPick: (id: string) => void;
 }) {
   const unreadable = Boolean(a.error) && !a.windows.length;
@@ -769,7 +738,13 @@ function AccountDetail({
         <div className="flex items-center gap-3">
           <ProviderLogo providerId={a.provider} name={providerName(a.provider)} size="tile" />
           <div>
-            <h1 className="wrap-anywhere font-display text-2xl sm:text-3xl">{a.label}</h1>
+            <h1
+              ref={nameRef}
+              tabIndex={-1}
+              className="wrap-anywhere font-display text-2xl outline-offset-(--focus-offset) outline-accent focus-visible:outline-(length:--focus-width) sm:text-3xl"
+            >
+              {a.label}
+            </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 whitespace-nowrap text-sm text-text-muted">
               {providerName(a.provider)}
               {a.plan && (
@@ -808,7 +783,7 @@ function AccountDetail({
           {a.error}
         </EmptyState>
       ) : (
-        <Panel className="grid gap-x-8 gap-y-6 p-6 sm:grid-cols-2">
+        <Panel className="grid gap-x-8 gap-y-6 p-6 wide-pane:grid-cols-2">
           {a.windows.map((w) => (
             <div key={w.name} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">

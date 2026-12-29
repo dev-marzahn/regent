@@ -7,6 +7,7 @@ import {
   embeddedFont,
   ICON_FOOTPRINT_CSS,
   launchUiBrowser,
+  tokenOf,
 } from "./helpers/uiBrowser.js";
 
 const SRC = path.resolve(import.meta.dirname, "../../src");
@@ -137,6 +138,7 @@ const openQuota = async (
   { search = "", height = 800, extraCss = headingFont } = {},
 ) => {
   const page = await ui.openPage('<div id="root"></div>', {
+    bodyClass: "text-body-large",
     extraCss,
     contextOptions: { viewport: { width, height }, reducedMotion: "reduce" },
   });
@@ -273,6 +275,88 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
     const heading = page.getByRole("heading", { name: title, exact: true });
     await page.locator("section", { has: heading }).evaluate((el) => (el.id = "accounts"));
     expect(await findTapFaults(page, "#accounts")).toEqual([]);
+    await page.context().close();
+  });
+
+  it.each([768, 800])("shows every limit's name whole in the detail at %i", async (width) => {
+    for (const search of ["provider=claude", "account=claude"]) {
+      const page = await openQuota(accounts, width, { search });
+      const names = page.locator("main").getByText("Weekly opus · 7d", { exact: true });
+      const cut = await names.evaluateAll((els) =>
+        els.map((el) => el.scrollWidth > el.clientWidth),
+      );
+      expect(cut.length).toBeGreaterThan(0);
+      expect(cut).not.toContain(true);
+      await page.context().close();
+    }
+  });
+});
+
+const resettingAccount = (index) => ({
+  ...account("claude", [], `demo.${index}@example.com`),
+  id: `resetting-${index}`,
+  worst: 50,
+  windows: [
+    { key: "session (5h)", name: "session (5h)", remaining: 50, resetAt: inHours(1 + index / 20) },
+    { key: "weekly (7d)", name: "weekly (7d)", remaining: 50, resetAt: inHours(2 + index) },
+  ],
+});
+
+const ACCOUNTS_TARGET = "main button[aria-describedby]";
+
+const measureTargets = (page) =>
+  page.evaluate((selector) => {
+    const isBeside = (a, b) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) < 0.5 ||
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < 0.5;
+    const boxes = [...document.querySelectorAll("main button")].map((el) => ({
+      isAccountsTarget: el.matches(selector),
+      box: el.getBoundingClientRect(),
+    }));
+    const measured = boxes.filter(({ isAccountsTarget }) => isAccountsTarget);
+    return {
+      count: measured.length,
+      smallestSide: Math.min(...measured.flatMap(({ box }) => [box.width, box.height])),
+      overlaps: measured.filter((target) =>
+        boxes.some((other) => other !== target && !isBeside(target.box, other.box)),
+      ).length,
+      scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  }, ACCOUNTS_TARGET);
+
+describe("Quota's timeline and limit bars in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  describe.each([1, 12])("with %i accounts", (count) => {
+    it.each([
+      [375, "--target-touch"],
+      [800, "--target-touch"],
+      [1440, "--target-dense"],
+    ])("have whole, separate tap areas at %i", async (width, targetToken) => {
+      const shown = Array.from({ length: count }, (_, index) => resettingAccount(index));
+      for (const search of ["view=overview", "provider=claude"]) {
+        const page = await openLongQuota(shown, width, search);
+        const { smallestSide, ...measured } = await measureTargets(page);
+        expect(measured).toEqual({ count: 3, overlaps: 0, scrollsSideways: false });
+        expect(smallestSide).toBeGreaterThanOrEqual(await tokenOf(page, targetToken));
+        await page.context().close();
+      }
+    });
+  });
+
+  it("list a long account name whole, below the bar and no wider than it", async () => {
+    const page = await openLongQuota(longAccounts, 375, "view=overview");
+    const bar = page.locator(ACCOUNTS_TARGET, { hasText: "Claude Code, Weekly · 7d" });
+    await bar.click();
+    const list = page.getByRole("menu", { name: "Claude Code, Weekly · 7d" });
+    const name = list.getByText("grace.hopper.and.the.whole.compiler.team@eng.example.com");
+    const shown = await name.evaluate((el) => ({
+      cut: el.scrollWidth > el.clientWidth,
+      lines: Math.round(el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight)),
+    }));
+    expect(shown.cut).toBe(false);
+    expect(shown.lines).toBeGreaterThan(1);
+    const [barBox, listBox] = [await bar.boundingBox(), await list.boundingBox()];
+    expect(listBox.width).toBeLessThanOrEqual(barBox.width);
+    expect(listBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height);
     await page.context().close();
   });
 });
