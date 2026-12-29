@@ -541,6 +541,8 @@ function toUntypedClaudeTool({ type: _type, ...tool }) {
 
 const isClaudeNoneChoice = (choice) => choice?.type === "none";
 
+const forcesToolIn = (tools, choice) => choice?.type === "tool" && tools.some(({ name }) => name === choice.name);
+
 export function withoutNoneWhenNoTools(body) {
   if (body.tools?.length > 0 || !isClaudeNoneChoice(body.tool_choice)) return body;
   const { tool_choice: _none, ...rest } = body;
@@ -742,9 +744,13 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   if (body.tools && Array.isArray(body.tools)) {
     if (provider !== "claude") {
       const supportedBuiltInTypes = PROVIDERS[provider]?.quirks?.claudeSupportedToolTypes ?? [];
-      body.tools = body.tools
+      const declaredTools = body.tools;
+      body.tools = declaredTools
         .filter(tool => isClientTool(tool) || supportedBuiltInTypes.includes(tool.type))
         .map(tool => isClientTool(tool) ? toUntypedClaudeTool(tool) : tool);
+      if (forcesToolIn(declaredTools, body.tool_choice) && !forcesToolIn(body.tools, body.tool_choice)) {
+        delete body.tool_choice;
+      }
     }
 
     const lastCacheable = lastCacheableToolIndex(body.tools);

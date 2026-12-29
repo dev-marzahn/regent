@@ -364,6 +364,60 @@ describe.each([
   },
 );
 
+describe("a Claude client's tool choice beside Anthropic's web search", () => {
+  const webSearch = { type: "web_search_20250305", name: "web_search" };
+  const ownWebSearch = CLAUDE.tool("web_search");
+  const search = CLAUDE.tool("search");
+  const forceWebSearch = CLAUDE.force("web_search");
+  const namesOf = (sent) => sent.tools.map(({ name }) => name);
+
+  it.each([
+    ["Anthropic's API", ANTHROPIC],
+    ["OpenCode Zen", ZEN_CLAUDE],
+  ])("is left out for %s when it forces the search that is left out", async (_, upstream) => {
+    const sent = await sentFor(CLAUDE, upstream, {
+      tools: [webSearch, search],
+      tool_choice: forceWebSearch,
+    });
+    expect(namesOf(sent)).toContain("search");
+    expect(namesOf(sent)).not.toContain("web_search");
+    expect(sent).not.toHaveProperty("tool_choice");
+  });
+
+  it("still forces the client's own tool of the same name", async () => {
+    const sent = await sentFor(CLAUDE, ZEN_CLAUDE, {
+      tools: [webSearch, ownWebSearch],
+      tool_choice: forceWebSearch,
+    });
+    expect(namesOf(sent).filter((name) => name === "web_search")).toHaveLength(1);
+    expect(sent.tool_choice).toEqual(forceWebSearch);
+  });
+
+  it.each([
+    ["the claude provider", { provider: "claude", model: "claude-opus-5" }],
+    ["DeepSeek", { provider: "deepseek", model: "deepseek-v4-pro" }],
+  ])("still forces the search for %s, which gets it", async (_, upstream) => {
+    const sent = await sentFor(CLAUDE, upstream, {
+      tools: [webSearch, search],
+      tool_choice: forceWebSearch,
+    });
+    expect(sent.tools).toContainEqual(expect.objectContaining(webSearch));
+    expect(sent.tool_choice).toEqual(forceWebSearch);
+  });
+
+  it("reaches OpenCode Zen as the client made it when it doesn't force the search", async () => {
+    for (const tool_choice of [
+      ...Object.values(CLAUDE.choices),
+      CLAUDE.force("search"),
+      CLAUDE.force("undeclared"),
+      undefined,
+    ]) {
+      const sent = await sentFor(CLAUDE, ZEN_CLAUDE, { tools: [webSearch, search], tool_choice });
+      expect(sent.tool_choice).toEqual(tool_choice);
+    }
+  });
+});
+
 describe("a chat client's tool choice in Claude's format", () => {
   const search = CHAT.tool("search");
 

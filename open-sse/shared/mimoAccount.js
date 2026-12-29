@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import { excerptWithoutSecrets, failSafeRedactor, runWithoutLeakingSecrets } from "../utils/logWithoutSecrets.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 
 /**
@@ -164,7 +165,8 @@ async function acquireServiceCookie(passJar, proxyOptions, apiBase = DEFAULT_API
 }
 
 async function acquireViaDesktopPhases(passJar, proxyOptions, apiBase, sid) {
-  const failLog = (reason) => console.log(`[mimoAccount] desktopPhase fail: ${reason}`);
+  const redact = failSafeRedactor([passJar.passToken]);
+  const failLog = (reason) => console.log(`[mimoAccount] desktopPhase fail: ${redact(reason)}`);
   const jar = { ...passJar };
 
   // PHASE 1 — single serviceLogin call with the TARGET sid (no passportapi
@@ -193,7 +195,7 @@ async function acquireViaDesktopPhases(passJar, proxyOptions, apiBase, sid) {
     failLog(
       `phase1 sid=${sid} http=${p1.status} code=${j?.code ?? "?"} hasLoc=${!!j?.location}`
       + ` secondValidation=${j?.bSecondValidation ?? "?"} notificationUrl=${j?.notificationUrl ? "present" : "no"}`
-      + ` body=${JSON.stringify(raw.slice(0, 200))}`,
+      + ` body=${JSON.stringify(excerptWithoutSecrets(raw, passJar.passToken))}`,
     );
     return null;
   }
@@ -267,7 +269,8 @@ async function getServiceCookie(providerSpecificData, proxyOptions) {
 
   const promise = (async () => {
     try {
-      return await acquireServiceCookie(passJar, proxyOptions, apiBase, providerSpecificData?.region);
+      return await runWithoutLeakingSecrets(null, [passJar.passToken], () =>
+        acquireServiceCookie(passJar, proxyOptions, apiBase, providerSpecificData?.region));
     } catch (e) {
       console.log(`[mimoAccount] acquire threw: ${e?.message || e} | ${String(e?.stack || "").split("\n").slice(1, 4).join(" <- ")}`);
       return null; // network/parse failure — callers degrade, never throw

@@ -1,3 +1,4 @@
+import { excerptWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { MUSE_CONFIG } from "../constants/oauth.js";
 
 // Muse Code subscription — Meta account device code flow to auth.meta.com,
@@ -79,7 +80,7 @@ const muse = {
     const text = await response.text();
     if (!response.ok) {
       // Meta's error envelope (e.g. 403 code 4705002) carries the fix-it URL
-      let msg = `${response.status} ${text.slice(0, 200)}`;
+      let msg = `${response.status} ${excerptWithoutSecrets(text, tokens.access_token)}`;
       try {
         const err = JSON.parse(text);
         if (err?.title || err?.detail) {

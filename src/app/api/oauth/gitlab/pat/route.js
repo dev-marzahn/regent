@@ -1,7 +1,17 @@
 import { NextResponse } from "next/server";
 import { createProviderConnection } from "@/models";
+import { refusedSignIn } from "@/lib/oauth/refusedSignIn";
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 
 const GITLAB_DEFAULT_BASE = "https://gitlab.com";
+
+async function fetchTokenOwner(base, token) {
+  const response = await fetch(`${base}/api/v4/user`, {
+    headers: { "Private-Token": token, Accept: "application/json" },
+  });
+  if (!response.ok) throw refusedSignIn(`GitLab token verification failed: ${await response.text()}`, 401);
+  return response.json();
+}
 
 /**
  * POST /api/oauth/gitlab/pat
@@ -23,17 +33,7 @@ export async function POST(request) {
 
     const base = (baseUrl?.trim() || GITLAB_DEFAULT_BASE).replace(/\/$/, "");
 
-    // Verify token by fetching current user
-    const userRes = await fetch(`${base}/api/v4/user`, {
-      headers: { "Private-Token": token.trim(), Accept: "application/json" },
-    });
-
-    if (!userRes.ok) {
-      const err = await userRes.text();
-      return NextResponse.json({ error: `GitLab token verification failed: ${err}` }, { status: 401 });
-    }
-
-    const user = await userRes.json();
+    const user = await runWithoutLeakingSecrets(null, [token.trim()], () => fetchTokenOwner(base, token.trim()));
     const email = user.email || user.public_email || "";
 
     await createProviderConnection({
@@ -57,6 +57,6 @@ export async function POST(request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("GitLab PAT auth error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: error.status || 500 });
   }
 }
