@@ -23,6 +23,7 @@ import { deriveSessionId, toNumericSessionId } from "../../utils/sessionManager.
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { isGemini4Model } from "../../providers/capabilities.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
+import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 // Sanitize function names for Gemini API.
 // Gemini requires: starts with [a-zA-Z_], followed by [a-zA-Z0-9_.:\-], max 64 chars.
@@ -139,7 +140,7 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
   if (body.messages && Array.isArray(body.messages)) {
     for (const msg of body.messages) {
       if (msg.role === ROLE.TOOL && msg.tool_call_id) {
-        (toolResponses[msg.tool_call_id] ||= []).push(msg.content);
+        (toolResponses[msg.tool_call_id] ||= []).push(msg);
       }
     }
   }
@@ -244,13 +245,9 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
               // unconsumed result; only the emitted id is uniquified. #4273 #4532
               const queue = toolResponses[origId];
               const cursor = toolResponseCursor[origId] || 0;
-              let resp;
-              if (queue && cursor < queue.length) {
-                resp = queue[cursor];
-                toolResponseCursor[origId] = cursor + 1;
-              } else {
-                resp = "";
-              }
+              const toolMessage = queue?.[cursor] ?? { content: "" };
+              if (queue && cursor < queue.length) toolResponseCursor[origId] = cursor + 1;
+              const resp = toolMessage.content;
 
               // Name comes from THIS call, not from the conversation-wide id->name map,
               // which a later duplicate of the same id would have overwritten.
@@ -272,13 +269,13 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
               }
 
               toolParts.push({
-                functionResponse: {
+                functionResponse: withFailureOf(toolMessage, {
                   // Matches the functionCall id emitted above, so a response
                   // never points at an id the call does not carry. #4532
                   id: emitId,
                   name: sanitizeGeminiFunctionName(name),
                   response: { result: parsedResp }
-                }
+                })
               });
             }
             if (toolParts.length > 0) {
@@ -413,19 +410,7 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
     }
   };
 
-  // Build tool_use id -> name map so functionResponse can use the correct name
-  const toolUseIdToName = {};
-  if (claudeRequest.messages && Array.isArray(claudeRequest.messages)) {
-    for (const msg of claudeRequest.messages) {
-      if (Array.isArray(msg.content)) {
-        for (const block of msg.content) {
-          if (block.type === CLAUDE_BLOCK.TOOL_USE && block.id && block.name) {
-            toolUseIdToName[block.id] = block.name;
-          }
-        }
-      }
-    }
-  }
+  const calledToolNames = new Map();
 
   // Convert Claude messages to Gemini contents
   if (claudeRequest.messages && Array.isArray(claudeRequest.messages)) {
@@ -441,6 +426,7 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
             const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId, model) : null;
             const callSig = cachedSig || (!firstToolUseSeen ? signature : undefined);
             firstToolUseSeen = true;
+            if (block.id && block.name) calledToolNames.set(block.id, block.name);
 
             const part = {
               functionCall: {
@@ -458,16 +444,13 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
             if (Array.isArray(content)) {
               content = content.map(c => c.type === CLAUDE_BLOCK.TEXT ? c.text : JSON.stringify(c)).join("\n");
             }
-            // Resolve the original tool name from the id — Gemini requires it to match the functionCall name
-            const resolvedName = toolUseIdToName[block.tool_use_id]
-              ? sanitizeGeminiFunctionName(toolUseIdToName[block.tool_use_id])
-              : "tool";
+            const calledToolName = calledToolNames.get(block.tool_use_id);
             parts.push({
-              functionResponse: {
+              functionResponse: withFailureOf(block, {
                 id: block.tool_use_id,
-                name: resolvedName,
+                name: calledToolName ? sanitizeGeminiFunctionName(calledToolName) : "tool",
                 response: { result: tryParseJSON(content) || content }
-              }
+              })
             });
           }
         }

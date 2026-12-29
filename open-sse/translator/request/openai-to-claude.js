@@ -9,6 +9,7 @@ import { stripAnthropicBillingHeader } from "../concerns/message.js";
 import { extractTextContent } from "../formats/gemini.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
+import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 // Empty prefix matches real Claude Code behavior (no tool name prefix).
 // Previously "proxy_" was used but this is a detectable fingerprint difference.
@@ -243,12 +244,12 @@ function resolveToolResultIsError(source) {
 }
 
 function buildToolResultBlock(toolUseId, content, source) {
-  return {
+  return withFailureOf(source, {
     type: CLAUDE_BLOCK.TOOL_RESULT,
     tool_use_id: toolUseId,
     content,
     is_error: resolveToolResultIsError(source),
-  };
+  });
 }
 
 // Get content blocks from single message

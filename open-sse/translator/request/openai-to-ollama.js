@@ -3,6 +3,7 @@ import { FORMATS } from "../formats.js";
 import { parseDataUri } from "../concerns/image.js";
 import { safeParseJSON } from "../concerns/json.js";
 import { ROLE, OPENAI_BLOCK } from "../schema/index.js";
+import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 /**
  * Convert OpenAI request to Ollama format
@@ -66,41 +67,31 @@ function normalizeMessages(messages) {
   if (!Array.isArray(messages)) return messages;
 
   const result = [];
-  const toolCallMap = new Map(); // Map tool_call_id -> tool_name
+  const calledToolNames = new Map();
 
-  // First pass: build tool_call_id -> tool_name map from assistant messages
-  for (const msg of messages) {
-    if (msg.role === ROLE.ASSISTANT && msg.tool_calls) {
-      for (const tc of msg.tool_calls) {
-        if (tc.id && tc.function?.name) {
-          toolCallMap.set(tc.id, tc.function.name);
-        }
-      }
-    }
-  }
-
-  // Second pass: convert messages
   for (const msg of messages) {
     // Handle tool result messages (OpenAI format -> Ollama format)
     if (msg.role === ROLE.TOOL) {
       const toolResult = normalizeContent(msg.content);
       if (!toolResult) continue;
 
-      // Get tool_name from map or use msg.name as fallback
-      const toolName = toolCallMap.get(msg.tool_call_id) || msg.name || "unknown_tool";
+      const toolName = calledToolNames.get(msg.tool_call_id) || msg.name || "unknown_tool";
 
-      result.push({
+      result.push(withFailureOf(msg, {
         role: ROLE.TOOL,
         tool_name: toolName,
         content: toolResult
-      });
+      }));
       continue;
     }
 
     // Handle assistant messages with tool_calls
     if (msg.role === ROLE.ASSISTANT && msg.tool_calls) {
       const content = normalizeContent(msg.content) || "";
-      
+      for (const { id, function: called } of msg.tool_calls) {
+        if (id && called?.name) calledToolNames.set(id, called.name);
+      }
+
       // Convert OpenAI tool_calls format to Ollama format
       const ollamaToolCalls = msg.tool_calls.map(tc => ({
         type: OPENAI_BLOCK.FUNCTION,
