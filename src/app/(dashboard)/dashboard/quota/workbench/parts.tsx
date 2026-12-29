@@ -122,7 +122,7 @@ export function WindowBar({
       <div className="flex items-baseline justify-between gap-3">
         <span
           className={cn(
-            "min-w-0 truncate",
+            "min-w-0 wrap-anywhere",
             size === "sm" ? "text-[11px] text-text-muted" : "text-[13px]",
           )}
         >

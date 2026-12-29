@@ -501,6 +501,7 @@
   "!/tests/unit/helpers/executorPruneKiroFrames.js",
   "!/tests/unit/helpers/isolatedGitEnv.js",
   "!/tests/unit/helpers/libSharedDb.js",
+  "!/tests/unit/helpers/limitLayout.js",
   "!/tests/unit/helpers/limitedEventSource.js",
   "!/tests/unit/helpers/uiBrowser.js",
   "!/tests/unit/helpers/routedFrame.js",

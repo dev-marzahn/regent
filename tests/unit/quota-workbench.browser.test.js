@@ -1,5 +1,6 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { measureLimits } from "./helpers/limitLayout.js";
 import { findTapFaults } from "./helpers/tapFaults.js";
 import { findTextFaults } from "./helpers/textFaults.js";
 import {
@@ -289,6 +290,61 @@ describe("Quota's account list in Chromium", { tags: ["kind/ui", "feature/ui"] }
       expect(cut).not.toContain(true);
       await page.context().close();
     }
+  });
+});
+
+const LONGER_THAN_ITS_COLUMN =
+  "Gemini 4 Argon for the whole compiler team and everyone else who works with it on weekdays and weekends";
+const usedAndResetting = { used: 30, total: 100, resetAt: inHours(30) };
+const antigravityAccount = {
+  ...account("antigravity", []),
+  worst: 70,
+  windows: [
+    { name: "Gemini 4 Argon (Weekly)", ...usedAndResetting },
+    { name: "Gemini (Weekly)", ...usedAndResetting },
+    { name: LONGER_THAN_ITS_COLUMN, ...usedAndResetting },
+    { name: "Claude & GPT (Weekly)" },
+  ].map((limit) => ({ key: limit.name, remaining: 70, ...limit })),
+};
+const antigravityNames = [
+  "Gemini 4 Argon · Weekly",
+  "Gemini · Weekly",
+  LONGER_THAN_ITS_COLUMN,
+  "Claude & GPT · Weekly",
+];
+
+const accountsSection = (page) =>
+  page.locator("section", { has: page.getByRole("heading", { name: "Accounts", exact: true }) });
+const limitsPanel = (page) =>
+  page
+    .getByRole("button", { name: /^Hide this limit/ })
+    .first()
+    .locator("../..");
+
+describe("Quota's limit names in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  describe.each([
+    ["an open provider", "provider=antigravity", accountsSection],
+    ["an open account", "account=antigravity", limitsPanel],
+  ])("on %s", (_, search, sectionOf) => {
+    it.each([768, 1024])(
+      "wrap beside whole figures, level with their row, at %i",
+      async (width) => {
+        const page = await openLongQuota([antigravityAccount], width, search);
+        const spacing = await tokenOf(page, "--space-12");
+        const limits = await sectionOf(page).evaluate(measureLimits, antigravityNames);
+        expect(limits.map(({ text }) => text)).toEqual(antigravityNames);
+        for (const limit of limits) {
+          expect(limit.isCut, limit.text).toBe(false);
+          expect(limit.gap, limit.text).toBeGreaterThanOrEqual(spacing - 0.5);
+          expect(limit.figuresFromEnd, limit.text).toBeLessThan(1);
+          expect(limit.figuresFromFirstLine, limit.text).toBeLessThan(1);
+          expect(limit.hideButtonOffCentre, limit.text).toBeLessThan(1);
+          expect(limit.offLevel, limit.text).toBeLessThan(1);
+        }
+        expect(limits[2].lineCount).toBeGreaterThan(1);
+        await page.context().close();
+      },
+    );
   });
 });
 

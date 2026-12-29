@@ -783,7 +783,7 @@ function AccountDetail({
           {a.error}
         </EmptyState>
       ) : (
-        <Panel className="grid gap-x-8 gap-y-6 p-6 wide-pane:grid-cols-2">
+        <Panel className="grid items-start gap-x-8 gap-y-6 p-6 wide-pane:grid-cols-2">
           {a.windows.map((w) => (
             <div key={w.name} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
@@ -791,6 +791,7 @@ function AccountDetail({
               </div>
               {w.key && (
                 <IconButton
+                  className="-my-(--space-4)"
                   icon="visibility_off"
                   label="Hide this limit for every account of this provider"
                   onClick={() => void actions.setHidden(a.provider, w.key, true)}
