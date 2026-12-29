@@ -10,9 +10,9 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
-import { extractReasoningText } from "../translator/concerns/reasoning.js";
+import { onlyErrorIn } from "../utils/errorInReply.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
-import { isEmptyAntigravityReply, isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
+import { isEmptyAntigravityReply, isEmptyChatReply, isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
 import {
   getStickyComboModel,
   setStickyComboModel,
@@ -304,24 +304,7 @@ export function getComboModelsFromData(modelStr, combosData) {
 export function isZeroContentResponse(data) {
   if (!data || typeof data !== "object") return false;
 
-  // OpenAI chat format
-  if (Array.isArray(data.choices)) {
-    if (data.choices.length === 0) return true;
-    const choice = data.choices[0];
-    if (!choice) return true;
-
-    const msg = choice.message || choice.delta;
-    const content = msg?.content;
-    const hasContent = typeof content === "string" ? content.trim().length > 0 : (Array.isArray(content) && content.length > 0);
-    const hasCompletionText = typeof choice.text === "string" && choice.text.trim().length > 0;
-    const hasToolCalls = (Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0) || Boolean(msg?.function_call);
-    const hasReasoning = extractReasoningText(msg).trim().length > 0;
-    const hasMediaOrRefusal = Boolean(msg?.images?.length || msg?.audio || msg?.refusal);
-
-    if (!hasContent && !hasCompletionText && !hasToolCalls && !hasReasoning && !hasMediaOrRefusal) return true;
-  }
-
-  return isEmptyClaudeMessage(data) || isEmptyResponsesReply(data) || isEmptyAntigravityReply(data);
+  return Boolean(onlyErrorIn(data)) || isEmptyChatReply(data) || isEmptyClaudeMessage(data) || isEmptyResponsesReply(data) || isEmptyAntigravityReply(data);
 }
 
 async function isEmptyWholeReply(response) {
