@@ -161,6 +161,10 @@ const TOOL_TYPE_ANTHROPIC_RUNS = /^(web_search|web_fetch|code_execution)_/;
 
 export const isToolAnthropicRuns = (tool) => TOOL_TYPE_ANTHROPIC_RUNS.test(tool?.type);
 
+const TOOL_TYPE_ANTHROPIC_DEFINES = /_\d{8}$|^tool_search_tool_/;
+
+export const isToolAnthropicDefines = (tool) => TOOL_TYPE_ANTHROPIC_DEFINES.test(tool?.type);
+
 export function withoutToolsAnthropicRuns(claudeBody, { executorAddsTools = false } = {}) {
   if (!Array.isArray(claudeBody.tools)) return claudeBody;
   const clientTools = claudeBody.tools.filter(tool => !isToolAnthropicRuns(tool));

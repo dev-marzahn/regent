@@ -11,7 +11,7 @@ import {
 } from "./claudeCacheMarkers.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
 import { removeEffort } from "../concerns/outputConfig.js";
-import { isToolAnthropicRuns } from "../concerns/toolCall.js";
+import { isToolAnthropicDefines } from "../concerns/toolCall.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature } from "../../utils/claudeSignature.js";
@@ -66,6 +66,15 @@ export function hasValidContent(msg) {
   }
   return false;
 }
+
+const SERVER_TOOL_RESULT_TYPE = /^(?!mcp_).+_tool_result$/;
+
+const isServerToolResult = (block) => SERVER_TOOL_RESULT_TYPE.test(block?.type);
+
+const isServerToolBlock = (block) => block?.type === CLAUDE_BLOCK.SERVER_TOOL_USE || isServerToolResult(block);
+
+const hasServerToolBlock = ({ content }) => Array.isArray(content) && content.some(isServerToolBlock);
+
 // Content may arrive as a single content block object (spec allows string | array;
 // some clients send the bare object). Wrap it as a one-block array and strip any
 // client-placed cache_control: a bare-object marker must never survive
@@ -79,35 +88,27 @@ function normalizeMessageContent(msg) {
   return msg;
 }
 
+const BLOCKS_ALLOWED_AFTER_TOOL_USE = new Set([
+  CLAUDE_BLOCK.TOOL_USE,
+  CLAUDE_BLOCK.THINKING,
+  CLAUDE_BLOCK.REDACTED_THINKING,
+]);
+
 // Fix tool_use/tool_result ordering for Claude API
 // 1. Assistant message with tool_use: remove text AFTER tool_use (Claude doesn't allow)
 // 2. Merge consecutive same-role messages
-export function fixToolUseOrdering(messages) {
+export function fixToolUseOrdering(messages, { keepServerToolBlocks = false } = {}) {
   if (messages.length <= 1) return messages;
+
+  const mayFollowToolUse = (block) => BLOCKS_ALLOWED_AFTER_TOOL_USE.has(block.type)
+    || (keepServerToolBlocks && isServerToolBlock(block));
 
   // Pass 1: Fix assistant messages with tool_use - remove text after tool_use
   for (const msg of messages) {
     if (msg.role === ROLE.ASSISTANT && Array.isArray(msg.content)) {
-      const hasToolUse = msg.content.some(b => b.type === CLAUDE_BLOCK.TOOL_USE);
-      if (hasToolUse) {
-        // Keep only: thinking blocks + tool_use blocks (remove text blocks after tool_use)
-        const newContent = [];
-        let foundToolUse = false;
-
-        for (const block of msg.content) {
-          if (block.type === CLAUDE_BLOCK.TOOL_USE) {
-            foundToolUse = true;
-            newContent.push(block);
-          } else if (block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING) {
-            newContent.push(block);
-          } else if (!foundToolUse) {
-            // Keep text blocks BEFORE tool_use
-            newContent.push(block);
-          }
-          // Skip text blocks AFTER tool_use
-        }
-
-        msg.content = newContent;
+      const firstToolUse = msg.content.findIndex(b => b.type === CLAUDE_BLOCK.TOOL_USE);
+      if (firstToolUse !== -1) {
+        msg.content = msg.content.filter((block, i) => i < firstToolUse || mayFollowToolUse(block));
       }
     }
   }
@@ -206,9 +207,25 @@ function buildThinkingPlaceholder(provider, unsigned = false) {
 // turn carries a poisoned id.
 const CLAUDE_SERVER_TOOL_USE_ID = /^srvtoolu_[a-zA-Z0-9_]+$/;
 
+function isAnthropicServerToolId(id) {
+  return CLAUDE_SERVER_TOOL_USE_ID.test(String(id ?? ""));
+}
+
 function hasForeignServerToolUseId(block) {
-  return block?.type === CLAUDE_BLOCK.SERVER_TOOL_USE
-    && !CLAUDE_SERVER_TOOL_USE_ID.test(String(block.id ?? ""));
+  return block?.type === CLAUDE_BLOCK.SERVER_TOOL_USE && !isAnthropicServerToolId(block.id);
+}
+
+function withoutForeignServerTools(messages) {
+  const blocks = messages.flatMap(({ content }) => (Array.isArray(content) ? content : []));
+  const foreignCallIds = new Set(blocks.filter(hasForeignServerToolUseId).map(({ id }) => id));
+  const isForeignResult = (block) => isServerToolResult(block)
+    ? !isAnthropicServerToolId(block.tool_use_id)
+    : block?.type === CLAUDE_BLOCK.TOOL_RESULT && foreignCallIds.has(block.tool_use_id);
+  const isAccepted = (block) => !hasForeignServerToolUseId(block) && !isForeignResult(block);
+
+  return messages.map((msg) => Array.isArray(msg.content)
+    ? { ...msg, content: msg.content.filter(isAccepted) }
+    : msg);
 }
 
 // Normalize a native Claude passthrough body to match Anthropic Messages API spec.
@@ -536,10 +553,11 @@ const isClaudeCustomTool = (tool) => tool.type === "custom" && hasClaudeToolName
 
 const isClientTool = (tool) => !tool.type || tool.type === "function" || isClaudeCustomTool(tool);
 
-function runsBuiltInTool(provider, tool) {
-  const { claudeSupportedToolTypes = [], runsAnthropicTools = false } = PROVIDERS[provider]?.quirks ?? {};
-  if (claudeSupportedToolTypes.includes(tool.type)) return true;
-  return runsAnthropicTools && isToolAnthropicRuns(tool) && hasClaudeToolName(tool);
+const acceptsAnthropicTools = (provider) => PROVIDERS[provider]?.quirks?.acceptsAnthropicTools === true;
+
+function acceptsBuiltInTool(provider, tool) {
+  if (PROVIDERS[provider]?.quirks?.claudeSupportedToolTypes?.includes(tool.type)) return true;
+  return acceptsAnthropicTools(provider) && isToolAnthropicDefines(tool) && hasClaudeToolName(tool);
 }
 
 function toUntypedClaudeTool({ type: _type, ...tool }) {
@@ -640,11 +658,13 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     const originalLastRole = body.messages[len - 1]?.role;
     let filtered = [];
     const onlyClaudeSignatures = acceptsOnlyClaudeSignatures(provider, body.model);
+    const keepServerToolBlocks = acceptsAnthropicTools(provider);
+    for (const msg of body.messages) normalizeMessageContent(msg);
+    if (keepServerToolBlocks) body.messages = withoutForeignServerTools(body.messages);
 
     // Pass 1: remove cache_control + filter empty messages
     for (let i = 0; i < len; i++) {
       const msg = body.messages[i];
-      normalizeMessageContent(msg);
 
       // Remove cache_control from content blocks
       if (Array.isArray(msg.content)) {
@@ -655,7 +675,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
 
       // Keep final assistant even if empty, otherwise check valid content
       const isFinalAssistant = i === len - 1 && msg.role === "assistant";
-      if (isFinalAssistant || hasValidContent(msg)) {
+      if (isFinalAssistant || hasValidContent(msg) || (keepServerToolBlocks && hasServerToolBlock(msg))) {
         filtered.push(msg);
       } else if (isAnthropicServing || onlyClaudeSignatures) {
         const thinkingTurn = redactedThinkingTurn(msg, provider, body.model);
@@ -665,7 +685,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
 
     // Pass 1.5: Fix tool_use/tool_result ordering
     // Each tool_use must have tool_result in the NEXT message (not same message with other content)
-    filtered = fixToolUseOrdering(filtered);
+    filtered = fixToolUseOrdering(filtered, { keepServerToolBlocks });
     filtered = ensureTrailingUserTurn(filtered, originalLastRole);
 
     body.messages = filtered;
@@ -754,7 +774,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     if (provider !== "claude") {
       const declaredTools = body.tools;
       body.tools = declaredTools
-        .filter(tool => isClientTool(tool) || runsBuiltInTool(provider, tool))
+        .filter(tool => isClientTool(tool) || acceptsBuiltInTool(provider, tool))
         .map(tool => isClientTool(tool) ? toUntypedClaudeTool(tool) : tool);
       if (forcesToolIn(declaredTools, body.tool_choice) && !forcesToolIn(body.tools, body.tool_choice)) {
         delete body.tool_choice;

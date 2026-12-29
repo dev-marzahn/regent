@@ -327,11 +327,9 @@ const expectNeitherToolsNorChoice = (sent) => {
   expect(sent).not.toHaveProperty("tool_choice");
 };
 
-const toolSearch = { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" };
-
 describe.each([
   ["chat", CHAT, { type: "web_search" }, [ANTHROPIC, COPILOT_CLAUDE]],
-  ["Claude", CLAUDE, toolSearch, [ANTHROPIC]],
+  ["Claude", CLAUDE, { type: "web_search_preview" }, [ANTHROPIC]],
 ])(
   "a %s client's tool choice none in Claude's format",
   (_, client, hosted, upstreamsDroppingHosted) => {
