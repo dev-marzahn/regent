@@ -232,7 +232,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const replyBeforeConversion = errorReplyFrom(responseBody, bodyFormat, { replaysAsStream }) ?? (isInClientFormat
+  const replyBeforeConversion = errorReplyFrom(responseBody, bodyFormat, { sourceFormat, replaysAsStream }) ?? (isInClientFormat
     ? responseBody
     : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages, replaysAsStream }));
   stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });

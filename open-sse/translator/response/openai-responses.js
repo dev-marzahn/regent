@@ -8,6 +8,7 @@ import { buildChunk } from "../concerns/chunk.js";
 import { buildUsage, reportedTokenCount } from "../concerns/usage.js";
 import { customToolInput } from "../../utils/customTools.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
+import { isWholeBeforeError } from "../concerns/callArguments.js";
 import { responsesToOpenAIFinish } from "../concerns/finishReason.js";
 import { reasoningDelta, extractReasoningText } from "../concerns/reasoning.js";
 import { formatReasoningSummaryDelta } from "../concerns/reasoningSummaryParts.js";
@@ -69,13 +70,7 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
     return state.completionPending && state.responsesUsage ? flushEvents(state) : [];
   }
 
-  const events = [];
-  const nextSeq = () => ++state.seq;
-  
-  const emit = (eventType, data) => {
-    data.sequence_number = nextSeq();
-    events.push({ event: eventType, data });
-  };
+  const { events, emit } = eventCollector(state);
 
   const choice = chunk.choices[0];
   const delta = choice.delta || {};
@@ -180,6 +175,15 @@ export function openaiToOpenAIResponsesResponse(chunk, state) {
 }
 
 // Helper functions
+function eventCollector(state) {
+  const events = [];
+  const emit = (event, data) => {
+    data.sequence_number = ++state.seq;
+    events.push({ event, data });
+  };
+  return { events, emit };
+}
+
 function openItem(state, idPrefix) {
   const outputIndex = state.nextOutputIndex++;
   return { id: `${idPrefix}_${state.responseId}_${outputIndex}`, outputIndex };
@@ -463,19 +467,21 @@ function sendFinalResponse(state, emit) {
 
 function flushEvents(state) {
   if (state.completedSent) return [];
-  
-  const events = [];
-  const nextSeq = () => ++state.seq;
-  const emit = (eventType, data) => {
-    data.sequence_number = nextSeq();
-    events.push({ event: eventType, data });
-  };
+  const { events, emit } = eventCollector(state);
 
   closeMessage(state, emit);
   closeReasoning(state, emit);
   for (const i in state.funcCallIds) closeToolCall(state, emit, i);
   sendFinalResponse(state, emit);
 
+  return events;
+}
+
+function responsesCallsBeforeError(state) {
+  const { events, emit } = eventCollector(state);
+  for (const i in state.funcCallIds) {
+    if (isWholeBeforeError(state.funcArgsBuf[i])) closeToolCall(state, emit, i);
+  }
   return events;
 }
 
@@ -702,5 +708,5 @@ export function openaiResponsesToOpenAIResponse(chunk, state) {
 }
 
 // Register both directions
-register(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, null, openaiToOpenAIResponsesResponse);
+register(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, null, openaiToOpenAIResponsesResponse, responsesCallsBeforeError);
 register(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, null, openaiResponsesToOpenAIResponse);

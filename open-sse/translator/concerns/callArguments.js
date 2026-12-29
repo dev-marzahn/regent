@@ -10,6 +10,4 @@ export function argumentsOfFinishedCall(raw) {
   return raw === undefined || raw === "" ? {} : parsedObject(raw);
 }
 
-export function isWholeBeforeError(call) {
-  return parsedObject(call.function.arguments) !== null;
-}
+export const isWholeBeforeError = (rawArguments) => parsedObject(rawArguments) !== null;

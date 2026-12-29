@@ -4,6 +4,8 @@ import { toGeminiUsageMetadata } from "../concerns/usage.js";
 import { GEMINI_ROLE, OPENAI_FINISH, GEMINI_FINISH } from "../schema/index.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
 import { imageParts } from "../concerns/imageParts.js";
+import { isWholeBeforeError } from "../concerns/callArguments.js";
+import { safeParseJSON } from "../concerns/json.js";
 import { extractTextContent } from "../formats/gemini.js";
 import { formatClientUsage } from "../../utils/usageTracking.js";
 
@@ -65,22 +67,7 @@ export function openaiToAntigravityResponse(chunk, state) {
   }
 
   // On finish, emit accumulated tool calls as complete functionCall parts
-  if (finishReason) {
-    const indices = Object.keys(state._toolCallAccum);
-    for (const idx of indices) {
-      const accum = state._toolCallAccum[idx];
-      let args = {};
-      try { args = JSON.parse(accum.arguments); } catch { /* empty */ }
-      // Restore original tool name if it was prefixed during cloaking
-      const originalName = state.toolNameMap?.get(accum.name) || accum.name;
-      parts.push({
-        functionCall: {
-          name: originalName,
-          args
-        }
-      });
-    }
-  }
+  if (finishReason) parts.push(...functionCallParts(takeWaitingCalls(state), state));
 
   // Skip empty non-finish chunks
   if (parts.length === 0 && !finishReason) return null;
@@ -104,20 +91,38 @@ export function openaiToAntigravityResponse(chunk, state) {
     candidate.finishReason = reasonMap[finishReason] || GEMINI_FINISH.STOP;
   }
 
-  // Build response
-  const response = {
+  const usage = chunk.usage || state._usage;
+  return antigravityReply(candidate, state, usage && { usageMetadata: toGeminiUsageMetadata(usage) });
+}
+
+function takeWaitingCalls(state) {
+  const calls = Object.values(state._toolCallAccum ?? {});
+  state._toolCallAccum = {};
+  return calls;
+}
+
+const functionCallParts = (calls, state) =>
+  calls.map(({ name, arguments: rawArguments }) => ({
+    functionCall: {
+      name: state.toolNameMap?.get(name) || name,
+      args: safeParseJSON(rawArguments, {})
+    }
+  }));
+
+const antigravityReply = (candidate, state, usageField) => ({
+  response: {
     candidates: [candidate],
     modelVersion: state._modelVersion,
-    responseId: state._responseId
-  };
-
-  // Usage metadata
-  const usage = chunk.usage || state._usage;
-  if (usage) {
-    response.usageMetadata = toGeminiUsageMetadata(usage);
+    responseId: state._responseId,
+    ...usageField
   }
+});
 
-  return { response };
+function antigravityCallsBeforeError(state) {
+  const wholeCalls = takeWaitingCalls(state).filter((call) => isWholeBeforeError(call.arguments));
+  if (wholeCalls.length === 0) return [];
+  const content = { role: GEMINI_ROLE.MODEL, parts: functionCallParts(wholeCalls, state) };
+  return [antigravityReply({ content }, state)];
 }
 
 function wholeToolCallDelta(call, index) {
@@ -140,4 +145,4 @@ export function openAICompletionToAntigravity(completion) {
 }
 
 // Register
-register(FORMATS.OPENAI, FORMATS.ANTIGRAVITY, null, openaiToAntigravityResponse);
+register(FORMATS.OPENAI, FORMATS.ANTIGRAVITY, null, openaiToAntigravityResponse, antigravityCallsBeforeError);

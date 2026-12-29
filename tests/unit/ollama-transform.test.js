@@ -76,16 +76,14 @@ describe("transformToOllama", () => {
     expect(out.at(-1).done_reason).toBeUndefined();
   });
 
-  it("turns the gateway's mid-stream error tail into an error line and no done_reason", async () => {
+  it("ends with the error line when the gateway's stream fails midway", async () => {
     const out = await lines(await transformToOllama(sse([
       { choices: [{ delta: { content: "par" } }] },
       { error: { message: "upstream connection lost", type: "upstream_error" } },
       { choices: [{ delta: {}, finish_reason: "error" }] },
       "[DONE]",
     ]), "m"));
-    expect(out.find((l) => l.error)).toEqual({ error: "upstream connection lost" });
-    expect(out.filter((l) => l.done)).toHaveLength(1);
-    expect(out.at(-1).done_reason).toBeUndefined();
+    expect(out).toMatchObject([{ message: { content: "par" }, done: false }, { error: "upstream connection lost" }]);
   });
 
   it("sends the finished tool calls before a mid-stream error and drops one that was cut off", async () => {
@@ -98,7 +96,6 @@ describe("transformToOllama", () => {
     expect(out).toMatchObject([
       { message: { tool_calls: [{ function: { name: "open", arguments: { gate: 2 } } }] }, done: false },
       { error: "busy" },
-      { message: { content: "" }, done: true },
     ]);
     expect(out[0].message.tool_calls).toHaveLength(1);
   });

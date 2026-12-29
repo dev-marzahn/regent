@@ -1,5 +1,13 @@
 // Helpers for OpenAI Responses API streaming termination + event framing
+import { RESPONSES_EVENT, RESPONSES_REPLY_END_EVENTS, RESPONSES_STATUS } from "../translator/schema/index.js";
 import { formatResponsesFailure } from "./streamHelpers.js";
+
+export const RESPONSES_ERROR_EVENT = "error";
+
+export const isResponsesFailure = (eventType, event) =>
+  eventType === RESPONSES_ERROR_EVENT
+  || eventType === RESPONSES_EVENT.FAILED
+  || (RESPONSES_REPLY_END_EVENTS.has(eventType) && event.response?.status === RESPONSES_STATUS.FAILED);
 
 // Responses API events that signal the stream has reached a terminal state
 const OPENAI_RESPONSES_TERMINAL_EVENTS = new Set([

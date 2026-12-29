@@ -1,12 +1,12 @@
 import { restoreClaudeToolNameInChunk } from "@regent/providers";
-import { translateResponse, initState } from "../translator/index.js";
+import { translateResponse, initState, waitingCallsBeforeError } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
 import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage, logUsage, formatClientUsage, stripClientUsage, COLORS } from "./usageTracking.js";
 import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds, providerErrorBytes } from "./streamHelpers.js";
-import { errorInStreamEvent } from "./errorInReply.js";
+import { answerBesideError, errorInStreamEvent } from "./errorInReply.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { splitToolNameMap } from "./claudeToolNames.js";
 import { customToolEventRestorer } from "./customTools.js";
@@ -296,13 +296,36 @@ export function createSSEStream(options = {}) {
     controller.enqueue(sharedEncoder.encode(SSE_DONE));
   };
 
-  const endWithProviderError = (error, controller) => {
-    const output = providerErrorBytes(error, sourceFormat);
+  const endWithError = (output, controller) => {
     reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(output));
     controller.enqueue(output);
     sseEmittedCount++;
-    finalizeStream();
+    cancelPending();
     controller.terminate();
+  };
+
+  const endWithProviderError = (event, error, controller) => {
+    const answer = answerBesideError(event);
+    const translated = answer ? translateResponse(targetFormat, sourceFormat, restoreClientToolNames(answer), state) : [];
+    for (const item of [...translated, ...waitingCallsBeforeError(sourceFormat, state)]) {
+      if (hasValuableContent(item, sourceFormat)) emitTranslated(item, controller);
+    }
+    endWithError(providerErrorBytes(error, sourceFormat), controller);
+  };
+
+  const isChatPassthrough = isPassthrough && sourceFormat === FORMATS.OPENAI;
+  const holdsChatError = (chunk) => isChatPassthrough && Boolean(errorInStreamEvent(chunk, FORMATS.OPENAI));
+
+  const endChatWithError = (chunk, controller) => {
+    const clientChunk = stripClientUsage(chunk);
+    const answer = answerBesideError(clientChunk);
+    const { choices, ...eventWithoutAnswer } = clientChunk;
+    const errorEvent = clientChunk.error
+      ? eventWithoutAnswer
+      : { error: errorInStreamEvent(clientChunk, FORMATS.OPENAI) };
+    const events = answer ? [answer, errorEvent] : [errorEvent];
+    const output = events.map((event) => formatSSE(event, FORMATS.OPENAI)).join("") + SSE_DONE;
+    endWithError(sharedEncoder.encode(output), controller);
   };
 
   // Passthrough: release a finish chunk held for the usage trailer, carrying
@@ -441,7 +464,8 @@ export function createSSEStream(options = {}) {
                 }
               }
 
-              if (!hasValuableContent(parsed, FORMATS.OPENAI)) {
+              const isError = holdsChatError(parsed);
+              if (!isError && !hasValuableContent(parsed, FORMATS.OPENAI)) {
                 continue;
               }
 
@@ -461,6 +485,7 @@ export function createSSEStream(options = {}) {
 
               const extracted = extractUsage(parsed);
               if (extracted) recordExtractedUsage(extracted);
+              if (isError) return endChatWithError(parsed, controller);
 
               if (clientWantsUsageTrailer && parsed.object === "chat.completion.chunk" && !openAIChunkBase) {
                 openAIChunkBase = { id: parsed.id, object: parsed.object, created: parsed.created, model: parsed.model };
@@ -655,6 +680,9 @@ export function createSSEStream(options = {}) {
 
         currentOpenAIResponsesEvent = null;
 
+        const providerError = errorInStreamEvent(parsed, targetFormat);
+        if (providerError) return endWithProviderError(parsed, providerError, controller);
+
         // Translate: targetFormat -> openai -> sourceFormat
         const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
 
@@ -690,9 +718,6 @@ export function createSSEStream(options = {}) {
         }
         if (heldTail && extracted && hasOutputUsage(getUsage())) emitHeldTail(controller);
 
-        const providerError = errorInStreamEvent(parsed, targetFormat);
-        if (providerError) return endWithProviderError(providerError, controller);
-
         // The completion deferral can outlive the upstream: a broken chat upstream
         // may stall after finish_reason with no usage trailer and no [DONE], holding
         // the connection open. Bound the wait so the client still gets a terminal event.
@@ -726,6 +751,7 @@ export function createSSEStream(options = {}) {
           if (buffer.trim().startsWith("data:")) {
             try { tail = JSON.parse(buffer.trim().slice(5).trim()); } catch { /* not JSON ([DONE] or partial): leave it */ }
           }
+          if (tail && holdsChatError(tail)) return endChatWithError(restoreClientToolNames(tail), controller);
           if (tail) {
             const tailIsUsageTrailer = isUsageOnlyChunk(tail);
             const extracted = tailIsUsageTrailer ? extractUsage(tail) : null;
@@ -742,10 +768,11 @@ export function createSSEStream(options = {}) {
             let output = buffer;
             const clientTail = tail && stripClientUsage(restoreClientToolNames(tail));
             if (clientTail && clientTail !== tail) {
-              output = `data: ${JSON.stringify(clientTail)}\n`;
+              output = `data: ${JSON.stringify(clientTail)}`;
             } else if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
               output = "data: " + buffer.slice(5);
             }
+            output += "\n\n";
             reqLogger?.appendConvertedChunk?.(output);
             controller.enqueue(sharedEncoder.encode(output));
           }
@@ -785,6 +812,9 @@ export function createSSEStream(options = {}) {
             if (keepsOpenAIResponsesFormat && openAIResponsesEventName) {
               emitOpenAIResponsesEvent(parsed, openAIResponsesEventName, controller);
             } else {
+              const providerError = errorInStreamEvent(parsed, targetFormat);
+              if (providerError) return endWithProviderError(parsed, providerError, controller);
+
               const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);
 
               if (translated?._openaiIntermediate) {
@@ -801,8 +831,6 @@ export function createSSEStream(options = {}) {
                   emitTranslated(item, controller);
                 }
               }
-              const providerError = errorInStreamEvent(parsed, targetFormat);
-              if (providerError) return endWithProviderError(providerError, controller);
             }
           }
         }
@@ -870,9 +898,10 @@ export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, p
   });
 }
 
-export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, streamUsage = null, toolNameMap = null, onTerminal = null) {
+export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, streamUsage = null, toolNameMap = null, onTerminal = null, sourceFormat = null) {
   return createSSEStream({
     mode: STREAM_MODE.PASSTHROUGH,
+    sourceFormat,
     provider,
     reqLogger,
     toolNameMap,

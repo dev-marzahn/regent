@@ -7,6 +7,7 @@ import { HTTP_STATUS, STREAM_STALL_TIMEOUT_MS, STREAM_KEEPALIVE_MS, KEEPALIVE_PR
 import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamHelpers.js";
 import { buildStreamErrorBytes } from "../../utils/streamHelpers.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
+import { withOneResponsesFailure } from "./oneResponsesFailure.js";
 import { streamErrorRedactor, withRedactedFailure } from "./replyErrors.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
@@ -42,7 +43,7 @@ function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent,
   // The passthrough path has no format translation, so the fingerprint's tool
   // rename map (read -> read_client) has to be handed over explicitly —
   // otherwise the client receives a call to a tool it never declared (#4986).
-  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, streamUsage, toolNameMap, onTerminal);
+  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, streamUsage, toolNameMap, onTerminal, sourceFormat);
 }
 
 /**
@@ -89,7 +90,8 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
 
   const errorRedactor = streamErrorRedactor(redact, targetFormat);
   const clientStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, apiKey, credentials, streamUsage, onTerminal });
-  const transformStream = { writable: errorRedactor.writable, readable: errorRedactor.readable.pipeThrough(clientStream) };
+  const providerEvents = targetFormat === FORMATS.OPENAI_RESPONSES ? withOneResponsesFailure(errorRedactor.readable) : errorRedactor.readable;
+  const transformStream = { writable: errorRedactor.writable, readable: providerEvents.pipeThrough(clientStream) };
 
   // Terminal bytes when the stream aborts after HTTP 200 was already sent, so the
   // client sees a real error instead of a silently truncated stream.

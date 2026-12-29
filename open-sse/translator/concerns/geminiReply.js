@@ -126,7 +126,11 @@ export function transformOpenAISSEToGeminiSSE(response, model) {
     if (!line.startsWith("data:")) return;
     const chunk = safeParseJSON(line.slice(5).trim(), null);
     if (chunk?.error) {
-      sendCalls(controller, pending.drain().filter(isWholeBeforeError));
+      const calls = pending.drain();
+      sendCalls(
+        controller,
+        calls.filter((call) => isWholeBeforeError(call.function.arguments)),
+      );
       send(controller, { error: toGeminiError(chunk.error) });
     }
     const choice = chunk?.choices?.[0];

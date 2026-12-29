@@ -105,7 +105,7 @@ async function streamed(client, events) {
 }
 
 const endingOf = (chunks) =>
-  chunks.filter(({ choices }) => choices[0].finish_reason).map(({ choices }) => choices[0]);
+  chunks.flatMap(({ choices = [] }) => choices).filter(({ finish_reason }) => finish_reason);
 const recordedUsage = () => saveRequestUsage.mock.calls.map(([{ tokens }]) => tokens);
 
 const cutOff = (item, incomplete_details) => ({
@@ -166,8 +166,8 @@ describe("a streamed Responses reply with another ending", () => {
     ["response.completed", "message", [FINISHED], "stop", COUNTED],
     ["response.completed", "function_call", [FINISHED], "tool_calls", COUNTED],
     ["response.done", "message", [FINISHED], "stop", COUNTED],
-    ["response.failed", "message", [{ response: FAILURE }], "stop", []],
-    ["error", "message", [FAILURE], "stop", []],
+    ["response.failed", "message", [{ response: FAILURE }], "error", []],
+    ["error", "message", [FAILURE], "error", []],
     ["no terminal event", "message", [], "stop", []],
     ["no terminal event", "function_call", [], "tool_calls", []],
   ])("%s after a %s keeps its ending", async (type, item, terminal, finish, recorded) => {

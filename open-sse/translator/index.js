@@ -18,12 +18,17 @@ import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
 // var (not let): hoisted as undefined so register() can run during circular import (no TDZ).
 var requestRegistry;
 var responseRegistry;
+var callsBeforeErrorRegistry;
 
 // Register translator
-export function register(from, to, requestFn, responseFn) {
+export function register(from, to, requestFn, responseFn, callsBeforeErrorFn) {
   requestRegistry ??= new Map();
   responseRegistry ??= new Map();
+  callsBeforeErrorRegistry ??= new Map();
   const key = `${from}:${to}`;
+  if (callsBeforeErrorFn) {
+    callsBeforeErrorRegistry.set(key, callsBeforeErrorFn);
+  }
   if (requestFn) {
     requestRegistry.set(key, requestFn);
   }
@@ -254,6 +259,10 @@ export function translateResponse(targetFormat, sourceFormat, chunk, state) {
   }
 
   return results;
+}
+
+export function waitingCallsBeforeError(clientFormat, state) {
+  return callsBeforeErrorRegistry.get(`${FORMATS.OPENAI}:${clientFormat}`)?.(state) ?? [];
 }
 
 // Check if translation needed
