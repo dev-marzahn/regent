@@ -21,7 +21,7 @@ function context(raw, sourceFormat = FORMATS.CLAUDE, contentType = "text/event-s
     body: { model: "test-model", stream: false, messages: [] }, stream: false,
     requestStartTime: Date.now(), connectionId: "test-connection",
     clientRawRequest: { endpoint: sourceFormat === FORMATS.CLAUDE ? "/v1/messages" : "/v1/chat/completions" },
-    onRequestSuccess: vi.fn(), trackDone: vi.fn(), appendLog: vi.fn(),
+    onRequestSuccess: vi.fn(), trackDone: vi.fn(), appendLog: vi.fn(), redact: (value) => value,
     reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
     log: { line: vi.fn() },
   };

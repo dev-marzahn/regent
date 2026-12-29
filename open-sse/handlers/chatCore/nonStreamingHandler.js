@@ -23,6 +23,7 @@ import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
+import { redactReplyErrors } from "./replyErrors.js";
 import { streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
 
 const IS_REPLY_IN_FORMAT = {
@@ -161,8 +162,8 @@ export async function handleNonStreamingResponse(options) {
 
 const badGateway = (message) => ({ failure: { status: HTTP_STATUS.BAD_GATEWAY, message } });
 
-async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages }) {
-  const events = parseSSEEvents(await providerResponse.text());
+async function readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages, redact }) {
+  const events = redactReplyErrors(parseSSEEvents(await providerResponse.text()), redact);
   const streamFormat = streamedFormat(events, targetFormat);
   const isClaudeThroughout = streamFormat === FORMATS.CLAUDE && sourceFormat === FORMATS.CLAUDE;
   const completion = parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages });
@@ -184,16 +185,16 @@ async function readJsonReply(providerResponse, { provider, targetFormat }) {
     const bodyFormat = Array.isArray(responseBody?.choices) ? FORMATS.OPENAI : targetFormat;
     return { responseBody, bodyFormat, completion: null };
   } catch (err) {
-    console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.message);
+    console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.name);
     return badGateway(`Invalid JSON response from ${provider}`);
   }
 }
 
-async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, replaysAsStream = false, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
+async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, replaysAsStream = false, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, redact, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
   const contentType = providerResponse.headers.get("content-type") || "";
   const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
   const reply = contentType.includes("text/event-stream")
-    ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages })
+    ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages, redact })
     : await readJsonReply(providerResponse, { provider, targetFormat });
   if (reply.failure) {
     const { status, message } = reply.failure;
@@ -206,7 +207,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   // Unwrap before any consumer reads choices/usage so non-stream clients get a
   // bare OpenAI body and usage tracking sees data.usage. No-op unless the
   // provider opts in via transport.quirks.clineEnvelope.
-  responseBody = unwrapClineEnvelope(responseBody, provider);
+  responseBody = redactReplyErrors(unwrapClineEnvelope(responseBody, provider), redact);
 
   reqLogger.logProviderResponse(providerResponse.status, providerResponse.statusText, providerResponse.headers, responseBody);
   if (onRequestSuccess) {

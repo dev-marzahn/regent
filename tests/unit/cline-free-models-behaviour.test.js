@@ -127,6 +127,7 @@ describe("cline free-models envelope in nonStreamingHandler", () => {
       toolNameMap: null,
       customToolNames: null,
       trackDone: () => {},
+      redact: (value) => value,
       appendLog: () => {},
       pxpipe: null,
       reqTag: "t",
