@@ -2,6 +2,7 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 
 const PPLX_SSE_ENDPOINT = PROVIDERS["perplexity-web"].baseUrl;
 const PPLX_API_VERSION = "2.18";
@@ -291,7 +292,7 @@ async function* extractContent(eventStream, signal) {
   yield { delta: "", answer: fullAnswer, backendUuid: backendUuid ?? undefined, done: true };
 }
 
-function buildStreamingResponse(eventStream, model, cid, created, history, currentMsg, signal) {
+function buildStreamingResponse(eventStream, model, cid, created, history, currentMsg, signal, redact) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -309,7 +310,7 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
           if (chunk.error) {
             controller.enqueue(encoder.encode(sseChunk({
               id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-              choices: [{ index: 0, delta: { content: `[Error: ${chunk.error}]` }, finish_reason: null, logprobs: null }],
+              choices: [{ index: 0, delta: { content: `[Error: ${redact(chunk.error)}]` }, finish_reason: null, logprobs: null }],
             })));
             break;
           }
@@ -344,7 +345,7 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
       } catch (err) {
         controller.enqueue(encoder.encode(sseChunk({
           id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-          choices: [{ index: 0, delta: { content: `[Stream error: ${err.message || String(err)}]` }, finish_reason: "stop", logprobs: null }],
+          choices: [{ index: 0, delta: { content: `[Stream error: ${redact(err.message || String(err))}]` }, finish_reason: "stop", logprobs: null }],
         })));
         controller.enqueue(encoder.encode(SSE_DONE));
       } finally {
@@ -453,11 +454,12 @@ export class PerplexityWebExecutor extends BaseExecutor {
     const fetchOptions = { method: "POST", headers, body: JSON.stringify(pplxBody) };
     if (signal) fetchOptions.signal = signal;
 
+    const redact = redactorFor(credentials);
     let response;
     try {
       response = await fetch(PPLX_SSE_ENDPOINT, fetchOptions);
     } catch (err) {
-      log?.error?.("PPLX-WEB", `Fetch failed: ${err.message || String(err)}`);
+      log?.error?.("PPLX-WEB", `Fetch failed: ${redact(err.message || String(err))}`);
       const errResp = new Response(JSON.stringify({
         error: { message: `Perplexity connection failed: ${err.message || String(err)}`, type: "upstream_error" },
       }), { status: 502, headers: { "Content-Type": "application/json" } });
@@ -488,7 +490,7 @@ export class PerplexityWebExecutor extends BaseExecutor {
 
     let finalResponse;
     if (stream) {
-      const sseStream = buildStreamingResponse(response.body, model, cid, created, parsed.history, parsed.currentMsg, signal);
+      const sseStream = buildStreamingResponse(response.body, model, cid, created, parsed.history, parsed.currentMsg, signal, redact);
       finalResponse = new Response(sseStream, {
         status: 200,
         headers: { ...SSE_HEADERS_NO_BUFFER },

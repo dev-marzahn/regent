@@ -29,7 +29,7 @@ function catalogFor(entries) {
 function mockCatalogFetch(captured) {
   zedLlmFetch.mockImplementation(async (credentials, path, options) => {
     captured.body = JSON.parse(options.fetchOptions.body);
-    return new Response("upstream-error-stub", { status: 500 });
+    return { response: new Response("upstream-error-stub", { status: 500 }), token: "invented-llm-token" };
   });
 }
 

@@ -10,6 +10,7 @@
 // No embedded client_id/secret — the credential is a per-login keypair.
 
 import crypto from "node:crypto";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 
 export const ZED_WEB_BASE_URL = "https://zed.dev";
@@ -322,7 +323,7 @@ export async function zedLlmFetch(credentials, path, options = {}) {
   const url = zedUrl(config, "llmBaseUrl", path, ZED_LLM_BASE_URL);
   const buildRequest = async (forceRefresh) => {
     const token = await fetchZedLlmToken(credentials, { ...options, forceRefresh });
-    return proxyAwareFetch(url, {
+    const response = await proxyAwareFetch(url, {
       ...options.fetchOptions,
       headers: {
         ...(options.fetchOptions?.headers || {}),
@@ -330,13 +331,11 @@ export async function zedLlmFetch(credentials, path, options = {}) {
       },
       signal: options.signal ?? undefined,
     });
+    return { response, token };
   };
 
-  let response = await buildRequest(false);
-  if (shouldRefreshZedLlmToken(response)) {
-    response = await buildRequest(true);
-  }
-  return response;
+  const answered = await buildRequest(false);
+  return shouldRefreshZedLlmToken(answered.response) ? buildRequest(true) : answered;
 }
 
 function normalizeZedModelId(id) {
@@ -385,7 +384,7 @@ export async function resolveZedModels(credentials, options = {}) {
   if (existing && !options.forceRefresh) return existing;
 
   const promise = (async () => {
-    const response = await zedLlmFetch(credentials, "/models", {
+    const { response, token } = await zedLlmFetch(credentials, "/models", {
       ...options,
       fetchOptions: {
         method: "GET",
@@ -397,7 +396,7 @@ export async function resolveZedModels(credentials, options = {}) {
     });
     if (!response.ok) {
       const text = await response.text().catch(() => "");
-      throw new Error(`Zed models failed: ${response.status} ${text}`);
+      throw new Error(`Zed models failed: ${response.status} ${redactorFor(credentials, token)(text)}`);
     }
     const data = await response.json();
     const rawModels = Array.isArray(data?.models) ? data.models : [];

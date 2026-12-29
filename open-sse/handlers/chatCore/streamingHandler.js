@@ -7,6 +7,7 @@ import { HTTP_STATUS, STREAM_STALL_TIMEOUT_MS, STREAM_KEEPALIVE_MS, KEEPALIVE_PR
 import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamHelpers.js";
 import { buildStreamErrorBytes } from "../../utils/streamHelpers.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
+import { streamErrorRedactor, withRedactedFailure } from "./replyErrors.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 
@@ -47,7 +48,7 @@ function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent,
 /**
  * Handle streaming response — pipe provider SSE through transform stream to client.
  */
-export async function handleStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, userAgent, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, pxpipe, reqTag, log, credentials, streamUsage, onTerminal }) {
+export async function handleStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, userAgent, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, redact, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, pxpipe, reqTag, log, credentials, streamUsage, onTerminal }) {
   if (onRequestSuccess) {
     Promise.resolve()
       .then(onRequestSuccess)
@@ -69,9 +70,10 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
   if (upstreamContentType && !isOllamaNdjson && !upstreamContentType.includes('text/event-stream') && !upstreamContentType.includes('application/json')) {
     const bodyText = await providerResponse.text().catch(() => '');
     const titleMatch = bodyText.match(/<title>([^<]+)<\/title>/i);
-    const sanitizedTitle = (titleMatch?.[1] || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+    const readableText = (html) => redact(html.replace(/<[^>]*>/g, '')).trim().slice(0, 160);
+    const sanitizedTitle = readableText((titleMatch?.[1] || '').replace(/[\r\n]+/g, ' '));
     const shortMsg = sanitizedTitle
-      || (bodyText.length < 200 ? bodyText.replace(/<[^>]*>/g, '').trim().slice(0, 160) : `Upstream returned non-SSE response (${upstreamContentType})`);
+      || (bodyText.length < 200 ? readableText(bodyText) : `Upstream returned non-SSE response (${upstreamContentType})`);
     const status = providerResponse.status || 502;
     if (log?.errorLine) log.errorLine(reqTag, "✗", `BLOCKED ${status} · ${provider}/${model} · non-SSE (${upstreamContentType})\n    ${shortMsg}`);
     else console.warn(`[STREAM] ${provider} | ${model} | blocked pipe: ${shortMsg} [${status}]`);
@@ -85,7 +87,9 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
     };
   }
 
-  const transformStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, apiKey, credentials, streamUsage, onTerminal });
+  const errorRedactor = streamErrorRedactor(redact, targetFormat);
+  const clientStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, apiKey, credentials, streamUsage, onTerminal });
+  const transformStream = { writable: errorRedactor.writable, readable: errorRedactor.readable.pipeThrough(clientStream) };
 
   // Terminal bytes when the stream aborts after HTTP 200 was already sent, so the
   // client sees a real error instead of a silently truncated stream.
@@ -94,7 +98,7 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
     ? buildAbortedResponsesTerminalBytes
     : (message) => buildStreamErrorBytes(HTTP_STATUS.GATEWAY_TIMEOUT, message, sourceFormat);
   const stallTimeoutMs = PROVIDERS[provider]?.stallTimeoutMs || STREAM_STALL_TIMEOUT_MS;
-  const transformedBody = pipeWithDisconnect(providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs,
+  const transformedBody = pipeWithDisconnect(withRedactedFailure(providerResponse, redact), transformStream, streamController, onAbortTerminal, stallTimeoutMs,
     KEEPALIVE_PROVIDERS.has(provider) ? STREAM_KEEPALIVE_MS : 0);
 
   recordRequestDetail(traceAttempt, buildRequestDetail({

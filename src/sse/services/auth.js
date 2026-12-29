@@ -19,6 +19,7 @@ import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.
 import { getAntigravityQuotaCache, getAntigravityModelQuota } from "./antigravityQuota.js";
 import { recoverCodexRateLimitLocks, isQuotaClearedForModel } from "./codexQuotaRecovery.js";
 import { recoverClaudeRateLimitLocks, isClaudeUsageAvailable } from "./claudeQuotaRecovery.js";
+import { storedErrorOf } from "./storedError.js";
 import * as log from "../utils/logger.js";
 
 const RATE_LIMIT_RECOVERY = {
@@ -164,12 +165,13 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       const earliest = expiries.sort()[0] || null;
       if (earliest) {
         const earliestConn = lockedConns[0];
-        log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${earliestConn?.lastError?.slice(0, 50)}`);
+        const lastError = earliestConn && storedErrorOf(earliestConn);
+        log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${lastError?.slice(0, 50)}`);
         return {
           allRateLimited: true,
           retryAfter: earliest,
           retryAfterHuman: formatRetryAfter(earliest),
-          lastError: earliestConn?.lastError || null,
+          lastError: lastError || null,
           lastErrorCode: earliestConn?.errorCode || null
         };
       }
@@ -267,7 +269,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       availableAccountCount: availableConnections.length,
       // Include current status for optimization check
       testStatus: connection.testStatus,
-      lastError: connection.lastError,
+      lastError: storedErrorOf(connection),
       // Pass full connection for clearAccountError to read modelLock_* keys
       _connection: connection
     };

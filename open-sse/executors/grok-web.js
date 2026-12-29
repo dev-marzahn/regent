@@ -3,6 +3,7 @@ import { ACCEPT_ENCODING } from "../utils/zstdCompat.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 
 const GROK_CHAT_API = PROVIDERS["grok-web"].baseUrl;
 const GROK_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
@@ -135,7 +136,7 @@ async function* extractContent(eventStream, isThinkingModel, signal) {
   yield { done: true, fingerprint, responseId };
 }
 
-function buildStreamingResponse(eventStream, model, cid, created, isThinkingModel, signal) {
+function buildStreamingResponse(eventStream, model, cid, created, isThinkingModel, signal, redact) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -152,7 +153,7 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
           if (chunk.error) {
             controller.enqueue(encoder.encode(sseChunk({
               id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: fp || null,
-              choices: [{ index: 0, delta: { content: `[Error: ${chunk.error}]` }, finish_reason: null, logprobs: null }],
+              choices: [{ index: 0, delta: { content: `[Error: ${redact(chunk.error)}]` }, finish_reason: null, logprobs: null }],
             })));
             break;
           }
@@ -180,7 +181,7 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
       } catch (err) {
         controller.enqueue(encoder.encode(sseChunk({
           id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-          choices: [{ index: 0, delta: { content: `[Stream error: ${err.message || String(err)}]` }, finish_reason: "stop", logprobs: null }],
+          choices: [{ index: 0, delta: { content: `[Stream error: ${redact(err.message || String(err))}]` }, finish_reason: "stop", logprobs: null }],
         })));
         controller.enqueue(encoder.encode(SSE_DONE));
       } finally {
@@ -294,13 +295,14 @@ export class GrokWebExecutor extends BaseExecutor {
 
     log?.info?.("GROK-WEB", `Query to ${model} (grok=${grokModel}, mode=${modelMode}), len=${message.length}`);
 
+    const redact = redactorFor(credentials);
     let response;
     try {
       response = await fetch(GROK_CHAT_API, {
         method: "POST", headers, body: JSON.stringify(grokPayload), signal,
       });
     } catch (err) {
-      log?.error?.("GROK-WEB", `Fetch failed: ${err.message || String(err)}`);
+      log?.error?.("GROK-WEB", `Fetch failed: ${redact(err.message || String(err))}`);
       const errResp = new Response(JSON.stringify({
         error: { message: `Grok connection failed: ${err.message || String(err)}`, type: "upstream_error" },
       }), { status: 502, headers: { "Content-Type": "application/json" } });
@@ -331,7 +333,7 @@ export class GrokWebExecutor extends BaseExecutor {
 
     let finalResponse;
     if (stream) {
-      const sseStream = buildStreamingResponse(response.body, model, cid, created, isThinking, signal);
+      const sseStream = buildStreamingResponse(response.body, model, cid, created, isThinking, signal, redact);
       finalResponse = new Response(sseStream, {
         status: 200,
         headers: { ...SSE_HEADERS_NO_BUFFER },

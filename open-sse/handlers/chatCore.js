@@ -39,7 +39,7 @@ import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
 import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { resolveSessionId, clientIpFromHeaders } from "../utils/sessionManager.js";
 import { normalizeTlsImpersonation } from "../config/tlsImpersonation.js";
-import { knownSecrets, redactTextDeep } from "../utils/maskSecrets.cjs";
+import { knownSecrets, redactError, redactTextDeep } from "../utils/maskSecrets.cjs";
 import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection, rememberStreamUsageRejected } from "../translator/concerns/streamUsage.js";
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
 import { withBodyActivity } from "../utils/bodyActivity.js";
@@ -480,8 +480,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     providerResponseFormat = result.responseFormat || targetFormat;
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
-    if (typeof error?.message === "string") error.message = redact(error.message);
-    if (typeof error?.stack === "string") error.stack = redact(error.stack);
+    redactError(error, redact);
     pending?.finish(true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     recordRequestDetail(traceAttempt, buildRequestDetail({
@@ -576,7 +575,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       finalBody = retry.transformedBody;
       providerResponseFormat = retry.responseFormat || targetFormat;
     } catch (error) {
-      if (typeof error?.message === "string") error.message = redact(error.message);
+      redactError(error, redact);
       pending?.finish(true);
       if (error.name === "AbortError") { streamController.handleError(error); return createErrorResult(499, "Request aborted"); }
       return createErrorResult(HTTP_STATUS.BAD_GATEWAY, formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY));

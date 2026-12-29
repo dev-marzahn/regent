@@ -8,7 +8,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 2. `translator/index.js` `translateRequest` (client format → provider format).
 3. **Token savers on the translated body**: RTK for every other provider (it leaves CommandCode's requests as they are), `rtk/headroom.js` (external compress proxy), the `rtk/caveman.js`, `rtk/ponytail.js` and `rtk/customPrompt.js` system-prompt injectors, then `rtk/pxpipe.js`.
 4. `executors/index.js` `getExecutor(provider)` → `executor.execute()` calls the upstream.
-5. The response streams back through `translateResponse` (provider chunks → client format, via `utils/stream.js`).
+5. The response streams back through `translateResponse` (provider chunks → client format, via `utils/stream.js`), after [credentials in its errors are redacted](#credentials-in-an-error).
 
 ## Whole replies
 
@@ -24,8 +24,6 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
    - Antigravity client: `openAICompletionToAntigravity` in `translator/response/openai-to-antigravity.js`.
    - Gemini client (`/v1beta/models/`) and Ollama client (`/v1/api/chat`): the handlers return the chat completion, and the client's route converts it, with `geminiChatReply` in `translator/concerns/geminiReply.js` or `transformToOllama` in `utils/ollamaTransform.js`.
    - Every other client gets the chat completion.
-
-**Credentials in an error with status 200** are redacted before the reply is stored, logged or converted, whether the provider sent JSON or an event stream. `redactReplyErrors` in `handlers/chatCore/replyErrors.js` does it for JSON bodies and for event streams sent unasked. `redactStreamErrors` in the same file does it for the stream of a provider that always streams, which is stored as text. Both redact an `error` field, also inside `response` or `choices`, and the whole body or event if its `type` is `error`. `redactStreamErrors` also redacts every line it can't read as a JSON event. The model's answer beside an error stays as it came. For a Responses event stream that fails, `failAttempt` redacts the message instead, as described below.
 
 **Whether an Antigravity client gets a whole reply** depends only on whether it accepts only JSON (`acceptsOnlyJson` in `handlers/chatCore.js`), whichever format the provider answers in and whether or not it always streams. If it does, `resolveClientStreamIntent` in the same file counts the request as non-streaming and the client gets a whole reply. Every other Antigravity client gets a stream, unless the provider answers with JSON, as the next paragraph describes.
 
@@ -58,6 +56,19 @@ For Gemini, Ollama and Antigravity clients, an image that isn't an `image/*` dat
 - **Text of a reply with several messages**, such as one before and one after a tool call: Gemini and Antigravity clients get the text of every message, joined (`isGeminiFamilyClient` in `clientEndpoint.js`). Every other client gets only the last message that has text.
 
 A request with a Gemini body to `/v1/chat/completions` counts as a Gemini client for the text, but not for the reasoning, and its whole reply from a Responses provider is a chat completion. When the provider always streams, it gets a stream even if it accepts only JSON.
+
+## Credentials in an error
+
+An error in a reply with status 200 can repeat the account's key or token. Regent replaces credentials in it with `[REDACTED]` before the reply is logged, stored, converted or sent to the client:
+
+- **Stream for the client**, passed through or translated: `streamErrorRedactor` in `handlers/chatCore/replyErrors.js`, called by `handlers/chatCore/streamingHandler.js`.
+- **Whole reply:** `redactReplyErrors` in `utils/redactReply.js` for JSON bodies and event streams sent unasked, and `redactStreamErrors` in `handlers/chatCore/replyErrors.js` for the stream of a provider that always streams, which is stored as text. For a Responses event stream that fails, `failAttempt` redacts the message instead, as described under [Whole replies](#whole-replies).
+
+**What counts as an error:** an `error` field, also inside `response` or `choices`, and the whole body or event if its `type` is `error`. `streamErrorRedactor` and `redactStreamErrors` also redact every data line of an event with an `event: error` line, before or after the data (the next paragraph has one exception), every data line that isn't JSON, and every line that doesn't start with `data:`. Only in a stream in Ollama's format does `streamErrorRedactor` read a line without a field name like a data line. The model's answer beside an error stays as it came.
+
+**A data line without an event name** is passed on at once, unless it holds a credential or text that looks like one. Then it waits for the end of its event, an `event:` line or the next data line. If the provider sends no blank lines between events, that event arrives one event late. The exception to the `event: error` rule: if an event has two data lines before a closing `event: error`, the first is read without the event's name. Its `error` fields are redacted, and all of it if its `type` is `error` or it isn't JSON, but a credential anywhere else in it, such as in a top-level `message`, stays.
+
+An executor that writes a provider's error into the answer or the log must [redact it itself](#how-to-add): the functions above leave answer text as it came and don't see what an executor logs.
 
 ## Directory map
 
@@ -151,6 +162,7 @@ RTK keeps a tool result whole if it recognises it as failed or as a file read. O
   - If Regent adjusts requests for a provider in the catalog, add the adjustment to [What the caller must adjust](../kotlin/README.md#what-the-caller-must-adjust).
 - **Search provider**: omitting `searchConfig.trustBaseUrl` or setting it to `true` exempts the registry's `searchConfig.baseUrl` origin from public-address checks on the initial request and each redirect hop. Set it to `false` for a loopback or private fallback unless the operator configured the endpoint.
 - **Executor** (for custom transport or authentication, even with OpenAI-format requests): subclass `BaseExecutor` (override `getBaseUrls`, `buildHeaders`, `buildUrl`, `transformRequest` or `execute`) and add it to the map in `executors/index.js`. `getExecutor` falls back to `DefaultExecutor`.
+  - If the executor writes a provider's error into the answer or the log, redact it there with `redactorFor(credentials, …)` from `utils/maskSecrets.cjs`. Also pass any token exchanged for the request, as `executors/zed.js` does. If it converts the provider's events itself, call `redactReplyErrors(event, redact)` before the conversion.
   - If the provider speaks the Responses format but takes only function tools, call `sendCustomToolsAsFunctions(out, body)` in `transformRequest`, before any step that filters, cleans up or renames tools. `out` is the body to send, which the call edits. `body` is the object `transformRequest` received: `handlers/chatCore.js` finds the custom tools' names by that object, so an `execute` override must pass it on uncopied. The call covers a chat client's earlier custom calls too: the translator has already made them [Responses items](#renamed-and-custom-tools). The reply side needs no code in the executor.
   - If the executor renames tools itself, call `recordRenamedToolNames(body, map)` after that, with a `Map` from the name sent to the name it replaced. Rename the same tools in `tool_choice` and in earlier calls too, or the request names tools the provider was not sent: for chat and Responses bodies, `retargetToolChoice(out, map)` and `aliasHistoryToolCalls(out, map)` in `utils/opencodeFingerprint.js` do it. In a Responses body, `aliasHistoryToolCalls` renames only `function_call` items. It covers earlier custom calls once `sendCustomToolsAsFunctions` has turned them into function calls; if the provider takes custom tools, rename the `custom_tool_call` items in the executor. Put the changed names in new tool objects: when the request needs no translation, every account tried for it gets the client's own objects, so after an edit in place the next account sees the changed name and records nothing. [Renamed and custom tools](#renamed-and-custom-tools) says how both come back.
   - If the provider speaks the Responses format and refuses tool names over 128 characters, call `sendShortToolNames(out, body)` from `utils/customTools.js`, with the same two objects. It shortens the names in declarations, earlier calls and `tool_choice`, puts them in new objects and records them. Call it after `sendCustomToolsAsFunctions`, which must see the client's names, and after any step that turns another kind of tool into a function, as `normalizeGrokCliTools` in `executors/grok-cli.js` does with a namespace. Such a step must not shorten names itself, because that change would not be recorded.

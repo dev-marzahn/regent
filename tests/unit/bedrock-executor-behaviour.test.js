@@ -6,6 +6,7 @@ import { BedrockExecutor } from "../../open-sse/executors/bedrock.js";
 import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
 import { getModelInfoCore } from "../../open-sse/services/model.js";
 import { encodeEventFrame } from "../../open-sse/utils/awsEventStream.js";
+import { redactorFor } from "../../open-sse/utils/maskSecrets.cjs";
 import { BEDROCK } from "../../open-sse/config/awsConstants.js";
 
 const MODEL = "us.anthropic.claude-sonnet-4-20250514-v1:0";
@@ -226,6 +227,23 @@ describe("Bedrock EventStream to SSE", () => {
     expect(sse).toContain('"text":"Hi"');
     expect(sse).toContain("event: message_stop");
     expect(sse).not.toContain("event: error");
+  });
+
+  it("logs and passes on an exception without the credentials", async () => {
+    const secret = "invented-aws-secret";
+    const log = { error: vi.fn() };
+    const exception = encodeEventFrame(
+      { ":message-type": "exception", ":exception-type": "accessDeniedException" },
+      { message: `denied ${secret}` },
+    );
+    const redact = redactorFor({ apiKey: secret });
+    const sse = await readAll(executor.eventStreamToSse(streamOf(exception), log, redact));
+
+    expect(sse).toContain("denied [REDACTED]");
+    expect(log.error).toHaveBeenCalledWith(
+      "BEDROCK",
+      expect.stringContaining("denied [REDACTED]"),
+    );
   });
 
   it("surfaces exception, truncated, corrupted, empty-payload, and missing-type frames as single errors", async () => {

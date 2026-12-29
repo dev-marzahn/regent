@@ -88,6 +88,7 @@ async function streamToClient(
     stream: true,
     requestStartTime: Date.now(),
     streamController: createStreamController({ provider, model: MODEL }),
+    redact: (value) => value,
     toolNameMap,
   });
   return response.text();
