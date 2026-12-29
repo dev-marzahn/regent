@@ -695,6 +695,7 @@
   "!/tests/unit/streamed-refusals.test.js",
   "!/tests/unit/whole-reply-images-by-client.test.js",
   "!/tests/unit/whole-responses-replies.test.js",
+  "!/tests/unit/failed-responses-replies.test.js",
   "!/tests/unit/tailscale-funnel-reset.test.js",
   "!/tests/unit/thinking-budget-and-clamp-props.test.js",
   "!/tests/unit/translator-concerns-props.test.js",

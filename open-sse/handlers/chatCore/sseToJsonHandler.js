@@ -16,7 +16,8 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
-import { upstreamErrorStatus } from "../../utils/providerError.js";
+import { parseResponsesFailure, upstreamErrorStatus } from "../../utils/providerError.js";
+import { RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
 
@@ -124,7 +125,7 @@ export async function handleForcedSSEToJson(options) {
   return readForcedSSE(options).finally(options.trackDone);
 }
 
-async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, targetFormat, provider, model, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, customToolNames, toolNameMap, appendLog, reqTag, log }) {
+async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, targetFormat, provider, model, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, failAttempt, customToolNames, toolNameMap, appendLog, reqTag, log }) {
 
   const ctx = {
     provider, model, connectionId,
@@ -140,6 +141,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
   if (isCodexResponsesApi) {
     try {
       const jsonResponse = await convertResponsesStreamToJson(providerResponse.body);
+      if (jsonResponse.status === RESPONSES_STATUS.FAILED) return await failAttempt(parseResponsesFailure(jsonResponse.error));
       if (onRequestSuccess) await onRequestSuccess();
 
       const usage = jsonResponse.usage || {};

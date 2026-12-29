@@ -10,7 +10,10 @@ vi.mock("@/lib/usageDb.js", async () =>
   (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
 );
 
-import { RESPONSES_JSON_IDLE_TIMEOUT_MS as IDLE_MS } from "../../open-sse/config/runtimeConfig.js";
+import {
+  RESPONSES_JSON_IDLE_TIMEOUT_MS as IDLE_MS,
+  RESPONSES_SECOND_FAILURE_WAIT_MS as SECOND_FAILURE_MS,
+} from "../../open-sse/config/runtimeConfig.js";
 const encoder = new TextEncoder();
 const created = 'event: response.created\ndata: {"response":{"id":"resp_test"}}\n\n';
 const done = 'event: response.completed\ndata: {"response":{"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}\n\n';
@@ -23,6 +26,7 @@ function upstream() {
     body, cancel,
     send: (event) => controller.enqueue(encoder.encode(event)),
     close: () => controller.close(),
+    fail: (error) => controller.error(error),
     response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
   };
 }
@@ -102,6 +106,46 @@ describe("non-streaming Responses idle timeout", () => {
     await result;
     expect(stream.body.locked).toBe(false);
     expect(stream.cancel).toHaveBeenCalledOnce();
+  });
+
+  describe("after a failure without a code", () => {
+    const codeless = 'event: error\ndata: {"message":"Slow"}\n\n';
+    const failingStream = () => {
+      vi.useFakeTimers();
+      const stream = upstream();
+      stream.send(codeless);
+      return { stream, pending: convertResponsesStreamToJson(stream.body) };
+    };
+
+    it("takes the code from a second failure that arrives shortly after", async () => {
+      const { stream, pending } = failingStream();
+      await vi.advanceTimersByTimeAsync(SECOND_FAILURE_MS - 1);
+      stream.send('event: response.failed\ndata: {"response":{"error":{"code":"rate_limit_exceeded"}}}\n\n');
+
+      expect(await pending).toMatchObject({ status: "failed", error: { code: "rate_limit_exceeded", message: "Slow" } });
+      expect(stream.cancel).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("stops waiting for a second one, whatever else the provider sends", async () => {
+      const { stream, pending } = failingStream();
+      await vi.advanceTimersByTimeAsync(SECOND_FAILURE_MS - 1);
+      stream.send(": ping\n\n");
+      stream.send(done);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await pending).toMatchObject({ status: "failed", error: { message: "Slow" } });
+      expect(stream.cancel).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the failure when the connection breaks", async () => {
+      const { stream, pending } = failingStream();
+      await vi.advanceTimersByTimeAsync(0);
+      stream.fail(new Error("socket closed"));
+
+      expect(await pending).toMatchObject({ status: "failed", error: { message: "Slow" } });
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("tries the next combo member when conversion times out", async () => {
