@@ -1,5 +1,6 @@
 // OpenAI helper functions for translator
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, VALID_OPENAI_CONTENT_TYPES, VALID_OPENAI_MESSAGE_TYPES } from "../schema/index.js";
+import { chatFunctionForCustomTool, chatToolChoice, isCustomToolWithoutSchema } from "../../utils/customTools.js";
 
 // Re-export valid-type lists (moved to schema/blocks.js) to keep existing importers working.
 export { VALID_OPENAI_CONTENT_TYPES, VALID_OPENAI_MESSAGE_TYPES };
@@ -188,7 +189,9 @@ export function filterToOpenAIFormat(body, opts = {}) {
     body.tools = body.tools.map(tool => {
       // Already OpenAI format
       if (tool.type === OPENAI_BLOCK.FUNCTION && tool.function) return tool;
-      
+
+      if (isCustomToolWithoutSchema(tool)) return chatFunctionForCustomTool(tool);
+
       // Claude format: {name, description, input_schema}
       if (tool.name && (tool.input_schema || tool.description)) {
         return {
@@ -227,6 +230,8 @@ export function filterToOpenAIFormat(body, opts = {}) {
       body.tool_choice = "required";
     } else if (choice.type === "tool" && choice.name) {
       body.tool_choice = { type: OPENAI_BLOCK.FUNCTION, function: { name: choice.name } };
+    } else {
+      body.tool_choice = chatToolChoice(choice, body.tools);
     }
   }
 
