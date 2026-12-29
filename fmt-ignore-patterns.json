@@ -642,6 +642,7 @@
   "!/tests/unit/grok-cli-routing.test.js",
   "!/tests/unit/grok-cli-usage-behaviour.test.js",
   "!/tests/unit/headroom-compression.test.js",
+  "!/tests/unit/headroom-process.test.js",
   "!/tests/unit/headroom-routes.test.js",
   "!/tests/unit/hermes-profiles-props.test.js",
   "!/tests/unit/hermes-settings-disconnect.test.js",
