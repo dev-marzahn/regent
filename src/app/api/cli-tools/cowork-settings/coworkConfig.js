@@ -153,32 +153,32 @@ export async function trackCowork({ library, approvals, desktop }, request, newS
     }
     const removedSkips = skips.removeOwned();
     if (removedSkips.length > 0) putBackEmpty(approvals, "operonSkipMcpApprovals");
-    const switchedProvider =
-      library.config.inferenceProvider !== undefined && !removed.includes("inferenceProvider");
-    if (!switchedProvider) mode.removeOwned();
+    const hasProvider = library.config.inferenceProvider !== undefined;
+    const isProviderRestored = hasProvider && removed.includes("inferenceProvider");
     return {
-      changes: {
-        changedLibrary: removed.length > 0 || regentServers.length > 0,
-        changedApprovals: removedSkips.length > 0,
-        changedDesktop: isModeRegents,
-      },
-      leavesModeToUser: isModeRegents && switchedProvider,
+      changedLibrary: removed.length > 0 || regentServers.length > 0,
+      changedApprovals: removedSkips.length > 0,
+      usesOwnProvider: hasProvider && !isProviderRestored,
+      isProviderRestored,
     };
   }
 
   return {
-    isConnected: ADDRESS_FIELD in setup || KEY_FIELD in setup,
-    regentServers,
-    disconnect() {
-      const libraryClaims = {
-        owned: { ...setup, ...serverSlots(regentServers) },
-        replaced: readReplaced(library.file),
-      };
-      return { ...removeSetup().changes, libraryClaims };
+    library,
+    libraryClaims: {
+      owned: { ...setup, ...serverSlots(regentServers) },
+      replaced: readReplaced(library.file),
     },
+    isConnected: ADDRESS_FIELD in setup || KEY_FIELD in setup,
+    isModeRegents,
+    regentServers,
+    removeSetup,
+    removeMode: () => mode.removeOwned(),
     connect({ baseUrl, apiKey, models }) {
       refuseUnmergeable({ library, approvals });
-      const { leavesModeToUser } = removeSetup();
+      const { usesOwnProvider } = removeSetup();
+      const leavesModeToUser = isModeRegents && usesOwnProvider;
+      if (!usesOwnProvider) mode.removeOwned();
       const usersServers = serversIn(library.config);
       const added = withoutTakenNames(newServers, usersServers);
       const emptyServers = emptyIfPresent(library, "managedMcpServers", []);
@@ -209,5 +209,26 @@ export async function trackCowork({ library, approvals, desktop }, request, newS
         desktop: leavesModeToUser ? {} : claims(mode),
       };
     },
+  };
+}
+
+export const trackEntries = ({ entries, approvals, desktop }, request) =>
+  Promise.all(entries.map((library) => trackCowork({ library, approvals, desktop }, request)));
+
+function entriesDecidingMode(entries, applied) {
+  if (applied?.usesOwnProvider) return [];
+  if (applied?.isProviderRestored) return [applied];
+  return entries;
+}
+
+export async function disconnectCowork(files, request) {
+  const tracked = await trackEntries(files, request);
+  const removed = tracked.map((entry) => ({ ...entry, ...entry.removeSetup() }));
+  const applied = removed.find(({ library }) => library === files.applied);
+  for (const { removeMode } of entriesDecidingMode(removed, applied)) removeMode();
+  return {
+    changedEntries: removed.filter(({ changedLibrary }) => changedLibrary),
+    changedApprovals: removed.some(({ changedApprovals }) => changedApprovals),
+    changedDesktop: tracked.some(({ isModeRegents }) => isModeRegents),
   };
 }

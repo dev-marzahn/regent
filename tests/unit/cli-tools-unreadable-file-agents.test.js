@@ -269,6 +269,47 @@ describe("Cowork's files beside the applied config", () => {
     );
   });
 
+  it.each(Object.entries(jsonMistakes))(
+    "stop Disconnect but not Connect when an entry that isn't applied has %s",
+    async (_, breakText) => {
+      const other = `${COWORK_ROOT}/configLibrary/other.json`;
+      COWORK.setUp();
+      write(other, breakText(OWN_JSON));
+      const broken = read(other);
+      expect((await connect(COWORK)).status).toBe(200);
+      expect((await update(COWORK)).status).toBe(200);
+      expect(await status(COWORK)).toMatchObject({ hasRegent: true });
+      await expectNothingChanges(COWORK, other, [disconnect]);
+      expect(read(other)).toBe(broken);
+    },
+  );
+
+  it.skipIf(process.getuid?.() === 0)(
+    "still show the applied entry but stop Disconnect when their folder can't be listed",
+    async () => {
+      COWORK.setUp();
+      await connect(COWORK);
+      const before = everyFile();
+      const library = path.dirname(inHome(COWORK_APPLIED));
+      fs.chmodSync(library, 0o300);
+      try {
+        expect(await status(COWORK)).toMatchObject({ installed: true, hasRegent: true });
+        const response = await disconnect(COWORK);
+        expect(response.status).toBe(409);
+        expect((await response.json()).error).toContain(library);
+      } finally {
+        fs.chmodSync(library, 0o700);
+      }
+      expect(everyFile()).toEqual(before);
+    },
+  );
+
+  it("read as not connected and stop Disconnect when their folder is a file", async () => {
+    write(path.dirname(COWORK_APPLIED), "not a folder");
+    expect(await status(COWORK)).toMatchObject({ installed: true, hasRegent: false });
+    await expectNothingChanges(COWORK, COWORK_META, [disconnect]);
+  });
+
   it("keep all of them as they were when Connect can't copy another entry", async () => {
     const firstPartyLibrary = `${APP_SUPPORT}/Claude/configLibrary`;
     write(`${firstPartyLibrary}/_meta.json`, '{ "appliedId": "mine" }');
