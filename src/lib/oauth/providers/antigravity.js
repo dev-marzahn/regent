@@ -5,6 +5,7 @@ import {
   ANTIGRAVITY_ONBOARD_TIMEOUT_MS,
 } from "open-sse/config/appConstants.js";
 import { isTransientOnboardStatus } from "open-sse/services/onboardRetry.js";
+import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 
 const antigravity = {
   config: ANTIGRAVITY_CONFIG,
@@ -85,7 +86,7 @@ const antigravity = {
         }
       }
     } catch (e) {
-      console.log("Failed to load code assist:", e);
+      logWithoutSecrets(console, tokens.access_token).info("Failed to load code assist:", e);
     }
     if (!projectId) {
       for (let attempt = 0; attempt < ANTIGRAVITY_ONBOARD_ATTEMPTS; attempt++) {

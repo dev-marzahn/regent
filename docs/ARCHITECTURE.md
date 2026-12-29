@@ -62,7 +62,7 @@ These preferences don't guarantee execution order. Readiness checks can move ste
 
 ## OAuth and token refresh
 
-The dashboard signs an account in through `src/app/api/oauth/[provider]/[action]/route.js` (authorize and exchange, or device code and poll) or a provider's own route under `src/app/api/oauth/<provider>/` (imports, social sign-in, personal tokens). `POST /api/providers/[id]/test` checks a stored connection.
+The dashboard signs an account in through `src/app/api/oauth/[provider]/[action]/route.js` (authorize and exchange, or device code and poll) or a provider's own route under `src/app/api/oauth/<provider>/` (imports, social sign-in, personal tokens). **Sign-in** under [How to add](../open-sse/AGENTS.md#how-to-add) says how its errors keep secrets out of the log and the dashboard. `POST /api/providers/[id]/test` checks a stored connection.
 
 - **Before an attempt:** `checkAndRefreshToken` in `src/sse/services/tokenRefresh.js` checks for a newer `lastRefreshAt` and a different stored refresh token before adopting another request's credentials. It checks expiry against the provider's refresh window.
 - **After a 401 or 403:** `handleChatCore` skips refresh for `noAuth` executors. Otherwise it retries the upstream call after refresh returns an access token or Copilot token.

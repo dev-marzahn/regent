@@ -16,6 +16,9 @@
  * Edge-safe: no Node-only APIs (used from both middleware and API routes).
  */
 
+import { failSafeRedactor } from "open-sse/utils/logWithoutSecrets.js";
+import { addressWithoutValues, refusalWithoutSecrets } from "./oauth/mimoLoginLog.js";
+
 const ACCOUNT_HOST = "account.xiaomi.com";
 export const SESSION_COOKIE = "9r_mimo_login";
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -256,6 +259,8 @@ function cookieHeaderFor(sess, targetUrl) {
   return out.join("; ");
 }
 
+const cookieValuesOf = (sess) => [...sess.jar.values()].map((c) => c.value);
+
 /** Extract identity cookies from the account host jar. */
 export function readSessionIdentity(sess) {
   const pick = (name) => {
@@ -331,7 +336,7 @@ export async function ensureServiceSession(sess) {
     log(`me confirm http=${res.status}`);
     return res.status === 200;
   } catch (e) {
-    log(`exchange error: ${e?.message || e}`);
+    log(failSafeRedactor([id.passToken])(`exchange error: ${e?.message || e}`));
     _exchangeBackoff.set(bkKey, Date.now());
     return false;
   }
@@ -604,7 +609,7 @@ export async function proxyAccountRequest(sess, req, origin) {
         headers["Content-Length"] = String(buf.length);
       } else if (/__mimo_login|localhost/.test(before)) {
         // Anomaly: a local callback shape we cannot rewrite — must never reach Xiaomi.
-        console.log(`${new Date().toISOString().slice(11, 23)} [mimo-login] body STILL local, not matchable: ${before.slice(0, 200)}`);
+        console.log(`${new Date().toISOString().slice(11, 23)} [mimo-login] body STILL local, not matchable: ${u.pathname} (${buf.length} bytes)`);
       }
     }
     init.body = buf;
@@ -614,9 +619,17 @@ export async function proxyAccountRequest(sess, req, origin) {
   let current = upstreamStr;
   let res = null;
   const requestCookies = cookieHeaderFor(sess, current) || browserCookieHeader(req);
+  const exchanged = {
+    addresses: [headers.Referer],
+    cookies: cookieValuesOf(sess),
+    browserCookies: browserCookieHeader(req),
+    form: { text: init.body?.toString("utf8") ?? "", contentType: headers["content-type"] ?? "" },
+  };
   for (let hop = 0; hop < 8; hop++) {
+    exchanged.addresses.push(current);
     res = await fetchUpstream(sess, current, hop === 0 ? init : { ...init, body: undefined }, requestCookies);
     absorbSetCookies(sess, res, current);
+    exchanged.cookies.push(...cookieValuesOf(sess));
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
       const nextAbs = new URL(loc, current);
@@ -636,10 +649,10 @@ export async function proxyAccountRequest(sess, req, origin) {
     break;
   }
 
-  return buildBrowserResponse(sess, res, origin, u.pathname, current);
+  return buildBrowserResponse(exchanged, res, origin, u.pathname, current);
 }
 
-function buildBrowserResponse(sess, res, origin, reqPath = "", upstreamUrl = "") {
+function buildBrowserResponse(exchanged, res, origin, reqPath, upstreamUrl) {
   const outHeaders = new Headers();
   const pass = ["content-type", "cache-control", "etag", "last-modified", "date"];
   for (const h of pass) {
@@ -671,7 +684,7 @@ function buildBrowserResponse(sess, res, origin, reqPath = "", upstreamUrl = "")
     if (/^\/(pass|sts)/.test(reqPath) || res.status >= 400) {
       const m = body.match(/"code"\s*:\s*(-?\d+)/);
       if ((m && m[1] !== "0") || res.status >= 400) {
-        console.log(`${new Date().toISOString().slice(11,23)} [mimo-login] upstream ${reqPath} http=${res.status} code=${m ? m[1] : "?"} | url=${upstreamUrl.slice(0, 180)} | ${body.replace(/\s+/g, " ").slice(0, 160)}`);
+        console.log(`${new Date().toISOString().slice(11,23)} [mimo-login] upstream ${reqPath} http=${res.status} code=${m ? m[1] : "?"} | url=${addressWithoutValues(upstreamUrl).slice(0, 180)} | ${refusalWithoutSecrets(body, exchanged)}`);
       }
     }
     const rewritten = rewriteMimoBases(body, "toProxy", origin);
@@ -691,7 +704,7 @@ export async function runTakeover(sess, upstreamUrl, origin) {
     const names = [...sess.jar.keys()].map((k) => k.split("|")[0]).join(",");
     return `passToken=${id ? "Y" : "N"} jar=[${names.slice(0, 160)}]`;
   };
-  log(`sts-nav url=${upstreamUrl.slice(0, 160)} origin=${origin} | ${idSnap()}`);
+  log(`sts-nav url=${addressWithoutValues(upstreamUrl).slice(0, 160)} origin=${origin} | ${idSnap()}`);
   const id = readSessionIdentity(sess);
   // AUTHORIZATION COMPLETION = passToken captured (that IS the credential the
   // connection persists for the account route). The serviceToken exchange

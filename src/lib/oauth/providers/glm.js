@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { excerptWithoutSecrets, runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { GLM_OAUTH_CONFIG } from "../constants/oauth.js";
 
 // Zai GLM Coding OAuth — CLI polling flow (mirrors the official
@@ -25,23 +26,25 @@ const glm = {
   flowType: "device_code",
   requestDeviceCode: async (config) => {
     const pollToken = crypto.randomBytes(32).toString("hex");
-    const response = await fetch(config.cliInitUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${pollToken}`,
-      },
-      body: JSON.stringify({ provider: config.providerId || "zai" }),
+    const data = await runWithoutLeakingSecrets(null, [pollToken], async () => {
+      const response = await fetch(config.cliInitUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${pollToken}`,
+        },
+        body: JSON.stringify({ provider: config.providerId || "zai" }),
+      });
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`ZCode OAuth init failed: ${error}`);
+      }
+      const payload = await response.json();
+      if (!isSuccessCode(payload.code) || !payload.data) {
+        throw new Error(payload.msg || "ZCode OAuth init returned no data");
+      }
+      return payload.data;
     });
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`ZCode OAuth init failed: ${error}`);
-    }
-    const payload = await response.json();
-    if (!isSuccessCode(payload.code) || !payload.data) {
-      throw new Error(payload.msg || "ZCode OAuth init returned no data");
-    }
-    const data = payload.data;
     if (!data.flow_id || !data.authorize_url) {
       throw new Error("ZCode OAuth init response missing flow_id/authorize_url");
     }
@@ -175,7 +178,8 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   const customerInfo = await fetchBusinessJson(
     `${config.apiBaseUrl}/api/biz/customer/getCustomerInfo`,
     { headers: authHeaders },
-    "customer info"
+    "customer info",
+    [businessToken]
   );
   const location = pickOrgAndProject(customerInfo);
   if (!location) {
@@ -185,7 +189,7 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   const listUrl =
     `${config.apiBaseUrl}/api/biz/v1/organization/${location.organizationId}` +
     `/projects/${location.projectId}/api_keys`;
-  const keys = (await fetchBusinessJson(listUrl, { headers: authHeaders }, "api keys")) || [];
+  const keys = (await fetchBusinessJson(listUrl, { headers: authHeaders }, "api keys", [businessToken])) || [];
   let keyEntry = Array.isArray(keys)
     ? keys.find((item) => item?.name === config.planApiKeyName)
     : null;
@@ -197,7 +201,8 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
         headers: authHeaders,
         body: JSON.stringify({ name: config.planApiKeyName }),
       },
-      "api key create"
+      "api key create",
+      [businessToken]
     );
   }
 
@@ -209,7 +214,8 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   const secret = await fetchBusinessJson(
     `${listUrl}/copy/${encodeURIComponent(apiKey)}`,
     { headers: authHeaders },
-    "api key copy"
+    "api key copy",
+    [businessToken, apiKey]
   );
   const secretKey = secret?.secretKey?.trim();
   if (!secretKey) {
@@ -228,7 +234,8 @@ async function exchangeBusinessToken(config, zaiAccessToken) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: zaiAccessToken }),
     },
-    "Z.ai business login"
+    "Z.ai business login",
+    [zaiAccessToken]
   );
   const token = payload?.access_token?.trim() || payload?.accessToken?.trim();
   if (!token) {
@@ -239,22 +246,25 @@ async function exchangeBusinessToken(config, zaiAccessToken) {
 
 // Business endpoints answer {code, msg, data}; code 0/200 (or absent) = success.
 // data is returned directly (null when missing).
-async function fetchBusinessJson(url, options, label) {
-  const response = await fetch(url, options);
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Z.ai ${label} request failed (HTTP ${response.status}): ${text.slice(0, 200)}`);
-  }
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error(`Z.ai ${label} response is not valid JSON`);
-  }
-  if (!isSuccessCode(payload?.code) || payload?.success === false) {
-    throw new Error(payload?.msg || `Z.ai ${label} returned business error ${payload?.code}`);
-  }
-  return payload?.data ?? payload ?? null;
+async function fetchBusinessJson(url, options, label, secrets) {
+  return runWithoutLeakingSecrets(null, secrets, async () => {
+    const response = await fetch(url, options);
+    const text = await response.text();
+    if (!response.ok) {
+      const excerpt = excerptWithoutSecrets(text, ...secrets);
+      throw new Error(`Z.ai ${label} request failed (HTTP ${response.status}): ${excerpt}`);
+    }
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      throw new Error(`Z.ai ${label} response is not valid JSON`);
+    }
+    if (!isSuccessCode(payload?.code) || payload?.success === false) {
+      throw new Error(payload?.msg || `Z.ai ${label} returned business error ${payload?.code}`);
+    }
+    return payload?.data ?? payload ?? null;
+  });
 }
 
 // Prefer the org named "默认机构"/"default" and the non-team project named
