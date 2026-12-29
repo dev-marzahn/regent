@@ -13,7 +13,7 @@
 // - Fail-open: every exported function swallows its own errors. Tracing must
 //   never break or slow a request.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { openaiCacheWriteTokens } from "open-sse/translator/concerns/usage.js";
+import { canonicalizeUsage } from "open-sse/utils/usageTracking.js";
 
 export const MAX_TRACES = 500;
 export const MAX_ATTEMPTS = 16;
@@ -234,24 +234,25 @@ export function annotateAttempt(
   }
 }
 
+const withCacheUnfoldedFromPrompt = (tokens) =>
+  tokens.input_tokens === undefined ? tokens : { ...tokens, prompt_tokens: undefined };
+
 function compactTokens(t) {
   if (!t || typeof t !== "object") return undefined;
-  const cached =
-    num(t.cached_tokens) ??
-    num(t.cache_read_input_tokens) ??
-    num(t.prompt_tokens_details?.cached_tokens);
+  const recorded = canonicalizeUsage(withCacheUnfoldedFromPrompt(t));
   const out = {
-    in: num(t.prompt_tokens) ?? num(t.input_tokens),
-    out: num(t.completion_tokens) ?? num(t.output_tokens),
-    cached,
-    cacheWrite:
-      num(t.cache_creation_input_tokens) ?? num(openaiCacheWriteTokens(t.prompt_tokens_details)),
-    reasoning: num(t.reasoning_tokens) ?? num(t.completion_tokens_details?.reasoning_tokens),
-    credits: num(t.credits),
-    costUsd: num(t.cost_usd),
+    in: recorded.prompt_tokens,
+    out: recorded.completion_tokens,
+    cached: recorded.cached_tokens || undefined,
+    cacheWrite: recorded.cache_creation_input_tokens || undefined,
+    cacheWrite1h: recorded.cache_creation_1h_input_tokens,
+    reasoning: recorded.reasoning_tokens,
+    credits: recorded.credits,
+    costUsd: recorded.cost_usd,
+    webSearches: recorded.web_search_requests,
   };
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
-  return Object.keys(out).length ? out : undefined;
+  return out;
 }
 
 /**
