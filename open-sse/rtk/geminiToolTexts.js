@@ -1,5 +1,5 @@
 import { OPENAI_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
-import { hasFailed } from "./failedToolResult.js";
+import { geminiResponseReportsError, hasFailed } from "./failedToolResult.js";
 
 const TEXT_KEYS = ["result", "output", "content", "text"];
 const TEXT_BLOCK_TYPES = [OPENAI_BLOCK.TEXT, RESPONSES_ITEM.INPUT_TEXT];
@@ -25,17 +25,13 @@ function outputTexts(holder, key) {
   const value = holder[key];
   if (typeof value === "string") return [{ holder, key }];
   if (!value || typeof value !== "object") return [];
-  if (reportsError(value)) return [];
+  if (geminiResponseReportsError(value)) return [];
   const keys = Array.isArray(value) ? textItemIndexes(value) : TEXT_KEYS;
   return keys.flatMap((childKey) => outputTexts(value, childKey));
 }
 
 function textItemIndexes(list) {
   return [...list.keys()].filter((index) => !isOtherBlock(list[index]));
-}
-
-function reportsError(value) {
-  return Boolean(value.error) || value.isError === true;
 }
 
 function isOtherBlock(item) {
