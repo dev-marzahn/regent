@@ -53,4 +53,23 @@ describe("mimo login proxy security", () => {
     expect(out.headers.getSetCookie()).toEqual([]);
     expect(sess.jar.get("userId|account.xiaomi.com|/")).toMatchObject({ value: "123" });
   });
+
+  it("sends Xiaomi the cookies it set and none of the browser's, on every request", async () => {
+    const origin = "http://localhost:20128";
+    const cookiesReceived = [];
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      cookiesReceived.push(new Headers(init.headers).get("cookie"));
+      return new Response("{}", {
+        headers: { "content-type": "application/json", "set-cookie": "deviceId=dev-1; Path=/pass" },
+      });
+    });
+
+    const sess = beginSession("sgp");
+    for (const path of ["/fe/service/login", "/pass/serviceLogin", "/fe/service/login"]) {
+      const cookie = "auth_token=dashboard-session; 9r_mimo_login=v2.session; other_app=unrelated";
+      await proxyAccountRequest(sess, new Request(origin + path, { headers: { cookie } }), origin);
+    }
+
+    expect(cookiesReceived).toEqual([null, "deviceId=dev-1", null]);
+  });
 });
