@@ -36,9 +36,17 @@ function sanitizeGeminiFunctionName(name) {
   return `${readable.slice(0, 55)}_${nameHash}`;
 }
 
-function withClientToolNames(request, tools) {
-  const names = (Array.isArray(tools) ? tools : []).map((tool) => tool?.function?.name ?? tool?.name);
-  const renamed = names
+function clientToolNames({ tools, messages }) {
+  const listed = (value) => (Array.isArray(value) ? value : []);
+  const calls = listed(messages).flatMap((message) => [
+    ...listed(message?.tool_calls),
+    ...listed(message?.content).filter((block) => block?.type === CLAUDE_BLOCK.TOOL_USE),
+  ]);
+  return [...listed(tools), ...calls].map((tool) => tool?.function?.name ?? tool?.name);
+}
+
+function withClientToolNames(request, body) {
+  const renamed = clientToolNames(body)
     .filter((name) => name && !GEMINI_FUNCTION_NAME.test(name))
     .map((name) => [sanitizeGeminiFunctionName(name), name]);
   if (renamed.length > 0) request._toolNameMap = new Map(renamed);
@@ -321,7 +329,7 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
 // OpenAI -> Gemini (standard API)
 export function openaiToGeminiRequest(model, body, stream, credentials = null) {
   const gemini = openaiToGeminiBase(model, body, stream, DEFAULT_THINKING_AG_SIGNATURE, credentials?._clientSessionId);
-  return withClientToolNames(gemini, body.tools);
+  return withClientToolNames(gemini, body);
 }
 
 // OpenAI -> Gemini CLI (Cloud Code Assist)
@@ -521,16 +529,16 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
 export function openaiToAntigravityRequest(model, body, stream, credentials = null) {
   if (isClaudeModel(model)) {
     const claudeRequest = openaiToClaudeRequestForAntigravity(model, body, stream);
-    return withClientToolNames(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials), body.tools);
+    return withClientToolNames(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials), body);
   }
 
   const geminiCLI = openaiToGeminiCLIRequest(model, body, stream);
-  return withClientToolNames(wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true), body.tools);
+  return withClientToolNames(wrapInCloudCodeEnvelope(model, geminiCLI, credentials, true), body);
 }
 
 function openaiToGeminiCLIEnvelope(model, body, stream, credentials) {
   const envelope = wrapInCloudCodeEnvelope(model, openaiToGeminiCLIRequest(model, body, stream), credentials);
-  return withClientToolNames(envelope, body.tools);
+  return withClientToolNames(envelope, body);
 }
 
 // Register

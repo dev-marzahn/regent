@@ -142,6 +142,22 @@ export function chatToolChoice(choice, tools) {
   return namingFunctions(choice);
 }
 
+const isNestedCustomTool = (tool) =>
+  tool?.type === "custom" && typeof tool.custom?.name === "string";
+
+function chatFunctionForAnyCustomTool(tool) {
+  if (isCustomToolWithoutSchema(tool)) return chatFunctionForCustomTool(tool);
+  return isNestedCustomTool(tool)
+    ? chatFunctionForCustomTool(responsesCustomTool(tool.custom))
+    : tool;
+}
+
+export function withCustomToolsAsChatFunctions(body) {
+  if (!Array.isArray(body.tools)) return body;
+  const tools = body.tools.map(chatFunctionForAnyCustomTool);
+  return { ...body, tools, tool_choice: chatToolChoice(body.tool_choice, tools) };
+}
+
 const functionTool = (tool) =>
   isCustomTool(tool) ? { type: "function", ...customToolFunction(tool) } : tool;
 

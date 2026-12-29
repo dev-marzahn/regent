@@ -154,7 +154,7 @@ Respond ONLY with the JSON object, no other text.`);
       // Pass-through built-in tools (e.g. web_search_20250305) without prefix or conversion
       const toolType = tool.type;
       if (toolType && toolType !== OPENAI_BLOCK.FUNCTION) {
-        result.tools.push(tool);
+        result.tools.push({ ...tool });
         continue;
       }
 

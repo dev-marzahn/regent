@@ -3,6 +3,7 @@
 import { RAW_CAP, MIN_COMPRESS_SIZE, NORMALIZE_MIN_CHARS } from "./constants.js";
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
+import { geminiContents, geminiToolTexts } from "./geminiToolTexts.js";
 
 const RE_ANSI_CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 const RE_ANSI_OSC = /\x1b\][\s\S]*?(?:\x07|\x1b\\)/g;
@@ -61,7 +62,7 @@ export function compressMessages(body, enabled, originalNames) {
   const items = Array.isArray(body.messages) ? body.messages
     : Array.isArray(body.input) ? body.input
     : null;
-  if (!items) return null;
+  if (!items) return compressGeminiFormat(body, originalNames);
 
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
@@ -123,6 +124,22 @@ export function compressMessages(body, enabled, originalNames) {
     }
   } catch (e) {
     console.warn("[RTK] compressMessages error:", e.message);
+    return null;
+  }
+  return stats;
+}
+
+function compressGeminiFormat(body, originalNames) {
+  const contents = geminiContents(body);
+  if (!contents) return null;
+
+  const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
+  try {
+    for (const { holder, key, toolName } of geminiToolTexts(contents, originalNames)) {
+      holder[key] = compressText(holder[key], stats, "gemini-function-response", toolName);
+    }
+  } catch (e) {
+    console.warn("[RTK] compressGeminiFormat error:", e.message);
     return null;
   }
   return stats;

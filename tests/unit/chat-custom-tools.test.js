@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { kiroFrame, kiroResponse } from "./helpers/executorPruneKiroFrames.js";
 
 const providerFetch = vi.fn();
 vi.mock("@/lib/usageDb.js", async () =>
@@ -9,6 +10,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { translateRequest } = await import("../../open-sse/translator/index.js");
 
 const NAME = "patch";
 const INPUT = "*** Begin Patch";
@@ -68,8 +70,8 @@ const claudeCall = () => [
   { type: "message_stop" },
 ];
 
-const geminiCall = () => {
-  const functionCall = { name: NAME, args: { input: INPUT } };
+const geminiCall = (name = NAME) => {
+  const functionCall = { name, args: { input: INPUT } };
   const content = { role: "model", parts: [{ functionCall }] };
   return [{ candidates: [{ content, finishReason: "STOP" }] }];
 };
@@ -128,9 +130,14 @@ async function ask({ provider, model }, tools, { stream = true, ...request } = {
     credentials: {
       apiKey: "sk-invented",
       accessToken: "invented",
+      projectId: "invented-project",
       copilotToken: "invented",
       copilotTokenExpiresAt: 4e9,
-      providerSpecificData: { userId: "invented", organizationId: "invented" },
+      providerSpecificData: {
+        userId: "invented",
+        organizationId: "invented",
+        projectId: "invented-project",
+      },
     },
     sourceFormatOverride: "openai",
     clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: {} },
@@ -306,6 +313,263 @@ it("a chat request's other tools and their choices reach a chat provider as befo
     nested,
     chatFunction("claude"),
     chatFunction("gemini"),
+  ]);
+  expect(sent.tool_choice).toEqual(tool_choice);
+});
+
+const nested = ({ type, ...custom }) => ({ type, custom });
+
+const wholeOrStreamed = (whole, streamed) => (stream, name) =>
+  stream ? streamed(name) : whole(name);
+const geminiReply = wholeOrStreamed(
+  (name) => Response.json(geminiCall(name)[0]),
+  (name) => events(geminiCall(name)),
+);
+const wrappedGeminiCall = () => geminiCall().map((response) => ({ response }));
+const wrappedGeminiReply = wholeOrStreamed(
+  () => Response.json(wrappedGeminiCall()[0]),
+  () => events(wrappedGeminiCall()),
+);
+const claudeReply = wholeOrStreamed(
+  () =>
+    Response.json({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "tool_use", id: "toolu_1", name: NAME, input: { input: INPUT } }],
+      stop_reason: "tool_use",
+      usage: { input_tokens: 1, output_tokens: 1 },
+    }),
+  () => events(claudeCall()),
+);
+const jsonLines = (list) =>
+  new Response(list.map((item) => `${JSON.stringify(item)}\n`).join(""), {
+    headers: { "content-type": "application/x-ndjson" },
+  });
+const ollamaCall = () => ({
+  model: "gpt-oss:20b",
+  message: {
+    role: "assistant",
+    content: "",
+    tool_calls: [{ function: { name: NAME, arguments: { input: INPUT } } }],
+  },
+  done: true,
+  done_reason: "stop",
+});
+const ollamaReply = wholeOrStreamed(
+  () => Response.json(ollamaCall()),
+  () =>
+    jsonLines([
+      { ...ollamaCall(), done: false },
+      { done: true, done_reason: "stop" },
+    ]),
+);
+const commandCodeReply = () =>
+  jsonLines([
+    { type: "tool-call", toolCallId: "call_1", toolName: NAME, input: { input: INPUT } },
+    { type: "finish", finishReason: "tool-calls" },
+  ]);
+const kiroReply = () =>
+  kiroResponse([
+    kiroFrame("toolUseEvent", { toolUseId: "call_1", name: NAME, input: { input: INPUT } }),
+    kiroFrame("metadataEvent", { stopReason: "tool_use" }),
+  ]);
+
+const claudeTools = ({ tools, tool_choice }) => ({
+  declared: tools.map(({ input_schema: parameters, ...tool }) => ({ ...tool, parameters })),
+  forced: tool_choice?.name,
+});
+const ollamaTools = ({ tools, tool_choice }) => ({
+  declared: tools.map((tool) => tool.function),
+  forced: tool_choice?.function.name,
+});
+const kiroTools = ({ conversationState, tool_choice }) => {
+  const { tools } = conversationState.currentMessage.userInputMessage.userInputMessageContext;
+  return {
+    declared: tools.map(({ toolSpecification: { inputSchema, ...tool } }) => ({
+      ...tool,
+      parameters: inputSchema.json,
+    })),
+    forced: tool_choice,
+  };
+};
+const cloudCodeTools = ({ request }) => geminiFunctions(request);
+const commandCodeTools = ({ params }) => claudeTools(params);
+
+describe.each([
+  ["Gemini", { provider: "gemini", model: "gemini-2.5-flash" }, geminiReply, geminiFunctions],
+  [
+    "Gemini CLI",
+    { provider: "gemini-cli", model: "gemini-3.1-pro-preview" },
+    wrappedGeminiReply,
+    cloudCodeTools,
+  ],
+  ["Vertex", { provider: "vertex", model: "gemini-2.5-flash" }, geminiReply, geminiFunctions],
+  [
+    "Antigravity",
+    { provider: "antigravity", model: "gemini-4-carbon-low" },
+    wrappedGeminiReply,
+    cloudCodeTools,
+  ],
+  [
+    "Claude on Antigravity",
+    { provider: "antigravity", model: "claude-opus-5-5" },
+    wrappedGeminiReply,
+    cloudCodeTools,
+  ],
+  ["Claude", { provider: "anthropic", model: "claude-opus-5" }, claudeReply, claudeTools, NAME],
+  ["Kiro", { provider: "kiro", model: "claude-opus-5.5" }, kiroReply, kiroTools],
+  ["Ollama", { provider: "ollama", model: "gpt-oss:20b" }, ollamaReply, ollamaTools, NAME],
+  [
+    "CommandCode",
+    { provider: "commandcode", model: "deepseek/deepseek-v4-pro" },
+    commandCodeReply,
+    commandCodeTools,
+  ],
+])(
+  "a chat client's custom tool in %s's own format",
+  (_, upstream, reply, readTools, sentChoice) => {
+    it.each([
+      ["with a top-level name", DESCRIBED, `Applies a patch\n\nlark\n${GRAMMAR}`],
+      ["with a top-level name and no description", UNDESCRIBED, `lark\n${GRAMMAR}`],
+      ["in the nested shape", nested(DESCRIBED), `Applies a patch\n\nlark\n${GRAMMAR}`],
+      ["in the nested shape without a description", nested(UNDESCRIBED), `lark\n${GRAMMAR}`],
+    ])("is a function with an input when declared %s", async (_, tool, description) => {
+      for (const [stream, tool_choice] of [
+        [true, { type: "custom", name: NAME }],
+        [false, { type: "custom", custom: { name: NAME } }],
+      ]) {
+        providerFetch.mockImplementation(async () => reply(stream));
+
+        const calls = await ask(upstream, [tool], { tool_choice, stream });
+
+        expect(calls.map((call) => call.function)).toEqual([
+          { name: NAME, arguments: FUNCTION_ARGUMENTS },
+        ]);
+        const sent = JSON.parse(providerFetch.mock.calls.at(-1)[1].body);
+        const { declared, forced } = readTools(sent);
+        expect(declared).toHaveLength(1);
+        expect(declared[0]).toMatchObject({ name: NAME, description });
+        expect(declared[0]).not.toHaveProperty("format");
+        expect(declared[0].parameters.properties.input.type.toLowerCase()).toBe("string");
+        expect(declared[0].parameters.required).toEqual(["input"]);
+        expect(forced).toBe(sentChoice);
+      }
+    });
+  },
+);
+
+it.each([
+  ["streamed", true],
+  ["as a whole reply", false],
+])(
+  "a nested custom tool with a name Gemini refuses is called by that name, %s",
+  async (_, stream) => {
+    const name = "my patch/v1";
+    const declaredNames = [];
+    providerFetch.mockImplementation(async (_url, { body }) => {
+      const [declared] = geminiFunctions(JSON.parse(body)).declared;
+      declaredNames.push(declared.name);
+      return geminiReply(stream, declared.name);
+    });
+
+    const calls = await ask(
+      { provider: "gemini", model: "gemini-2.5-flash" },
+      [nested({ ...DESCRIBED, name })],
+      { stream },
+    );
+
+    expect(declaredNames).toEqual([expect.stringMatching(/^[a-zA-Z_][\w.:-]{0,63}$/)]);
+    expect(calls.map((call) => call.function)).toEqual([{ name, arguments: FUNCTION_ARGUMENTS }]);
+  },
+);
+
+it("Claude on Copilot gets a custom tool in the nested shape as a function", async () => {
+  await ask({ provider: "github", model: "claude-opus-5" }, [nested(DESCRIBED)], {
+    tool_choice: { type: "custom", custom: { name: NAME } },
+  });
+
+  const { declared, forced } = claudeFunctions(sentBodies().at(-1));
+  expect(declared).toEqual([
+    {
+      name: NAME,
+      description: `Applies a patch\n\nlark\n${GRAMMAR}`,
+      parameters: inputParameters,
+    },
+  ]);
+  expect(forced).toBe(NAME);
+});
+
+const WEB_SEARCH = { type: "web_search_20250305", name: "web_search" };
+const requestWith = (tools, tool_choice) => ({
+  messages: [{ role: "user", content: "Fix it" }],
+  tools,
+  tool_choice,
+});
+
+it.each([
+  ["a top-level name", DESCRIBED],
+  ["the nested shape", nested(DESCRIBED)],
+])("Cursor gets a custom tool with %s as a function, without a tool choice", (_, tool) => {
+  const request = requestWith([tool], { type: "custom", name: NAME });
+
+  const sent = translateRequest("openai", "cursor", "default", request);
+
+  const description = `Applies a patch\n\nlark\n${GRAMMAR}`;
+  expect(sent.tools).toEqual([
+    { type: "function", function: { name: NAME, description, parameters: inputParameters } },
+  ]);
+  expect(sent).not.toHaveProperty("tool_choice");
+});
+
+it.each([
+  "gemini",
+  "gemini-cli",
+  "vertex",
+  "antigravity",
+  "claude",
+  "kiro",
+  "ollama",
+  "commandcode",
+  "cursor",
+])("a request sent in the %s format leaves the client's tools as declared", (format) => {
+  const request = requestWith([DESCRIBED, nested(DESCRIBED), WEB_SEARCH], {
+    type: "custom",
+    custom: { name: NAME },
+  });
+  const { tools, tool_choice } = structuredClone(request);
+
+  translateRequest("openai", format, "claude-opus-5-5", request);
+
+  expect(request.tools).toEqual(tools);
+  expect(request.tool_choice).toEqual(tool_choice);
+});
+
+it("a chat request's function and Claude tools reach Claude as before", () => {
+  const input_schema = { type: "object", properties: { query: { type: "string" } } };
+  const find = { name: "find", description: "Find it" };
+  const lookup = { type: "custom", name: "lookup", input_schema };
+  const tools = [
+    { type: "function", function: { ...find, parameters: input_schema } },
+    lookup,
+    WEB_SEARCH,
+  ];
+  const tool_choice = { type: "tool", name: "lookup" };
+
+  const sent = translateRequest(
+    "openai",
+    "claude",
+    "claude-opus-5",
+    requestWith(tools, tool_choice),
+    true,
+    null,
+    "claude",
+  );
+
+  expect(sent.tools).toEqual([
+    { ...find, input_schema },
+    lookup,
+    { ...WEB_SEARCH, cache_control: expect.any(Object) },
   ]);
   expect(sent.tool_choice).toEqual(tool_choice);
 });
