@@ -18,7 +18,8 @@ import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { eventInLine } from "./eventLine.js";
-import { parseResponsesFailure, upstreamErrorStatus } from "../../utils/providerError.js";
+import { errorIn } from "../../utils/errorInReply.js";
+import { parseResponsesFailure, upstreamErrorMessage, upstreamErrorStatus } from "../../utils/providerError.js";
 import { RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { redactStreamErrors } from "./replyErrors.js";
@@ -31,21 +32,31 @@ export function parseSSEEvents(rawSSE) {
     .filter((event) => event !== undefined);
 }
 
-export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat = FORMATS.OPENAI, { keepImages = false } = {}) {
+export function failureFromStreamError(error) {
+  const hasMessage = typeof error === "string" || Boolean(error.message);
+  return {
+    status: upstreamErrorStatus(error.status),
+    message: hasMessage ? upstreamErrorMessage(error) : "Upstream SSE stream failed",
+  };
+}
+
+export function parseSSEToOpenAIResponse(events, fallbackModel, upstreamFormat, options) {
+  const error = events.map((event) => errorIn(event)).findLast(Boolean);
+  return error ? { error } : completionFromEvents(events, fallbackModel, upstreamFormat, options);
+}
+
+export function completionFromEvents(events, fallbackModel, upstreamFormat = FORMATS.OPENAI, { keepImages = false } = {}) {
   const toChatChunks = chatChunkReader(upstreamFormat, fallbackModel, keepImages);
   const chunks = [];
-  let streamError = null;
 
   for (const event of events) {
     try {
-      if (event?.error) streamError = event.error;
-      else chunks.push(...toChatChunks(event));
+      chunks.push(...toChatChunks(event));
     } catch (err) {
       console.warn("[ChatCore] Skipped an unreadable stream event:", err.message);
     }
   }
 
-  if (streamError) return { error: streamError };
   if (chunks.length === 0) return null;
 
   const first = chunks[0];
@@ -182,14 +193,8 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     const parsed = restoreToolNames(parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages }), toolNameMap);
     if (!parsed) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
     if (parsed.error) {
-      // Structured error chunks may carry the real upstream status (e.g. the
-      // Qoder executor emits status 403 for billing envelopes). Preserve it so
-      // the account loop locks/falls back on the right status instead of a
-      // generic 502. Anything outside 400-599 still maps to 502.
-      return createErrorResult(
-        upstreamErrorStatus(parsed.error.status),
-        parsed.error.message || "Upstream SSE stream failed"
-      );
+      const { status, message } = failureFromStreamError(parsed.error);
+      return createErrorResult(status, message);
     }
 
     if (onRequestSuccess) await onRequestSuccess();

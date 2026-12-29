@@ -9,7 +9,7 @@ import { formatClientUsage } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { parseSSEEvents, parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
+import { failureFromStreamError, parseSSEEvents, parseSSEToOpenAIResponse } from "./sseToJsonHandler.js";
 import { unwrapClineEnvelope } from "../../shared/clineEnvelope.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, usageToRecord, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
@@ -23,7 +23,6 @@ import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { errorReplyFrom } from "./errorReply.js";
 import { replyFromList } from "./listedReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
-import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { redactReplyErrors } from "../../utils/redactReply.js";
 import { readsGeminiEvents, streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
@@ -169,10 +168,7 @@ async function readStreamedReply(providerResponse, { model, sourceFormat, target
   const isClaudeThroughout = streamFormat === FORMATS.CLAUDE && sourceFormat === FORMATS.CLAUDE;
   const completion = parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages });
   if (!completion) return badGateway("Invalid SSE response for non-streaming request");
-  if (completion.error) {
-    const status = upstreamErrorStatus(completion.error.status);
-    return { failure: { status, message: completion.error.message || "Upstream SSE stream failed" } };
-  }
+  if (completion.error) return { failure: failureFromStreamError(completion.error) };
   return {
     responseBody: isClaudeThroughout ? claudeReplyFromSSE(events, completion) : completion,
     bodyFormat: isClaudeThroughout ? FORMATS.CLAUDE : FORMATS.OPENAI,

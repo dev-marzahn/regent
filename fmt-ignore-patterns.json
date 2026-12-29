@@ -735,6 +735,7 @@
   "!/tests/unit/rtk-gemini-tool-results.test.js",
   "!/tests/unit/rtk-provider-formats.test.js",
   "!/tests/unit/security-hardening.test.js",
+  "!/tests/unit/streamed-errors-in-whole-replies.test.js",
   "!/tests/unit/streamed-image-note.test.js",
   "!/tests/unit/streamed-images-by-client.test.js",
   "!/tests/unit/streamed-refusals.test.js",
