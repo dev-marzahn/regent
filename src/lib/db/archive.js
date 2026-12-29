@@ -218,6 +218,15 @@ function requireRoomFor(newBytes) {
   }
 }
 
+async function writeUntilClosed(content, file) {
+  const closed = new Promise((resolve) => file.once("close", resolve));
+  try {
+    await pipelineDone(content, file);
+  } finally {
+    await closed;
+  }
+}
+
 async function stageEntries(tar, dbPath) {
   const entries = readTar(tar);
   const { files } = await readManifest(entries);
@@ -233,7 +242,7 @@ async function stageEntries(tar, dbPath) {
     const hashed = { name, size, content: hashing(content, hash) };
     if (isDb) {
       requireRoomFor(size);
-      await pipelineDone(
+      await writeUntilClosed(
         hashed.content,
         fs.createWriteStream(dbPath, { flags: "wx", mode: 0o600, flush: true }),
       );

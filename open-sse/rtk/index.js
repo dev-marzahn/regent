@@ -3,6 +3,7 @@
 import { RAW_CAP, MIN_COMPRESS_SIZE, NORMALIZE_MIN_CHARS } from "./constants.js";
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
+import { hasFailed } from "./failedToolResult.js";
 import { geminiContents, geminiToolTexts } from "./geminiToolTexts.js";
 
 const RE_ANSI_CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
@@ -32,31 +33,28 @@ function normalizeLine(line) {
   return l.trimEnd();
 }
 
-function buildToolNameMap(items, originalNames) {
-  const map = new Map();
-  for (const msg of items) {
-    if (!msg) continue;
-    if (Array.isArray(msg.content)) {
-      for (const block of msg.content) {
-        if (block?.type === "tool_use" && block.id && block.name) map.set(block.id, originalNames?.get(block.name) ?? block.name);
-      }
+function recordCalledTools(toolNames, msg, originalNames) {
+  const clientName = (name) => originalNames?.get(name) ?? name;
+  if (Array.isArray(msg.content)) {
+    for (const block of msg.content) {
+      if (block?.type === "tool_use" && block.id && block.name) toolNames.set(block.id, clientName(block.name));
     }
-    if (Array.isArray(msg.tool_calls)) {
-      for (const tc of msg.tool_calls) {
-        const name = tc?.function?.name || tc?.name;
-        if (tc?.id && name) map.set(tc.id, name);
-      }
-    }
-    if (msg.type === "function_call" && msg.call_id && msg.name) map.set(msg.call_id, msg.name);
   }
-  return map;
+  if (Array.isArray(msg.tool_calls)) {
+    for (const tc of msg.tool_calls) {
+      const name = tc?.function?.name || tc?.custom?.name || tc?.name;
+      if (tc?.id && name) toolNames.set(tc.id, name);
+    }
+  }
+  if (msg.type === "function_call" && msg.call_id && msg.name) toolNames.set(msg.call_id, clientName(msg.name));
 }
+
 export function compressMessages(body, enabled, originalNames) {
   if (!enabled) return null;
   if (!body) return null;
 
   if (body.conversationState) {
-    return compressKiroFormat(body, enabled);
+    return compressKiroFormat(body, originalNames);
   }
 
   const items = Array.isArray(body.messages) ? body.messages
@@ -66,10 +64,12 @@ export function compressMessages(body, enabled, originalNames) {
 
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
-    const toolNames = buildToolNameMap(items, originalNames);
+    const toolNames = new Map();
     for (let i = 0; i < items.length; i++) {
       const msg = items[i];
       if (!msg) continue;
+      recordCalledTools(toolNames, msg, originalNames);
+      if (hasFailed(msg)) continue;
 
       if (msg.type === "function_call_output") {
         const toolName = toolNames.get(msg.call_id);
@@ -86,28 +86,27 @@ export function compressMessages(body, enabled, originalNames) {
         continue;
       }
 
-      if (msg.role === "tool" && typeof msg.content === "string") {
-        msg.content = compressText(msg.content, stats, "openai-tool", toolNames.get(msg.tool_call_id));
-        continue;
-      }
-
-      if (!Array.isArray(msg.content)) continue;
-
       if (msg.role === "tool") {
-        const toolName = toolNames.get(msg.tool_call_id);
-        for (let k = 0; k < msg.content.length; k++) {
-          const part = msg.content[k];
-          if (part && part.type === "text" && typeof part.text === "string") {
-            part.text = compressText(part.text, stats, "openai-tool-array", toolName);
+        const toolName = toolNames.get(msg.tool_call_id) ?? msg.tool_name;
+        if (typeof msg.content === "string") {
+          msg.content = compressText(msg.content, stats, "openai-tool", toolName);
+        } else if (Array.isArray(msg.content)) {
+          for (let k = 0; k < msg.content.length; k++) {
+            const part = msg.content[k];
+            if (part && part.type === "text" && typeof part.text === "string") {
+              part.text = compressText(part.text, stats, "openai-tool-array", toolName);
+            }
           }
         }
         continue;
       }
 
+      if (!Array.isArray(msg.content)) continue;
+
       for (let j = 0; j < msg.content.length; j++) {
         const block = msg.content[j];
         if (!block || block.type !== "tool_result") continue;
-        if (block.is_error === true) continue;
+        if (hasFailed(block)) continue;
 
         const toolName = toolNames.get(block.tool_use_id);
         if (typeof block.content === "string") {
@@ -145,14 +144,14 @@ function compressGeminiFormat(body, originalNames) {
   return stats;
 }
 
-function compressKiroFormat(body, enabled) {
+function compressKiroFormat(body, originalNames) {
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
     const state = body.conversationState;
     const allMessages = [...(Array.isArray(state?.history) ? state.history : [])];
     if (state?.currentMessage) allMessages.push(state.currentMessage);
 
-    const toolNames = buildKiroToolNameMap(allMessages);
+    const toolNames = buildKiroToolNameMap(allMessages, originalNames);
     for (const msg of allMessages) {
       const toolResults = msg?.userInputMessage?.userInputMessageContext?.toolResults;
       if (!Array.isArray(toolResults)) continue;
@@ -176,13 +175,13 @@ function compressKiroFormat(body, enabled) {
   return stats;
 }
 
-function buildKiroToolNameMap(messages) {
+function buildKiroToolNameMap(messages, originalNames) {
   const map = new Map();
   for (const msg of messages) {
     const uses = msg?.assistantResponseMessage?.toolUses;
     if (!Array.isArray(uses)) continue;
     for (const use of uses) {
-      if (use?.toolUseId && use?.name) map.set(use.toolUseId, use.name);
+      if (use?.toolUseId && use?.name) map.set(use.toolUseId, originalNames?.get(use.name) ?? use.name);
     }
   }
   return map;
