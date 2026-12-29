@@ -1,3 +1,4 @@
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { GITLAB_CONFIG } from "../constants/oauth.js";
 
 // GitLab Duo - Authorization Code Flow with PKCE
@@ -39,9 +40,10 @@ const gitlab = {
     if (!response.ok) throw new Error(`GitLab token exchange failed: ${await response.text()}`);
     const tokens = await response.json();
     // Fetch user info
-    const userRes = await fetch(`${baseUrl}${config.userInfoUrlPath}`, {
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-    });
+    const userRes = await runWithoutLeakingSecrets(null, [tokens.access_token], () =>
+      fetch(`${baseUrl}${config.userInfoUrlPath}`, {
+        headers: { Authorization: `Bearer ${tokens.access_token}` },
+      }));
     const user = userRes.ok ? await userRes.json() : {};
     return { ...tokens, _user: user, _baseUrl: baseUrl, _clientId: clientId };
   },

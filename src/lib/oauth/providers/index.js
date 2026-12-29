@@ -1,7 +1,9 @@
 // Ensure outbound fetch respects HTTP(S)_PROXY/ALL_PROXY in Node runtime
 import "open-sse/index.js";
 
+import { failSafeRedactor, runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { generatePKCE } from "../utils/pkce.js";
+import { secretFieldsOf, secretsInPastedCode } from "../signInSecrets.js";
 import { extractCodexAccountInfo, fetchKiroProfileArn } from "../providerHelpers.js";
 
 import claude from "./claude.js";
@@ -142,12 +144,26 @@ export async function generateAuthData(providerName, redirectUri, meta) {
   };
 }
 
+const runPostExchange = (provider, tokens) =>
+  runWithoutLeakingSecrets(null, secretFieldsOf(tokens), () => provider.postExchange(tokens));
+
 /**
  * Exchange code for tokens
  * @param {object} [meta] - Provider-specific metadata (e.g. gitlab clientId/baseUrl)
  */
 export async function exchangeTokens(providerName, code, redirectUri, codeVerifier, state, meta) {
   const provider = getProvider(providerName);
+  const secrets = [
+    ...secretsInPastedCode(code),
+    codeVerifier,
+    ...secretFieldsOf(meta),
+    ...secretFieldsOf(provider.config),
+  ];
+  return runWithoutLeakingSecrets(null, secrets, () =>
+    exchangeAndMapTokens(provider, code, redirectUri, codeVerifier, state, meta));
+}
+
+async function exchangeAndMapTokens(provider, code, redirectUri, codeVerifier, state, meta) {
   const config = provider.prepareConfig
     ? await provider.prepareConfig(provider.config, meta || {})
     : provider.config;
@@ -156,7 +172,7 @@ export async function exchangeTokens(providerName, code, redirectUri, codeVerifi
 
   let extra = null;
   if (provider.postExchange) {
-    extra = await provider.postExchange(tokens);
+    extra = await runPostExchange(provider, tokens);
   }
 
   return provider.mapTokens(tokens, extra);
@@ -170,7 +186,8 @@ export async function requestDeviceCode(providerName, codeChallenge, options) {
   if (provider.flowType !== "device_code") {
     throw new Error(`Provider ${providerName} does not support device code flow`);
   }
-  return await provider.requestDeviceCode(provider.config, codeChallenge, options || {});
+  return runWithoutLeakingSecrets(null, secretFieldsOf(provider.config), () =>
+    provider.requestDeviceCode(provider.config, codeChallenge, options || {}));
 }
 
 /**
@@ -186,6 +203,18 @@ export async function pollForToken(providerName, deviceCode, codeVerifier, extra
     throw new Error(`Provider ${providerName} does not support device code flow`);
   }
 
+  const secrets = [
+    deviceCode,
+    codeVerifier,
+    ...secretFieldsOf(extraData),
+    ...secretFieldsOf(provider.config),
+  ];
+  const poll = await runWithoutLeakingSecrets(console, secrets, (log) =>
+    pollAndMapTokens(providerName, provider, deviceCode, codeVerifier, extraData, log));
+  return poll.success ? poll : failSafeRedactor(secrets)(poll);
+}
+
+async function pollAndMapTokens(providerName, provider, deviceCode, codeVerifier, extraData, log) {
   const result = await provider.pollToken(provider.config, deviceCode, codeVerifier, extraData);
 
   if (result.ok) {
@@ -195,12 +224,12 @@ export async function pollForToken(providerName, deviceCode, codeVerifier, extra
       let extra = null;
       if (provider.postExchange) {
         try {
-          extra = await provider.postExchange(result.data);
+          extra = await runPostExchange(provider, result.data);
         } catch (err) {
           // The grant succeeded but post-login exchange failed (e.g. Muse key
           // mint). The device code is one-shot, so re-polling can never
           // recover — surface as fatal so the client stops and shows the error.
-          console.warn(`[oauth] ${providerName} postExchange failed:`, err?.message || err);
+          log.warn(`[oauth] ${providerName} postExchange failed:`, err?.message || err);
           return { success: false, error: "exchange_failed", errorDescription: err.message, fatal: true };
         }
       }

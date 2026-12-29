@@ -1,3 +1,4 @@
+import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { GEMINI_CONFIG, getOAuthClientMetadata } from "../constants/oauth.js";
 
 const geminiCli = {
@@ -67,7 +68,7 @@ const geminiCli = {
         projectId = data.cloudaicompanionProject?.id || data.cloudaicompanionProject || "";
       }
     } catch (e) {
-      console.log("Failed to fetch project ID:", e);
+      logWithoutSecrets(console, tokens.access_token).info("Failed to fetch project ID:", e);
     }
 
     return { userInfo, projectId };

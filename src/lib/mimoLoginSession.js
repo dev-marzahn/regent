@@ -16,6 +16,8 @@
  * Edge-safe: no Node-only APIs (used from both middleware and API routes).
  */
 
+import { failSafeRedactor } from "open-sse/utils/logWithoutSecrets.js";
+
 const ACCOUNT_HOST = "account.xiaomi.com";
 export const SESSION_COOKIE = "9r_mimo_login";
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -331,7 +333,7 @@ export async function ensureServiceSession(sess) {
     log(`me confirm http=${res.status}`);
     return res.status === 200;
   } catch (e) {
-    log(`exchange error: ${e?.message || e}`);
+    log(failSafeRedactor([id.passToken])(`exchange error: ${e?.message || e}`));
     _exchangeBackoff.set(bkKey, Date.now());
     return false;
   }
