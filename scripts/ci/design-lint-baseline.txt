@@ -14,8 +14,8 @@ raw-control :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaWork
 raw-control :: src/app/(dashboard)/dashboard/profile/settings/Sso.tsx :: 2
 raw-control :: src/app/(dashboard)/dashboard/proxy-pools/workbench/dialogs.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/proxy-pools/workbench/Overview.tsx :: 1
-raw-control :: src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx :: 4
-raw-control :: src/app/(dashboard)/dashboard/quota/workbench/ResetTimeline.tsx :: 1
+raw-control :: src/app/(dashboard)/dashboard/quota/workbench/AccountsTarget.tsx :: 1
+raw-control :: src/app/(dashboard)/dashboard/quota/workbench/QuotaWorkbench.tsx :: 3
 raw-control :: src/app/(dashboard)/dashboard/request-pipelines/workbench/Overview.tsx :: 2
 raw-control :: src/app/(dashboard)/dashboard/request-pipelines/workbench/Preview.tsx :: 1
 raw-control :: src/app/(dashboard)/dashboard/request-pipelines/workbench/StepCard.tsx :: 2

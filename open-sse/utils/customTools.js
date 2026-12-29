@@ -142,20 +142,34 @@ export function chatToolChoice(choice, tools) {
   return namingFunctions(choice);
 }
 
-const isNestedCustomTool = (tool) =>
-  tool?.type === "custom" && typeof tool.custom?.name === "string";
+const nestsCustom = (toolOrCall) =>
+  toolOrCall?.type === "custom" && typeof toolOrCall.custom?.name === "string";
 
 function chatFunctionForAnyCustomTool(tool) {
   if (isCustomToolWithoutSchema(tool)) return chatFunctionForCustomTool(tool);
-  return isNestedCustomTool(tool)
-    ? chatFunctionForCustomTool(responsesCustomTool(tool.custom))
-    : tool;
+  return nestsCustom(tool) ? chatFunctionForCustomTool(responsesCustomTool(tool.custom)) : tool;
 }
 
+function chatFunctionCall(call) {
+  if (!nestsCustom(call)) return call;
+  const { custom, ...about } = call;
+  const { name, input } = custom;
+  return { ...about, type: "function", function: { name, arguments: customToolArguments(input) } };
+}
+
+const withChatFunctionCalls = (message) =>
+  Array.isArray(message?.tool_calls)
+    ? { ...message, tool_calls: message.tool_calls.map(chatFunctionCall) }
+    : message;
+
 export function withCustomToolsAsChatFunctions(body) {
-  if (!Array.isArray(body.tools)) return body;
-  const tools = body.tools.map(chatFunctionForAnyCustomTool);
-  return { ...body, tools, tool_choice: chatToolChoice(body.tool_choice, tools) };
+  const converted = { ...body };
+  if (Array.isArray(body.messages)) converted.messages = body.messages.map(withChatFunctionCalls);
+  if (Array.isArray(body.tools)) {
+    converted.tools = body.tools.map(chatFunctionForAnyCustomTool);
+    converted.tool_choice = chatToolChoice(body.tool_choice, converted.tools);
+  }
+  return converted;
 }
 
 const functionTool = (tool) =>

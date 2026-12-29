@@ -500,6 +500,87 @@ it("Claude on Copilot gets a custom tool in the nested shape as a function", asy
   expect(forced).toBe(NAME);
 });
 
+describe("a nested custom tool on Zed", () => {
+  const PATCH_CALL = { id: "call_1", type: "custom", custom: { name: NAME, input: INPUT } };
+  const HISTORY = [
+    { role: "user", content: "Fix it" },
+    { role: "assistant", content: null, tool_calls: [PATCH_CALL] },
+    { role: "tool", tool_call_id: "call_1", content: "patched" },
+    { role: "user", content: "Thanks" },
+  ];
+  const askZed = (model, name = NAME) =>
+    ask({ provider: "zed", model }, [nested({ ...DESCRIBED, name })], {
+      messages: structuredClone(HISTORY),
+      tool_choice: { type: "custom", custom: { name } },
+    });
+  const description = `Applies a patch\n\nlark\n${GRAMMAR}`;
+
+  it("reaches Claude models as a function, with the forced choice and the earlier call", async () => {
+    const calls = await askZed("claude-opus-5");
+
+    const [sent] = sentBodies();
+    expect(claudeFunctions(sent)).toEqual({
+      declared: [{ name: NAME, description, parameters: inputParameters }],
+      forced: NAME,
+    });
+    expect(sent.messages.flatMap((message) => message.content)).toEqual([
+      { type: "text", text: "Fix it" },
+      expect.objectContaining({
+        type: "tool_use",
+        id: "call_1",
+        name: NAME,
+        input: { input: INPUT },
+      }),
+      expect.objectContaining({ type: "tool_result", tool_use_id: "call_1", content: "patched" }),
+      expect.objectContaining({ type: "text", text: "Thanks" }),
+    ]);
+    expect(calls.map((call) => call.function)).toEqual([
+      { name: NAME, arguments: FUNCTION_ARGUMENTS },
+    ]);
+  });
+
+  it("reaches Gemini models as a function, with the earlier call", async () => {
+    await askZed("gemini-2.5-flash");
+
+    const [sent] = sentBodies();
+    expect(geminiFunctions(sent).declared).toEqual([
+      expect.objectContaining({ name: NAME, description }),
+    ]);
+    const parts = sent.contents.flatMap((content) => content.parts);
+    expect(parts.flatMap((part) => part.functionCall ?? [])).toEqual([
+      { id: "call_1", name: NAME, args: { input: INPUT } },
+    ]);
+    expect(parts.flatMap((part) => part.functionResponse ?? [])).toEqual([
+      { id: "call_1", name: NAME, response: { result: { result: "patched" } } },
+    ]);
+  });
+
+  it("is called by the client's name when Gemini refuses that name", async () => {
+    const name = "my patch/v1";
+    providerFetch.mockImplementation(async (url, options) => {
+      if (new URL(url).pathname !== "/completions") return provider(url, options);
+      const { provider_request } = JSON.parse(options.body);
+      const [declared] = geminiFunctions(provider_request).declared;
+      expect(declared.name).not.toBe(name);
+      const [event] = geminiCall(declared.name);
+      return new Response(`${JSON.stringify({ event })}\n[DONE]`);
+    });
+
+    const calls = await askZed("gemini-2.5-flash", name);
+
+    expect(calls.map((call) => call.function)).toEqual([{ name, arguments: FUNCTION_ARGUMENTS }]);
+  });
+
+  it("reaches xAI models as the client sent it, earlier call included", async () => {
+    await askZed("grok-4.5");
+
+    const [sent] = sentBodies();
+    expect(sent.tools).toEqual([nested(DESCRIBED)]);
+    expect(sent.tool_choice).toEqual({ type: "custom", custom: { name: NAME } });
+    expect(sent.messages).toEqual(HISTORY);
+  });
+});
+
 const WEB_SEARCH = { type: "web_search_20250305", name: "web_search" };
 const requestWith = (tools, tool_choice) => ({
   messages: [{ role: "user", content: "Fix it" }],

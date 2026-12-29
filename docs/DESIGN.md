@@ -81,6 +81,13 @@ At 375, 800 and 1440 px, `bun run smoke` compares the tap areas of visible links
 
 **`HitArea`** gives the same tap area to any other small element that a page draws itself, such as a chip, or a value that is itself a link. Put it directly inside that element and make the element `relative`. The controls in `src/ui` bring their own.
 
+**Marks too close together** for a tap area each, such as the dots on a timeline or the pieces of a bar, share one. Quota's `AccountsTarget.tsx` does this for its reset timeline and limit bars:
+
+- **Target:** the whole strip or bar is one button, at least `--ui-target` high and wide. The marks are drawn inside it and don't take a press of their own. On a page, it is a raw `<button>`, which counts against the file's allowance in the [Lint rules](#lint-rules).
+- **Press:** it opens a [`Popover`](#menus) with a `MenuItem` for each thing the marks stand for, including those that share a mark: on the timeline, one for each reset. When all of them would open the same item, such as resets of one account, the press opens it at once, without a list.
+- **While the list is open:** its rows keep their order and number, so a refresh doesn't move one under a finger. In Quota, `heldAccounts.ts` holds back new data until the list closes.
+- **After a pick:** when the opened item replaces the content that held the button, move focus to the item's heading, as `useAccountOpening.ts` does.
+
 ### Fields
 
 - **`Field`** wraps one `Input`, `Textarea` or `Select` and takes `label`, `hint` and `error`. The label sits inside the box and rises on focus or once there is a value. On a `Select` it rests only while nothing is chosen and a `placeholder` is set. Around another control, such as `Segmented`, it stays above.
@@ -203,7 +210,7 @@ From `md`, `StandingPanel` stands at the end edge below the top bar, whose heigh
 ### Menus
 
 - **`Popover`**: pass `open`, `onClose` and `anchorRef`, a ref to the button that toggles it. It names the menu after that button and sets the button's `aria-haspopup` and `aria-expanded`. `side` is `bottom-end` (the default), `bottom-start` or `end`; a bottom menu opens above when it fits better there. Set a width with `className`. Screen readers hear a menu, so put forms in a `Dialog`.
-- **`MenuItem`**: `icon`, the label as `children`, and `onClick` or `href` (with `external` for a new tab). `detail` adds a line below, `danger` colours the item as destructive, and `disabled` blocks it but leaves it in the arrow-key order. Pass `checked` as `true` or `false` for an item that can be ticked.
+- **`MenuItem`**: `icon`, the label as `children`, and `onClick` or `href` (with `external` for a new tab). A label that is too long ends in an ellipsis; `wrap` breaks it over as many lines as it needs, for names that may differ only at the end. `detail` adds a line below, `trailing` puts something at the end of the row, such as a time, `danger` colours the item as destructive, and `disabled` blocks it but leaves it in the arrow-key order. Pass `checked` as `true` or `false` for an item that can be ticked.
 - **Keys:** `Popover` adds these to the trigger and the menu. ↓ on the trigger opens the menu on its first item and ↑ on its last, by clicking the trigger, so open the menu in its `onClick`. Keep `Popover` mounted and switch `open`: while it is unmounted, the arrows do nothing. Tab closes the menu and moves on from the trigger, inside the dialog if the menu was opened from one.
 - **Closing:** picking an item doesn't close the menu. Close it in the item's `onClick`, before you open a dialog from there.
 - **Groups:** `MenuLabel` heads a group and `MenuSeparator` divides two.
@@ -318,7 +325,7 @@ Every overview has a headline, in `font-display` on every page but Request Pipel
 - **Providers:** the summary is one sentence ("**10 providers** and **39 healthy accounts** in rotation · 2 need attention."). Then come a `StatGrid`, "Needs attention" when a provider does (danger-tinted panels with *Re-test* and *Inspect accounts*), and "Live" with the other providers in use.
 - **Media Providers:** a line with the kind's icon, HTTP method and endpoint path sits above the headline. The rest follows the Providers order, with one button, *Inspect*, on each "Needs attention" panel and "Healthy" in place of "Live". Media kinds that have combos list them above "Healthy".
 - **Proxy Pools:** once there is a pool, a `StatGrid`, then a list of the pools with checkboxes and bulk actions. Without one, an `EmptyState` with *Add proxy pool*.
-- **Quota:** a reset timeline, then capacity cards.
+- **Quota:** a reset timeline, then a capacity card per provider with a bar for each limit. The timeline and each bar open an account through a [shared tap area](#control-sizes), and a card's header opens the provider.
 - **Request Pipelines:** a "What runs, for whom" table, then recipes to start from.
 - **Combos and CLI Tools:** an `EmptyState` that says what the page is for.
 

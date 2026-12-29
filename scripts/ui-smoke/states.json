@@ -262,5 +262,23 @@
       { "waitFor": "[role=dialog] input" }
     ],
     "selector": "[role=dialog]"
+  },
+  {
+    "name": "quota-timeline-list",
+    "route": "/dashboard/quota?view=overview",
+    "steps": [
+      { "click": "button[aria-haspopup=menu]:has-text('Resets in the next 24 hours')" },
+      { "waitFor": "[role=menuitem]" }
+    ],
+    "selector": "[role=menu]"
+  },
+  {
+    "name": "quota-limit-bar-list",
+    "route": "/dashboard/quota?view=overview",
+    "steps": [
+      { "click": "button[aria-haspopup=menu]:has-text('Claude Code, Weekly · 7d')" },
+      { "waitFor": "[role=menuitem]" }
+    ],
+    "selector": "[role=menu]"
   }
 ]
