@@ -26,15 +26,15 @@ const messagesTools = [{ type: "custom", ...readFile }, listFiles, webSearch];
 
 const withoutCacheMarker = ({ cache_control: _marker, ...tool }) => tool;
 
-async function bodySentTo({ provider, model }, toolFields, { endpoint, format }) {
+async function bodySentTo({ provider, model }, fields, { endpoint, format, headers }) {
   const messages = [{ role: "user", content: "Hi" }];
-  const body = { model, max_tokens: 64, messages, ...structuredClone(toolFields) };
+  const body = { model, max_tokens: 64, messages, ...structuredClone(fields) };
   await handleChatCore({
     body,
     modelInfo: { provider, model },
     credentials: { apiKey: "sk-invented" },
     sourceFormatOverride: format,
-    clientRawRequest: { endpoint, body, headers: { "user-agent": "demo-client/1.0" } },
+    clientRawRequest: { endpoint, body, headers: { "user-agent": "demo-client/1.0", ...headers } },
     connectionId: "test-connection",
   });
   return JSON.parse(providerFetch.mock.lastCall[1].body);
@@ -228,8 +228,174 @@ describe("The tools Anthropic runs itself", () => {
   });
 });
 
-it("A chat client's OpenAI web search is left out for Anthropic, which would refuse it", async () => {
-  const chatTools = [{ type: "web_search_preview" }, { type: "function", function: listFiles }];
+describe("The tools Anthropic defines", () => {
+  const bash = { type: "bash_20250124", name: "bash" };
+  const toolSearch = { type: "tool_search_tool_regex", name: "tool_search_tool_regex" };
+  const deferred = { ...listFiles, defer_loading: true };
+  const definedByAnthropic = [
+    bash,
+    { type: "text_editor_20250728", name: "str_replace_based_edit_tool", max_characters: 9000 },
+    { type: "computer_20250124", name: "computer", display_width_px: 800, display_height_px: 600 },
+    { type: "memory_20250818", name: "memory" },
+    { type: "tool_search_tool_bm25_20251119", name: "tool_search_tool_bm25" },
+    toolSearch,
+  ];
+
+  it.each(definedByAnthropic)("reach Anthropic when $type is forced", async (tool) => {
+    const tool_choice = { type: "tool", name: tool.name };
+    const toolFields = { tools: [readFile, ...definedByAnthropic], tool_choice };
+    const sent = await bodySentTo(anthropic, toolFields, messagesClient);
+    expect(sent.tools.map(withoutCacheMarker)).toEqual([readFile, ...definedByAnthropic]);
+    expect(sent.tool_choice).toEqual(tool_choice);
+  });
+
+  it("are left out for an Anthropic-compatible provider and GLM", async () => {
+    for (const target of [anthropicCompatible, glm]) {
+      const tools = [readFile, ...definedByAnthropic];
+      expect(await toolsSentTo(target, tools, messagesClient)).toEqual([readFile]);
+    }
+  });
+
+  it("reach Anthropic with the cache marker on the tool search, not on a deferred tool", async () => {
+    const { tools } = await bodySentTo(
+      anthropic,
+      { tools: [toolSearch, deferred] },
+      messagesClient,
+    );
+    expect(tools).toEqual([{ ...toolSearch, cache_control: expect.any(Object) }, deferred]);
+  });
+
+  it("reach Anthropic with the beta the client asks for", async () => {
+    const headers = { "anthropic-beta": "computer-use-2025-01-24" };
+    await bodySentTo(anthropic, { tools: definedByAnthropic }, { ...messagesClient, headers });
+    const sentHeaders = new Headers(providerFetch.mock.lastCall[1].headers);
+    expect(sentHeaders.get("anthropic-beta").split(",")).toContain("computer-use-2025-01-24");
+  });
+
+  describe("in the next turn", () => {
+    const question = { role: "user", content: [{ type: "text", text: "List the files" }] };
+    const bashCall = { type: "tool_use", id: "toolu_1", name: "bash", input: { command: "ls" } };
+    const bashResult = {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "a.txt" }],
+    };
+    const searchCall = {
+      type: "server_tool_use",
+      id: "srvtoolu_1",
+      name: "tool_search_tool_regex",
+      input: { query: "list" },
+    };
+    const searchResult = {
+      type: "tool_search_tool_result",
+      tool_use_id: "srvtoolu_1",
+      content: {
+        type: "tool_search_tool_search_result",
+        tool_references: [{ type: "tool_reference", tool_name: "list_files" }],
+      },
+    };
+    const deferredCall = { type: "tool_use", id: "toolu_1", name: "list_files", input: {} };
+    const assistant = (...content) => ({ role: "assistant", content });
+
+    const searchAfterBash = [question, assistant(bashCall, searchCall, searchResult), bashResult];
+    const onlySearch = [question, assistant(searchCall, searchResult), question];
+
+    const messagesSentTo = async (target, messages) => {
+      const toolFields = { tools: [bash, toolSearch, deferred], messages };
+      const sent = await bodySentTo(target, toolFields, messagesClient);
+      return sent.messages.map(({ role, content }) => ({
+        role,
+        content: content.map(withoutCacheMarker),
+      }));
+    };
+
+    it.each([
+      ["a bash call", [question, assistant(bashCall), bashResult]],
+      [
+        "a tool search before the call it led to",
+        [question, assistant(searchCall, searchResult, deferredCall), bashResult],
+      ],
+      ["a tool search after a bash call", searchAfterBash],
+      ["a turn of only a tool search", onlySearch],
+    ])("keep the blocks of %s for Anthropic", async (_label, messages) => {
+      expect(await messagesSentTo(anthropic, messages)).toEqual(messages);
+    });
+
+    it.each([
+      ["an Anthropic-compatible provider", anthropicCompatible],
+      ["GLM", glm],
+    ])("leave out a tool search for %s", async (_label, target) => {
+      expect(await messagesSentTo(target, searchAfterBash)).toEqual([
+        question,
+        assistant(bashCall),
+        bashResult,
+      ]);
+      expect(await messagesSentTo(target, onlySearch)).toEqual([
+        { role: "user", content: [...question.content, ...question.content] },
+      ]);
+    });
+
+    describe("after another provider ran a tool of its own", () => {
+      const foreignCall = {
+        type: "server_tool_use",
+        id: "call_1",
+        name: "analyze_image",
+        input: {},
+      };
+      const foreignResult = { type: "tool_result", tool_use_id: "call_1", content: "A cat" };
+      const foreignSearchResult = { ...searchResult, tool_use_id: "call_1" };
+      const merged = { role: "user", content: [...question.content, ...question.content] };
+
+      it.each([
+        [
+          "a call after a bash call",
+          [question, assistant(bashCall, foreignCall, foreignSearchResult), bashResult],
+          [question, assistant(bashCall), bashResult],
+        ],
+        ["a turn of only a call", [question, assistant(foreignCall), question], [merged]],
+        [
+          "a turn of only a call that is not in a list",
+          [question, { role: "assistant", content: foreignCall }, question],
+          [merged],
+        ],
+        ["a turn of only a result", [question, assistant(foreignSearchResult), question], [merged]],
+        [
+          "a call beside Anthropic's own search",
+          [question, assistant(foreignCall, searchCall, searchResult), question],
+          onlySearch,
+        ],
+        [
+          "a call whose result is in the client's turn",
+          [
+            question,
+            assistant(bashCall, foreignCall),
+            { role: "user", content: [...bashResult.content, foreignResult] },
+          ],
+          [question, assistant(bashCall), bashResult],
+        ],
+      ])("reach Anthropic without %s", async (_label, messages, accepted) => {
+        expect(await messagesSentTo(anthropic, messages)).toEqual(accepted);
+      });
+    });
+
+    it("leave out an MCP call after a bash call for Anthropic", async () => {
+      const mcpCall = { type: "mcp_tool_use", id: "mcptoolu_1", name: "find", server_name: "crm" };
+      const mcpResult = { type: "mcp_tool_result", tool_use_id: "mcptoolu_1", content: [] };
+      const messages = [question, assistant(bashCall, mcpCall, mcpResult), bashResult];
+      expect(await messagesSentTo(anthropic, messages)).toEqual([
+        question,
+        assistant(bashCall),
+        bashResult,
+      ]);
+    });
+  });
+});
+
+it.each([
+  { type: "web_search_preview" },
+  { type: "web_search_preview_2025_03_11" },
+  { type: "namespace", name: "crm", tools: [] },
+])("A chat client's $type is left out for Anthropic, which would refuse it", async (openaiTool) => {
+  const chatTools = [openaiTool, { type: "function", function: listFiles }];
   const sent = await toolsSentTo(anthropic, chatTools, chatClient);
   expect(sent.map((tool) => tool.name)).toEqual(["list_files"]);
 });
