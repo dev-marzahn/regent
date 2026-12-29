@@ -4,6 +4,7 @@ import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
+import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 function toOpenAIFunctionTool(tool, opts) {
   const fn = {
@@ -249,11 +250,11 @@ function convertClaudeMessage(msg, opts = {}) {
             resultContent = JSON.stringify(block.content);
           }
 
-          toolResults.push({
+          toolResults.push(withFailureOf(block, {
             role: ROLE.TOOL,
             tool_call_id: block.tool_use_id,
             content: resultContent
-          });
+          }));
           // The OpenAI tool role is text-only, so a screenshot or any other image a
           // tool returned would otherwise vanish. Hand it to the model in the user
           // turn that follows the tool messages, tagged with the call it came from.

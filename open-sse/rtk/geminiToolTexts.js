@@ -1,4 +1,5 @@
 import { OPENAI_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
+import { hasFailed } from "./failedToolResult.js";
 
 const TEXT_KEYS = ["result", "output", "content", "text"];
 const TEXT_BLOCK_TYPES = [OPENAI_BLOCK.TEXT, RESPONSES_ITEM.INPUT_TEXT];
@@ -12,7 +13,7 @@ export function geminiToolTexts(contents, originalNames) {
   return contents
     .flatMap((content) => (Array.isArray(content?.parts) ? content.parts : []))
     .map((part) => part?.functionResponse)
-    .filter(Boolean)
+    .filter((functionResponse) => functionResponse && !hasFailed(functionResponse))
     .flatMap((functionResponse) => {
       const { name } = functionResponse;
       const toolName = originalNames?.get(name) ?? name;

@@ -280,6 +280,7 @@
   "!/open-sse/handlers/search/upstreamFailure.js",
   "!/open-sse/rtk",
   "/open-sse/rtk/*",
+  "!/open-sse/rtk/failedToolResult.js",
   "!/open-sse/rtk/geminiToolTexts.js",
   "!/open-sse/utils",
   "/open-sse/utils/*",

@@ -14,6 +14,7 @@ import {
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
 import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
+import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -296,6 +297,12 @@ function buildReasoningInputItem(msg) {
   return item;
 }
 
+function renamedCalls(clientItems, sentItems) {
+  return clientItems
+    .map(({ name }, index) => [sentItems[index].name, name])
+    .filter(([sentName, name]) => sentName !== name);
+}
+
 /**
  * Convert OpenAI Chat Completions to OpenAI Responses API format
  */
@@ -393,11 +400,11 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
 
     // Convert tool results - output must be a string for Responses API
     if (msg.role === ROLE.TOOL) {
-      result.input.push({
+      result.input.push(withFailureOf(msg, {
         type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT,
         call_id: clampResponsesCallId(msg.tool_call_id),
         output: coerceResponsesOutput(msg.content)
-      });
+      }));
     }
   }
 
@@ -430,7 +437,9 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   }
   const toolChoice = responsesToolChoice(body.tool_choice, result.tools);
   if (toolChoice) result.tool_choice = toolChoice;
-  const clientToolNames = shortenToolNames(result);
+  const clientItems = result.input;
+  const declaredToolNames = shortenToolNames(result);
+  const clientToolNames = new Map([...renamedCalls(clientItems, result.input), ...declaredToolNames]);
   if (clientToolNames.size > 0) result._toolNameMap = clientToolNames;
 
   // Pass through other relevant fields
