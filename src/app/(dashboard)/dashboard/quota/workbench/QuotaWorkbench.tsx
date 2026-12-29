@@ -476,7 +476,7 @@ function AccountRow({
             {shown.map((w) => (
               <span key={w.name} className={cn("min-w-0 flex-auto", reading && "invisible")}>
                 <span className="flex justify-between gap-1 text-[10px]">
-                  <span className="truncate">{shortName(w.name)}</span>
+                  <span className="whitespace-normal wrap-anywhere">{shortName(w.name)}</span>
                   <span
                     className={cn(
                       "tabular-nums text-text",

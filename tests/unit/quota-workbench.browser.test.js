@@ -313,6 +313,27 @@ const antigravityNames = [
   "Claude & GPT · Weekly",
 ];
 
+const listedNames = [
+  "Gemini Flash-Lite Latest · requests",
+  "Gemini Flash-Lite Latest · tokens",
+  LONGER_THAN_ITS_COLUMN,
+];
+const listedAccount = account("gemini", [
+  ["Gemini Flash-Lite Latest (requests)", 70],
+  ["Gemini Flash-Lite Latest (tokens)", 100],
+  [LONGER_THAN_ITS_COLUMN, 40],
+]);
+
+const limitNameFont = `
+  ${embeddedFont("Embedded Inter", "inter/Inter-Regular.woff2")}
+  :root { --type-body-medium-family: "Embedded Inter"; }
+`;
+const loadLimitNameFont = (page) =>
+  page.evaluate(async () => {
+    const [font] = await document.fonts.load('10px "Embedded Inter"');
+    return font.status;
+  });
+
 const accountsSection = (page) =>
   page.locator("section", { has: page.getByRole("heading", { name: "Accounts", exact: true }) });
 const limitsPanel = (page) =>
@@ -321,7 +342,37 @@ const limitsPanel = (page) =>
     .first()
     .locator("../..");
 
+const expectWholeAndLevel = (limits, spacing) => {
+  for (const limit of limits) {
+    expect(limit.isCut, limit.text).toBe(false);
+    expect(limit.gap, limit.text).toBeGreaterThanOrEqual(spacing - 0.5);
+    expect(limit.figuresFromEnd, limit.text).toBeLessThan(1);
+    expect(limit.figuresFromFirstLine, limit.text).toBeLessThan(1);
+    expect(limit.hideButtonOffCentre, limit.text).toBeLessThan(1);
+    expect(limit.offLevel, limit.text).toBeLessThan(1);
+  }
+};
+
 describe("Quota's limit names in Chromium", { tags: ["kind/ui", "feature/ui"] }, () => {
+  it.each([375, 800, 1024, 1440])(
+    "wrap beside whole figures in the account list at %i",
+    async (width) => {
+      const page = await openQuota([listedAccount], width, {
+        height: 3000,
+        extraCss: `${limitNameFont} ${ICON_FOOTPRINT_CSS}`,
+      });
+      expect(await loadLimitNameFont(page)).toBe("loaded");
+      const spacing = await tokenOf(page, "--space-4");
+      const row = page.locator('[data-id="a:gemini"]');
+      const limits = await row.evaluate(measureLimits, listedNames);
+      expectWholeAndLevel(limits, spacing);
+      const wrapping = width >= 800 ? limits : limits.slice(2);
+      for (const limit of wrapping) expect(limit.lineCount, limit.text).toBeGreaterThan(1);
+      expect(await textFaults(page)).toEqual([]);
+      await page.context().close();
+    },
+  );
+
   describe.each([
     ["an open provider", "provider=antigravity", accountsSection],
     ["an open account", "account=antigravity", limitsPanel],
@@ -333,14 +384,7 @@ describe("Quota's limit names in Chromium", { tags: ["kind/ui", "feature/ui"] },
         const spacing = await tokenOf(page, "--space-12");
         const limits = await sectionOf(page).evaluate(measureLimits, antigravityNames);
         expect(limits.map(({ text }) => text)).toEqual(antigravityNames);
-        for (const limit of limits) {
-          expect(limit.isCut, limit.text).toBe(false);
-          expect(limit.gap, limit.text).toBeGreaterThanOrEqual(spacing - 0.5);
-          expect(limit.figuresFromEnd, limit.text).toBeLessThan(1);
-          expect(limit.figuresFromFirstLine, limit.text).toBeLessThan(1);
-          expect(limit.hideButtonOffCentre, limit.text).toBeLessThan(1);
-          expect(limit.offLevel, limit.text).toBeLessThan(1);
-        }
+        expectWholeAndLevel(limits, spacing);
         expect(limits[2].lineCount).toBeGreaterThan(1);
         await page.context().close();
       },
