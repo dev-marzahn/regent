@@ -134,6 +134,16 @@ const chatClient = {
   ],
 };
 
+const nestedCustomCall = ({ name, input }) => ({ custom: { name, input: JSON.stringify(input) } });
+const customToolClient = (callFields) => ({
+  ...chatClient,
+  tool: (name) => ({ type: "custom", custom: { name } }),
+  turns: ({ id, output, ...call }) => [
+    { role: "assistant", content: null, tool_calls: [{ id, type: "custom", ...callFields(call) }] },
+    { role: "tool", tool_call_id: id, content: output },
+  ],
+});
+
 const claudeClient = (resultContent) => ({
   post: (request) => postMessages(request),
   url: "http://localhost/v1/messages",
@@ -260,6 +270,39 @@ describe.each([
         }
       },
     );
+  });
+});
+
+const SHRUNK_IN_THE_CHAT_SHAPE = PROVIDERS.filter(({ name }) =>
+  ["Cursor", "DeepSeek", "Groq"].includes(name),
+);
+
+describe.each(SHRUNK_IN_THE_CHAT_SHAPE)("earlier custom tool calls sent to $name", ({ model }) => {
+  it.each([
+    { kind: "short", readName: "Read" },
+    { kind: "long", readName: LONG_READ_NAME },
+  ])("keep a file read under a $kind name whole and shrink a command", async ({ readName }) => {
+    await database.db.updateSettings({ rtkEnabled: true });
+    const client = customToolClient(nestedCustomCall);
+    const calls = [readWith(readName), PASSED];
+    await send({ client, model, calls, tools: ["Bash", readName] });
+
+    expect(sentBodies).toHaveLength(1);
+    expect(textEndingIn("read", sentBodies[0])).toContain(buildLog("read"));
+    expectShrunk(textEndingIn("passed", sentBodies[0]));
+  });
+
+  it.each([
+    { flaw: "no custom field", fields: {} },
+    { flaw: "a null custom field", fields: { custom: null } },
+    { flaw: "no name", fields: { custom: { input: "cargo build" } } },
+    { flaw: "a name that is not text", fields: { custom: { name: 7, input: "cargo build" } } },
+  ])("still go out with $flaw", async ({ fields }) => {
+    await database.db.updateSettings({ rtkEnabled: true });
+    await send({ client: customToolClient(() => fields), model, calls: [PASSED] });
+
+    expect(sentBodies).toHaveLength(1);
+    expectShrunk(textEndingIn("passed", sentBodies[0]));
   });
 });
 

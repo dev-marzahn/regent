@@ -42,7 +42,7 @@ function recordCalledTools(toolNames, msg, originalNames) {
   }
   if (Array.isArray(msg.tool_calls)) {
     for (const tc of msg.tool_calls) {
-      const name = tc?.function?.name || tc?.name;
+      const name = tc?.function?.name || tc?.custom?.name || tc?.name;
       if (tc?.id && name) toolNames.set(tc.id, name);
     }
   }
