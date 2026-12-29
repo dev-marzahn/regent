@@ -13,7 +13,7 @@ import {
   coerceResponsesOutput,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
-import { customToolArguments, customToolFunction, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
+import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -410,6 +410,8 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   if (body.tools && Array.isArray(body.tools)) {
     result.tools = body.tools.map(tool => {
       if (!tool || typeof tool !== "object" || Array.isArray(tool)) return null;
+      const customTool = customToolSentAsChatFunction(tool);
+      if (customTool) return customTool;
       if (tool.type === OPENAI_BLOCK.FUNCTION) {
         // Strict upstreams reject nameless/overlong tool declarations
         const name = typeof tool.function?.name === "string" ? tool.function.name.trim() : "";
