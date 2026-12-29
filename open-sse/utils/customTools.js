@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isObject } from "../translator/concerns/geminiValues.js";
-import { MAX_TOOL_NAME_LEN } from "../translator/formats/responsesApi.js";
+import { clampResponsesCallId, MAX_TOOL_NAME_LEN } from "../translator/formats/responsesApi.js";
 import {
   RESPONSES_EVENT,
   RESPONSES_ITEM,
@@ -36,8 +36,13 @@ export function responsesCustomTool({ name, description, format }) {
   return { type: "custom", name, description, format: responsesFormat(format) };
 }
 
+function customToolText(input) {
+  const text = input ?? "";
+  return typeof text === "string" ? text : JSON.stringify(text);
+}
+
 export function customToolArguments(input) {
-  return JSON.stringify({ input: typeof input === "string" ? input : JSON.stringify(input ?? "") });
+  return JSON.stringify({ input: customToolText(input) });
 }
 
 export function customToolInput(args) {
@@ -206,6 +211,24 @@ function functionItem(item) {
     return { type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT, call_id, output };
   }
   return item;
+}
+
+const declaresFunction = (chatTools, name) =>
+  Array.isArray(chatTools) &&
+  chatTools.some(
+    (tool) => !customToolBehindFunction.has(tool) && trimmedToolName(tool?.function) === name,
+  );
+
+export function responsesCustomCall(chatCall, chatTools) {
+  const name = chatCall?.type === "custom" ? trimmedToolName(chatCall.custom) : "";
+  if (!name) return null;
+  const call = {
+    type: RESPONSES_ITEM.CUSTOM_TOOL_CALL,
+    call_id: clampResponsesCallId(chatCall.id),
+    name,
+    input: customToolText(chatCall.custom.input),
+  };
+  return declaresFunction(chatTools, name) ? functionItem(call) : call;
 }
 
 export function sendCustomToolsAsFunctions(body, request) {
