@@ -1,7 +1,9 @@
 // Transform an OpenAI chat completion (SSE stream or JSON body) to Ollama's /api/chat format.
 
 import { splitImages } from "../translator/concerns/imageParts.js";
+import { errorIn, onlyErrorIn } from "./errorInReply.js";
 import { upstreamErrorMessage } from "./providerError.js";
+import { messageOfChoice } from "./replyAnswer.js";
 
 const DONE_REASON = { stop: "stop", length: "length", tool_calls: "stop", content_filter: "stop" };
 
@@ -41,8 +43,10 @@ function finalFields(usage, finishReason) {
 
 /** One Ollama response object from an OpenAI chat.completion body. */
 export function openAIBodyToOllama(body, model) {
+  const error = body?.choices?.length ? onlyErrorIn(body) : errorIn(body);
+  if (error) return { error: upstreamErrorMessage(error) };
   const choice = body?.choices?.[0] || {};
-  const msg = choice.message || {};
+  const msg = messageOfChoice(choice) || {};
   const message = answerMessage(msg);
   const thinking = msg.reasoning_content || msg.reasoning;
   if (typeof thinking === "string" && thinking) message.thinking = thinking;
