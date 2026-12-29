@@ -5,7 +5,8 @@ import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage, logUsage, formatClientUsage, stripClientUsage, COLORS } from "./usageTracking.js";
-import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
+import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds, providerErrorBytes } from "./streamHelpers.js";
+import { errorInStreamEvent } from "./errorInReply.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { splitToolNameMap } from "./claudeToolNames.js";
 import { customToolEventRestorer } from "./customTools.js";
@@ -293,6 +294,15 @@ export function createSSEStream(options = {}) {
     emitUsageTrailer(controller);
     reqLogger?.appendConvertedChunk?.(SSE_DONE);
     controller.enqueue(sharedEncoder.encode(SSE_DONE));
+  };
+
+  const endWithProviderError = (error, controller) => {
+    const output = providerErrorBytes(error, sourceFormat);
+    reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(output));
+    controller.enqueue(output);
+    sseEmittedCount++;
+    finalizeStream();
+    controller.terminate();
   };
 
   // Passthrough: release a finish chunk held for the usage trailer, carrying
@@ -680,6 +690,9 @@ export function createSSEStream(options = {}) {
         }
         if (heldTail && extracted && hasOutputUsage(getUsage())) emitHeldTail(controller);
 
+        const providerError = errorInStreamEvent(parsed, targetFormat);
+        if (providerError) return endWithProviderError(providerError, controller);
+
         // The completion deferral can outlive the upstream: a broken chat upstream
         // may stall after finish_reason with no usage trailer and no [DONE], holding
         // the connection open. Bound the wait so the client still gets a terminal event.
@@ -788,6 +801,8 @@ export function createSSEStream(options = {}) {
                   emitTranslated(item, controller);
                 }
               }
+              const providerError = errorInStreamEvent(parsed, targetFormat);
+              if (providerError) return endWithProviderError(providerError, controller);
             }
           }
         }

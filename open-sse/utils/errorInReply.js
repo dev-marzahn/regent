@@ -1,4 +1,7 @@
+import { FORMATS } from "../translator/formats.js";
 import { holdsAnswer } from "./replyAnswer.js";
+
+const FORMATS_WITH_STREAMED_ERRORS = new Set([FORMATS.OLLAMA]);
 
 const unwrapped = (body) =>
   [body]
@@ -14,4 +17,8 @@ export function errorIn(body) {
 
 export function onlyErrorIn(body) {
   return unwrapped(body).some(holdsAnswer) ? undefined : errorIn(body);
+}
+
+export function errorInStreamEvent(event, format) {
+  return FORMATS_WITH_STREAMED_ERRORS.has(format) ? errorIn(event) : undefined;
 }

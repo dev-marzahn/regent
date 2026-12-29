@@ -692,14 +692,8 @@ export function syncUpstreamStreamFlag(upstreamBody, upstreamFormat, stream) {
   return upstreamBody;
 }
 
-/**
- * Detect a JSON body answering a streaming request. Only bodies labeled
- * application/json are inspected; SSE (or unlabeled) responses pass through
- * untouched. The first bytes decide: an SSE line (`data:`, `event:`, `:`...)
- * keeps streaming without buffering; a body starting with `{` is read whole
- * and kept as JSON only if it parses as one document (NDJSON does not).
- * Whatever was read is replayed, so the caller always gets a usable Response.
- */
+const startsLikeJson = (text) => /^\s*[[{]/.test(text);
+
 export async function probeJsonUpstream(response) {
   const contentType = (response?.headers?.get?.("content-type") || "").toLowerCase();
   if (!response?.body || !contentType.includes("application/json") || contentType.includes("text/event-stream")) {
@@ -717,7 +711,7 @@ export async function probeJsonUpstream(response) {
   }
   const rebuild = (body) => new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 
-  if (head.trimStart().startsWith("{")) {
+  if (startsLikeJson(head)) {
     while (!done) {
       const r = await reader.read();
       done = r.done;

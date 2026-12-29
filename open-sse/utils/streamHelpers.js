@@ -2,6 +2,7 @@ import { FORMATS } from "../translator/formats.js";
 import { fallbackToolCallId } from "../translator/concerns/toolCall.js";
 import { RESPONSES_EVENT, RESPONSES_STATUS } from "../translator/schema/index.js";
 import { buildErrorBody } from "./error.js";
+import { statusOfReportedError, upstreamErrorMessage } from "./providerError.js";
 import { SSE_DONE } from "./sseConstants.js";
 
 const sharedEncoder = new TextEncoder();
@@ -261,3 +262,6 @@ export function buildStreamErrorBytes(statusCode, message, clientFormat) {
 
   return sharedEncoder.encode(sse);
 }
+
+export const providerErrorBytes = (error, clientFormat) =>
+  buildStreamErrorBytes(statusOfReportedError(error), upstreamErrorMessage(error), clientFormat);

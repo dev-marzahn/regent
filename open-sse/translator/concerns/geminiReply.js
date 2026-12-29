@@ -1,4 +1,5 @@
 import { GEMINI_FINISH, GEMINI_ROLE, OPENAI_FINISH } from "../schema/index.js";
+import { argumentsOfFinishedCall, isWholeBeforeError } from "./callArguments.js";
 import { toGeminiError } from "./geminiError.js";
 import { isObject, nonempty } from "./geminiValues.js";
 import { safeParseJSON } from "./json.js";
@@ -20,8 +21,8 @@ function functionCallParts(calls) {
       id,
       function: { name, arguments: raw },
     } = call;
-    const args = raw === undefined || raw === "" ? {} : safeParseJSON(raw, null);
-    if (isObject(args)) parts.push({ functionCall: { ...(nonempty(id) && { id }), name, args } });
+    const args = argumentsOfFinishedCall(raw);
+    if (args) parts.push({ functionCall: { ...(nonempty(id) && { id }), name, args } });
   }
   return parts;
 }
@@ -119,10 +120,15 @@ export function transformOpenAISSEToGeminiSSE(response, model) {
     send(controller, result);
   }
 
+  const sendCalls = (controller, calls) => emit(controller, { tool_calls: calls });
+
   function convertLine(line, controller) {
     if (!line.startsWith("data:")) return;
     const chunk = safeParseJSON(line.slice(5).trim(), null);
-    if (chunk?.error) send(controller, { error: toGeminiError(chunk.error) });
+    if (chunk?.error) {
+      sendCalls(controller, pending.drain().filter(isWholeBeforeError));
+      send(controller, { error: toGeminiError(chunk.error) });
+    }
     const choice = chunk?.choices?.[0];
     if (!choice) return;
     const delta = isObject(choice.delta) ? choice.delta : {};
@@ -139,7 +145,7 @@ export function transformOpenAISSEToGeminiSSE(response, model) {
     },
     flush(controller) {
       convertLine(remainder + decoder.decode(), controller);
-      emit(controller, { tool_calls: pending.drain() });
+      sendCalls(controller, pending.drain());
     },
   });
   return new Response(response.body.pipeThrough(stream), {

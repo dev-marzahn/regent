@@ -1,5 +1,6 @@
 // Transform an OpenAI chat completion (SSE stream or JSON body) to Ollama's /api/chat format.
 
+import { isWholeBeforeError } from "../translator/concerns/callArguments.js";
 import { splitImages } from "../translator/concerns/imageParts.js";
 import { errorIn, onlyErrorIn } from "./errorInReply.js";
 import { upstreamErrorMessage } from "./providerError.js";
@@ -90,16 +91,22 @@ export async function transformToOllama(response, model) {
   let ended = false;
   const line = (obj) => encoder.encode(JSON.stringify(obj) + "\n");
 
-  // Tool calls go out in their own done:false line (as Ollama does), then exactly
-  // one done:true line with the finish reason and token counts.
+  function takeToolCalls() {
+    const calls = Object.values(pendingToolCalls);
+    pendingToolCalls = {};
+    return calls;
+  }
+
+  function sendToolCalls(calls, controller) {
+    if (!calls.length) return;
+    const message = { role: "assistant", content: "", tool_calls: toolCallsOut(calls) };
+    controller.enqueue(line({ model, created_at: new Date().toISOString(), message, done: false }));
+  }
+
   function end(controller) {
     if (ended) return;
     ended = true;
-    const calls = Object.values(pendingToolCalls);
-    if (calls.length) {
-      const message = { role: "assistant", content: "", tool_calls: toolCallsOut(calls) };
-      controller.enqueue(line({ model, created_at: new Date().toISOString(), message, done: false }));
-    }
+    sendToolCalls(takeToolCalls(), controller);
     const message = { role: "assistant", content: "" };
     controller.enqueue(line({ model, created_at: new Date().toISOString(), message, ...finalFields(usage, finishReason) }));
   }
@@ -116,6 +123,7 @@ export async function transformToOllama(response, model) {
     }
     // Mid-stream failure (e.g. upstream connection lost): Ollama's NDJSON error line.
     if (parsed?.error) {
+      sendToolCalls(takeToolCalls().filter(isWholeBeforeError), controller);
       controller.enqueue(line({ error: upstreamErrorMessage(parsed.error) }));
       return;
     }
