@@ -12,7 +12,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 ## Whole replies
 
-`handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format, whether or not Regent asked for a stream. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply: JSON bodies, and event streams in other formats that the provider sent unasked. A Responses event stream that fails becomes an error, as described below. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks and cache-write breakdown come [from the stream's own events](#conventions).
+`handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format, whether or not Regent asked for a stream. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply: JSON bodies, and event streams in other formats that the provider sent unasked. A Responses event stream that fails becomes an error, as described below. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks, cache-write breakdown and `usage.server_tool_use` come [from the stream's own events](#conventions).
 
 1. **Read into a chat completion.** Finish reasons and token counts from Claude, Gemini, Ollama and the Responses format become OpenAI's here, whichever client the reply is for:
    - JSON body: `readAsChatCompletion` in `nonStreamingHandler.js`, with a branch per provider format. A body in a format without one is returned as it came.
@@ -167,7 +167,7 @@ Neither translator runs when a Claude client's request goes to a provider in Cla
 
 [How to add](#how-to-add) says what a new translator has to do for this.
 
-**Cost of a search:** `webSearchCost` in `providers/pricing.js` gives [Anthropic's charge for web searches](../README.md#keys-pricing-and-budgets), which is added to the token cost. `reportedWebSearches` in `translator/concerns/usage.js` reads the count from `server_tool_use` in Claude's usage, and Regent's own usage objects carry it as `web_search_requests`. Code that builds a new usage object from a Claude reply has to keep that field, or the searches cost nothing.
+**Cost of searches and 1-hour cache writes:** `webSearchCost` in `providers/pricing.js` gives [Anthropic's charge for web searches](../README.md#keys-pricing-and-budgets), which is added to the token cost. `reportedWebSearches` in `translator/concerns/usage.js` reads the count from `server_tool_use` in Claude's usage, and Regent's own usage objects carry it as `web_search_requests`. They carry the tokens Claude wrote to its 1-hour cache, `cache_creation.ephemeral_1h_input_tokens` in Claude's usage, as `cache_creation_1h_input_tokens`. Code that builds a new usage object from a Claude reply has to keep both fields, which `CLAUDE_BILLING_COUNTS` in `translator/concerns/usage.js` lists. Without `web_search_requests`, the searches cost nothing. Without `cache_creation_1h_input_tokens`, the 1-hour cache writes are charged at the lower 5-minute price.
 
 ## Tool results RTK keeps whole
 
@@ -185,7 +185,7 @@ RTK keeps a tool result whole if it recognises it as failed or as a file read. O
 
 - Config-driven and DRY, camelCase. Take values, models and role/block strings from `config/` and `translator/schema/` constants.
 - Translation pivots through OpenAI as the intermediate format. A translator registered on an exact `source:target` pair (e.g. `claude:kiro`) runs as a **direct route**, skipping the lossy double hop.
-- When a provider streams Claude's format and a Claude client wants a whole reply, `handlers/chatCore/claudeReplyFromSSE.js` builds the content blocks from the stream's own events, because the OpenAI bridge loses thinking signatures, `redacted_thinking` and the order of blocks. The cache-write breakdown (`usage.cache_creation`) also comes from those events; the rest of the reply comes through the bridge.
+- When a provider streams Claude's format and a Claude client wants a whole reply, `handlers/chatCore/claudeReplyFromSSE.js` builds the content blocks from the stream's own events, because the OpenAI bridge loses thinking signatures, `redacted_thinking` and the order of blocks. The cache-write breakdown (`usage.cache_creation`) and the counts of tools Anthropic ran (`usage.server_tool_use`) also come from those events; the rest of the reply comes through the bridge.
 - Translators self-register with `register(from, to, reqFn, resFn)` as an import side effect: a new file must be imported at the bottom of `translator/index.js`.
 
 ## How to add
