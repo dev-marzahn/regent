@@ -195,9 +195,12 @@ export function Overview({
                 options={FILTERS}
                 className="w-full sm:w-64"
               />
-              <span className="text-[12px] text-text-muted">
-                Showing <span className="tabular-nums">{visible.length}</span>
-                <span className="hidden md:inline"> · Shift+click to select a range</span>
+              <span className="text-[12px] tabular-nums text-text-muted">
+                <Sentence
+                  text="Showing {count}<hint> · Shift+click to select a range</hint>"
+                  values={{ count: visible.length }}
+                  marks={{ hint: (text) => <span className="hidden md:inline">{text}</span> }}
+                />
               </span>
             </div>
             <Panel className="divide-y divide-border">
@@ -211,7 +214,7 @@ export function Overview({
                     </Button>
                   }
                 >
-                  Showing {filter} pools only.
+                  {`Showing ${filter} pools only.`}
                 </EmptyState>
               ) : (
                 <>

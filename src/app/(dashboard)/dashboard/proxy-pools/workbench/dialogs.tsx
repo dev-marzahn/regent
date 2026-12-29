@@ -1,7 +1,17 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, LinkBelow, Select, SettingRow, Textarea } from "@/ui";
+import {
+  Button,
+  Dialog,
+  Field,
+  Input,
+  LinkBelow,
+  Select,
+  Sentence,
+  SettingRow,
+  Textarea,
+} from "@/ui";
 import { toForm, type PoolForm } from "./pools";
 import type { ProxyPoolsApi } from "./useProxyPools";
 
@@ -198,7 +208,7 @@ export const RELAYS: Record<
     icon: string;
     about: string;
     points: string[];
-    steps?: { title: string; items: ReactNode[] };
+    steps?: { title: string; items: string[] };
     fields: RelayField[];
     deployText: string;
   }
@@ -216,21 +226,11 @@ export const RELAYS: Record<
     steps: {
       title: "How to generate your API token",
       items: [
-        <>
-          Go to <b>My Profile</b> → <b>API Tokens</b> → <b>Create Token</b>
-        </>,
-        <>
-          Scroll down to <b>Custom Token</b> and click <b>Get started</b>
-        </>,
-        <>
-          Under <b>Permissions</b>: Account | Workers Scripts | Edit
-        </>,
-        <>
-          Under <b>Account Resources</b>: Include | Account | <i>Your Account Name</i>
-        </>,
-        <>
-          Click <b>Continue to summary</b> → <b>Create Token</b>
-        </>,
+        "Go to <b>My Profile</b> → <b>API Tokens</b> → <b>Create Token</b>",
+        "Scroll down to <b>Custom Token</b> and click <b>Get started</b>",
+        "Under <b>Permissions</b>: Account | Workers Scripts | Edit",
+        "Under <b>Account Resources</b>: Include | Account | <i>Your Account Name</i>",
+        "Click <b>Continue to summary</b> → <b>Create Token</b>",
       ],
     },
     fields: [
@@ -314,15 +314,9 @@ export const RELAYS: Record<
     steps: {
       title: "How to generate an API token",
       items: [
-        <>
-          Go to <b>console.deno.com</b>
-        </>,
-        <>
-          Select your <b>Organization</b> → <b>Settings</b> → <b>Organization Tokens</b>
-        </>,
-        <>
-          Create an <b>Organization Token</b> (prefix <b>ddo_</b>)
-        </>,
+        "Go to <b>console.deno.com</b>",
+        "Select your <b>Organization</b> → <b>Settings</b> → <b>Organization Tokens</b>",
+        "Create an <b>Organization Token</b> (prefix <b>ddo_</b>)",
       ],
     },
     fields: [
@@ -364,13 +358,9 @@ export const RELAYS: Record<
     steps: {
       title: "How to generate an API token",
       items: [
-        <>
-          Go to <b>User Settings</b> → <b>Applications</b> → <b>Personal access tokens</b>
-        </>,
-        <>
-          Select <b>New access token</b> and generate a token
-        </>,
-        <>Copy the token — you won’t see it again after leaving the page</>,
+        "Go to <b>User Settings</b> → <b>Applications</b> → <b>Personal access tokens</b>",
+        "Select <b>New access token</b> and generate a token",
+        "Copy the token — you won’t see it again after leaving the page",
       ],
     },
     fields: [
@@ -397,6 +387,11 @@ export const RELAYS: Record<
     ],
     deployText: "Deploy (may take ~1 min)",
   },
+};
+
+const STEP_MARKS = {
+  b: (name: string) => <b>{name}</b>,
+  i: (yourOwnValue: string) => <i>{yourOwnValue}</i>,
 };
 
 export const RELAY_ORDER: RelayKind[] = ["cloudflare", "vercel", "deno", "netlify"];
@@ -481,8 +476,10 @@ export function RelayDialog({
             <div className="border-t border-border pt-2">
               <p className="mb-1 font-medium text-text">{r.steps.title}</p>
               <ol className="list-decimal space-y-0.5 ps-4">
-                {r.steps.items.map((item, i) => (
-                  <li key={i}>{item}</li>
+                {r.steps.items.map((step) => (
+                  <li key={step}>
+                    <Sentence text={step} marks={STEP_MARKS} />
+                  </li>
                 ))}
               </ol>
             </div>

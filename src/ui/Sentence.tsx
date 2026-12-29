@@ -19,7 +19,15 @@ function fill(text: string, values: Values) {
   });
 }
 
-export function Sentence({ text, values, marks }: { text: string; values: Values; marks: Marks }) {
+export function Sentence({
+  text,
+  values = {},
+  marks,
+}: {
+  text: string;
+  values?: Values;
+  marks: Marks;
+}) {
   const sentence: string = useSyncExternalStore(
     onLocaleChange,
     () => translate(text),
