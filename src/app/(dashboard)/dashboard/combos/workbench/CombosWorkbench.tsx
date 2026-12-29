@@ -165,7 +165,7 @@ export function CombosWorkbench() {
                       stepMatch(c) ? (
                         <span className="font-mono">{stepMatch(c)}</span>
                       ) : (
-                        `${STRATEGY_LABEL[api.strategyOf(c.name)]} · ${c.models.length} step${
+                        `${STRATEGY_LABEL[api.strategyOf(c)]} · ${c.models.length} step${
                           c.models.length === 1 ? "" : "s"
                         }`
                       )

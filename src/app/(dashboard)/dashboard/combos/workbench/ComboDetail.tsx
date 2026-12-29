@@ -95,8 +95,8 @@ export function ComboDetail({
   onBack: () => void;
   onRename: () => void;
 }) {
-  const strategy = api.strategyOf(combo.name);
-  const settings = api.settingsFor(combo.name);
+  const strategy = api.strategyOf(combo);
+  const settings = api.settingsFor(combo);
   const stick =
     typeof settings.stickAfterFallback === "boolean"
       ? settings.stickAfterFallback
@@ -205,7 +205,7 @@ export function ComboDetail({
               label="How it picks"
               className="hidden shrink-0 xl:block"
               value={strategy}
-              onChange={(v) => void api.setSettings(combo.name, { fallbackStrategy: v })}
+              onChange={(v) => api.setSettings(combo, { fallbackStrategy: v })}
               options={STRATEGIES.map((v) => ({ value: v, label: STRATEGY_LABEL[v] }))}
             />
             <Select
@@ -213,7 +213,7 @@ export function ComboDetail({
               className="w-full sm:w-44 xl:hidden"
               value={strategy}
               onChange={(e) =>
-                void api.setSettings(combo.name, { fallbackStrategy: e.target.value as Strategy })
+                api.setSettings(combo, { fallbackStrategy: e.target.value as Strategy })
               }
             >
               {STRATEGIES.map((v) => (
@@ -240,9 +240,7 @@ export function ComboDetail({
               label="After a fallback"
               className="shrink-0"
               value={stick ? "stay" : "back"}
-              onChange={(v) =>
-                void api.setSettings(combo.name, { stickAfterFallback: v === "stay" })
-              }
+              onChange={(v) => api.setSettings(combo, { stickAfterFallback: v === "stay" })}
               options={[
                 { value: "stay", label: "Stay" },
                 { value: "back", label: "Go back up" },
@@ -286,7 +284,7 @@ export function ComboDetail({
                 {settings.routerModel && (
                   <Button
                     variant="ghost"
-                    onClick={() => void api.setSettings(combo.name, { routerModel: undefined })}
+                    onClick={() => api.setSettings(combo, { routerModel: undefined })}
                   >
                     Remove
                   </Button>
@@ -302,7 +300,7 @@ export function ComboDetail({
                       : "Choose"
                   }
                   title="Router model"
-                  onChange={(id) => void api.setSettings(combo.name, { routerModel: id })}
+                  onChange={(id) => api.setSettings(combo, { routerModel: id })}
                 />
               </span>
               <Note
@@ -329,7 +327,7 @@ export function ComboDetail({
                 label="Within a conversation"
                 className="shrink-0"
                 value={policy}
-                onChange={(v) => void api.setSettings(combo.name, { smartPolicy: v })}
+                onChange={(v) => api.setSettings(combo, { smartPolicy: v })}
                 options={[
                   { value: "smart", label: "Re-check" },
                   { value: "strict", label: "Lock" },
@@ -350,9 +348,7 @@ export function ComboDetail({
                   label="Follow the router when it is"
                   className="shrink-0"
                   value={threshold}
-                  onChange={(v) =>
-                    void api.setSettings(combo.name, { confidenceThreshold: Number(v) })
-                  }
+                  onChange={(v) => api.setSettings(combo, { confidenceThreshold: Number(v) })}
                   options={THRESHOLDS.map((t) => ({
                     value: t,
                     label: `${Math.round(Number(t) * 100)}% sure`,
@@ -374,7 +370,7 @@ export function ComboDetail({
               {settings.judgeModel && (
                 <Button
                   variant="ghost"
-                  onClick={() => void api.setSettings(combo.name, { judgeModel: undefined })}
+                  onClick={() => api.setSettings(combo, { judgeModel: undefined })}
                 >
                   Use first step
                 </Button>
@@ -444,7 +440,7 @@ export function ComboDetail({
           addedModelValues={picker === "steps" ? models : []}
           onSelect={(x: { value?: string }) => {
             if (!x?.value) return;
-            if (picker === "judge") void api.setSettings(combo.name, { judgeModel: x.value });
+            if (picker === "judge") api.setSettings(combo, { judgeModel: x.value });
             else if (x.value !== combo.name) setModels([...models, x.value]);
           }}
           onDeselect={(x: { value?: string }) =>

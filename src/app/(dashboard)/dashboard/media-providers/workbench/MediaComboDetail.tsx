@@ -173,13 +173,9 @@ export function MediaComboDetail({
   const toggleRoundRobin = async (on: boolean) => {
     setRoundRobin(on);
     try {
-      const s = await call("/api/settings");
-      const next = { ...s?.comboStrategies };
-      if (on) next[combo.name] = { fallbackStrategy: "round-robin" };
-      else delete next[combo.name];
-      await call("/api/settings", {
+      await call(`/api/combos/${encodeURIComponent(combo.id)}/routing`, {
         method: "PATCH",
-        body: JSON.stringify({ comboStrategies: next }),
+        body: JSON.stringify({ fallbackStrategy: on ? "round-robin" : null }),
       });
     } catch (e) {
       setRoundRobin(!on);
