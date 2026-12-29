@@ -14,6 +14,7 @@ import { isClaudeModel } from "../translator/concerns/claudeModel.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
 import { redactorFor } from "../utils/maskSecrets.cjs";
+import { logWithoutSecrets } from "../utils/logWithoutSecrets.js";
 import { redactReplyErrors } from "../utils/redactReply.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import crypto from "crypto";
@@ -395,7 +396,7 @@ export class GithubExecutor extends BaseExecutor {
     if (!copilotResult && credentials.refreshToken) {
       const githubTokens = await this.refreshGitHubToken(credentials.refreshToken, log, proxyOptions);
       if (githubTokens?.accessToken) {
-        copilotResult = await this.refreshCopilotToken(githubTokens.accessToken, log, proxyOptions);
+        copilotResult = await this.refreshCopilotToken(githubTokens.accessToken, logWithoutSecrets(log, githubTokens), proxyOptions);
         if (copilotResult) {
           return { ...githubTokens, copilotToken: copilotResult.token, copilotTokenExpiresAt: copilotResult.expiresAt };
         }

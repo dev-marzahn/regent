@@ -284,6 +284,92 @@ describe("openaiToKiroRequest", () => {
     });
   });
 
+  describe("tool results of a chat client", () => {
+    const readFileCall = (id) => ({
+      id,
+      type: "function",
+      function: { name: "read_file", arguments: "{}" }
+    });
+
+    const lastTurnWith = (...toolMessages) =>
+      openaiToKiroRequest("claude-sonnet-4.6", {
+        messages: [
+          { role: "user", content: "Read the files" },
+          {
+            role: "assistant",
+            content: null,
+            tool_calls: toolMessages.map((message) => readFileCall(message.tool_call_id))
+          },
+          ...toolMessages
+        ],
+        tools: [
+          {
+            type: "function",
+            function: { name: "read_file", description: "Read a file", parameters: { type: "object", properties: {} } }
+          }
+        ]
+      }, true, {}).conversationState.currentMessage.userInputMessage;
+
+    it("sends the text of every block, in order, under the result's own call id", () => {
+      const turn = lastTurnWith(
+        {
+          role: "tool",
+          tool_call_id: "call_1",
+          content: [{ type: "text", text: "first" }, { type: "text", text: "second" }]
+        },
+        { role: "tool", tool_call_id: "call_2", content: [{ type: "text", text: "other file" }] },
+        { role: "tool", tool_call_id: "call_3", content: "plain string" }
+      );
+
+      expect(turn.userInputMessageContext.toolResults).toEqual([
+        { toolUseId: "call_1", status: "success", content: [{ text: "first\nsecond" }] },
+        { toolUseId: "call_2", status: "success", content: [{ text: "other file" }] },
+        { toolUseId: "call_3", status: "success", content: [{ text: "plain string" }] }
+      ]);
+      expect(turn.content).not.toContain("first");
+    });
+
+    it.each([{ is_error: true }, { status: "error" }])("sends a failed result's text blocks as an error with %j", (failure) => {
+      const turn = lastTurnWith({
+        role: "tool",
+        tool_call_id: "call_1",
+        content: [{ type: "text", text: "exit code 1" }],
+        ...failure
+      });
+
+      expect(turn.userInputMessageContext.toolResults).toEqual([
+        { toolUseId: "call_1", status: "error", content: [{ text: "exit code 1" }] }
+      ]);
+    });
+
+    it("sends an image beside the text blocks as an image of the turn", () => {
+      const turn = lastTurnWith({
+        role: "tool",
+        tool_call_id: "call_1",
+        content: [
+          { type: "text", text: "screenshot taken" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }
+        ]
+      });
+
+      expect(turn.images).toEqual([{ format: "png", source: { bytes: "iVBORw0KGgo=" } }]);
+      expect(turn.userInputMessageContext.toolResults[0].content).toEqual([{ text: "screenshot taken" }]);
+    });
+
+    it.each([
+      ["an empty string", { content: "" }],
+      ["an empty list", { content: [] }],
+      ["null", { content: null }],
+      ["no content", {}]
+    ])("sends an empty result for %s", (_name, content) => {
+      const turn = lastTurnWith({ role: "tool", tool_call_id: "call_1", ...content });
+
+      expect(turn.userInputMessageContext.toolResults).toEqual([
+        { toolUseId: "call_1", status: "success", content: [{ text: "" }] }
+      ]);
+    });
+  });
+
   describe("thinking budget", () => {
     it("maps reasoning_effort low to max_thinking_length 1024", () => {
       const body = {

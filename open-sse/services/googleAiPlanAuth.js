@@ -1,6 +1,7 @@
 import { PROVIDERS } from "../config/providers.js";
 import { dedupRefresh } from "./tokenRefresh/dedup.js";
 import { isDpopPrivateJwk, randomJti, sha256Base64Url, signDpopProof } from "../utils/dpop.js";
+import { logWithoutSecrets } from "../utils/logWithoutSecrets.js";
 import { safeOAuthErrorCode } from "../utils/oauthErrorCode.js";
 
 export const GOOGLE_AI_PLAN_PROVIDER = "google-ai-plan";
@@ -78,13 +79,14 @@ export async function refreshGoogleAiPlanToken(credentials, log) {
     return { error: "unrecoverable_refresh_error" };
   }
 
-  return dedupRefresh(GOOGLE_AI_PLAN_PROVIDER, refreshToken, async () => {
+  return dedupRefresh(GOOGLE_AI_PLAN_PROVIDER, refreshToken, async (log) => {
     let nonce = psd.dpopNonce || undefined;
     let nonceRetried = false;
     let clockRetried = false;
     try {
       while (true) {
         const proof = await signDpopProof({ key: psd.dpopJwk, url: clientConfig().tokenUrl, jti: randomJti(), iat: nowS(), nonce });
+        log = logWithoutSecrets(log, proof);
         const result = await postToken({ grant_type: "refresh_token", refresh_token: refreshToken }, proof);
         const nextNonce = result.nonce || nonce;
 
@@ -121,5 +123,5 @@ export async function refreshGoogleAiPlanToken(credentials, log) {
       log?.error?.("TOKEN_REFRESH", `google-ai-plan refresh network error: ${error?.message || error}`);
       return null;
     }
-  }, log);
+  }, log, credentials, clientConfig());
 }

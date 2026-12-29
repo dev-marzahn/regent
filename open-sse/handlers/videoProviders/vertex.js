@@ -9,6 +9,7 @@
 // The operation name is a resource path (contains "/"), so it is base64url-encoded
 // into the job id returned to the client — GET /v1/videos/{id} stays a flat path.
 import { parseVertexSaJson, refreshVertexToken } from "../../services/tokenRefresh.js";
+import { logWithoutSecrets } from "../../utils/logWithoutSecrets.js";
 
 const DEFAULT_LOCATION = "us-central1";
 
@@ -47,7 +48,7 @@ async function resolveAuth(credentials, log) {
 
   let token = credentials?.accessToken;
   if (saJson) {
-    const minted = await refreshVertexToken(saJson, log);
+    const minted = await refreshVertexToken(saJson, logWithoutSecrets(log, credentials));
     if (!minted?.accessToken) return { error: "Vertex video: failed to mint access token from service account JSON" };
     token = minted.accessToken;
   }

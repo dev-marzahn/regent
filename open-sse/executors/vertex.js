@@ -3,6 +3,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { getModelMeta } from "../config/providerModels.js";
 import { parseVertexSaJson, refreshVertexToken, refreshGoogleToken } from "../services/tokenRefresh.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { logWithoutSecrets } from "../utils/logWithoutSecrets.js";
 
 // Cache project IDs resolved from raw API keys { apiKey → projectId }
 const projectIdCache = new Map();
@@ -139,10 +140,11 @@ export class VertexExecutor extends BaseExecutor {
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
     const saJson = parseVertexSaJson(credentials?.apiKey);
     const adcJson = parseVertexAdcJson(credentials?.apiKey);
+    const refreshLog = logWithoutSecrets(log, credentials);
 
     // SA JSON flow: mint Bearer token via JWT assertion (cached)
     if (saJson) {
-      const result = await refreshVertexToken(saJson, log);
+      const result = await refreshVertexToken(saJson, refreshLog);
       if (!result?.accessToken) throw new Error("Vertex: failed to mint access token from Service Account JSON");
       credentials.accessToken = result.accessToken;
     }
@@ -153,7 +155,7 @@ export class VertexExecutor extends BaseExecutor {
         adcJson.refresh_token,
         adcJson.client_id,
         adcJson.client_secret,
-        log
+        refreshLog
       );
       if (!result?.accessToken) throw new Error("Vertex: failed to refresh access token from ADC JSON (authorized_user)");
       credentials.accessToken = result.accessToken;

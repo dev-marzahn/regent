@@ -1,8 +1,11 @@
+import { runWithoutLeakingSecrets } from "../../utils/logWithoutSecrets.js";
+
 const REFRESH_RESULT_TTL_MS = 10_000;
 const refreshDedupCache = new Map();
 
-export async function dedupRefresh(provider, oldToken, fn, log) {
-  if (!oldToken) return fn();
+export async function dedupRefresh(provider, oldToken, fn, log, ...secrets) {
+  const refresh = () => runWithoutLeakingSecrets(log, [oldToken, ...secrets], fn);
+  if (!oldToken) return refresh();
   const key = `${provider}:${oldToken}`;
   const hit = refreshDedupCache.get(key);
   if (hit) {
@@ -18,7 +21,7 @@ export async function dedupRefresh(provider, oldToken, fn, log) {
   }
   const promise = (async () => {
     try {
-      const result = await fn();
+      const result = await refresh();
       refreshDedupCache.set(key, { result, expiresAt: Date.now() + REFRESH_RESULT_TTL_MS });
       return result;
     } catch (err) {

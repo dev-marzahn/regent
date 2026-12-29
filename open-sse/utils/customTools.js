@@ -78,16 +78,29 @@ function withSentNames(named, sentName) {
   };
 }
 
+const sentNameRecordedIn = (clientNames) => (name) => {
+  const sent = sentToolName(name);
+  clientNames.set(sent, name);
+  return sent;
+};
+
+export const nameSentAsFunction = (name) => name.trim().slice(0, MAX_TOOL_NAME_LEN);
+
+function namespacesByFunctionName(tools) {
+  const namespaces = Array.isArray(tools)
+    ? tools.filter((tool) => tool?.type === NAMESPACE_TOOL && typeof tool.name === "string")
+    : [];
+  return new Map(namespaces.map(({ name }) => [nameSentAsFunction(name), name]));
+}
+
 export function shortenToolNames(body) {
-  const clientNames = new Map();
-  const declaredName = (name) => {
-    const sent = sentToolName(name);
-    if (sent !== name) clientNames.set(sent, name);
-    return sent;
-  };
+  const declaredNames = new Map();
+  const calledNames = new Map();
+  const declaredName = sentNameRecordedIn(declaredNames);
+  const calledName = sentNameRecordedIn(calledNames);
   const shortenItem = (item) => {
     if (item?.type === RESPONSES_ITEM.ADDITIONAL_TOOLS) return withSentNames(item, declaredName);
-    return RESPONSES_TOOL_CALLS.has(item?.type) ? withSentNames(item, sentToolName) : item;
+    return RESPONSES_TOOL_CALLS.has(item?.type) ? withSentNames(item, calledName) : item;
   };
 
   if (Array.isArray(body.tools)) {
@@ -95,7 +108,12 @@ export function shortenToolNames(body) {
   }
   if (Array.isArray(body.input)) body.input = body.input.map(shortenItem);
   if (body.tool_choice) body.tool_choice = withSentNames(body.tool_choice, sentToolName);
-  return clientNames;
+  const clientNames = new Map([
+    ...calledNames,
+    ...namespacesByFunctionName(body.tools),
+    ...declaredNames,
+  ]);
+  return new Map([...clientNames].filter(([sent, name]) => sent !== name));
 }
 
 export function sendShortToolNames(body, request) {

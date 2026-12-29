@@ -297,12 +297,6 @@ function buildReasoningInputItem(msg) {
   return item;
 }
 
-function renamedCalls(clientItems, sentItems) {
-  return clientItems
-    .map(({ name }, index) => [sentItems[index].name, name])
-    .filter(([sentName, name]) => sentName !== name);
-}
-
 /**
  * Convert OpenAI Chat Completions to OpenAI Responses API format
  */
@@ -442,9 +436,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   }
   const toolChoice = responsesToolChoice(body.tool_choice, result.tools);
   if (toolChoice) result.tool_choice = toolChoice;
-  const clientItems = result.input;
-  const declaredToolNames = shortenToolNames(result);
-  const clientToolNames = new Map([...renamedCalls(clientItems, result.input), ...declaredToolNames]);
+  const clientToolNames = shortenToolNames(result);
   if (clientToolNames.size > 0) result._toolNameMap = clientToolNames;
 
   // Pass through other relevant fields
