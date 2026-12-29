@@ -230,13 +230,12 @@ describe("where else a reply holds an error", () => {
     expect(storedReplies()[0].providerResponse).toMatchObject({ type: "error", message: CLEAN });
   });
 
-  it("an event that is itself the error is redacted in the stored stream", async () => {
-    const event = (message) =>
-      `event: error\ndata: ${JSON.stringify({ type: "error", message })}\n\n`;
-    const reply = await ask(CHAT, ALWAYS_STREAMING_PROVIDER, rawStream(event(LEAKY)));
+  it("a named event that is itself the error fails the request, redacted", async () => {
+    const event = `event: error\ndata: ${JSON.stringify({ type: "error", message: LEAKY })}\n\n`;
+    const result = await send(CHAT, ALWAYS_STREAMING_PROVIDER, rawStream(event));
 
-    expectNoSecretIn(JSON.stringify(reply));
-    expect(storedReplies()[0].providerResponse).toBe(event(CLEAN));
+    expect(result).toMatchObject({ success: false, error: CLEAN });
+    expect((await result.response.json()).error.message).toBe(CLEAN);
   });
 
   it("the stored event stream of an answered request has its error and unreadable lines redacted", async () => {
