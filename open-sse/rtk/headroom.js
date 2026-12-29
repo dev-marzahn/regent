@@ -1,6 +1,7 @@
 import { FORMATS } from "../translator/formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, COMMANDCODE_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
 import { HEADROOM_TOOL_OUTPUT_MAX_DEPTH } from "./constants.js";
+import { geminiContents } from "./geminiToolTexts.js";
 import {
   openaiResponsesToOpenAIRequest,
   openaiToOpenAIResponsesRequest,
@@ -26,11 +27,7 @@ function messagePayload(body) {
   if (Array.isArray(body?.messages)) return body.messages;
   if (Array.isArray(body?.input)) return body.input;
   if (Array.isArray(body?.params?.messages)) return body.params.messages;
-  if (Array.isArray(body?.request?.contents)) return body.request.contents;
-  if (Array.isArray(body?.contents)) return body.contents;
-  const kiro = collectKiroHeadroomMessages(body);
-  if (kiro) return kiro.messages;
-  return null;
+  return geminiContents(body) ?? collectKiroHeadroomMessages(body)?.messages ?? null;
 }
 
 function captureSizeSnapshot(body) {
@@ -132,8 +129,8 @@ function collectToolOutputText(body, format) {
       if (item?.type === RESPONSES_ITEM.FUNCTION_CALL_OUTPUT) visit(item, "output");
     }
   } else if ([FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY, FORMATS.VERTEX].includes(format)) {
-    const contents = body.request?.contents || body.contents;
-    if (!Array.isArray(contents)) return null;
+    const contents = geminiContents(body);
+    if (!contents) return null;
     for (const content of contents) {
       if (!Array.isArray(content?.parts)) continue;
       for (const part of content.parts) {
