@@ -27,6 +27,7 @@ import {
   normalizeKiroToolSpecs,
   kiroEmptyUserContent,
 } from "../concerns/kiroConversation.js";
+import { hasFailed } from "../../rtk/failedToolResult.js";
 
 /**
  * Safely parse JSON string, returning fallback on failure.
@@ -35,6 +36,8 @@ function safeJSONParse(str, fallback) {
   if (typeof str !== "string") return str ?? fallback;
   try { return JSON.parse(str); } catch { return fallback; }
 }
+
+const toolResultStatus = (toolResult) => (toolResult.is_error || hasFailed(toolResult) ? "error" : "success");
 
 /**
  * Convert OpenAI messages to Kiro format
@@ -152,7 +155,7 @@ function convertMessages(messages, model) {
 
             pendingToolResults.push({
               toolUseId: block.tool_use_id,
-              status: block.is_error ? "error" : "success",
+              status: toolResultStatus(block),
               content: [{ text: text }]
             });
           });
@@ -164,7 +167,7 @@ function convertMessages(messages, model) {
         const toolContent = typeof msg.content === "string" ? msg.content : "";
         pendingToolResults.push({
           toolUseId: msg.tool_call_id,
-          status: msg.is_error || msg.status === "error" ? "error" : "success",
+          status: toolResultStatus(msg),
           content: [{ text: toolContent }]
         });
       } else if (content) {

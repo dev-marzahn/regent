@@ -6,6 +6,7 @@ import { ROLE, GEMINI_ROLE, OPENAI_BLOCK } from "../schema/index.js";
 import { budgetToEffort } from "../concerns/thinking.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { AntigravityInlineDataError } from "../errors.js";
+import { geminiResponseReportsError, withFailureOf } from "../../rtk/failedToolResult.js";
 
 // Convert Antigravity request to OpenAI format
 // Antigravity body: { project, model, userAgent, requestType, requestId, request: { contents, systemInstruction, tools, toolConfig, generationConfig, sessionId } }
@@ -187,11 +188,12 @@ function convertContent(content) {
 
     // Function response → collect all, each becomes a separate tool message
     if (part.functionResponse) {
-      toolResults.push({
+      const { id, name, response } = part.functionResponse;
+      toolResults.push(withFailureOf({ is_error: geminiResponseReportsError(response) }, {
         role: ROLE.TOOL,
-        tool_call_id: part.functionResponse.id || `call_${part.functionResponse.name}`,
-        content: JSON.stringify(part.functionResponse.response?.result || part.functionResponse.response || {})
-      });
+        tool_call_id: id || `call_${name}`,
+        content: JSON.stringify(response?.result || response || {})
+      }));
     }
   }
 

@@ -93,6 +93,7 @@ let database;
 let regentKey;
 let postChat;
 let postMessages;
+let postResponses;
 
 beforeAll(async () => {
   database = await openIsolatedDb("regent-rtk-formats-");
@@ -102,6 +103,7 @@ beforeAll(async () => {
   }
   ({ POST: postChat } = await import("../../src/app/api/v1/chat/completions/route.js"));
   ({ POST: postMessages } = await import("../../src/app/api/v1/messages/route.js"));
+  ({ POST: postResponses } = await import("../../src/app/api/v1/responses/route.js"));
 });
 
 afterAll(async () => {
@@ -120,17 +122,76 @@ afterEach(() => vi.unstubAllGlobals());
 const SCHEMA = { type: "object", properties: { command: { type: "string" } } };
 const BASH_CALL = { id: "call_1", name: "Bash", input: { command: "cargo build" } };
 
+const messagesBody = ({ model, tools, turns }) => ({
+  model,
+  stream: false,
+  max_tokens: 1000,
+  tools,
+  messages: [
+    { role: "user", content: "build it" },
+    ...turns,
+    { role: "user", content: "summarize" },
+  ],
+});
+
 const chatClient = {
   post: (request) => postChat(request),
   url: "http://localhost/v1/chat/completions",
+  body: messagesBody,
   tool: (name) => ({ type: "function", function: { name, parameters: SCHEMA } }),
-  turns: ({ id, name, input, output }) => [
+  turns: ({ id, name, input, output, mark }) => [
     {
       role: "assistant",
       content: null,
       tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(input) } }],
     },
-    { role: "tool", tool_call_id: id, content: output },
+    { role: "tool", tool_call_id: id, content: output, ...mark },
+  ],
+};
+
+const responsesClient = {
+  post: (request) => postResponses(request),
+  url: "http://localhost/v1/responses",
+  body: ({ model, tools, turns }) => ({
+    model,
+    stream: false,
+    max_output_tokens: 1000,
+    tools,
+    input: [
+      { role: "user", content: "build it" },
+      ...turns,
+      { role: "user", content: "summarize" },
+    ],
+  }),
+  tool: (name) => ({ type: "function", name, parameters: SCHEMA }),
+  turns: ({ id, name, input, output, mark }) => [
+    { type: "function_call", call_id: id, name, arguments: JSON.stringify(input) },
+    { type: "function_call_output", call_id: id, output, ...mark },
+  ],
+};
+
+const antigravityClient = {
+  post: (request) => postChat(request),
+  url: "http://localhost/v1/chat/completions",
+  body: ({ model, tools, turns }) => ({
+    model,
+    userAgent: "antigravity",
+    request: {
+      contents: [
+        { role: "user", parts: [{ text: "build it" }] },
+        ...turns,
+        { role: "user", parts: [{ text: "summarize" }] },
+      ],
+      tools: [{ functionDeclarations: tools }],
+    },
+  }),
+  tool: (name) => ({ name, parameters: SCHEMA }),
+  turns: ({ id, name, input, output, mark }) => [
+    { role: "model", parts: [{ functionCall: { id, name, args: input } }] },
+    {
+      role: "user",
+      parts: [{ functionResponse: { id, name, response: { result: output, ...mark } } }],
+    },
   ],
 };
 
@@ -147,6 +208,7 @@ const customToolClient = (callFields) => ({
 const claudeClient = (resultContent) => ({
   post: (request) => postMessages(request),
   url: "http://localhost/v1/messages",
+  body: messagesBody,
   tool: (name) => ({ name, input_schema: SCHEMA }),
   turns: ({ id, name, input, output, failed }) => [
     { role: "assistant", content: [{ type: "tool_use", id, name, input }] },
@@ -171,17 +233,9 @@ function send({ client, model, calls, tools = ["Bash"] }) {
     new Request(client.url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${regentKey}` },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        max_tokens: 1000,
-        tools: tools.map(client.tool),
-        messages: [
-          { role: "user", content: "build it" },
-          ...calls.flatMap(client.turns),
-          { role: "user", content: "summarize" },
-        ],
-      }),
+      body: JSON.stringify(
+        client.body({ model, tools: tools.map(client.tool), turns: calls.flatMap(client.turns) }),
+      ),
     }),
   );
 }
@@ -397,6 +451,208 @@ it.each(PROVIDERS.filter(({ name }) => !REFUSE_NULL_ENTRIES.includes(name)))(
     const content = [null, { type: "text", text: FAILED.output }];
     const sent = await sendMalformed({ model, results: [{ ...TOOL_RESULT, content }] });
     expect(sent).toContain(FAILED.output);
+  },
+);
+
+const everyProvider = PROVIDERS.map(({ name }) => name);
+const withoutJsonText = [
+  "Cursor",
+  "Gemini",
+  "Gemini CLI",
+  "Antigravity",
+  "Claude on Antigravity",
+  "Vertex",
+  "Google AI plan",
+];
+
+describe.each([
+  {
+    marking: 'status: "error" from a chat client',
+    client: chatClient,
+    mark: { status: "error" },
+    noMark: { status: "completed" },
+    shrinksFor: everyProvider,
+    getsTheClientsOwnField: "Groq",
+  },
+  {
+    marking: "is_error from a Responses client",
+    client: responsesClient,
+    mark: { is_error: true },
+    noMark: { is_error: false },
+    shrinksFor: everyProvider,
+    getsTheClientsOwnField: "OpenAI Codex",
+  },
+  {
+    marking: "error from an Antigravity client",
+    client: antigravityClient,
+    mark: { error: "exit code 101" },
+    noMark: { error: "" },
+    shrinksFor: withoutJsonText,
+  },
+  {
+    marking: "isError from an Antigravity client",
+    client: antigravityClient,
+    mark: { isError: true },
+    noMark: { isError: false },
+    shrinksFor: withoutJsonText,
+  },
+])("a failure marked with $marking", ({ client, mark, noMark, ...expected }) => {
+  it.each(PROVIDERS)("keeps only that result whole for $name", async ({ name, model }) => {
+    const calls = [
+      { ...PASSED, mark: noMark },
+      { ...FAILED, mark },
+    ];
+    for (const rtkEnabled of [false, true]) {
+      await database.db.updateSettings({ rtkEnabled });
+      await send({ client, model, calls });
+    }
+
+    expect(sentBodies).toHaveLength(2);
+    const [whole, withRtk] = sentBodies;
+    expect(textEndingIn("failed", whole).length).toBeGreaterThanOrEqual(FAILED.output.length);
+    expect(textEndingIn("failed", withRtk)).toBe(textEndingIn("failed", whole));
+    if (expected.shrinksFor.includes(name)) expectShrunk(textEndingIn("passed", withRtk));
+    else expect(textEndingIn("passed", withRtk)).toBe(textEndingIn("passed", whole));
+  });
+
+  it.each(
+    PROVIDERS_WITHOUT_A_FAILURE_FIELD.filter(
+      ({ name }) => name !== expected.getsTheClientsOwnField,
+    ),
+  )("adds no field to the request to $name", async ({ model }) => {
+    await database.db.updateSettings({ rtkEnabled: false });
+    await send({ client, model, calls: [{ ...FAILED, mark }] });
+    await send({ client, model, calls: [FAILED] });
+
+    const [marked, unmarked] = sentBodies.map((body) => JSON.parse(body));
+    expect(marked).toEqual(unmarked);
+  });
+});
+
+const RESULT_TYPES = ["tool_result", "function_call_output", "function_result"];
+const isToolResult = (value) =>
+  value?.role === "tool" ||
+  RESULT_TYPES.includes(value?.type) ||
+  Boolean(value?.functionResponse) ||
+  Boolean(value?.toolUseId && value.status);
+
+function toolResultsInJson(body) {
+  const results = [];
+  JSON.parse(body, (_key, value) => {
+    if (isToolResult(value)) results.push(value);
+    return value;
+  });
+  return results;
+}
+
+function payloadOf(toolResult) {
+  if (toolResult.functionResponse) return toolResult.functionResponse.response;
+  if (toolResult.toolUseId) return toolResult.content[0].text;
+  const key = ["content", "output", "result"].find((candidate) => candidate in toolResult);
+  return toolResult[key];
+}
+
+function toolPayloads(body) {
+  if (typeof body === "string") return toolResultsInJson(body).map(payloadOf);
+  return textsInCursorHistory(body).flatMap((text) =>
+    [...text.matchAll(/<result>(.*)<\/result>/gs)].map(([, payload]) => payload),
+  );
+}
+
+const antigravityResult = (fields) => ({
+  ...antigravityClient,
+  turns: ({ id, name, input }) => [
+    { role: "model", parts: [{ functionCall: { id, name, args: input } }] },
+    { role: "user", parts: [{ functionResponse: { id, name, ...fields } }] },
+  ],
+});
+const responsesResult = (fields) => ({
+  ...responsesClient,
+  turns: ({ id, name, input }) => [
+    { type: "function_call", call_id: id, name, arguments: JSON.stringify(input) },
+    { type: "function_call_output", call_id: id, is_error: true, ...fields },
+  ],
+});
+
+const TAKE_TEXT = ["Claude Code", "OpenAI Codex", "Cursor", "Kiro", "DeepSeek", "Groq"];
+const TAKE_AN_OBJECT = ["Gemini", "Gemini CLI", "Vertex"];
+const eachGets = (names, payloads) => Object.fromEntries(names.map((name) => [name, payloads]));
+
+describe("a malformed tool result goes out to every provider as before", () => {
+  it.each([
+    {
+      flaw: "no response",
+      client: antigravityResult({}),
+      expected: {
+        ...eachGets([...TAKE_TEXT, "Ollama Cloud", "Google AI plan"], ["{}"]),
+        ...eachGets(TAKE_AN_OBJECT, [{ result: {} }]),
+        ...eachGets(["Antigravity", "Claude on Antigravity"], [undefined]),
+      },
+    },
+    {
+      flaw: "a null response",
+      client: antigravityResult({ response: null }),
+      expected: {
+        ...eachGets([...TAKE_TEXT, "Ollama Cloud", "Google AI plan"], ["{}"]),
+        ...eachGets(TAKE_AN_OBJECT, [{ result: {} }]),
+        ...eachGets(["Antigravity", "Claude on Antigravity"], [null]),
+      },
+    },
+    {
+      flaw: "a text response",
+      client: antigravityResult({ response: "exit code 101" }),
+      expected: {
+        ...eachGets([...TAKE_TEXT, "Ollama Cloud"], ['"exit code 101"']),
+        ...eachGets(TAKE_AN_OBJECT, [{ result: { result: "exit code 101" } }]),
+        ...eachGets(["Antigravity", "Claude on Antigravity", "Google AI plan"], ["exit code 101"]),
+      },
+    },
+    {
+      flaw: "no output",
+      client: responsesResult({}),
+      expected: {
+        ...eachGets(["Claude Code", "OpenAI Codex", "DeepSeek", "Groq"], [undefined]),
+        ...eachGets(["Cursor", "Kiro"], [""]),
+        ...eachGets([...TAKE_AN_OBJECT, "Antigravity"], [{ result: {} }]),
+        "Claude on Antigravity": [{}],
+        "Google AI plan": ['""'],
+        "Ollama Cloud": [],
+      },
+    },
+    {
+      flaw: "a null output",
+      client: responsesResult({ output: null }),
+      expected: {
+        ...eachGets([...TAKE_TEXT, "Ollama Cloud", "Google AI plan"], ["null"]),
+        ...eachGets([...TAKE_AN_OBJECT, "Antigravity"], [{ result: { result: "null" } }]),
+        "Claude on Antigravity": [{ result: "null" }],
+        "OpenAI Codex": [null],
+      },
+    },
+  ])("with $flaw", async ({ client, expected }) => {
+    await database.db.updateSettings({ rtkEnabled: true });
+    for (const { model } of PROVIDERS) await send({ client, model, calls: [BASH_CALL] });
+
+    expect(sentBodies).toHaveLength(PROVIDERS.length);
+    const sent = PROVIDERS.map(({ name }, index) => [name, toolPayloads(sentBodies[index])]);
+    expect(Object.fromEntries(sent)).toStrictEqual(expected);
+  });
+});
+
+it.each([{ is_error: "true" }, { is_error: 1 }])(
+  "Kiro is told of a failure a chat client marks with %o and gets it whole",
+  async (mark) => {
+    await database.db.updateSettings({ rtkEnabled: true });
+    await send({
+      client: chatClient,
+      model: "kr/claude-sonnet-4.5",
+      calls: [{ ...FAILED, mark }],
+    });
+
+    expect(sentBodies).toHaveLength(1);
+    expect(toolResultsInJson(sentBodies[0])).toEqual([
+      { toolUseId: FAILED.id, status: "error", content: [{ text: FAILED.output }] },
+    ]);
   },
 );
 

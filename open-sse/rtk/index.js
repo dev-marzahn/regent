@@ -157,7 +157,7 @@ function compressKiroFormat(body, originalNames) {
       if (!Array.isArray(toolResults)) continue;
 
       for (const tr of toolResults) {
-        if (tr.status === "error") continue;
+        if (hasFailed(tr)) continue;
         if (!Array.isArray(tr.content)) continue;
 
         const toolName = toolNames.get(tr.toolUseId);
