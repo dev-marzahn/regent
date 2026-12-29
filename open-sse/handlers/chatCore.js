@@ -21,7 +21,7 @@ import { supportsGrokCliReasoningEffort } from "../config/grokCli.js";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
 import { handleForcedSSEToJson } from "./chatCore/sseToJsonHandler.js";
 import { handleNonStreamingResponse } from "./chatCore/nonStreamingHandler.js";
-import { replayJsonResultAsSSE } from "./chatCore/jsonToSSE.js";
+import { JSON_REPLAY_FORMATS, replayJsonResultAsSSE } from "./chatCore/jsonToSSE.js";
 import { handleStreamingResponse, buildOnStreamComplete } from "./chatCore/streamingHandler.js";
 import { detectClientTool, isNativePassthrough } from "../utils/clientDetector.js";
 import { dedupeTools } from "../utils/toolDeduper.js";
@@ -172,13 +172,6 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   const providerRequiresStreaming = PROVIDERS[provider]?.forceStream === true;
   let stream = providerRequiresStreaming ? true : clientRequestedStreaming;
 
-  // Image generation models require non-streaming (Google v1internal:generateContent)
-  const modelType = getModelType(alias, model);
-  const isImageGenModel = modelType === "imageGen" || /image|imagen|image-generation/i.test(model);
-  if (isImageGenModel && (provider === "antigravity" || provider === "gemini-cli")) {
-    stream = false;
-  }
-
   // DeepSeek-TUI: interactive TUI panel sends stream:true and needs SSE.
   // Non-interactive mode (-p flag) sends without stream and can't parse SSE.
   // Only force non-streaming when client didn't explicitly request it.
@@ -186,6 +179,12 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   if (detectedTool === "deepseek-tui" && body.stream !== true) stream = false;
 
   if (acceptsOnlyJson(body, clientRawRequest?.headers) && !providerRequiresStreaming) stream = false;
+
+  const clientGetsStream = stream && clientRequestedStreaming;
+  const modelType = getModelType(alias, model);
+  const isImageGenModel = modelType === "imageGen" || /image|imagen|image-generation/i.test(model);
+  const providerOnlyRepliesWhole = isImageGenModel && (provider === "antigravity" || provider === "gemini-cli");
+  if (providerOnlyRepliesWhole) stream = false;
 
   // Credentials this request carries (read live: a token refresh mutates `credentials`).
   // Redacted by value from logs, error messages and stored errors, since some upstreams
@@ -629,8 +628,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   providerResponse = withBodyActivity(providerResponse, pending?.touch);
 
   try {
-    const clientGetsWholeReply = !stream || !clientRequestedStreaming;
-    if (clientGetsWholeReply && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
+    if (!clientGetsStream && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
       const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
       if (result) { streamController.handleComplete(); return result; }
     }
@@ -644,9 +642,10 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     }
 
     if (!stream || upstreamIsJson) {
-      const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
+      const replaysAsStream = clientGetsStream && JSON_REPLAY_FORMATS.has(sourceFormat);
+      const result = await handleNonStreamingResponse({ ...sharedCtx, replaysAsStream, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
       streamController.handleComplete();
-      if (upstreamIsJson && clientRequestedStreaming) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body) });
+      if (replaysAsStream) return replayJsonResultAsSSE(result, sourceFormat, providerResponse.headers, { includeUsage: clientRequestedStreamUsage(body), redact });
       return result;
     }
 

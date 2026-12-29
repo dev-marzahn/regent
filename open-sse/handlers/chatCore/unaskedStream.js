@@ -14,7 +14,7 @@ const unwrapped = (event) => event?.response ?? event;
 
 const isGeminiEvent = (event) => Array.isArray(unwrapped(event)?.candidates);
 
-function withBlockedPromptAsFinish(reply) {
+export function withBlockedPromptAsFinish(reply) {
   const isBlockedPrompt = reply.promptFeedback?.blockReason && !reply.candidates?.length;
   return isBlockedPrompt
     ? { ...reply, candidates: [{ finishReason: GEMINI_FINISH.SAFETY }] }

@@ -12,6 +12,7 @@ const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 const { handleComboChat, handleFusionChat } = await import("../../open-sse/services/combo.js");
 const { geminiChatReply, transformOpenAISSEToGeminiSSE } =
   await import("../../open-sse/translator/concerns/geminiReply.js");
+const { detectFormatByEndpoint } = await import("../../open-sse/translator/formats.js");
 const { transformToOllama } = await import("../../open-sse/utils/ollamaTransform.js");
 
 const NOTE = "\n[Image left out: it can't be passed on in this reply.]\n";
@@ -119,9 +120,14 @@ async function send(client, { provider, model }, reply) {
   const { response } = await handleChatCore({
     body,
     modelInfo: { provider, model },
-    credentials: { apiKey: "sk-invented", projectId: "invented-project" },
+    credentials: {
+      apiKey: "sk-invented",
+      accessToken: "invented-token",
+      projectId: "invented-project",
+    },
     clientRawRequest: { endpoint: client.endpoint, body, headers: client.headers ?? {} },
     connectionId: "test-connection",
+    sourceFormatOverride: detectFormatByEndpoint(client.endpoint, body),
   });
   return response;
 }
@@ -446,4 +452,288 @@ it("an Antigravity client's fusion reads each panel answer without its thinking"
   expect(judged).toContain("North gate.");
   expect(judged).toContain("South gate.");
   expect(judged).not.toContain(THINKING);
+});
+
+const IMAGE_MODELS = [
+  { provider: "antigravity", model: "gemini-3.1-flash-image" },
+  { provider: "gemini-cli", model: "gemini-2.5-flash-image" },
+];
+const CHAT_STREAMING = { ...CHAT, request: STREAMING_CHAT_REQUEST };
+const CLAUDE_STREAMING = {
+  endpoint: "/v1/messages",
+  request: { messages: MESSAGES, max_tokens: 100, stream: true },
+};
+const RESPONSES_STREAMING = {
+  endpoint: "/v1/responses",
+  request: { input: "Draw two gates", stream: true },
+};
+const DRAWING_AS_MARKDOWN = `${TEXT}\n![image](${dataUri(PNG)})\n`;
+const wrappedGeminiBody = (content) => ({ response: geminiBody(content) });
+const BLOCKED_PROMPT = {
+  response: {
+    promptFeedback: { blockReason: "PROHIBITED_CONTENT" },
+    usageMetadata: { promptTokenCount: 100, totalTokenCount: 100 },
+  },
+};
+
+async function streamedEvents(client, upstream, reply) {
+  const response = await send(client, upstream, reply);
+  expect(response.headers.get("content-type")).toContain("text/event-stream");
+  return eventsOf(await response.text());
+}
+
+const errorEvent = (events) => events.find(({ error }) => error)?.error;
+const rateLimited = (message) => ({
+  message,
+  type: "rate_limit_error",
+  code: "rate_limit_exceeded",
+});
+
+const STREAMING_CLIENTS = [
+  [
+    "chat",
+    {
+      ...CHAT_STREAMING,
+      errorIn: errorEvent,
+      errorFor: rateLimited,
+      finishOf: ({ choices }) => choices?.[0]?.finish_reason,
+      finishes: { stop: "stop", blocked: "content_filter" },
+    },
+  ],
+  [
+    "Claude",
+    {
+      ...CLAUDE_STREAMING,
+      errorIn: errorEvent,
+      errorFor: rateLimited,
+      finishOf: ({ delta }) => delta?.stop_reason,
+      finishes: { stop: "end_turn", blocked: "refusal" },
+    },
+  ],
+  [
+    "Responses",
+    {
+      ...RESPONSES_STREAMING,
+      errorIn: (events) => events.find(({ type }) => type === "response.failed")?.response.error,
+      errorFor: rateLimited,
+      finishOf: ({ type, response }) =>
+        type === "response.completed" ? "completed" : response?.incomplete_details?.reason,
+      finishes: { stop: "completed", blocked: "content_filter" },
+    },
+  ],
+  [
+    "Gemini",
+    {
+      ...GEMINI_STREAMING,
+      convert: (response) => transformOpenAISSEToGeminiSSE(response, "m"),
+      errorIn: errorEvent,
+      errorFor: (message) => ({ code: 429, message, status: "RESOURCE_EXHAUSTED" }),
+      finishOf: ({ candidates }) => candidates?.[0].finishReason,
+      finishes: { stop: "STOP", blocked: "SAFETY" },
+    },
+  ],
+  [
+    "Ollama",
+    {
+      ...OLLAMA_STREAMING,
+      convert: (response) => transformToOllama(response, "m"),
+      errorIn: errorEvent,
+      errorFor: (message) => message,
+      finishOf: ({ done_reason }) => done_reason,
+      finishes: { stop: "stop", blocked: "stop" },
+    },
+  ],
+];
+
+async function readStream({ convert = (response) => response, ...client }, upstream, reply) {
+  const text = await (await convert(await send(client, upstream, reply))).text();
+  return [...text.matchAll(/^(?:data: )?(\{.+)$/gm)].map(([, json]) => JSON.parse(json));
+}
+
+describe.each(STREAMING_CLIENTS)(
+  "the error of a 200 reply to a streaming %s client",
+  (_, client) => {
+    it("never carries the provider key it echoes", async () => {
+      const error = { message: "bad key sk-invented" };
+      const events = await readStream(client, CHAT_PROVIDER, { error });
+
+      expect(JSON.stringify(events)).toContain("bad key [REDACTED]");
+      expect(JSON.stringify(events)).not.toContain("sk-invented");
+    });
+
+    it("is text when the provider sends an object without a message", async () => {
+      const events = await readStream(client, CHAT_PROVIDER, { error: { reason: "invented" } });
+      const error = client.errorIn(events);
+
+      expect(error.message ?? error).toBe('{"reason":"invented"}');
+    });
+  },
+);
+
+it.each([
+  ["a numeric code", { code: 503, message: "busy" }, 503, "UNAVAILABLE"],
+  ["only a known type", { type: "authentication_error", message: "busy" }, 401, "UNAUTHENTICATED"],
+  ["an unknown type", { type: "upstream_error", message: "busy" }, 502, "UNAVAILABLE"],
+  ["only text", "busy", 502, "UNAVAILABLE"],
+])(
+  "a streaming Gemini client reads Google's error shape from an error with %s",
+  async (_, error, code, status) => {
+    const stream = transformOpenAISSEToGeminiSSE(eventStream([{ error }]), "m");
+
+    expect(eventsOf(await stream.text())).toEqual([{ error: { code, message: "busy", status } }]);
+  },
+);
+
+it("a streaming Claude client keeps the content of a message that also has an error", async () => {
+  const message = {
+    type: "message",
+    role: "assistant",
+    content: [{ type: "text", text: TEXT }],
+    error: { message: "invented warning" },
+  };
+  const upstream = { provider: "anthropic-compatible-invented", model: "m" };
+  const events = await readStream(CLAUDE_STREAMING, upstream, message);
+
+  expect(events.map(({ delta }) => delta?.text ?? "").join("")).toBe(TEXT);
+});
+
+describe.each(IMAGE_MODELS)("a client that streams from $model on $provider", (upstream) => {
+  const drawing = wrappedGeminiBody({ images: [PNG] });
+
+  it("reads Gemini events, while the provider is asked for a whole reply", async () => {
+    const response = await send(GEMINI_STREAMING, upstream, drawing);
+    const events = eventsOf(await transformOpenAISSEToGeminiSSE(response, "m").text());
+
+    expect(events.flatMap(({ candidates }) => candidates[0].content.parts)).toEqual(
+      expect.arrayContaining([{ text: TEXT }, ...googleParts([PNG])]),
+    );
+    expect(events.at(-1).candidates[0].finishReason).toBe("STOP");
+    expect(events.at(-1).usageMetadata).toEqual(GEMINI_USAGE);
+    expect(providerFetch.mock.calls.map(([url]) => url)).toEqual([
+      expect.stringMatching(/:generateContent$/),
+    ]);
+  });
+
+  it("reads Ollama lines", async () => {
+    const response = await send(OLLAMA_STREAMING, upstream, drawing);
+    const ollamaReply = await transformToOllama(response, "m");
+    const lines = (await ollamaReply.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    expect(ollamaReply.headers.get("content-type")).toBe("application/x-ndjson");
+    expect(lines.map(({ message }) => message.content).join("")).toBe(TEXT);
+    expect(lines.flatMap(({ message }) => message.images ?? [])).toEqual([PNG.data]);
+    expect(lines.at(-1)).toMatchObject({
+      done: true,
+      done_reason: "stop",
+      prompt_eval_count: 100,
+      eval_count: 12,
+    });
+  });
+
+  it("reads chat chunks", async () => {
+    const events = await streamedEvents(CHAT_STREAMING, upstream, drawing);
+
+    expect(events.map(({ choices }) => choices[0].delta.content ?? "").join("")).toBe(
+      DRAWING_AS_MARKDOWN,
+    );
+    expect(events.at(-1).choices[0].finish_reason).toBe("stop");
+    expect(events.at(-1).usage).toMatchObject({ prompt_tokens: 100, completion_tokens: 12 });
+  });
+
+  it("reads Claude events", async () => {
+    const events = await streamedEvents(CLAUDE_STREAMING, upstream, drawing);
+
+    expect(events.map(({ delta }) => delta?.text ?? "").join("")).toBe(DRAWING_AS_MARKDOWN);
+    expect(events.find(({ type }) => type === "message_delta")).toMatchObject({
+      delta: { stop_reason: "end_turn" },
+      usage: { input_tokens: 60, cache_read_input_tokens: 40, output_tokens: 12 },
+    });
+  });
+
+  it("reads Responses events", async () => {
+    const events = await streamedEvents(RESPONSES_STREAMING, upstream, drawing);
+    const textDeltas = events.filter(({ type }) => type === "response.output_text.delta");
+
+    expect(textDeltas.map(({ delta }) => delta).join("")).toBe(DRAWING_AS_MARKDOWN);
+    expect(events.at(-1)).toMatchObject({
+      type: "response.completed",
+      response: { status: "completed", usage: { input_tokens: 100, output_tokens: 12 } },
+    });
+  });
+
+  it.each(STREAMING_CLIENTS)("reads the provider's error when it speaks %s", async (_, client) => {
+    const error = { code: 429, message: "invented failure" };
+    const refused = await send(client, upstream, Response.json({ error }, { status: 400 }));
+
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error.message).toContain(error.message);
+
+    const events = await readStream(client, upstream, { error });
+    expect(client.errorIn(events)).toEqual(client.errorFor(error.message));
+    expect(events.map(client.finishOf)).not.toContain(client.finishes.stop);
+  });
+
+  it.each(STREAMING_CLIENTS)(
+    "reads that its prompt was blocked when it speaks %s",
+    async (_, client) => {
+      const events = await readStream(client, upstream, BLOCKED_PROMPT);
+
+      expect(events.map(client.finishOf).filter(Boolean)).toEqual([client.finishes.blocked]);
+    },
+  );
+
+  it.each([
+    ["an Antigravity client", ANTIGRAVITY_STREAMING, {}],
+    [
+      "a client that asks for no stream",
+      CHAT,
+      { object: "chat.completion", created: expect.any(Number) },
+    ],
+  ])(
+    "differs from %s, which gets a blocked prompt as the provider sent it",
+    async (_, client, addedFields) => {
+      const response = await send(client, upstream, BLOCKED_PROMPT);
+
+      expect(await response.json()).toEqual({ ...BLOCKED_PROMPT, ...addedFields });
+    },
+  );
+
+  it("gets a reply that holds only an image from a combo's first model", async () => {
+    const imageAlone = wrappedGeminiBody({ images: [PNG], text: "", thinking: "" });
+    const response = await handleComboChat({
+      body: OLLAMA_STREAMING.request,
+      models: ["first", "second"],
+      handleSingleModel: () => send(OLLAMA_STREAMING, upstream, imageAlone),
+      log,
+      comboStrategy: "fallback",
+    });
+
+    expect(await response.text()).toContain(PNG.data);
+    expect(providerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["an Antigravity client", ANTIGRAVITY_STREAMING],
+    ["a client that asks for no stream", CHAT],
+    [
+      "a client that accepts only JSON",
+      { ...CHAT, request: { messages: MESSAGES }, headers: { accept: "application/json" } },
+    ],
+    [
+      "DeepSeek TUI without a stream field",
+      {
+        ...CHAT,
+        request: { messages: MESSAGES },
+        headers: { "user-agent": "deepseek-tui/1.0", accept: "text/event-stream" },
+      },
+    ],
+  ])("differs from %s, which gets JSON", async (_, client) => {
+    const response = await send(client, upstream, drawing);
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(JSON.stringify(await response.json())).toContain(PNG.data);
+  });
 });

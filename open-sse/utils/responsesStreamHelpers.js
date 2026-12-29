@@ -1,6 +1,5 @@
 // Helpers for OpenAI Responses API streaming termination + event framing
-import { FORMATS } from "../translator/formats.js";
-import { formatSSE } from "./streamHelpers.js";
+import { formatResponsesFailure } from "./streamHelpers.js";
 
 // Responses API events that signal the stream has reached a terminal state
 const OPENAI_RESPONSES_TERMINAL_EVENTS = new Set([
@@ -33,19 +32,9 @@ export function buildAbortedResponsesTerminalBytes() {
 
 // Synthesize a response.failed event for streams that close without a terminal event
 export function formatIncompleteOpenAIResponsesStreamFailure() {
-  return formatSSE({
-    event: "response.failed",
-    data: {
-      type: "response.failed",
-      response: {
-        id: `resp_${Date.now()}`,
-        status: "failed",
-        error: {
-          type: "stream_error",
-          code: "stream_disconnected",
-          message: "stream closed before response.completed"
-        }
-      }
-    }
-  }, FORMATS.OPENAI_RESPONSES);
+  return formatResponsesFailure({
+    type: "stream_error",
+    code: "stream_disconnected",
+    message: "stream closed before response.completed"
+  });
 }

@@ -111,6 +111,18 @@ describe("buildStreamErrorBytes", () => {
       error: { message: "stream stall timeout" },
     });
   });
+
+  it("emits response.failed then [DONE] for Responses clients", () => {
+    const out = textOf(
+      buildStreamErrorBytes(504, "stream stall timeout", FORMATS.OPENAI_RESPONSES),
+    );
+    expect(out).toContain("event: response.failed\n");
+    expect(out).toMatch(/data: \[DONE\]\n\n$/);
+    expect(jsonOf(out)).toMatchObject({
+      type: "response.failed",
+      response: { status: "failed", error: { message: "stream stall timeout" } },
+    });
+  });
 });
 
 describe("stall abort through pipeWithDisconnect", () => {
