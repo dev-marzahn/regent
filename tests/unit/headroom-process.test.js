@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createTempDataDir } from "./helpers/libSharedDb.js";
 
 const STARTUP_MS = 8_000;
@@ -75,6 +75,24 @@ describe.skipIf(process.platform === "win32")("a Headroom proxy that Regent star
     const [{ value: log }] = open.mock.results;
     expect(close.mock.calls).toEqual([[log]]);
   });
+
+  it.each([
+    ["was removed", () => fs.rmSync(binary())],
+    ["is not allowed to run", () => fs.chmodSync(binary(), 0o644)],
+  ])(
+    "answers SPAWN_FAILED and leaves no uncaught error when its command %s",
+    async (_, breakIt) => {
+      const uncaught = vi.fn();
+      process.on("uncaughtException", uncaught);
+      onTestFinished(() => process.off("uncaughtException", uncaught));
+      breakIt();
+
+      await expect(headroom.startHeadroomProxy()).rejects.toMatchObject({ code: "SPAWN_FAILED" });
+      await nextTurn();
+
+      expect(uncaught.mock.calls).toEqual([]);
+    },
+  );
 
   it("removes its saved pid when it stops by itself", async () => {
     const pid = await startProxy();

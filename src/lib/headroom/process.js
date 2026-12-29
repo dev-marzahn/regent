@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
+import { once } from "events";
 import { DATA_DIR } from "@/lib/dataDir.js";
 import { findHeadroomBinary, findPython310, HEADROOM_COMPRESSION_EXTRAS, EXTRA_MARKERS, getInstalledHeadroomExtras } from "./detect.js";
 
@@ -83,7 +84,8 @@ export async function startHeadroomProxy({ port = DEFAULT_PORT, codeAware = fals
   }
 
   if (!child.pid) {
-    const err = new Error("Failed to spawn headroom proxy");
+    const [cause] = await once(child, "error");
+    const err = new Error("Failed to spawn headroom proxy", { cause });
     err.code = "SPAWN_FAILED";
     throw err;
   }
