@@ -146,7 +146,7 @@ Anthropic runs a Claude client's web search, web fetch and code execution on its
 Neither translator runs when a Claude client's request goes to a provider in Claude's format:
 
 - **Claude Code to `claude`, `anthropic` or an `anthropic-compatible-*` provider:** native passthrough keeps these tools.
-- **Every other such request:** `prepareClaudeRequest` in `translator/formats/claude.js` keeps them for the `claude` provider. For any other provider it leaves out every tool with a `type` other than `custom` or `function`, `bash_*` too, unless `claudeSupportedToolTypes` in `transport.quirks` of the registry entry lists that exact type, as `providers/registry/deepseek.js` does for web search. A choice that forces a left-out tool stays unless no tools remain.
+- **Every other such request:** `prepareClaudeRequest` in `translator/formats/claude.js` keeps them for the `claude` provider. For any other provider it leaves out every tool with a `type` other than `custom` or `function`, `bash_*` too, unless `claudeSupportedToolTypes` in `transport.quirks` of the registry entry lists that exact type, as `providers/registry/deepseek.js` does for web search. A choice that forces a left-out tool is left out too, unless a tool that is sent has the same name. For a model with `forcedToolChoice: false` in `providers/capabilities.js`, `prepareClaudeRequest` first turns a forced choice into `auto`, which stays if any tool remains.
 
 [How to add](#how-to-add) says what a new translator has to do for this.
 
