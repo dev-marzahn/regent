@@ -64,7 +64,7 @@ A request with a Gemini body to `/v1/chat/completions` counts as a Gemini client
 - `translator/` — format conversion: `request/` and `response/` (a file can register multiple format pairs), `schema/` (enums: `ROLE`, `CLAUDE_BLOCK`…), `concerns/` (logic shared across formats), `formats.js` (the `FORMATS` enum) and `formats/` (per-format helpers). `index.js` is the registry and entry.
 - `executors/` — per-provider upstream call: `base.js` (`BaseExecutor`), `default.js` (`DefaultExecutor`), `index.js` maps provider IDs to executors.
 - `handlers/` — per-modality cores (`chatCore.js`, `imageGenerationCore.js`, `embeddingsCore.js`, `ttsCore.js`, `sttCore.js`, `videoCore.js`, `systemoneCore.js`, `search/`, `fetch/`) and their sub-provider folders. `chatCore/` holds the streaming, non-streaming and SSE-to-JSON handlers.
-- `rtk/` — token savers: `index.js` compresses tool results (OpenAI chat, Responses, Claude and Kiro shapes), `filters/` holds per-tool compressors picked by `autodetect.js`.
+- `rtk/` — token savers: `index.js` compresses tool results (OpenAI chat, Responses, Claude, Kiro and Gemini shapes; Gemini CLI, Antigravity and Vertex requests have Gemini's), `filters/` holds the compressors, which `autodetect.js` picks by what the output looks like.
 - `transformer/` — `responsesTransformer.js` (Chat Completions SSE → Responses API SSE), `streamToJsonConverter.js`.
 - `shared/` — auth and identity shared across providers.
 - `services/` — model resolution, account fallback, combos, token refresh, usage fetchers.
@@ -150,4 +150,4 @@ Some providers refuse certain tool names or the `custom` tool type, so Regent ch
 
 - The OpenAI bridge is lossy (thinking blocks, non-base64 images, tool ids, `is_error`): give fragile pairs a direct route.
 - Decode an upstream's own wire protocol in its executor. The Kiro (AWS EventStream), Cursor (protobuf) and CommandCode (NDJSON) executors emit OpenAI chat chunks as SSE, or, for Cursor with `stream: false`, one chat completion as JSON. The handlers and `translateResponse` therefore receive OpenAI chat from them, not the upstream's frames.
-- Keep token savers **fail-open**: catch errors so the request continues. RTK edits messages in place; a later failure does not undo earlier edits. RTK skips `is_error` / `status: "error"` tool results to keep traces intact.
+- Keep token savers **fail-open**: catch errors so the request continues. RTK edits messages in place; a later failure does not undo earlier edits. RTK skips tool results marked as errors to keep traces intact: `is_error` (Claude), `status: "error"` (Kiro), and `error` or `isError: true` in a `functionResponse.response` (Gemini).
