@@ -182,7 +182,7 @@ describe("body validation (not an open proxy)", () => {
     expect(handleChat).not.toHaveBeenCalled();
   });
 
-  it("rejects any unknown top-level field", () => {
+  it("rejects any unknown top-level field", async () => {
     const allowed = new Set([
       "model",
       "keyId",
@@ -194,7 +194,7 @@ describe("body validation (not an open proxy)", () => {
       "stop",
       "reasoning_effort",
     ]);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc
           .string({ minLength: 1, maxLength: 24 })
@@ -207,9 +207,9 @@ describe("body validation (not an open proxy)", () => {
     );
   });
 
-  it("rejects non-data:image URLs and accepts data:image URLs", () => {
+  it("rejects non-data:image URLs and accepts data:image URLs", async () => {
     const msg = (url) => [{ role: "user", content: [{ type: "image_url", image_url: { url } }] }];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.webUrl(),
@@ -254,12 +254,12 @@ describe("body validation (not an open proxy)", () => {
     ).toBeTruthy();
   });
 
-  it("checks sampling params and the max_tokens ceiling", () => {
+  it("checks sampling params and the max_tokens ceiling", async () => {
     expect(
       validatePlaygroundBody(body({ temperature: 0.5, top_p: 1, max_tokens: 100, stop: ["x"] }))
         .body,
     ).toMatchObject({ temperature: 0.5, max_tokens: 100 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: MAX_OUTPUT_TOKENS + 1, max: MAX_OUTPUT_TOKENS + 50_000 }),
         (n) => {
@@ -268,7 +268,7 @@ describe("body validation (not an open proxy)", () => {
       ),
       { numRuns: 20 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.double({ min: 2.01, max: 100, noNaN: true }), (t) => {
         expect(validatePlaygroundBody(body({ temperature: t })).error).toMatch(/temperature/);
       }),

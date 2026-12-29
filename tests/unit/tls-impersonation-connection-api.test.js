@@ -223,9 +223,9 @@ describe("per-connection upstream routing setting", () => {
 });
 
 describe("providerRouting validation", () => {
-  it("lowercases and deduplicates valid slugs", () => {
+  it("lowercases and deduplicates valid slugs", async () => {
     const slugArb = fc.stringMatching(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(slugArb, { minLength: 1, maxLength: 8 }), (slugs) => {
         const res = validateProviderRouting({
           only: [...slugs, ...slugs.map((s) => s.toUpperCase())],
@@ -238,7 +238,7 @@ describe("providerRouting validation", () => {
     );
   });
 
-  it("rejects non-object shapes, bad slugs, extra keys, bad allow_fallbacks, and over-limit lists", () => {
+  it("rejects non-object shapes, bad slugs, extra keys, bad allow_fallbacks, and over-limit lists", async () => {
     const hostile = [
       "anthropic, google-vertex",
       { only: ["google-vertex/global", "bad slug"] },
@@ -266,7 +266,7 @@ describe("providerRouting validation", () => {
       slugWord.map((a) => `${a}/`),
       fc.tuple(slugWord, fc.constantFrom("@", "!", ":", "?", "#", "$", ";"), slugWord).map(([a, ch, b]) => `${a}${ch}${b}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(badSlugArb, (badSlug) => {
         expect(validateProviderRouting({ only: [badSlug] }).errors.length).toBeGreaterThan(0);
       }),

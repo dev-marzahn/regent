@@ -4,7 +4,7 @@ import { AI_PROVIDERS } from "@/shared/constants/providers.js";
 const PROVIDER_KEY = "provider-key-without-a-known-prefix";
 const GATEWAY_KEY = "gateway-key-of-the-dashboard";
 
-const fx = vi.hoisted(() => ({ upstream: () => {}, connections: [], cooledDown: [] }));
+const fx = vi.hoisted(() => ({ upstream: async () => {}, connections: [], cooledDown: [] }));
 
 vi.mock("@/lib/localDb", () => ({
   getApiKeys: async () => [{ key: "gateway-key-of-the-dashboard", isActive: true }],

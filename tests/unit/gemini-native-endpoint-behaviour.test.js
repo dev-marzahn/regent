@@ -781,8 +781,8 @@ describe("Gemini native v1beta endpoint", () => {
 });
 
 describe("OpenAI usage to Gemini usageMetadata", () => {
-  it("never double counts reasoning: candidates + thoughts equals completion tokens", () => {
-    fc.assert(
+  it("never double counts reasoning: candidates + thoughts equals completion tokens", async () => {
+    await fc.assert(
       fc.property(
         fc.nat({ max: 1_000_000 }),
         fc.nat({ max: 1_000_000 }),

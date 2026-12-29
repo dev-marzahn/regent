@@ -291,7 +291,7 @@ describe.each([
   });
 });
 
-it("a tool is sent to Gemini under one valid name of its own, whatever tools come with it", () => {
+it("a tool is sent to Gemini under one valid name of its own, whatever tools come with it", async () => {
   const declare = (names) => {
     const { tools, _toolNameMap } = openaiToGeminiRequest(
       GEMINI.model,
@@ -305,7 +305,7 @@ it("a tool is sent to Gemini under one valid name of its own, whatever tools com
     fc.stringMatching(/^[a_ .]{1,3}$/),
   );
 
-  fc.assert(
+  await fc.assert(
     fc.property(fc.uniqueArray(toolName, { minLength: 1, maxLength: 8 }), (names) => {
       const { sent, map } = declare(names);
 

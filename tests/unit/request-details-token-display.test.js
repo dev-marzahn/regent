@@ -47,8 +47,8 @@ describe("fmtCompactTokens", () => {
     expect(fmtCompactTokens(999_950_000_000)).toBe("1.0T");
   });
 
-  it("formats integers across magnitude tiers with one decimal place, exact suffix, and rounded mantissa", () => {
-    fc.assert(
+  it("formats integers across magnitude tiers with one decimal place, exact suffix, and rounded mantissa", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 999 }), (n) => {
         expect(fmtCompactTokens(n)).toBe(String(n));
       }),
@@ -60,7 +60,7 @@ describe("fmtCompactTokens", () => {
       { min: 1e12, max: 999_949_999_999_999, divisor: 1e12, suffix: "T" },
     ];
     for (const { min, max, divisor, suffix } of tiers) {
-      fc.assert(
+      await fc.assert(
         fc.property(fc.integer({ min, max }), (n) => {
           const out = fmtCompactTokens(n);
           expect(out.endsWith(suffix)).toBe(true);

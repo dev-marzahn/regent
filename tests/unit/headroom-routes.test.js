@@ -120,7 +120,9 @@ const HEADROOM_WITH_CODE = [
 ];
 
 beforeAll(async () => {
-  server = createServer(answer);
+  server = createServer((req, res) => {
+    answer(req, res).catch((error) => res.destroy(error));
+  });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
 });

@@ -87,10 +87,12 @@ it("rejects malformed and overlong audio and cleans up", async () => {
 });
 it("sends only the converted file and projects upstream metadata out of the response through a local relay", async () => {
   let observed;
-  const server = createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    observed = { headers: req.headers, body: Buffer.concat(chunks) };
-    res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ text: "hello", account: "private", segments: [{ start: 0 }] }));
+  const server = createServer((req, res) => {
+    const chunks = []; req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      observed = { headers: req.headers, body: Buffer.concat(chunks) };
+      res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ text: "hello", account: "private", segments: [{ start: 0 }] }));
+    });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {

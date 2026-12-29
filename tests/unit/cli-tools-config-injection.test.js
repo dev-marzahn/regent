@@ -27,16 +27,16 @@ describe("config value quoting", () => {
     fc.integer({ min: 0x7f, max: 0x9f }),
   ).map((code) => String.fromCharCode(code));
 
-  it("round-trips any string without control characters through tomlString", () => {
-    fc.assert(
+  it("round-trips any string without control characters through tomlString", async () => {
+    await fc.assert(
       fc.property(safeString, (value) => {
         expect(parseTOML(`k = ${tomlString(value)}`)).toEqual({ k: value });
       }),
     );
   });
 
-  it("rejects any string containing a control character in all quoters", () => {
-    fc.assert(
+  it("rejects any string containing a control character in all quoters", async () => {
+    await fc.assert(
       fc.property(safeString, controlChar, safeString, (before, ctrl, after) => {
         const bad = `${before}${ctrl}${after}`;
         expect(() => tomlString(bad)).toThrow(ConfigValueError);

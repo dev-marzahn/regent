@@ -76,13 +76,13 @@ function get(key, { ip = `10.0.0.${++ipSeq}`, header } = {}) {
 }
 
 describe("matchKey", () => {
-  it("matches only an exact key and rejects mutated, truncated, suffixed, or empty inputs", () => {
+  it("matches only an exact key and rejects mutated, truncated, suffixed, or empty inputs", async () => {
     const keys = [keyA, keyB];
     expect(cv.matchKey(keyA.key, keys)?.id).toBe(keyA.id);
     expect(cv.matchKey(keyB.key, keys)?.id).toBe(keyB.id);
     expect(cv.matchKey("", keys)).toBeNull();
     expect(cv.matchKey(null, keys)).toBeNull();
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 64 }).filter((s) => s !== keyA.key && s !== keyB.key),
         (other) => {
@@ -166,7 +166,7 @@ describe("GET /api/customer/usage", () => {
     expect(cv.publicStatus("success")).toBe("ok");
     expect(cv.publicStatus("429")).toBe("429");
     expect(cv.publicStatus("connection reset by https://secret.host")).toBe("error");
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string({ maxLength: 80 }), (raw) => {
         const out = cv.publicStatus(raw);
         expect(out).toMatch(/^(ok|error|[1-5]\d{2})$/);

@@ -27,12 +27,23 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => {
-  act(() => root.unmount());
+  act(() => {
+    root.unmount();
+  });
   container.remove();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
-const render = (el) => act(() => root.render(el));
+const render = (el) => {
+  act(() => {
+    root.render(el);
+  });
+};
+const click = (el) => {
+  act(() => {
+    el.click();
+  });
+};
 
 function visibleText(node) {
   const c = node.cloneNode(true);
@@ -80,7 +91,7 @@ describe("legacy Button / Toggle", () => {
     const clicks = [];
     for (const size of ["xs", "sm", "md"]) {
       render(h(Button, { size, onClick: () => clicks.push(size) }, "Go"));
-      act(() => container.querySelector("button").click());
+      click(container.querySelector("button"));
     }
     expect(clicks).toEqual(["xs", "sm", "md"]);
   });
@@ -90,7 +101,7 @@ describe("legacy Button / Toggle", () => {
     render(h(Toggle, { checked: false, onChange, label: "Active", size: "sm" }));
     const sw = container.querySelector("[role=switch]");
     expect(sw.getAttribute("aria-checked")).toBe("false");
-    act(() => sw.click());
+    click(sw);
     expect(onChange).toHaveBeenCalledWith(true);
   });
 });
@@ -101,7 +112,7 @@ describe("Checkbox", () => {
     render(h(Checkbox, { "aria-label": "Select A", checked: false, onChange }));
     const input = container.querySelector("input[type=checkbox]");
     expect(input.getAttribute("aria-label")).toBe("Select A");
-    act(() => input.click());
+    click(input);
     expect(onChange).toHaveBeenCalledOnce();
   });
 
@@ -162,8 +173,8 @@ describe("connection row", () => {
         onDelete: () => {},
       }),
     );
-    act(() => container.querySelector('[aria-label="Move up"]').click());
-    act(() => container.querySelector('[aria-label="Move down"]').click());
+    click(container.querySelector('[aria-label="Move up"]'));
+    click(container.querySelector('[aria-label="Move down"]'));
     expect(onMoveUp).toHaveBeenCalledOnce();
     expect(onMoveDown).toHaveBeenCalledOnce();
   });
@@ -183,7 +194,7 @@ describe("proxy pools overview", () => {
     const all = [...container.querySelectorAll("label")].find(
       (l) => visibleText(l) === "Select all",
     );
-    act(() => all.querySelector("input").click());
+    click(all.querySelector("input"));
     const rows = [...container.querySelectorAll("input[aria-label^='Select ']")];
     expect(rows.every((r) => r.checked)).toBe(true);
     expect(container.textContent).toContain("Unselect all");

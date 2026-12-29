@@ -111,8 +111,8 @@ describe("CursorExecutor AgentService exec_request handling", () => {
     const executor = new CursorExecutor();
     const written = stubAgentSession(executor, []);
     const open = executor.openAgentHttp2Stream;
-    executor.openAgentHttp2Stream = (...args) => ({
-      ...open(...args),
+    executor.openAgentHttp2Stream = async (...args) => ({
+      ...(await open(...args)),
       async read() { throw new Error("transport interrupted"); },
     });
     const { response } = await executor.executeAgent({

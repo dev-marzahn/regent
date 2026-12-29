@@ -89,8 +89,8 @@ describe("Windsurf protocol and executor", () => {
     expect(resolveWsModelId("custom-model")).toBe("custom-model");
   });
 
-  it("wraps arbitrary byte payloads in a 5-byte gRPC-Web frame with big-endian length", () => {
-    void fc.assert(
+  it("wraps arbitrary byte payloads in a 5-byte gRPC-Web frame with big-endian length", async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ minLength: 0, maxLength: 64 }), (payload) => {
         const frame = grpcWebFrame(payload);
         expect(frame.length).toBe(5 + payload.length);

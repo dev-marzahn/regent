@@ -40,7 +40,9 @@ function addedModels(...models) {
 const speechModel = (providerAlias, id, name = id) => ({ providerAlias, id, name, type: "tts" });
 const open = (providerId) => act(async () => root.render(h(TtsExample, { providerId })));
 const change = () =>
-  act(async () => void window.dispatchEvent(new CustomEvent("customModelChanged")));
+  act(async () => {
+    window.dispatchEvent(new CustomEvent("customModelChanged"));
+  });
 
 const modelSelect = () => host.querySelector("select");
 const listedNames = () => [...modelSelect().options].map((option) => option.textContent);

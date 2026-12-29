@@ -250,7 +250,9 @@ describe("Playground hooks", () => {
   let root;
   let host;
   afterEach(() => {
-    void act(() => root?.unmount());
+    act(() => {
+      root?.unmount();
+    });
     host?.remove();
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -267,7 +269,9 @@ describe("Playground hooks", () => {
     }
     host = document.createElement("div");
     root = createRoot(host);
-    void act(() => root.render(h(Probe)));
+    act(() => {
+      root.render(h(Probe));
+    });
     return out;
   }
 
@@ -275,7 +279,9 @@ describe("Playground hooks", () => {
     localStorage.setItem("basic-chat.recentModels", JSON.stringify(["a"]));
     const out = mount(() => useRecentModels([]));
     expect(out.current[0]).toEqual(["a"]);
-    void act(() => out.current[1]("b"));
+    act(() => {
+      out.current[1]("b");
+    });
     expect(out.current[0]).toEqual(["b", "a"]);
     expect(JSON.parse(localStorage.getItem("basic-chat.recentModels"))).toEqual(["b", "a"]);
   });
@@ -287,7 +293,9 @@ describe("Playground hooks", () => {
       JSON.stringify(["meta/llama-4", "a", "b", "c", "d"]),
     );
     const out = mount(() => useRecentModels([{ models: [custom] }]));
-    void act(() => out.current[1](custom.id));
+    act(() => {
+      out.current[1](custom.id);
+    });
     const kept = [custom.id, "a", "b", "c", "d"];
     expect(out.current[0]).toEqual(kept);
     expect(JSON.parse(localStorage.getItem("basic-chat.recentModels"))).toEqual(kept);
@@ -308,9 +316,13 @@ describe("Playground hooks", () => {
       const out = mount(useKeyboardInset);
       expect(out.current).toBe(0);
       vv.height = 450;
-      void act(() => listeners.resize());
+      act(() => {
+        listeners.resize();
+      });
       expect(out.current).toBe(350);
-      void act(() => root.unmount());
+      act(() => {
+        root.unmount();
+      });
       root = null;
       expect(vv.removeEventListener).toHaveBeenCalledTimes(2);
     } finally {
@@ -323,7 +335,9 @@ describe("<ModelPicker>", () => {
   let root;
   let host;
   afterEach(() => {
-    void act(() => root?.unmount());
+    act(() => {
+      root?.unmount();
+    });
     host?.remove();
     vi.unstubAllGlobals();
   });
@@ -333,8 +347,15 @@ describe("<ModelPicker>", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    void act(() => root.render(h(ModelPicker, { groups: GROUPS, ...props })));
+    act(() => {
+      root.render(h(ModelPicker, { groups: GROUPS, ...props }));
+    });
   }
+  const click = (el) => {
+    act(() => {
+      el.click();
+    });
+  };
   const input = () => document.querySelector("[role=dialog] input");
   const type = (value) => {
     act(() => {
@@ -343,15 +364,18 @@ describe("<ModelPicker>", () => {
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
-  const key = (k) =>
-    void act(() => input().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+  const key = (k) => {
+    act(() => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    });
+  };
 
   it("shows the current model, filters, and picks with the keyboard", () => {
     const onChange = vi.fn();
     render({ value: "claude/haiku", onChange, recent: ["openai/gpt-5"] });
     const trigger = host.querySelector("[data-model-picker]");
     expect(trigger.textContent).toContain("Claude Haiku");
-    void act(() => trigger.click());
+    click(trigger);
 
     const headers = [...document.querySelectorAll("[role=listbox] [role=group]")].map(
       (g) => g.firstElementChild.textContent,
@@ -378,7 +402,7 @@ describe("<ModelPicker>", () => {
 
   it("highlights the current model in Recent, then the first match, and returns when the search empties", () => {
     render({ value: "openai/gpt-5", onChange: vi.fn(), recent: ["openai/gpt-5"] });
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     const highlighted = () =>
       document.getElementById(input().getAttribute("aria-activedescendant")).dataset.value;
 
@@ -397,14 +421,15 @@ describe("<ModelPicker>", () => {
   it("highlights the row the pointer moves onto, and Enter picks it", () => {
     const onChange = vi.fn();
     render({ value: "claude/opus", onChange });
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     const [current, , hovered] = document.querySelectorAll("[role=option]");
-    const movePointer = (clientX, clientY) =>
-      void act(() =>
+    const movePointer = (clientX, clientY) => {
+      act(() => {
         hovered.firstElementChild.dispatchEvent(
           new PointerEvent("pointermove", { clientX, clientY, bubbles: true }),
-        ),
-      );
+        );
+      });
+    };
 
     movePointer(10, 10);
     expect(input().getAttribute("aria-activedescendant")).toBe(current.id);
@@ -426,16 +451,18 @@ describe("<ModelPicker>", () => {
   ])("keeps the choice when %s closes it on another row", (_name, dismiss) => {
     const onChange = vi.fn();
     render({ value: "claude/haiku", onChange });
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     key("ArrowDown");
-    void act(() => dismiss());
+    act(() => {
+      dismiss();
+    });
     expect(document.querySelector("[role=dialog]")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("says when there are no models", () => {
     render({ groups: [], value: null, onChange: vi.fn() });
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     expect(document.querySelector("[role=dialog] [role=status]").textContent).toBe(
       "No models available.",
     );
@@ -449,10 +476,12 @@ describe("<ModelPicker>", () => {
       vi.stubGlobal("matchMedia", (q) => ({ matches: fine, media: q, addEventListener() {}, removeEventListener() {} }));
       try {
         render({ value: null, onChange: vi.fn() });
-        void act(() => host.querySelector("[data-model-picker]").click());
+        click(host.querySelector("[data-model-picker]"));
         expect(document.activeElement === input()).toBe(focused);
       } finally {
-        void act(() => root.unmount());
+        act(() => {
+          root.unmount();
+        });
         root = null;
         host.remove();
         vi.unstubAllGlobals();
@@ -463,7 +492,7 @@ describe("<ModelPicker>", () => {
   it("renders a capped group with a 'type to narrow' line", () => {
     const many = Array.from({ length: 80 }, (_, i) => ({ id: `big/m${i}`, name: `Model ${i}` }));
     render({ groups: [{ providerId: "big", providerName: "Big", models: many }], value: null, onChange: vi.fn() });
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     expect(document.querySelectorAll("[role=option]")).toHaveLength(50);
     expect(document.querySelector("[role=dialog]").textContent).toContain("30 more, type to narrow");
   });
@@ -472,7 +501,7 @@ describe("<ModelPicker>", () => {
     const onChange = vi.fn();
     render({ value: null, onChange });
     expect(host.querySelector("[data-model-picker]").textContent).toContain("Select model");
-    void act(() => host.querySelector("[data-model-picker]").click());
+    click(host.querySelector("[data-model-picker]"));
     type("zzz");
     expect(document.querySelector("[role=dialog] [role=status]").textContent).toBe(
       "Nothing matches “zzz”.",
@@ -480,7 +509,7 @@ describe("<ModelPicker>", () => {
     key("Enter");
     expect(onChange).not.toHaveBeenCalled();
     type("");
-    void act(() => document.querySelectorAll("[role=option]")[0].click());
+    click(document.querySelectorAll("[role=option]")[0]);
     expect(onChange).toHaveBeenCalledWith("claude/opus");
   });
 });

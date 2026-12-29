@@ -228,6 +228,14 @@ export default defineConfig({
           node: true,
         },
       },
+      {
+        files: ["tests/**/*.js"],
+        rules: {
+          "no-void": "error",
+          "typescript/no-floating-promises": ["error", { ignoreVoid: false }],
+          "typescript/no-misused-promises": "error",
+        },
+      },
       // Design system (docs/DESIGN.md "Lint rules"): redesigned UI uses src/ui,
       // never the legacy shared components. Raw controls and raw colors are
       // checked by scripts/ci/design-lint.mjs.
