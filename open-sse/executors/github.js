@@ -13,6 +13,8 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { isClaudeModel } from "../translator/concerns/claudeModel.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactReplyErrors } from "../utils/redactReply.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import crypto from "crypto";
 
@@ -178,6 +180,7 @@ export class GithubExecutor extends BaseExecutor {
 
     const state = initState("openai-responses");
     state.model = model;
+    const redact = redactorFor(credentials);
 
     const decoder = new TextDecoder();
     let buffer = "";
@@ -201,7 +204,7 @@ export class GithubExecutor extends BaseExecutor {
             continue;
           }
 
-          const converted = openaiResponsesToOpenAIResponse(parsed, state);
+          const converted = openaiResponsesToOpenAIResponse(redactReplyErrors(parsed, redact), state);
           if (converted) {
             const sseString = formatSSE(converted, "openai");
             controller.enqueue(new TextEncoder().encode(sseString));
@@ -212,7 +215,7 @@ export class GithubExecutor extends BaseExecutor {
         if (buffer.trim()) {
           const parsed = parseSSELine(buffer.trim());
           if (parsed && !parsed.done) {
-            const converted = openaiResponsesToOpenAIResponse(parsed, state);
+            const converted = openaiResponsesToOpenAIResponse(redactReplyErrors(parsed, redact), state);
             if (converted) {
               controller.enqueue(new TextEncoder().encode(formatSSE(converted, "openai")));
             }

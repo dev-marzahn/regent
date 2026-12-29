@@ -17,6 +17,7 @@ import { dropToolChoiceWithoutTools, sendShortToolNames } from "../utils/customT
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
 import { readResponsesJsonChunk, ResponsesJsonIdleTimeoutError } from "../utils/responsesJsonIdleTimeout.js";
 import { errorResponse } from "../utils/error.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 
 // SSE error patterns inside 200-OK bodies. Some retry same account first; capacity rotates accounts.
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
@@ -365,6 +366,7 @@ export class CodexExecutor extends BaseExecutor {
     const { attempts, delayMs } = resolveRetryEntry(retryConfig[503]);
     const accountCount = args.credentials?.availableAccountCount;
     const peekMode = accountCount != null && Number(accountCount) <= 1 ? "eager" : "bootstrap";
+    const redact = redactorFor(args.credentials);
     let attempt = 0;
     while (true) {
       const result = await super.execute(args);
@@ -385,12 +387,12 @@ export class CodexExecutor extends BaseExecutor {
         return result;
       }
       if (peek.startupOverload) {
-        args.log?.warn?.("RETRY", `CODEX | SSE startup overload "${peek.message}" → account failover`);
+        args.log?.warn?.("RETRY", `CODEX | SSE startup overload "${redact(peek.message)}" → account failover`);
         result.response = codexSseErrorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, peek.message || CODEX_MODEL_CAPACITY_MESSAGE);
         return result;
       }
       if (peek.accountFallback) {
-        args.log?.warn?.("RETRY", `CODEX | SSE account fallback "${peek.message}"`);
+        args.log?.warn?.("RETRY", `CODEX | SSE account fallback "${redact(peek.message)}"`);
         result.response = codexSseErrorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, peek.message || CODEX_MODEL_CAPACITY_MESSAGE);
         return result;
       }

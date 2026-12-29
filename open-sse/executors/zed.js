@@ -31,6 +31,8 @@ import {
 } from "../shared/zedAuth.js";
 import { withCustomToolsAsChatFunctions } from "../utils/customTools.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactReplyErrors } from "../utils/redactReply.js";
 
 // Wire values for the `provider` field of POST /completions. These are NOT
 // display names: cloud.zed.dev matches them exactly, and an unrecognized value
@@ -150,7 +152,7 @@ function normalizeStatus(status) {
   return null;
 }
 
-function wrapZedCompletionStream(response, provider, model) {
+function wrapZedCompletionStream(response, provider, model, redact) {
   if (!response.ok || !response.body) return response;
 
   const decoder = new TextDecoder();
@@ -180,14 +182,14 @@ function wrapZedCompletionStream(response, provider, model) {
       if (status?.type === "failed" || status?.failed) {
         const failed = status.failed || status;
         const message = String(failed.message || failed.error || failed.code || "request failed");
-        enqueueSseObject(controller, encoder, createErrorChunk(model, message));
+        enqueueSseObject(controller, encoder, createErrorChunk(model, redact(message)));
         finish(controller);
       } else if (status?.type === "stream_ended" || status === "stream_ended") {
         finish(controller);
       }
       return;
     }
-    const converted = convertProviderEvent(provider, payload.event, state);
+    const converted = convertProviderEvent(provider, redactReplyErrors(payload.event, redact), state);
     enqueueSseObject(controller, encoder, converted);
   };
 
@@ -242,7 +244,7 @@ class ZedExecutor extends BaseExecutor {
       }
       return { raw, provider: normalizeZedProvider(raw?.provider, model) };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = redactorFor(credentials)(error instanceof Error ? error.message : String(error));
       log?.warn?.("ZED", `model catalog unavailable, inferring provider for ${model}: ${message}`);
       return { raw: null, provider: normalizeZedProvider(null, model) };
     }
@@ -261,7 +263,7 @@ class ZedExecutor extends BaseExecutor {
       provider_request: providerRequest,
     };
 
-    const response = await zedLlmFetch(credentials, "/completions", {
+    const { response, token } = await zedLlmFetch(credentials, "/completions", {
       config: this.config,
       signal,
       fetchOptions: {
@@ -278,7 +280,8 @@ class ZedExecutor extends BaseExecutor {
       },
     });
 
-    const wrapped = response.ok ? wrapZedCompletionStream(response, provider, model) : response;
+    const redact = redactorFor(credentials, token);
+    const wrapped = response.ok ? wrapZedCompletionStream(response, provider, model, redact) : response;
     return {
       response: wrapped,
       url: `${this.config?.llmBaseUrl || "https://cloud.zed.dev"}/completions`,

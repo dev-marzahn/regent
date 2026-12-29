@@ -28,6 +28,7 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 import { FETCH_CONNECT_TIMEOUT_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
 import {
   QODER_CHAT_SIG_PATH,
@@ -472,7 +473,7 @@ async function peekFirstQoderFrame(reader, decoder) {
  * error text as a successful completion. Billing blocks retain the existing
  * 403 mapping for quota/account fallback.
  */
-async function wrapQoderSSE(response, model, log = null) {
+async function wrapQoderSSE(response, model, redact) {
   if (!response.ok || !response.body) return response;
 
   const decoder = new TextDecoder();
@@ -487,7 +488,7 @@ async function wrapQoderSSE(response, model, log = null) {
       : Number.isInteger(peek.statusVal) && peek.statusVal >= HTTP_STATUS.BAD_REQUEST && peek.statusVal <= 599
         ? peek.statusVal : HTTP_STATUS.BAD_GATEWAY;
     return new Response(
-      JSON.stringify({ error: { message: peek.message, code: peek.statusVal } }),
+      JSON.stringify({ error: { message: redact(peek.message), code: peek.statusVal } }),
       { status, headers: { "Content-Type": "application/json" } }
     );
   }
@@ -524,10 +525,9 @@ async function wrapQoderSSE(response, model, log = null) {
       ? envelope.body
       : envelope.body != null ? JSON.stringify(envelope.body) : "";
     if (statusVal !== 200) {
-      // Always visible: error envelopes are rare and worth one stderr line at
-        // any log level (response bodies carry no credentials).
+      const reported = redact(inner);
       try {
-        console.error(`[QODER] error envelope status=${statusVal} statusType=${typeof envelope.statusCodeValue} bodyType=${typeof envelope.body} body=${truncate(inner, 300)}`);
+        console.error(`[QODER] error envelope status=${statusVal} statusType=${typeof envelope.statusCodeValue} bodyType=${typeof envelope.body} body=${truncate(reported, 300)}`);
       } catch { /* logging must not break the stream */ }
       if (isBillingBlock(inner)) {
         // Billing/quota envelope at any stream position (peek only covers the
@@ -537,7 +537,7 @@ async function wrapQoderSSE(response, model, log = null) {
         // clients receive a real SSE error instead of "[qoder error ...]" text.
         const errObj = JSON.stringify({
           error: {
-            message: inner || `qoder billing block (${statusVal})`,
+            message: reported || `qoder billing block (${statusVal})`,
             code: "qoder_billing_block",
             status: 403,
             type: "quota_error",
@@ -548,7 +548,7 @@ async function wrapQoderSSE(response, model, log = null) {
         doneEmitted = true;
         return;
       }
-      const msg = inner || `upstream status ${statusVal}`;
+      const msg = reported || `upstream status ${statusVal}`;
       const errChunk = JSON.stringify({
         id: `qoder-error-${Date.now()}`,
         object: "chat.completion.chunk",
@@ -669,7 +669,7 @@ export class QoderExecutor extends BaseExecutor {
       try {
         credentials = await resolveQoderCredentials(credentials, proxyOptions, signal, this.region);
       } catch (err) {
-        log?.error?.("QODER", `PAT exchange failed: ${err.message}`);
+        log?.error?.("QODER", `PAT exchange failed: ${redactorFor(credentials)(err.message)}`);
         const fakeResp = new Response(
           JSON.stringify({ error: { message: `qoder PAT exchange failed: ${err.message}` } }),
           { status: 401, headers: { "Content-Type": "application/json" } },
@@ -968,7 +968,7 @@ export class QoderExecutor extends BaseExecutor {
           }),
           { status: sent.response.status, statusText: sent.response.statusText, headers: sent.response.headers },
         );
-        const wrapped = await wrapQoderSSE(reconstructed, label, log);
+        const wrapped = await wrapQoderSSE(reconstructed, label, redactorFor(rawToken, credentials));
         return { response: wrapped, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 

@@ -7,6 +7,7 @@ import {
 } from "../shared/awsCredentials.js";
 import { crc32, parseEventFrame } from "../utils/awsEventStream.js";
 import { escapeUri, signAwsRequest } from "../utils/awsSigv4.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { SSE_DONE, SSE_HEADERS } from "../utils/sseConstants.js";
 import { FORMATS } from "../translator/formats.js";
@@ -164,7 +165,7 @@ export class BedrockExecutor extends BaseExecutor {
     }
 
     return {
-      response: new Response(this.eventStreamToSse(response.body, log), {
+      response: new Response(this.eventStreamToSse(response.body, log, redactorFor(credentials, resolved)), {
         status: response.status,
         statusText: response.statusText,
         headers: { ...SSE_HEADERS },
@@ -190,7 +191,7 @@ export class BedrockExecutor extends BaseExecutor {
    * @param {ReadableStream<Uint8Array>} upstream
    * @returns {ReadableStream<Uint8Array>}
    */
-  eventStreamToSse(upstream, log = null) {
+  eventStreamToSse(upstream, log = null, redact = redactorFor()) {
     const reader = upstream.getReader();
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
@@ -219,9 +220,10 @@ export class BedrockExecutor extends BaseExecutor {
         };
 
         /** Record a protocol failure as a Claude error event. Returns false to stop draining. */
-        const fail = (type, message) => {
+        const fail = (type, reported) => {
           if (failed) return false;
           failed = true;
+          const message = redact(reported);
           log?.error?.("BEDROCK", `${type}: ${message}`);
           emit(
             "error",

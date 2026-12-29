@@ -13,7 +13,10 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 vi.mock("../../open-sse/shared/zedAuth.js", async (importOriginal) => ({
   ...(await importOriginal()),
   resolveZedModels: async () => ({ rawById: new Map() }),
-  zedLlmFetch: (_credentials, path, { fetchOptions }) => providerFetch(path, fetchOptions),
+  zedLlmFetch: async (_credentials, path, { fetchOptions }) => ({
+    response: await providerFetch(path, fetchOptions),
+    token: "invented-llm-token",
+  }),
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");

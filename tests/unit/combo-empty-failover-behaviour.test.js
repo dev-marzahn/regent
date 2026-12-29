@@ -531,6 +531,7 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
       connectionId: "conn",
       apiKey: "sk-x",
       streamController: createStreamController({ log: LOG, provider: "openai", model }),
+      redact: (value) => value,
       onStreamComplete,
       streamDetailId,
       reqTag: "t",

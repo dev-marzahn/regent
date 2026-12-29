@@ -38,6 +38,7 @@ describe("ollama ndjson upstream through the streaming guard", async () => {
       connectionId: "conn",
       apiKey: "sk-x",
       streamController,
+      redact: (value) => value,
       reqTag: "ndjson-guard",
       log: LOG,
     });

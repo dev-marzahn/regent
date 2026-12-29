@@ -12,6 +12,7 @@ import { GEMINI_NATIVE_TTS_FETCH_TIMEOUT_MS } from "open-sse/config/runtimeConfi
 import { initTranslators } from "open-sse/translator/index.js";
 import { geminiChatReply, transformOpenAISSEToGeminiSSE } from "open-sse/translator/concerns/geminiReply.js";
 import { parseGeminiChatRequest } from "../chatRequest.js";
+import { redactSpeechError, speechSecretRemover } from "../speechSecrets.js";
 import { geminiToOpenAIRequest } from "open-sse/translator/request/gemini-to-openai.js";
 import { getKeyAccessContext, enforceKeyAccessResolved } from "@/sse/services/keyAccess.js";
 import { enforceBudget } from "@/sse/services/budget.js";
@@ -311,7 +312,7 @@ async function forwardGeminiNativeRequest(request, body, model, action) {
       }
 
       const status = isGeminiNativeTimeoutError(error, timedOut) ? 504 : 502;
-      const errorText = getSafeGeminiNativeErrorText(error);
+      const errorText = redactSpeechError(getSafeGeminiNativeErrorText(error), credentials);
       console.log(`[GEMINI_NATIVE] fetch failed model=${modelId} status=${status} ms=${durationMs} conn=${safeConnection} error=${errorText}`);
 
       const { shouldFallback } = await markAccountUnavailable(
@@ -340,14 +341,14 @@ async function forwardGeminiNativeRequest(request, body, model, action) {
 
     if (upstreamResponse.ok) {
       await clearAccountError(credentials.connectionId, credentials, modelId);
-      return new Response(upstreamResponse.body, {
+      return new Response(upstreamResponse.body?.pipeThrough(speechSecretRemover(credentials)), {
         status: upstreamResponse.status,
         statusText: upstreamResponse.statusText,
         headers: corsHeadersFrom(upstreamResponse),
       });
     }
 
-    const errorText = await upstreamResponse.text();
+    const errorText = redactSpeechError(await upstreamResponse.text(), credentials);
     const { shouldFallback } = await markAccountUnavailable(
       credentials.connectionId,
       upstreamResponse.status,

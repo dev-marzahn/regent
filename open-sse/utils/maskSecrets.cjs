@@ -156,7 +156,7 @@ function knownSecrets(...sources) {
     if (typeof v === "string" && v.length >= 8) out.add(v);
   };
   const addPartsOfCompoundKey = (apiKey) => {
-    if (typeof apiKey === "string") apiKey.split(":").forEach(add);
+    if (typeof apiKey === "string") apiKey.split(/[:=]/).forEach(add);
   };
   for (const s of sources) {
     if (!s) continue;
@@ -173,13 +173,15 @@ function knownSecrets(...sources) {
   return [...out];
 }
 
+const writtenForms = (secret) => [...new Set([secret, JSON.stringify(secret).slice(1, -1), encodeURIComponent(secret)])];
+
 // Replace known credential values literally (also their JSON-escaped and URL-encoded forms).
 function redactValues(str, secrets) {
   if (typeof str !== "string" || !str || !secrets?.length) return str;
   let out = str;
   for (const s of secrets) {
     if (typeof s !== "string" || s.length < 8) continue;
-    for (const form of new Set([s, JSON.stringify(s).slice(1, -1), encodeURIComponent(s)])) {
+    for (const form of writtenForms(s)) {
       if (out.includes(form)) out = out.split(form).join(REDACTED);
     }
   }
@@ -200,4 +202,28 @@ const redactValuesDeep = (value, secrets) => replaceTextDeep(value, (text) => re
 
 const redactTextDeep = (value, secrets) => replaceTextDeep(value, (text) => maskString(redactValues(text, secrets)));
 
-module.exports = { REDACTED, isSecretHeader, maskHeaders, maskString, maskBody, knownSecrets, redactValues, redactValuesDeep, redactTextDeep };
+const redactorFor = (...sources) => (value) => redactTextDeep(value, knownSecrets(...sources));
+
+function redactError(error, redact) {
+  if (typeof error === "string") return redact(error);
+  for (const field of ["message", "stack"]) {
+    if (typeof error?.[field] !== "string") continue;
+    Object.defineProperty(error, field, { value: redact(error[field]), configurable: true, writable: true });
+  }
+  return error;
+}
+
+function startOfSecretAtEnd(text, secrets) {
+  const forms = secrets.flatMap(writtenForms);
+  const longestStart = Math.max(0, ...forms.map((form) => form.length - 1));
+  for (let length = Math.min(longestStart, text.length); length > 0; length--) {
+    const end = text.slice(-length);
+    if (forms.some((form) => form.startsWith(end))) return end;
+  }
+  return "";
+}
+
+module.exports = {
+  REDACTED, isSecretHeader, maskHeaders, maskString, maskBody, knownSecrets, redactValues, redactValuesDeep, redactTextDeep,
+  redactorFor, redactError, startOfSecretAtEnd,
+};

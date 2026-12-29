@@ -23,7 +23,7 @@ import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
-import { redactReplyErrors } from "./replyErrors.js";
+import { redactReplyErrors } from "../../utils/redactReply.js";
 import { streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
 
 const IS_REPLY_IN_FORMAT = {
