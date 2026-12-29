@@ -12,19 +12,34 @@ vi.mock("../../open-sse/utils/proxyFetch.js", async (importOriginal) => ({
   proxyAwareFetch: (...args) => providerFetch(...args),
 }));
 
-const db = await import("@/lib/db/index.js");
 const { handleChat } = await import("../../src/sse/handlers/chat.js");
-const geminiRoute = await import("../../src/app/api/v1beta/models/[...path]/route.js");
-const ollamaRoute = await import("../../src/app/api/v1/api/chat/route.js");
+const {
+  addAccounts,
+  API_KEY,
+  askAsAntigravity,
+  askAsChat,
+  askAsClaude,
+  askAsGemini,
+  askAsOllama,
+  askAsResponses,
+  CHAT_MODEL,
+  CLAUDE_MODEL,
+  CLIENTS,
+  CLIENTS_WITH_REPLAYED_JSON,
+  COMBO,
+  CONTENTS,
+  ENDS_NORMALLY,
+  errorsIn,
+  GEMINI_MODEL,
+  jsonObjectsIn,
+  messagesOf,
+  OLLAMA_MODEL,
+  post,
+  RESPONSES_MODEL,
+  useCombo,
+} = await import("./helpers/gatewayClients.js");
 
-const API_KEY = "invented-account-key";
 const ANSWER = "The gates open.";
-const CLAUDE_MODEL = "anthropic/claude-opus-5-5";
-const OLLAMA_MODEL = "ollama/gpt-oss:20b";
-const GEMINI_MODEL = "gemini/gemini-3.8-flash";
-const CHAT_MODEL = "gates/gate-model";
-const RESPONSES_MODEL = "gates-responses/gate-model";
-const COMBO = "gate-combo";
 
 const claudeError = (message) => ({ type: "error", error: { type: "overloaded_error", message } });
 const claudeMessage = (content) => ({
@@ -88,7 +103,7 @@ const ollamaStream = (...lines) =>
 const ollamaPart = { message: { role: "assistant", content: ANSWER }, done: false };
 const ollamaEnd = { message: { role: "assistant", content: "" }, done: true, done_reason: "stop" };
 
-const ERRORS_FOR_STREAMING_CLIENTS = [
+const ERRORS_FOR_CLIENTS_WITH_REPLAYED_JSON = [
   [
     "Gemini's format, beside an empty reply",
     GEMINI_MODEL,
@@ -121,78 +136,7 @@ const ERRORS_FOR_STREAMING_CLIENTS = [
   ],
 ];
 
-const MESSAGES = [{ role: "user", content: "Open gate 2" }];
-const CONTENTS = [{ role: "user", parts: [{ text: "Open gate 2" }] }];
-
-const post = (path, body, headers = {}) =>
-  new Request(`http://localhost${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-
-const askAsChat = (model, stream) =>
-  handleChat(post("/v1/chat/completions", { model, stream, messages: MESSAGES }));
-const askAsClaude = (model, stream) =>
-  handleChat(post("/v1/messages", { model, stream, max_tokens: 100, messages: MESSAGES }));
-const askAsResponses = (model, stream) =>
-  handleChat(post("/v1/responses", { model, stream, input: "Open gate 2" }));
-const askAsOllama = (model, stream) =>
-  ollamaRoute.POST(post("/v1/api/chat", { model, stream, messages: MESSAGES }));
-function askAsGemini(model, stream) {
-  const path = `${model}:${stream ? "streamGenerateContent" : "generateContent"}`;
-  return geminiRoute.POST(post(`/v1beta/models/${path}`, { contents: CONTENTS }), {
-    params: Promise.resolve({ path: path.split("/") }),
-  });
-}
-const askAsAntigravity = (model, stream) =>
-  handleChat(
-    post(
-      "/v1/chat/completions",
-      { model, userAgent: "antigravity", request: { contents: CONTENTS } },
-      { accept: stream ? "text/event-stream" : "application/json" },
-    ),
-  );
-
-const STREAMING_CLIENTS = [
-  ["chat", askAsChat],
-  ["Claude", askAsClaude],
-  ["Responses", askAsResponses],
-  ["Gemini", askAsGemini],
-  ["Ollama", askAsOllama],
-];
-const CLIENTS = [...STREAMING_CLIENTS, ["Antigravity", askAsAntigravity]];
-
-const ENDS_NORMALLY = /"(stop|end_turn|STOP|completed)"/;
-
-const jsonObjectsIn = (text) =>
-  [...text.matchAll(/^(?:data: )?(\{.+)$/gm)].map(([, json]) => JSON.parse(json));
-const errorsIn = (objects) =>
-  objects.map(({ error, response }) => error ?? response?.error).filter(Boolean);
-const errorIn = (objects) => errorsIn(objects)[0];
-
-beforeAll(async () => {
-  await db.updateSettings({ requireApiKey: false });
-  const account = { authType: "apikey", name: "first", apiKey: API_KEY };
-  for (const provider of ["anthropic", "ollama", "gemini"]) {
-    await db.createProviderConnection({ ...account, provider });
-  }
-  for (const [apiType, prefix] of [
-    ["chat", "gates"],
-    ["responses", "gates-responses"],
-  ]) {
-    const provider = `openai-compatible-${apiType}-gates`;
-    const node = {
-      type: "openai-compatible",
-      name: prefix,
-      prefix,
-      apiType,
-      baseUrl: "http://provider.invalid/v1",
-    };
-    await db.createProviderNode({ id: provider, ...node });
-    await db.createProviderConnection({ ...account, provider, providerSpecificData: node });
-  }
-});
+beforeAll(addAccounts);
 
 afterAll(settleRequestBackgroundWork);
 
@@ -208,11 +152,6 @@ const providerAnswers = (...bodies) => {
   }
 };
 
-async function useCombo(...models) {
-  for (const { id } of await db.getCombos()) await db.deleteCombo(id);
-  await db.createCombo({ name: COMBO, models });
-}
-
 describe.each(CLAUDE_AND_OLLAMA_ERRORS)(
   "an error with status 200 in %s",
   (_format, model, bodyWith) => {
@@ -225,10 +164,10 @@ describe.each(CLAUDE_AND_OLLAMA_ERRORS)(
 
         const response = await ask(model, stream);
         const text = await response.text();
-        const error = errorIn(jsonObjectsIn(text));
+        const errors = errorsIn(jsonObjectsIn(text));
 
         expect(response.status).toBe(200);
-        expect(error.message ?? error).toBe("busy [REDACTED]");
+        expect(messagesOf(errors)).toEqual(["busy [REDACTED]"]);
         expect(text).not.toMatch(ENDS_NORMALLY);
         await vi.waitFor(() => expect(saveRequestDetail).toHaveBeenCalled());
         const stored = JSON.stringify(saveRequestDetail.mock.calls);
@@ -271,28 +210,29 @@ describe.each([...CLAUDE_AND_OLLAMA_ERRORS, ...OTHER_ERRORS])(
   },
 );
 
-describe.each([...CLAUDE_AND_OLLAMA_ERRORS, ...OTHER_ERRORS, ...ERRORS_FOR_STREAMING_CLIENTS])(
-  "a combo whose first model reports an error in %s",
-  (_format, model, answerWith) => {
-    it.each(STREAMING_CLIENTS)(
-      "gives a %s client that asked for a stream the next answer",
-      async (_client, ask) => {
-        await useCombo(model, CHAT_MODEL);
-        providerAnswers(answerWith("busy"), chatCompletion(ANSWER));
+describe.each([
+  ...CLAUDE_AND_OLLAMA_ERRORS,
+  ...OTHER_ERRORS,
+  ...ERRORS_FOR_CLIENTS_WITH_REPLAYED_JSON,
+])("a combo whose first model reports an error in %s", (_format, model, answerWith) => {
+  it.each(CLIENTS_WITH_REPLAYED_JSON)(
+    "gives a %s client that asked for a stream the next answer",
+    async (_client, ask) => {
+      await useCombo(model, CHAT_MODEL);
+      providerAnswers(answerWith("busy"), chatCompletion(ANSWER));
 
-        const text = await (await ask(COMBO, true)).text();
+      const text = await (await ask(COMBO, true)).text();
 
-        expect(text).toContain(ANSWER);
-        expect(text).not.toContain("busy");
-      },
-    );
-  },
-);
+      expect(text).toContain(ANSWER);
+      expect(text).not.toContain("busy");
+    },
+  );
+});
 
-describe.each([...NESTED_GEMINI_ERRORS, ...ERRORS_FOR_STREAMING_CLIENTS])(
+describe.each([...NESTED_GEMINI_ERRORS, ...ERRORS_FOR_CLIENTS_WITH_REPLAYED_JSON])(
   "an error with status 200 in %s",
   (_format, model, answerWith) => {
-    it.each(STREAMING_CLIENTS)(
+    it.each(CLIENTS_WITH_REPLAYED_JSON)(
       "reaches a %s client that streams, without the account's key",
       async (_client, ask) => {
         providerAnswers(answerWith(`busy ${API_KEY}`));
@@ -300,7 +240,7 @@ describe.each([...NESTED_GEMINI_ERRORS, ...ERRORS_FOR_STREAMING_CLIENTS])(
         const text = await (await ask(model, true)).text();
         const errors = errorsIn(jsonObjectsIn(text));
 
-        expect(errors.map((error) => error.message ?? error)).toEqual(["busy [REDACTED]"]);
+        expect(messagesOf(errors)).toEqual(["busy [REDACTED]"]);
         expect(text).not.toMatch(ENDS_NORMALLY);
         expect(text).not.toContain(ANSWER);
       },
@@ -372,7 +312,7 @@ describe("a client that streams keeps an answer", () => {
       [{ response: answer }, { response: { error } }],
     ],
   ])("in %s from Gemini", (_place, body) => {
-    it.each(STREAMING_CLIENTS)("as %s", async (_client, ask) => {
+    it.each(CLIENTS_WITH_REPLAYED_JSON)("as %s", async (_client, ask) => {
       providerAnswers(body);
 
       const text = await (await ask(GEMINI_MODEL, true)).text();
@@ -392,7 +332,7 @@ describe("a client that streams keeps an answer", () => {
     ["thinking", "Which gate", [ollamaMessage({ thinking: "Which gate" }), { error: "late" }]],
     ["a tool call", "open_gate", [ollamaMessage({ tool_calls: [toolCall] }), { error: "late" }]],
   ])("of %s before an Ollama stream's error", (_part, part, lines) => {
-    it.each(STREAMING_CLIENTS)("as %s", async (_client, ask) => {
+    it.each(CLIENTS_WITH_REPLAYED_JSON)("as %s", async (_client, ask) => {
       providerAnswers(ollamaStream(...lines));
 
       const text = await (await ask(OLLAMA_MODEL, true)).text();
@@ -491,6 +431,32 @@ it.each([
   const { choices } = await (await askAsChat(model, false)).json();
 
   expect(choices[0]).toMatchObject({ message: { content: ANSWER }, finish_reason: "stop" });
+});
+
+describe("a failed Responses body with status 200", () => {
+  const failed = {
+    object: "response",
+    status: "failed",
+    error: { code: "server_error", message: `busy ${API_KEY}` },
+    output: [],
+  };
+  const error = { code: "server_error", message: "busy [REDACTED]" };
+
+  it("gives a Claude client that asked for a whole reply its error", async () => {
+    providerAnswers(failed);
+
+    const reply = await (await askAsClaude(RESPONSES_MODEL, false)).json();
+
+    expect(reply).toMatchObject({ type: "error", error });
+  });
+
+  it("reaches a Responses client that asked for a whole reply as it was sent", async () => {
+    providerAnswers(failed);
+
+    const reply = await (await askAsResponses(RESPONSES_MODEL, false)).json();
+
+    expect(reply).toMatchObject({ ...failed, error });
+  });
 });
 
 it("a Claude client keeps the request id of a Claude provider's error", async () => {

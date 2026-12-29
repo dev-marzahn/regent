@@ -123,7 +123,8 @@ export async function transformToOllama(response, model) {
     }
     // Mid-stream failure (e.g. upstream connection lost): Ollama's NDJSON error line.
     if (parsed?.error) {
-      sendToolCalls(takeToolCalls().filter(isWholeBeforeError), controller);
+      ended = true;
+      sendToolCalls(takeToolCalls().filter((call) => isWholeBeforeError(call.function.arguments)), controller);
       controller.enqueue(line({ error: upstreamErrorMessage(parsed.error) }));
       return;
     }

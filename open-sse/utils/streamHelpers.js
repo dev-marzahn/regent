@@ -40,7 +40,7 @@ export function parseSSELine(line, format = null) {
   }
 }
 
-function hasChoicePayload(choice) {
+export function hasChoicePayload(choice) {
   if (choice?.finish_reason) return true;
   const delta = choice?.delta;
   if (!delta) return false;

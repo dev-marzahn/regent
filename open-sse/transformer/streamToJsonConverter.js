@@ -1,36 +1,12 @@
 import { RESPONSES_EVENT, RESPONSES_REPLY_END_EVENTS, RESPONSES_STATUS } from "../translator/schema/index.js";
 import { RESPONSES_SECOND_FAILURE_WAIT_MS } from "../config/runtimeConfig.js";
 import { readResponsesJsonChunk } from "../utils/responsesJsonIdleTimeout.js";
-
-const ERROR_EVENT = "error";
-
-const isFailure = (eventType, event) =>
-  eventType === ERROR_EVENT
-  || eventType === RESPONSES_EVENT.FAILED
-  || (RESPONSES_REPLY_END_EVENTS.has(eventType) && event.response?.status === RESPONSES_STATUS.FAILED);
-
-const isFilled = (value) => value != null && value !== "";
-
-const fillGaps = (error, other) => ({
-  ...other,
-  ...Object.fromEntries(Object.entries(error).filter(([, value]) => isFilled(value))),
-});
-
-function reportedError(eventType, event) {
-  const wrapped = event.response?.error ?? event.error;
-  if (isFilled(wrapped)) {
-    const error = typeof wrapped === "string" ? { message: wrapped } : wrapped;
-    return fillGaps(error, { status: event.status, code: event.code });
-  }
-  return eventType === ERROR_EVENT ? { ...event, type: undefined } : null;
-}
-
-const mergeFailures = (first, second) => (first && second ? fillGaps(first, second) : first ?? second);
+import { isFullyExplained, mergeFailures, reportedError } from "../utils/responsesFailure.js";
+import { isResponsesFailure } from "../utils/responsesStreamHelpers.js";
 
 const hasFailed = (state) => state.status === RESPONSES_STATUS.FAILED;
 
-const awaitsSecondFailure = (state) =>
-  hasFailed(state) && !(isFilled(state.error?.code) && isFilled(state.error?.message));
+const awaitsSecondFailure = (state) => hasFailed(state) && !isFullyExplained(state.error);
 
 /**
  * Process a single SSE message and update state accordingly.
@@ -50,7 +26,7 @@ function processSSEMessage(msg, state) {
   catch { return; }
   const eventType = eventMatch?.[1].trim() || parsed.type;
 
-  if (isFailure(eventType, parsed)) {
+  if (isResponsesFailure(eventType, parsed)) {
     state.status = RESPONSES_STATUS.FAILED;
     state.error = mergeFailures(state.error, reportedError(eventType, parsed));
   } else if (hasFailed(state)) {

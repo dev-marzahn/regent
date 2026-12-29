@@ -1,6 +1,7 @@
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, CLAUDE_BLOCK, MODEL_FALLBACK } from "../schema/index.js";
+import { isWholeBeforeError } from "../concerns/callArguments.js";
 import { fromOpenAIFinish } from "../concerns/finishReason.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
 import { leftOutImagesText } from "../concerns/leftOutImages.cjs";
@@ -92,6 +93,27 @@ function emitText(state, results, source, text) {
     index: state.textBlockIndex,
     delta: { type: "text_delta", text }
   });
+}
+
+function closeToolBlock(state, results, idx) {
+  const toolInfo = state.toolCalls.get(idx);
+  if (toolInfo.isClosed) return;
+  toolInfo.isClosed = true;
+  const { name, blockIndex: index } = toolInfo;
+  const buffered = state.toolArgBuffers?.get(idx);
+  if (buffered) {
+    const delta = { type: "input_json_delta", partial_json: sanitizeToolArgs(name, buffered) };
+    results.push({ type: "content_block_delta", index, delta });
+  }
+  results.push({ type: "content_block_stop", index });
+}
+
+function claudeCallsBeforeError(state) {
+  const results = [];
+  for (const [idx, rawArguments] of state.toolArgBuffers ?? []) {
+    if (isWholeBeforeError(rawArguments)) closeToolBlock(state, results, idx);
+  }
+  return results;
 }
 
 export function openaiToClaudeResponse(chunk, state) {
@@ -206,22 +228,7 @@ export function openaiToClaudeResponse(chunk, state) {
     stopThinkingBlock(state, results);
     stopTextBlock(state, results);
 
-    for (const [idx, toolInfo] of state.toolCalls) {
-      // Emit buffered + sanitized args as single delta before stop
-      const buffered = state.toolArgBuffers?.get(idx);
-      if (buffered) {
-        const sanitized = sanitizeToolArgs(toolInfo.name, buffered);
-        results.push({
-          type: "content_block_delta",
-          index: toolInfo.blockIndex,
-          delta: { type: "input_json_delta", partial_json: sanitized }
-        });
-      }
-      results.push({
-        type: "content_block_stop",
-        index: toolInfo.blockIndex
-      });
-    }
+    for (const idx of state.toolCalls.keys()) closeToolBlock(state, results, idx);
 
     // Mark finish for later usage injection in stream.js
     state.finishReason = choice.finish_reason;
@@ -242,4 +249,4 @@ export function openaiToClaudeResponse(chunk, state) {
 const convertFinishReason = (reason) => fromOpenAIFinish(reason, "claude");
 
 // Register
-register(FORMATS.OPENAI, FORMATS.CLAUDE, null, openaiToClaudeResponse);
+register(FORMATS.OPENAI, FORMATS.CLAUDE, null, openaiToClaudeResponse, claudeCallsBeforeError);
