@@ -435,7 +435,7 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       body: { model: "gpt-5", messages: [{ role: "user", content: "hi" }] },
       stream: false,
       requestStartTime: Date.now(),
-      trackDone: () => {},
+      trackDone: () => {}, redact: (value) => value,
       appendLog: (entry) => appendRequestLog(entry),
     });
     expect((await openaiRes.response.json()).usage).toEqual({
@@ -464,7 +464,7 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       body: { model: "gpt-5", messages: [{ role: "user", content: "hi" }] },
       stream: false,
       requestStartTime: Date.now(),
-      trackDone: () => {},
+      trackDone: () => {}, redact: (value) => value,
       appendLog: (entry) => appendRequestLog(entry),
     });
     expect((await claudeRes.response.json()).usage).toEqual({
@@ -491,7 +491,7 @@ describe("formatClientUsage, canonicalizeUsage, stripClientUsage, and forced SSE
       body: { model: "claude-sonnet-4-5", max_tokens: 64, messages: [{ role: "user", content: "hi" }] },
       stream: false,
       requestStartTime: Date.now(),
-      trackDone: () => {},
+      trackDone: () => {}, redact: (value) => value,
       appendLog: (entry) => appendRequestLog(entry),
     });
 

@@ -186,17 +186,18 @@ function redactValues(str, secrets) {
   return out;
 }
 
-// Deep version of redactValues for objects about to be logged or stored.
-function redactValuesDeep(value, secrets, depth = 0) {
-  if (!secrets?.length || depth > 50) return value;
-  if (typeof value === "string") return redactValues(value, secrets);
-  if (Array.isArray(value)) return value.map((v) => redactValuesDeep(v, secrets, depth + 1));
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = redactValuesDeep(v, secrets, depth + 1);
-    return out;
-  }
-  return value;
+function replaceTextDeep(value, replace, depth = 0) {
+  if (depth > 50) return value;
+  if (typeof value === "string") return replace(value);
+  if (Array.isArray(value)) return value.map((item) => replaceTextDeep(item, replace, depth + 1));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => [replace(name), replaceTextDeep(item, replace, depth + 1)]),
+  );
 }
 
-module.exports = { REDACTED, isSecretHeader, maskHeaders, maskString, maskBody, knownSecrets, redactValues, redactValuesDeep };
+const redactValuesDeep = (value, secrets) => replaceTextDeep(value, (text) => redactValues(text, secrets));
+
+const redactTextDeep = (value, secrets) => replaceTextDeep(value, (text) => maskString(redactValues(text, secrets)));
+
+module.exports = { REDACTED, isSecretHeader, maskHeaders, maskString, maskBody, knownSecrets, redactValues, redactValuesDeep, redactTextDeep };
