@@ -1,3 +1,4 @@
+import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { NOUS_CONFIG } from "../constants/oauth.js";
 
 const nous = {
@@ -62,6 +63,7 @@ const nous = {
     };
   },
   postExchange: async (tokens) => {
+    const log = logWithoutSecrets(console, tokens.access_token);
     try {
       const response = await fetch(NOUS_CONFIG.agentKeyUrl, {
         method: "POST",
@@ -77,7 +79,7 @@ const nous = {
 
       if (!response.ok) {
         const error = await response.text().catch(() => "");
-        console.warn(`[oauth] Nous agent key mint failed (${response.status}): ${error}`);
+        log.warn(`[oauth] Nous agent key mint failed (${response.status}): ${error}`);
         return { agentKey: null };
       }
 
@@ -89,7 +91,7 @@ const nous = {
         agentKeyExpiresIn: data.expires_in || null,
       };
     } catch (err) {
-      console.warn(`[oauth] Nous agent key mint error: ${err?.message || err}`);
+      log.warn(`[oauth] Nous agent key mint error: ${err?.message || err}`);
       return { agentKey: null };
     }
   },

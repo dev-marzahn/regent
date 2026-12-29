@@ -50,6 +50,13 @@ describe("src/proxy.js middleware", () => {
     expect(mocks.proxyAccountRequest).not.toHaveBeenCalled();
   });
 
+  it("logs a login step without a mimo cookie, but none of the browser's cookies", async () => {
+    await proxy(makeReq("/pass/serviceLogin", "auth_token=invented-session"));
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining("no-session /pass/serviceLogin (cookie header: <present>)"),
+    );
+  });
+
   it("a forged mimo cookie without dashboard auth is never forwarded and gets cleared", async () => {
     mocks.isAuthenticated.mockResolvedValue(false);
     mocks.dashboardProxy.mockResolvedValue(new Response("login required", { status: 401 }));

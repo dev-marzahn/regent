@@ -1,3 +1,4 @@
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { KIRO_CONFIG, assertValidAwsRegion } from "../constants/oauth.js";
 import { extractEmailFromAccessToken } from "../providerHelpers.js";
 
@@ -39,25 +40,27 @@ const kiro = {
     const clientInfo = await registerRes.json();
 
     // Step 2: Request device authorization
-    const deviceRes = await fetch(deviceAuthUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        clientId: clientInfo.clientId,
-        clientSecret: clientInfo.clientSecret,
-        startUrl,
-      }),
+    const deviceData = await runWithoutLeakingSecrets(null, [clientInfo.clientSecret], async () => {
+      const deviceRes = await fetch(deviceAuthUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          clientId: clientInfo.clientId,
+          clientSecret: clientInfo.clientSecret,
+          startUrl,
+        }),
+      });
+
+      if (!deviceRes.ok) {
+        const error = await deviceRes.text();
+        throw new Error(`Device authorization failed: ${error}`);
+      }
+
+      return deviceRes.json();
     });
-
-    if (!deviceRes.ok) {
-      const error = await deviceRes.text();
-      throw new Error(`Device authorization failed: ${error}`);
-    }
-
-    const deviceData = await deviceRes.json();
 
     // Return combined data for polling
     return {

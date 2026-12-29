@@ -1,4 +1,6 @@
+import { excerptWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { WINDSURF_CONFIG } from "../constants/oauth.js";
+import { secretFieldsOf } from "../signInSecrets.js";
 import { extractJsonPath } from "./_shared.js";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -17,7 +19,7 @@ async function windsurfSeatRequest(baseUrl, path, body) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Windsurf ${path} HTTP ${res.status}: ${text.slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Windsurf ${path} HTTP ${res.status}: ${excerptWithoutSecrets(text, ...secretFieldsOf(body))}`);
   try { return JSON.parse(text); } catch { throw new Error(`Windsurf ${path} invalid JSON`); }
 }
 

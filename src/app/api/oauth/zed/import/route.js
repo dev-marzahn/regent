@@ -5,6 +5,7 @@ import {
   fetchZedAuthenticatedUser,
   resolveZedOrganizationId,
 } from "open-sse/shared/zedAuth.js";
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 
 /**
  * POST /api/oauth/zed/import
@@ -34,7 +35,8 @@ export async function POST(request) {
 
     let userInfo = null;
     try {
-      userInfo = await fetchZedAuthenticatedUser(credentials);
+      userInfo = await runWithoutLeakingSecrets(null, [accessToken], () =>
+        fetchZedAuthenticatedUser(credentials));
     } catch (err) {
       return NextResponse.json(
         { error: err.message || "Zed token validation failed" },

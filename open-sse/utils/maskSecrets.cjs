@@ -174,14 +174,19 @@ function knownSecrets(...sources) {
   return [...out];
 }
 
-const writtenForms = (secret) => [...new Set([secret, JSON.stringify(secret).slice(1, -1), encodeURIComponent(secret)])];
+function writtenForms(secret) {
+  const inJson = JSON.stringify(secret).slice(1, -1);
+  const inJsonWithEscapedSlashes = inJson.replaceAll("/", "\\/");
+  return [...new Set([secret, inJson, inJsonWithEscapedSlashes, encodeURIComponent(secret)])];
+}
 
 // Replace known credential values literally (also their JSON-escaped and URL-encoded forms).
 function redactValues(str, secrets) {
   if (typeof str !== "string" || !str || !secrets?.length) return str;
   let out = str;
-  for (const s of secrets) {
-    if (typeof s !== "string" || s.length < 8) continue;
+  const longestFirst = secrets.filter((s) => typeof s === "string").sort((a, b) => b.length - a.length);
+  for (const s of longestFirst) {
+    if (s.length < 8) continue;
     for (const form of writtenForms(s)) {
       if (out.includes(form)) out = out.split(form).join(REDACTED);
     }
@@ -189,15 +194,18 @@ function redactValues(str, secrets) {
   return out;
 }
 
-function replaceTextDeep(value, replace, depth = 0) {
+function replaceDeep(value, replace, depth = 0) {
   if (depth > 50) return value;
-  if (typeof value === "string") return replace(value);
-  if (Array.isArray(value)) return value.map((item) => replaceTextDeep(item, replace, depth + 1));
-  if (!value || typeof value !== "object") return value;
+  const replaced = replace(value);
+  if (replaced !== value || !value || typeof value !== "object") return replaced;
+  if (Array.isArray(value)) return value.map((item) => replaceDeep(item, replace, depth + 1));
   return Object.fromEntries(
-    Object.entries(value).map(([name, item]) => [replace(name), replaceTextDeep(item, replace, depth + 1)]),
+    Object.entries(value).map(([name, item]) => [replace(name), replaceDeep(item, replace, depth + 1)]),
   );
 }
+
+const replaceTextDeep = (value, replace) =>
+  replaceDeep(value, (item) => (typeof item === "string" ? replace(item) : item));
 
 const redactValuesDeep = (value, secrets) => replaceTextDeep(value, (text) => redactValues(text, secrets));
 
@@ -205,11 +213,39 @@ const redactTextDeep = (value, secrets) => replaceTextDeep(value, (text) => mask
 
 const redactorFor = (...sources) => (value) => redactTextDeep(value, knownSecrets(...sources));
 
-function redactError(error, redact) {
+function isPlainObject(value) {
+  if (!value || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
+}
+
+function redactAroundErrors(value, redact, redactNestedError) {
+  const errorByPlaceholder = new Map();
+  const setErrorAside = (item) => {
+    if (!(item instanceof Error)) return item;
+    const placeholder = Symbol("error");
+    errorByPlaceholder.set(placeholder, redactNestedError(item));
+    return placeholder;
+  };
+  const putErrorBack = (item) => errorByPlaceholder.get(item) ?? item;
+  return replaceDeep(redact(replaceDeep(value, setErrorAside)), putErrorBack);
+}
+
+function redactError(error, redact, alreadyRedacted = new Set()) {
   if (typeof error === "string") return redact(error);
-  for (const field of ["message", "stack"]) {
-    if (typeof error?.[field] !== "string") continue;
-    Object.defineProperty(error, field, { value: redact(error[field]), configurable: true, writable: true });
+  if (!error || typeof error !== "object" || alreadyRedacted.has(error)) return error;
+  alreadyRedacted.add(error);
+  const redactNestedError = (nested) => redactError(nested, redact, alreadyRedacted);
+  const redactDetail = (detail) => {
+    if (detail instanceof Error) return redactNestedError(detail);
+    if (Array.isArray(detail) || isPlainObject(detail)) return redactAroundErrors(detail, redact, redactNestedError);
+    return typeof detail === "string" ? redact(detail) : detail;
+  };
+  for (const field of new Set(["message", "stack", ...Object.getOwnPropertyNames(error)])) {
+    const detail = error[field];
+    const redacted = redactDetail(detail);
+    if (redacted === detail) continue;
+    Object.defineProperty(error, field, { value: redacted, configurable: true, writable: true });
   }
   return error;
 }

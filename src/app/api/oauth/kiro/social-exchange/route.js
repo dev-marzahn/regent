@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { KiroService } from "@/lib/oauth/services/kiro";
 import { createProviderConnection } from "@/models";
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 
 /**
  * POST /api/oauth/kiro/social-exchange
@@ -28,10 +29,8 @@ export async function POST(request) {
     const kiroService = new KiroService();
 
     // Exchange code for tokens (redirect_uri handled internally)
-    const tokenData = await kiroService.exchangeSocialCode(
-      code,
-      codeVerifier
-    );
+    const tokenData = await runWithoutLeakingSecrets(null, [code, codeVerifier], () =>
+      kiroService.exchangeSocialCode(code, codeVerifier));
 
     // Extract email from JWT if available
     const email = kiroService.extractEmailFromJWT(tokenData.accessToken);

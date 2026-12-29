@@ -164,7 +164,33 @@ describe.each(CLIENTS)("a %s client's tool choice", (_, client) => {
   });
 
   it.each([
+    ["Muse Spark", ZEN],
+    ["a GPT model", ZEN_GPT],
+  ])("keeps Zen's own tools from being called by %s when it is none", async (_, upstream) => {
+    for (const names of [undefined, []]) {
+      const sent = await sentFor(client, upstream, { names, tool_choice: client.choices.none });
+      expect(sent.tools.map(({ name }) => name)).toEqual(["bash", "glob", "grep", "read"]);
+      expect(sent.tool_choice).toBe("none");
+    }
+  });
+
+  it.each([
+    ["required on Zen", ZEN_GPT, client.choices.required],
+    ["a forced tool on Zen", ZEN_GPT, client.force("search")],
+    ["none on OpenCode Free", FREE, client.choices.none],
+    ["none on a free Zen model", ZEN_FREE, client.choices.none],
+  ])(
+    "sends no %s when only the provider's own tools are there",
+    async (_, upstream, tool_choice) => {
+      const sent = await sentFor(client, upstream, { tool_choice });
+      expect(sent.tools.length).toBeGreaterThan(0);
+      expect(sent.tool_choice ?? "auto").toBe("auto");
+    },
+  );
+
+  it.each([
     ["the request declares no tools", undefined, client.choices.required],
+    ["the request declares no tools and forbids calls", undefined, client.choices.none],
     ["the tool list is empty", [], client.choices.none],
     ["the forced tool isn't declared", ["search"], client.force("fetch")],
     ["the client makes none", ["search"], undefined],
@@ -337,6 +363,60 @@ describe.each([
     });
   },
 );
+
+describe("a Claude client's tool choice beside Anthropic's web search", () => {
+  const webSearch = { type: "web_search_20250305", name: "web_search" };
+  const ownWebSearch = CLAUDE.tool("web_search");
+  const search = CLAUDE.tool("search");
+  const forceWebSearch = CLAUDE.force("web_search");
+  const namesOf = (sent) => sent.tools.map(({ name }) => name);
+
+  it.each([
+    ["Anthropic's API", ANTHROPIC],
+    ["OpenCode Zen", ZEN_CLAUDE],
+  ])("is left out for %s when it forces the search that is left out", async (_, upstream) => {
+    const sent = await sentFor(CLAUDE, upstream, {
+      tools: [webSearch, search],
+      tool_choice: forceWebSearch,
+    });
+    expect(namesOf(sent)).toContain("search");
+    expect(namesOf(sent)).not.toContain("web_search");
+    expect(sent).not.toHaveProperty("tool_choice");
+  });
+
+  it("still forces the client's own tool of the same name", async () => {
+    const sent = await sentFor(CLAUDE, ZEN_CLAUDE, {
+      tools: [webSearch, ownWebSearch],
+      tool_choice: forceWebSearch,
+    });
+    expect(namesOf(sent).filter((name) => name === "web_search")).toHaveLength(1);
+    expect(sent.tool_choice).toEqual(forceWebSearch);
+  });
+
+  it.each([
+    ["the claude provider", { provider: "claude", model: "claude-opus-5" }],
+    ["DeepSeek", { provider: "deepseek", model: "deepseek-v4-pro" }],
+  ])("still forces the search for %s, which gets it", async (_, upstream) => {
+    const sent = await sentFor(CLAUDE, upstream, {
+      tools: [webSearch, search],
+      tool_choice: forceWebSearch,
+    });
+    expect(sent.tools).toContainEqual(expect.objectContaining(webSearch));
+    expect(sent.tool_choice).toEqual(forceWebSearch);
+  });
+
+  it("reaches OpenCode Zen as the client made it when it doesn't force the search", async () => {
+    for (const tool_choice of [
+      ...Object.values(CLAUDE.choices),
+      CLAUDE.force("search"),
+      CLAUDE.force("undeclared"),
+      undefined,
+    ]) {
+      const sent = await sentFor(CLAUDE, ZEN_CLAUDE, { tools: [webSearch, search], tool_choice });
+      expect(sent.tool_choice).toEqual(tool_choice);
+    }
+  });
+});
 
 describe("a chat client's tool choice in Claude's format", () => {
   const search = CHAT.tool("search");
