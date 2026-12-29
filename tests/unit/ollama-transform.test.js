@@ -88,6 +88,21 @@ describe("transformToOllama", () => {
     expect(out.at(-1).done_reason).toBeUndefined();
   });
 
+  it("sends the finished tool calls before a mid-stream error and drops one that was cut off", async () => {
+    const out = await lines(await transformToOllama(sse([
+      { choices: [{ delta: { tool_calls: [{ index: 0, function: { name: "open", arguments: '{"gate":2}' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 1, function: { name: "close", arguments: '{"ga' } }] } }] },
+      { error: { message: "busy" } },
+      "[DONE]",
+    ]), "m"));
+    expect(out).toMatchObject([
+      { message: { tool_calls: [{ function: { name: "open", arguments: { gate: 2 } } }] }, done: false },
+      { error: "busy" },
+      { message: { content: "" }, done: true },
+    ]);
+    expect(out[0].message.tool_calls).toHaveLength(1);
+  });
+
   it("rewrites errors to Ollama's { error } shape, keeping the status", async () => {
     const cases = [
       [Response.json({ error: { message: "bad key" } }, { status: 401 }), 401, "bad key"],

@@ -2,10 +2,10 @@ import { FORMATS } from "../../translator/formats.js";
 import { placeOpenAIStreamUsage } from "../../translator/concerns/streamUsage.js";
 import { RESPONSES_EVENT, RESPONSES_ITEM, RESPONSES_STATUS } from "../../translator/schema/index.js";
 import { RESPONSES_PART_STREAM } from "../../translator/schema/streamEvents.js";
-import { buildStreamErrorBytes, formatSSE } from "../../utils/streamHelpers.js";
+import { onlyErrorIn } from "../../utils/errorInReply.js";
+import { formatSSE, providerErrorBytes } from "../../utils/streamHelpers.js";
 import { SSE_HEADERS_CORS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
-import { upstreamErrorMessage, upstreamErrorStatus } from "../../utils/providerError.js";
 
 /** Client formats this module can replay. Others keep the JSON response. */
 export const JSON_REPLAY_FORMATS = new Set([FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES]);
@@ -111,15 +111,13 @@ export function jsonResponseToSSE(json, sourceFormat, options = {}) {
   return build ? build(json, options) : null;
 }
 
-const holdsOnlyAnError = ({ error, choices, content, output }) =>
-  Boolean(error) && !choices && !content && !output;
-
 export async function replayJsonResultAsSSE(result, sourceFormat, upstreamHeaders, { includeUsage }) {
   if (!result.success) return result;
   let json;
   try { json = await result.response.clone().json(); } catch { return result; }
-  const events = holdsOnlyAnError(json)
-    ? buildStreamErrorBytes(upstreamErrorStatus(json.error.code), upstreamErrorMessage(json.error), sourceFormat)
+  const error = onlyErrorIn(json);
+  const events = error
+    ? providerErrorBytes(error, sourceFormat)
     : jsonResponseToSSE(json, sourceFormat, { includeUsage, realUsage: result.clientUsage });
   return {
     ...result,

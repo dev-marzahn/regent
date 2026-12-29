@@ -5,6 +5,7 @@ import { buildChunk } from "../concerns/chunk.js";
 import { toOpenAIUsage } from "../concerns/usage.js";
 import { fallbackToolCallId } from "../concerns/toolCall.js";
 import { toOpenAIFinish } from "../concerns/finishReason.js";
+import { errorIn } from "../../utils/errorInReply.js";
 
 /**
  * Convert Ollama NDJSON response to OpenAI SSE format
@@ -31,8 +32,7 @@ export function ollamaToOpenAIResponse(chunk, state) {
 
   const { id, created, model } = state.ollama;
 
-  // Final chunk with done=true
-  if (chunk.done) {
+  if (chunk.done && !errorIn(chunk)) {
     const usage = extractUsage(chunk);
     const finishReason = finishReasonOf(chunk.done_reason, state.hadToolCalls);
     const doneChunk = buildChunk({ id, created, model }, {}, finishReason);

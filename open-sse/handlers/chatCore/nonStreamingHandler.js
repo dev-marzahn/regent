@@ -21,11 +21,12 @@ import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { errorReplyFrom } from "./errorReply.js";
+import { replyFromList } from "./listedReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { redactReplyErrors } from "../../utils/redactReply.js";
-import { streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
+import { readsGeminiEvents, streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
 
 const IS_REPLY_IN_FORMAT = {
   [FORMATS.OPENAI_RESPONSES]: (reply) => reply?.object === "response",
@@ -44,8 +45,7 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, endpoi
     return isReply ? chatReplyFromResponses(responseBody, { sourceFormat, endpoint, clientBody, fallbackModel }) : responseBody;
   }
 
-  // Gemini / Antigravity
-  if (targetFormat === FORMATS.GEMINI || targetFormat === FORMATS.ANTIGRAVITY || targetFormat === FORMATS.GEMINI_CLI || targetFormat === FORMATS.VERTEX) {
+  if (readsGeminiEvents(targetFormat)) {
     const reply = responseBody.response || responseBody;
     const response = replaysAsStream ? withBlockedPromptAsFinish(reply) : reply;
     if (!response?.candidates?.[0]) return responseBody;
@@ -180,9 +180,11 @@ async function readStreamedReply(providerResponse, { model, sourceFormat, target
   };
 }
 
-async function readJsonReply(providerResponse, { provider, targetFormat }) {
+async function readJsonReply(providerResponse, { provider, model, targetFormat, keepImages }) {
   try {
-    const responseBody = await providerResponse.json();
+    const received = await providerResponse.json();
+    const responseBody = Array.isArray(received) ? replyFromList(received, { model, targetFormat, keepImages }) : received;
+    if (!responseBody) return badGateway(`Unreadable JSON response from ${provider}`);
     const bodyFormat = Array.isArray(responseBody?.choices) ? FORMATS.OPENAI : targetFormat;
     return { responseBody, bodyFormat, completion: null };
   } catch (err) {
@@ -196,7 +198,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
   const reply = contentType.includes("text/event-stream")
     ? await readStreamedReply(providerResponse, { model, sourceFormat, targetFormat, keepImages, redact })
-    : await readJsonReply(providerResponse, { provider, targetFormat });
+    : await readJsonReply(providerResponse, { provider, model, targetFormat, keepImages });
   if (reply.failure) {
     const { status, message } = reply.failure;
     appendLog({ status: `FAILED ${status}` });
@@ -230,7 +232,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const replyBeforeConversion = errorReplyFrom(responseBody, bodyFormat) ?? (isInClientFormat
+  const replyBeforeConversion = errorReplyFrom(responseBody, bodyFormat, { replaysAsStream }) ?? (isInClientFormat
     ? responseBody
     : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages, replaysAsStream }));
   stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
