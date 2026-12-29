@@ -73,7 +73,7 @@ export function ProviderOverview({
       {attention.length > 0 && (
         <section className="mt-10">
           <SectionTitle icon="error" title="Needs attention" tone="danger" />
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-3 wide-pane:grid-cols-2">
             {attention.map((p) => (
               <div
                 key={p.id}
@@ -81,8 +81,8 @@ export function ProviderOverview({
               >
                 <ProviderLogo providerId={p.id} src={p.iconSrc} name={p.name} size="row" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-semibold">{p.name}</span>
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span className="max-w-max grow basis-24 truncate font-semibold">{p.name}</span>
                     <Tag tone="solid-danger" mono>
                       {p.stats.errorCode || "ERR"}
                     </Tag>
@@ -121,7 +121,7 @@ export function ProviderOverview({
             Connect a provider to start.
           </EmptyState>
         ) : (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-3 wide-pane:grid-cols-2 xl:wide-pane:grid-cols-3">
             {live.map((p) => {
               const total = Math.max(p.stats.total, 1);
               return (

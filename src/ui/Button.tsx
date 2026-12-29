@@ -251,7 +251,10 @@ function ButtonBase({
   const centred = slot.kind === "empty" && cn(CENTER_IDLE, !busy && SHIFT_IDLE);
   const label =
     centred || phoneName ? (
-      <span id={phoneName && labelId} className={cn(centred, phoneName && "max-sm:hidden")}>
+      <span
+        id={phoneName && labelId}
+        className={cn("min-w-0", centred, phoneName && "max-sm:hidden")}
+      >
         {children}
       </span>
     ) : (

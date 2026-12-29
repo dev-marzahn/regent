@@ -33,17 +33,19 @@ export function StepCard({
         !on && "opacity-60",
       )}
     >
-      <div className="flex items-center gap-3">
+      <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 wide-pane:flex">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium">
           {index + 1}
         </span>
         <Icon name={KIND[kind].icon} size={18} className="shrink-0 text-accent" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium">{s.label || KIND[kind].label}</div>
+          <div className="text-[13px] font-medium wrap-break-word">
+            {s.label || KIND[kind].label}
+          </div>
           <div className="truncate text-[12px] text-text-muted">{describe(s)}</div>
         </div>
         {on && stat && (
-          <span className="hidden sm:block">
+          <span className="col-start-3 row-start-2">
             <Tag
               tone={stat.replaced ? "success" : "neutral"}
               title={`${stat.matches} matched, ${stat.preserved} kept`}
@@ -57,7 +59,7 @@ export function StepCard({
           label={`Step ${index + 1} enabled`}
           onChange={(v) => set({ enabled: v ? undefined : false })}
         />
-        <span className="hidden items-center max-lg:gap-2 sm:flex">
+        <span className="col-span-2 col-start-4 row-start-2 flex justify-self-end max-lg:gap-2">
           <IconButton
             icon="arrow_upward"
             label="Move up"
@@ -86,7 +88,7 @@ export function StepCard({
         )}
         {kind === "markers" && (
           <>
-            <Field label="Start marker" className="w-56 flex-1">
+            <Field label="Start marker" className="w-full grow wide-pane:w-56">
               <Input
                 mono
                 value={s.start ?? ""}
@@ -94,7 +96,7 @@ export function StepCard({
                 onChange={(e) => set({ start: e.target.value })}
               />
             </Field>
-            <Field label="End marker" className="w-56 flex-1">
+            <Field label="End marker" className="w-full grow wide-pane:w-56">
               <Input
                 mono
                 value={s.end ?? ""}

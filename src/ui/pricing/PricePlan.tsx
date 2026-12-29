@@ -163,7 +163,7 @@ function PlanFields({
           />
         </Field>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <Field label="Markup (%)" hint="Added to what the request cost upstream.">
           <Input
             inputMode="decimal"
@@ -195,22 +195,22 @@ function PlanFields({
         {rates.map((r, i) => (
           <div
             key={i}
-            className="grid grid-cols-[1fr_auto] gap-2 rounded-lg p-2 max-sm:border max-sm:border-border sm:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto] sm:items-center sm:p-0"
+            className="grid grid-cols-[1fr_auto] gap-2 max-lg:rounded-lg max-lg:border max-lg:border-border max-lg:p-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto] lg:items-center"
           >
             <Input
               mono
               aria-label="Model"
               value={r.model}
-              placeholder="prefix/model or model"
+              placeholder="prefix/model"
               onChange={(e) => setRate(i, { model: e.target.value })}
             />
             <IconButton
               icon="close"
               label={`Remove ${r.model || "rate"}`}
-              className="sm:col-start-5 sm:row-start-1"
+              className="lg:col-start-5 lg:row-start-1"
               onClick={() => setRates(rates.filter((_, j) => j !== i))}
             />
-            <div className="col-span-2 grid grid-cols-3 gap-2 sm:col-span-3 sm:contents">
+            <div className="col-span-2 grid grid-cols-3 gap-2 lg:contents">
               {(["input", "output", "cached"] as const).map((f) => (
                 <Input
                   key={f}
@@ -223,7 +223,7 @@ function PlanFields({
               ))}
             </div>
             {r.model.trim() && (
-              <div className="col-span-2 text-[11px] text-text-subtle sm:col-span-5">
+              <div className="col-span-2 text-[11px] text-text-subtle lg:col-span-5">
                 {r.model in resolved
                   ? resolved[r.model]
                     ? `Only via ${resolved[r.model]}`

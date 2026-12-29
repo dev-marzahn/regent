@@ -177,16 +177,18 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
     <header className="border-b border-border bg-bg-alt">
       <div className="mx-auto flex h-12 w-full max-w-5xl items-center gap-2.5 px-4 md:px-8">
         <Logo size={26} />
-        <span className="font-display text-lg tracking-tight">Elizabeth&apos;s Proxy</span>
+        <span className="whitespace-nowrap font-display text-lg tracking-tight">
+          Elizabeth&apos;s Proxy
+        </span>
         <span className="text-[12px] text-text-muted max-sm:hidden">Usage</span>
-        <div className="ms-auto flex items-center gap-1">
+        <div className="ms-auto flex items-center gap-1 max-lg:gap-2">
           <IconButton
             icon={isDark ? "light_mode" : "dark_mode"}
             label={isDark ? "Light theme" : "Dark theme"}
             onClick={toggleTheme}
           />
           {onSignOut && (
-            <Button variant="ghost" icon="logout" onClick={onSignOut}>
+            <Button variant="ghost" icon="logout" phoneIcon onClick={onSignOut}>
               Sign out
             </Button>
           )}

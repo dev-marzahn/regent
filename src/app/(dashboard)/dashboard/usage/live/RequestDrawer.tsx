@@ -271,7 +271,7 @@ function Section({
           type="button"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          className="flex items-center gap-2 text-start max-lg:min-h-(--target-touch)"
+          className="flex min-h-(--ui-target) items-center gap-2 text-start"
         >
           <Icon
             name={open ? "expand_more" : "chevron_right"}

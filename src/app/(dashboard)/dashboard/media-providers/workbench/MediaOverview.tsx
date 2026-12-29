@@ -123,7 +123,7 @@ export function MediaOverview({
               under one model name.
             </EmptyState>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 wide-pane:grid-cols-2">
               {combos.map((c) => (
                 <LinkedPanel
                   key={c.id}
@@ -150,7 +150,7 @@ export function MediaOverview({
       {live.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-sm font-semibold">Healthy</h2>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 wide-pane:grid-cols-2">
             {live.map((p) => (
               <LinkedPanel
                 key={p.id}
