@@ -45,17 +45,36 @@ describe("a Responses stream", () => {
     });
   });
 
-  it("that fails with two error events ends with one, its fields at the top level", async () => {
+  it.each([
+    [
+      "without a type of its own ends with one, its fields at the top level",
+      { code: "slow_down" },
+      { code: "slow_down", message: "busy" },
+    ],
+    [
+      "with a type of its own ends with one, its fields at the top level and under error",
+      { type: "server_error", code: "slow_down" },
+      {
+        code: "slow_down",
+        message: "busy",
+        error: { type: "server_error", code: "slow_down", message: "busy" },
+      },
+    ],
+  ])("that fails with two error events %s", async (_case, error, fields) => {
     const { source, stream } = provider();
     const first = { type: "error", sequence_number: 3, code: null, message: "busy" };
-    const second = { type: "error", error: { type: "server_error", code: "slow_down" } };
+    const second = { type: "error", error };
     send(source, `data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify(second)}\n\n`);
     source.close();
 
     const text = await new Response(stream).text();
 
     expect(text.match(/^event: .+$/gm)).toEqual(["event: error"]);
-    expect(JSON.parse(text.split("data: ")[1])).toEqual({ ...first, code: "slow_down" });
+    expect(JSON.parse(text.split("data: ")[1])).toEqual({
+      type: "error",
+      sequence_number: 3,
+      ...fields,
+    });
   });
 
   it("whose provider stays connected after an error event ends with that error", async () => {

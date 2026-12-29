@@ -18,6 +18,7 @@ const {
   askAsAntigravity,
   askAsChat,
   askAsClaude,
+  askAsGemini,
   askAsResponses,
   CHAT_MODEL,
   CLAUDE_MODEL,
@@ -262,6 +263,92 @@ describe.each(PARTS_BEFORE_AN_ERROR)("%s's error after", (_provider, model, erro
     expect(messagesOf(errorsIn(jsonObjectsIn(text)))).toEqual(["late"]);
     expect(text).not.toMatch(ENDS_NORMALLY);
   });
+});
+
+const TOO_LONG = { code: "context_length_exceeded", message: "late" };
+const OVERLOADED = { code: "server_is_overloaded", message: "late" };
+const OUT_OF_QUOTA = { code: "insufficient_quota", message: "late" };
+
+describe.each([
+  ["response.failed", (error) => named({ type: "response.failed", response: { error } })],
+  ["an error event", (error) => named({ ...error, type: "error" })],
+  ["an error event that wraps it", (error) => named({ type: "error", error })],
+])("a Responses provider's error in %s", (_event, streamWith) => {
+  describe.each([
+    ["first", ""],
+    ["after text", named({ type: "response.output_text.delta", item_id: "1", delta: ANSWER })],
+  ])("%s", (_position, answer) => {
+    it.each([
+      [TOO_LONG, 400, "invalid_request_error", "bad_request"],
+      [OVERLOADED, 503, "server_error", "service_unavailable"],
+      [OUT_OF_QUOTA, 429, "rate_limit_error", "rate_limit_exceeded"],
+    ])("%o has the status %i for translated clients", async (error, status, type, code) => {
+      const errorFor = async (ask) => {
+        providerAnswers(answer + streamWith(error));
+        return errorsIn(jsonObjectsIn(await streamFor(ask, RESPONSES_MODEL)));
+      };
+
+      expect(await errorFor(askAsGemini)).toMatchObject([{ code: status, message: "late" }]);
+      expect(await errorFor(askAsChat)).toEqual([{ type, code, message: "late" }]);
+      expect(await errorFor(askAsClaude)).toMatchObject([{ type, message: "late" }]);
+    });
+
+    it("reaches a Responses client as sent", async () => {
+      providerAnswers(answer + streamWith(TOO_LONG));
+
+      const [error] = errorsIn(jsonObjectsIn(await streamFor(askAsResponses, RESPONSES_MODEL)));
+
+      expect(error).toMatchObject(TOO_LONG);
+    });
+  });
+});
+
+describe("a Responses provider's error event", () => {
+  const wrapped = (error, beside) => ({ type: "error", ...beside, error });
+  const SERVER_ERROR = { type: "server_error", message: "late" };
+  const QUOTA_TYPE = { type: "insufficient_quota", message: "late" };
+
+  it.each([
+    ["the status 503 beside its error", 503, [wrapped(SERVER_ERROR, { status: 503 })]],
+    ["the status 400 beside its error", 400, [wrapped(SERVER_ERROR, { status: 400 })]],
+    [
+      "a code beside its error",
+      400,
+      [wrapped({ message: "late" }, { code: "context_length_exceeded" })],
+    ],
+    [
+      "an unknown code and a status beside its error",
+      502,
+      [wrapped({ code: "invented_code", message: "late" }, { status: 503 })],
+    ],
+    ["a second error event after it", 429, [wrapped(QUOTA_TYPE), wrapped({ message: "later" })]],
+    [
+      "an error event without a type before it",
+      429,
+      [{ type: "error", message: "late" }, wrapped(QUOTA_TYPE)],
+    ],
+  ])("with %s has the status %i for a Gemini client", async (_case, status, events) => {
+    providerAnswers(named(...events));
+
+    const reply = jsonObjectsIn(await streamFor(askAsGemini, RESPONSES_MODEL));
+
+    expect(errorsIn(reply)).toMatchObject([{ code: status, message: "late" }]);
+  });
+
+  it("that wraps its error reaches a Responses client as sent", async () => {
+    const event = wrapped(SERVER_ERROR, { status: 503 });
+    providerAnswers(named(event));
+
+    expect(jsonObjectsIn(await streamFor(askAsResponses, RESPONSES_MODEL))).toEqual([event]);
+  });
+});
+
+it("a chat provider's insufficient_quota keeps the status 403 for a Gemini client", async () => {
+  providerAnswers(data({ error: OUT_OF_QUOTA }));
+
+  const events = jsonObjectsIn(await streamFor(askAsGemini, CHAT_MODEL));
+
+  expect(errorsIn(events)).toMatchObject([{ code: 403 }]);
 });
 
 describe("a chat provider's error", () => {
