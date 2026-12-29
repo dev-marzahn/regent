@@ -4,6 +4,7 @@ import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
+import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 function toOpenAIFunctionTool(tool, opts) {
@@ -23,6 +24,7 @@ function toOpenAIFunctionTool(tool, opts) {
 
 // Convert Claude request to OpenAI format
 export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {}) {
+  body = withoutToolsAnthropicRuns(body);
   const result = {
     model: model,
     messages: [],
