@@ -23,7 +23,7 @@
       "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14"
     },
     "quirks": {
-      "runsAnthropicTools": true
+      "acceptsAnthropicTools": true
     }
   },
   "antigravity": {

@@ -213,13 +213,13 @@ function RequestContent({
 
       <RouteTrace key={item.traceId ?? item.id} traceId={item.traceId} />
 
-      {failed && detail?.providerResponse?.error && (
-        <div className="rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-body-medium text-danger-text">
+      {failed && detail?.response?.error && (
+        <div className="wrap-anywhere rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-body-medium text-danger-text">
           <Tag tone="danger" mono>
-            {detail.providerResponse.error.type ?? "ERR"}
+            {detail.response.status ?? "ERR"}
           </Tag>
           <InlineGap />
-          {detail.providerResponse.error.message}
+          {detail.response.error}
         </div>
       )}
 

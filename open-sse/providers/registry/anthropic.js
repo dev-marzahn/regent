@@ -20,7 +20,7 @@ export default {
       "anthropic-version": "2023-06-01",
       "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
     },
-    quirks: { runsAnthropicTools: true },
+    quirks: { acceptsAnthropicTools: true },
   },
   models: [
     { id: "claude-sonnet-4-20250514", name: "Claude Sonnet 4" },
