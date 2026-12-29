@@ -328,6 +328,7 @@ describe("renaming a combo", () => {
     });
 
     it("keeps a way of picking chosen after the rename", async () => {
+      replies["/api/combos/second/routing"] = { fallbackStrategy: "fusion" };
       await openItem(COMBOS);
       held.add("/api/combos");
       await rename("renamed");

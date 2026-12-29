@@ -155,8 +155,8 @@ describe("Combos", () => {
   const judging = { fallbackStrategy: "fusion", judgeModel: "openai/gpt-judge" };
   const judgeSaved = (judgeModel) => ({
     method: "PATCH",
-    path: "/api/settings",
-    body: { comboStrategies: { "demo-combo": { fallbackStrategy: "fusion", judgeModel } } },
+    path: "/api/combos/c1/routing",
+    body: { judgeModel },
   });
 
   beforeEach(() => {
@@ -179,6 +179,13 @@ describe("Combos", () => {
     await page.click("Choose");
     await page.click("Pick the demo model");
     expect(page.requests).toEqual([judgeSaved(PICKED_MODEL)]);
+  });
+
+  it("goes back to the first step as the judge", async () => {
+    nav.search = "combo=demo-combo";
+    await page.render(h(CombosWorkbench));
+    await page.click("Use first step");
+    expect(page.requests).toEqual([judgeSaved(null)]);
   });
 
   it("adds a step", async () => {

@@ -125,7 +125,6 @@ describe.each(["forced SSE", "direct JSON"])("Codex to Claude via %s", (transpor
     ["incomplete", "content_filter", "refusal"],
     ["incomplete", undefined, "max_tokens"],
     ["incomplete", "unknown", "max_tokens"],
-    ["failed", undefined, "max_tokens"],
   ])("maps %s (%s) to %s", async (status, reason, expected) => {
     const response = { ...upstream, status, incomplete_details: reason && { reason } };
     const json = await reply(transport, { response });
@@ -144,6 +143,11 @@ describe.each(["forced SSE", "direct JSON"])("Codex to Claude via %s", (transpor
       { type: "tool_use", id: "call_1", name: "solve", input: { x: 2 } },
     ]);
   });
+});
+
+it("maps the status failed of a direct JSON reply to max_tokens", async () => {
+  const json = await reply("direct JSON", { response: { ...upstream, status: "failed" } });
+  expect(json.stop_reason).toBe("max_tokens");
 });
 
 it("joins summary parts and reasoning items like streaming", async () => {

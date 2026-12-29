@@ -262,7 +262,13 @@ export function resetStickyComboStore() {
 
 export const SMART_POLICIES = ["smart", "strict", "per-turn"];
 export const DEFAULT_SMART_THRESHOLD = 0.8;
+const MIN_SMART_THRESHOLD = 0.5;
+const MAX_SMART_THRESHOLD = 0.99;
 const ROUTER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,199}$/;
+
+export const isRouterModel = (value) => typeof value === "string" && ROUTER_MODEL_RE.test(value);
+export const isSmartThreshold = (value) =>
+  typeof value === "number" && value >= MIN_SMART_THRESHOLD && value <= MAX_SMART_THRESHOLD;
 
 /**
  * The smart-strategy settings of one combo (settings.comboStrategies[name]), clamped to
@@ -275,9 +281,9 @@ const ROUTER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,199}$/;
 export function normalizeSmartConfig(entry) {
   const policy = SMART_POLICIES.includes(entry?.smartPolicy) ? entry.smartPolicy : "smart";
   const raw = Number(entry?.confidenceThreshold);
-  const threshold = Number.isFinite(raw) ? Math.min(0.99, Math.max(0.5, raw)) : DEFAULT_SMART_THRESHOLD;
+  const threshold = Number.isFinite(raw) ? Math.min(MAX_SMART_THRESHOLD, Math.max(MIN_SMART_THRESHOLD, raw)) : DEFAULT_SMART_THRESHOLD;
   const model = typeof entry?.routerModel === "string" ? entry.routerModel.trim() : "";
-  return { policy, threshold, routerModel: ROUTER_MODEL_RE.test(model) ? model : null };
+  return { policy, threshold, routerModel: isRouterModel(model) ? model : null };
 }
 
 /**

@@ -1,5 +1,36 @@
 import { RESPONSES_EVENT, RESPONSES_REPLY_END_EVENTS, RESPONSES_STATUS } from "../translator/schema/index.js";
+import { RESPONSES_SECOND_FAILURE_WAIT_MS } from "../config/runtimeConfig.js";
 import { readResponsesJsonChunk } from "../utils/responsesJsonIdleTimeout.js";
+
+const ERROR_EVENT = "error";
+
+const isFailure = (eventType, event) =>
+  eventType === ERROR_EVENT
+  || eventType === RESPONSES_EVENT.FAILED
+  || (RESPONSES_REPLY_END_EVENTS.has(eventType) && event.response?.status === RESPONSES_STATUS.FAILED);
+
+const isFilled = (value) => value != null && value !== "";
+
+const fillGaps = (error, other) => ({
+  ...other,
+  ...Object.fromEntries(Object.entries(error).filter(([, value]) => isFilled(value))),
+});
+
+function reportedError(eventType, event) {
+  const wrapped = event.response?.error ?? event.error;
+  if (isFilled(wrapped)) {
+    const error = typeof wrapped === "string" ? { message: wrapped } : wrapped;
+    return fillGaps(error, { status: event.status, code: event.code });
+  }
+  return eventType === ERROR_EVENT ? { ...event, type: undefined } : null;
+}
+
+const mergeFailures = (first, second) => (first && second ? fillGaps(first, second) : first ?? second);
+
+const hasFailed = (state) => state.status === RESPONSES_STATUS.FAILED;
+
+const awaitsSecondFailure = (state) =>
+  hasFailed(state) && !(isFilled(state.error?.code) && isFilled(state.error?.message));
 
 /**
  * Process a single SSE message and update state accordingly.
@@ -9,17 +40,22 @@ function processSSEMessage(msg, state) {
 
   const eventMatch = msg.match(/^event:\s*(.+)$/m);
   const dataMatch = msg.match(/^data:\s*(.+)$/m);
-  if (!eventMatch || !dataMatch) return;
+  if (!dataMatch) return;
 
-  const eventType = eventMatch[1].trim();
   const dataStr = dataMatch[1].trim();
   if (dataStr === "[DONE]") return;
 
   let parsed;
-  try { parsed = JSON.parse(dataStr); }
+  try { parsed = JSON.parse(dataStr) ?? {}; }
   catch { return; }
+  const eventType = eventMatch?.[1].trim() || parsed.type;
 
-  if (eventType === "response.created") {
+  if (isFailure(eventType, parsed)) {
+    state.status = RESPONSES_STATUS.FAILED;
+    state.error = mergeFailures(state.error, reportedError(eventType, parsed));
+  } else if (hasFailed(state)) {
+    return;
+  } else if (eventType === "response.created") {
     state.responseId = parsed.response?.id || state.responseId;
     state.created = parsed.response?.created_at || state.created;
   } else if (eventType === "response.output_item.done") {
@@ -39,8 +75,6 @@ function processSSEMessage(msg, state) {
         state.usage.output_tokens_details = parsed.response.usage.output_tokens_details;
       }
     }
-  } else if (eventType === "response.failed") {
-    state.status = "failed";
   }
 }
 
@@ -59,6 +93,8 @@ export async function convertResponsesStreamToJson(stream) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let secondFailureTimer;
+  const cancel = () => void reader.cancel().catch(() => {});
 
   const state = {
     responseId: "",
@@ -82,13 +118,18 @@ export async function convertResponsesStreamToJson(stream) {
 
       for (const msg of messages) {
         processSSEMessage(msg, state);
-        if (state.status !== "in_progress") {
-          void reader.cancel().catch(() => {});
+        if (awaitsSecondFailure(state)) {
+          secondFailureTimer ??= setTimeout(cancel, RESPONSES_SECOND_FAILURE_WAIT_MS);
+        } else if (state.status !== "in_progress") {
+          cancel();
           break events;
         }
       }
     }
+  } catch (error) {
+    if (!hasFailed(state)) throw error;
   } finally {
+    clearTimeout(secondFailureTimer);
     reader.releaseLock();
   }
 
@@ -105,6 +146,7 @@ export async function convertResponsesStreamToJson(stream) {
     created_at: state.created,
     status: state.status || RESPONSES_STATUS.COMPLETED,
     ...(state.incompleteDetails && { incomplete_details: state.incompleteDetails }),
+    ...(state.error && { error: state.error }),
     output,
     usage: state.usage
   };

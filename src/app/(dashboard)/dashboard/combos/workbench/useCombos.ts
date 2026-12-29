@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNotificationStore as useNotificationStoreJs } from "@/store/notificationStore";
 
 export type Strategy = "fallback" | "round-robin" | "per-chat" | "smart" | "fusion";
@@ -32,6 +32,14 @@ export interface ComboSettings {
   /** Smart strategy: how sure the router must be to move a conversation (0.5–0.99). */
   confidenceThreshold?: number;
 }
+interface Stored {
+  combos: Combo[];
+  strategies: Record<string, ComboSettings>;
+}
+interface UnsavedSettings {
+  comboId: string;
+  patch: ComboSettings;
+}
 export interface StepReadiness {
   state: "ready" | "cooling" | "off" | "combo" | "unknown";
   provider?: string;
@@ -60,12 +68,30 @@ async function json(path: string, init?: RequestInit) {
   return data;
 }
 
+const undefinedAsNull = (_key: string, value: unknown) => (value === undefined ? null : value);
+
+function withCombo({ combos, strategies }: Stored, id: string, saved: Partial<Combo>): Stored {
+  return { combos: combos.map((c) => (c.id === id ? { ...c, ...saved } : c)), strategies };
+}
+
+function withSettings(stored: Stored, id: string, settings: ComboSettings): Stored {
+  const combo = stored.combos.find((c) => c.id === id);
+  if (!combo) return stored;
+  return { ...stored, strategies: { ...stored.strategies, [combo.name]: settings } };
+}
+
+function withoutSettings({ combos, strategies }: Stored, name: string): Stored {
+  const { [name]: _removed, ...others } = strategies;
+  return { combos, strategies: others };
+}
+
 const READINESS_MS = 15_000;
 
 /** Combos (LLM kind only), their per-combo routing settings, and live step readiness. */
 export function useCombos() {
-  const [combos, setCombos] = useState<Combo[] | null>(null);
-  const [strategies, setStrategies] = useState<Record<string, ComboSettings>>({});
+  const [stored, setStored] = useState<Stored | null>(null);
+  const [unsaved, setUnsaved] = useState<UnsavedSettings[]>([]);
+  const lastSaves = useRef(new Map<string, Promise<void>>());
   const [globalStrategy, setGlobalStrategy] = useState<Strategy>("fallback");
   const [readiness, setReadiness] = useState<Record<string, StepReadiness>>({});
   const [loading, setLoading] = useState(true);
@@ -75,8 +101,10 @@ export function useCombos() {
     setLoading(true);
     try {
       const [c, s] = await Promise.all([json("/api/combos"), json("/api/settings")]);
-      setCombos((c.combos as Combo[]).filter((x) => !x.kind || x.kind === "llm"));
-      setStrategies(s.comboStrategies || {});
+      setStored({
+        combos: (c.combos as Combo[]).filter((x) => !x.kind || x.kind === "llm"),
+        strategies: s.comboStrategies || {},
+      });
       setGlobalStrategy((s.comboStrategy as Strategy) || "fallback");
       setLoadFailed(false);
     } catch {
@@ -108,19 +136,38 @@ export function useCombos() {
     };
   }, [loadAll, loadReadiness]);
 
-  const saveStrategies = async (next: Record<string, ComboSettings>) => {
-    const prev = strategies;
-    setStrategies(next);
+  const updateStored = (change: (current: Stored) => Stored) =>
+    setStored((current) => current && change(current));
+
+  const saveSettings = async ({ comboId, patch }: UnsavedSettings) => {
     try {
-      await json("/api/settings", {
+      const settings: ComboSettings = await json(`/api/combos/${comboId}/routing`, {
         method: "PATCH",
-        body: JSON.stringify({ comboStrategies: next }),
+        body: JSON.stringify(patch, undefinedAsNull),
       });
+      updateStored((current) => withSettings(current, comboId, settings));
     } catch (e) {
-      setStrategies(prev);
       notify().error((e as Error).message);
     }
   };
+
+  const setSettings = ({ id }: Combo, patch: ComboSettings) => {
+    const change: UnsavedSettings = { comboId: id, patch };
+    setUnsaved((all) => [...all, change]);
+    const previous = lastSaves.current.get(id) ?? Promise.resolve();
+    const save = previous
+      .then(() => saveSettings(change))
+      .then(() => setUnsaved((all) => all.filter((other) => other !== change)));
+    lastSaves.current.set(id, save);
+  };
+
+  const settingsFor = ({ id, name }: Combo) =>
+    unsaved
+      .filter(({ comboId }) => comboId === id)
+      .reduce<ComboSettings>(
+        (settings, { patch }) => ({ ...settings, ...patch }),
+        stored?.strategies[name] ?? {},
+      );
 
   const warn = (data: { warning?: { model: string } }, name: string) => {
     if (data.warning)
@@ -129,36 +176,28 @@ export function useCombos() {
       );
   };
 
-  const applySaved = (id: string, saved: Partial<Combo>) =>
-    setCombos((all) => all && all.map((c) => (c.id === id ? { ...c, ...saved } : c)));
-
   return {
-    combos,
-    strategies,
-    globalStrategy,
+    combos: stored?.combos ?? null,
     readiness,
     loading,
-    failed: !combos && loadFailed,
+    failed: !stored && loadFailed,
     retry: loadAll,
-    settingsFor: (name: string): ComboSettings => strategies[name] || {},
-    strategyOf: (name: string): Strategy => strategies[name]?.fallbackStrategy || globalStrategy,
-    setSettings: (name: string, patch: ComboSettings) => {
-      const merged = { ...(strategies[name] || {}), ...patch };
-      const next = { ...strategies, [name]: merged };
-      return saveStrategies(next);
-    },
+    settingsFor,
+    strategyOf: (combo: Combo): Strategy => settingsFor(combo).fallbackStrategy || globalStrategy,
+    setSettings,
     create: async (name: string, models: string[]) => {
       const { warning, ...created } = await json("/api/combos", {
         method: "POST",
         body: JSON.stringify({ name, models }),
       });
       warn({ warning }, name);
-      setCombos((all) => all && [...all, { ...created, shadows: warning?.model ?? null }]);
+      const combo: Combo = { ...created, shadows: warning?.model ?? null };
+      updateStored((current) => ({ ...current, combos: [...current.combos, combo] }));
       void loadReadiness();
     },
     update: async (id: string, patch: Pick<Combo, "models">) => {
       await json(`/api/combos/${id}`, { method: "PUT", body: JSON.stringify(patch) });
-      applySaved(id, patch);
+      updateStored((current) => withCombo(current, id, patch));
       void loadReadiness();
     },
     rename: async ({ id, name: oldName }: Combo, name: string) => {
@@ -167,20 +206,19 @@ export function useCombos() {
         body: JSON.stringify({ name }),
       });
       warn(data, name);
-      applySaved(id, { name, shadows: data.warning?.model ?? null });
-      setStrategies(({ [oldName]: settings, ...others }) =>
-        settings ? { ...others, [name]: settings } : others,
-      );
+      updateStored((current) => {
+        const renamed = withCombo(current, id, { name, shadows: data.warning?.model ?? null });
+        const settings = current.strategies[oldName];
+        return settings ? withSettings(withoutSettings(renamed, oldName), id, settings) : renamed;
+      });
       void loadReadiness();
     },
     remove: async (c: Combo) => {
       await json(`/api/combos/${c.id}`, { method: "DELETE" });
-      setCombos((all) => all && all.filter(({ id }) => id !== c.id));
-      if (strategies[c.name]) {
-        const next = { ...strategies };
-        delete next[c.name];
-        void saveStrategies(next);
-      }
+      updateStored((current) => ({
+        ...withoutSettings(current, c.name),
+        combos: current.combos.filter(({ id }) => id !== c.id),
+      }));
     },
   };
 }

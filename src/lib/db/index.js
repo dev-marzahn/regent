@@ -42,6 +42,7 @@ export {
   getCombos, getComboById, getComboByName,
   createCombo, updateCombo, deleteCombo,
 } from "./repos/combosRepo.js";
+export { patchComboRouting } from "./repos/comboRoutingRepo.js";
 
 // Aliases (model + custom + mitm)
 export {

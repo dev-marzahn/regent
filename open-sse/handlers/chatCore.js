@@ -593,12 +593,10 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     dropTrailer: !clientRequestedStreamUsage(body),
   };
 
-  // Provider returned error
-  if (!providerResponse.ok) {
+  const failAttempt = async (failure) => {
     pending?.finish(true);
-    const parsed = await parseUpstreamError(providerResponse, executor);
-    const { statusCode, resetsAtMs } = parsed;
-    const message = redact(parsed.message);
+    const { statusCode, message: reportedMessage, resetsAtMs } = await failure;
+    const message = redact(reportedMessage);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     recordRequestDetail(traceAttempt, buildRequestDetail({
       provider, model, connectionId,
@@ -618,7 +616,9 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
-  }
+  };
+
+  if (!providerResponse.ok) return failAttempt(parseUpstreamError(providerResponse, executor));
 
   toolNameMap = takeRenamedToolNames(translatedBody);
   customToolNames ??= customToolsSentAsFunctions(translatedBody);
@@ -629,7 +629,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   try {
     if (!clientGetsStream && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
-      const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
+      const result = await handleForcedSSEToJson({ ...sharedCtx, failAttempt, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
       if (result) { streamController.handleComplete(); return result; }
     }
 
