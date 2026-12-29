@@ -377,7 +377,7 @@
   "!/tests/unit/check-changed.test.js",
   "!/tests/unit/check-pr.test.js",
   "!/tests/unit/build-version.test.js",
-  "!/tests/unit/heavy-junit-reporter.test.js",
+  "!/tests/unit/tier-junit-reporter.test.js",
   "!/tests/unit/ui-smoke-frame.test.js",
   "!/tests/unit/ui-smoke-junit.test.js",
   "!/tests/unit/ui-smoke-tap.test.js",
