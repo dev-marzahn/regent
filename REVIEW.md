@@ -64,7 +64,7 @@ Log in with the throwaway password. Seed demo data through the dashboard or API.
 - Run the [heavy tests and browser smoke](CLAUDE.md#tests) locally for the areas the change affects.
 - Check heavy tests against the [tagging rule](CLAUDE.md#ci-tiers-and-test-tagging).
 - New `bun run smoke` findings get fixed, not added to `scripts/ui-smoke/baseline.txt`, unless the PR explains why.
-- A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at desktop and mobile. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
+- A PR that adds a dialog, drawer, sheet or menu adds its state to `scripts/ui-smoke/states.json` (same format as pr-shots `--shots`: `name`, `route`, `steps`, `selector` on the dialog), so the smoke opens it at [each width](tests/README.md#browser-smoke). A state without a `selector` needs a `waitFor` step. Check `bun run smoke --states <name>` passes. A changed one keeps its state working.
 - Baselines (`design-lint-baseline.txt`, `coverage.json`) may only move in the good direction: fewer violations, higher coverage.
 - New behaviour has tests that would fail without the change (spot-check by reverting a line). Security properties get explicit tests.
 - No new entries in any baseline without a reason in the PR.

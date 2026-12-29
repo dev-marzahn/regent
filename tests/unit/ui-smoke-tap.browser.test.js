@@ -9,6 +9,9 @@ const { Button, IconButton } = await import("@/ui/Button");
 const { Switch } = await import("@/ui/Switch");
 const { Checkbox } = await import("@/ui/Checkbox");
 const { FilterChip } = await import("@/ui/Filter");
+const { Field, Input } = await import("@/ui/Field");
+const { LinkBelow } = await import("@/ui/LinkBelow");
+const { Select } = await import("@/ui/Select");
 
 let ui;
 
@@ -68,6 +71,52 @@ describe(
         await page.context().close();
       }
     });
+
+    it.each([375, 800, 1440])(
+      "reports a LinkBelow under another link at %i wide, and no control against its own parts",
+      async (width) => {
+        const markup = renderToStaticMarkup(
+          h(
+            "div",
+            null,
+            h(LinkBelow, { href: "/dashboard/providers" }, "Back to Providers"),
+            h(
+              "a",
+              { href: "/dashboard/usage", style: { marginTop: "-12px", float: "left" } },
+              "Usage",
+            ),
+            h(
+              "div",
+              { style: { clear: "both", paddingTop: "48px" } },
+              h(
+                Field,
+                { label: "Plan" },
+                h(
+                  Select,
+                  { value: "basic", onChange: () => {} },
+                  h("option", { value: "basic" }, "Basic"),
+                ),
+              ),
+              h(Field, { label: "Name" }, h(Input)),
+              h(Checkbox, { checked: true, onChange: () => {}, label: "With label" }),
+            ),
+          ),
+        );
+
+        const page = await ui.openPage(markup, {
+          extraCss: ICON_FOOTPRINT_CSS,
+          contextOptions: { viewport: { width, height: 812 }, hasTouch: width < 1024 },
+        });
+        try {
+          const findings = await page.evaluate(runPageChecks, {});
+          expect(findings.filter((f) => f.check === "tap-overlap").map((f) => f.detail)).toEqual([
+            'a "Back to Providers" and a "Usage"',
+          ]);
+        } finally {
+          await page.context().close();
+        }
+      },
+    );
 
     it("reports real Buttons when their touch span ignores pointer events or is clipped", async () => {
       const markup = renderContainer(

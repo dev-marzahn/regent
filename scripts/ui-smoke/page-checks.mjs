@@ -1,20 +1,31 @@
 export function runPageChecks({ selector = null, minTap = 0 } = {}) {
-  const INTERACTIVE =
-    'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=radio], [tabindex]:not([tabindex="-1"])';
-  const WITH_HIT_AREA = ":is(a, button):has(> [data-hit-area])";
+  const CONTROL =
+    "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=radio]";
+  const INTERACTIVE = `${CONTROL}, [tabindex]:not([tabindex="-1"])`;
   const CLIPS = /(auto|scroll|hidden|clip)/;
   const SCROLLS = /(auto|scroll)/;
+  const REACT_ID = /^_[rR]_/;
   const out = [];
+
+  const labelledBy = (el) =>
+    (el.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
 
   const describe = (el) => {
     const tag = el.tagName.toLowerCase();
-    if (el.id) return `${tag}#${el.id}`;
-    const label =
-      el.getAttribute("aria-label") ||
-      el.getAttribute("title") ||
-      el.getAttribute("placeholder") ||
-      el.getAttribute("name") ||
-      (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (el.id && !REACT_ID.test(el.id)) return `${tag}#${el.id}`;
+    const names = [
+      el.getAttribute("aria-label"),
+      labelledBy(el),
+      el.getAttribute("title"),
+      el.labels?.[0]?.textContent,
+      el.getAttribute("placeholder"),
+      el.getAttribute("name"),
+      el.textContent,
+    ].map((name) => (name ?? "").trim().replace(/\s+/g, " ").slice(0, 40));
+    const label = names.find(Boolean);
     return label ? `${tag} "${label}"` : `${tag}.${[...el.classList].slice(0, 2).join(".")}`;
   };
 
@@ -78,7 +89,7 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
     );
   };
 
-  const hitArea = (el) => {
+  const extendedArea = (el) => {
     const b = el.getBoundingClientRect();
     const elStyle = getComputedStyle(el);
     let best = b;
@@ -141,15 +152,45 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
       consider(clippedToRoot(child, el));
     }
 
-    return best;
+    return best === b ? null : best;
   };
 
-  const clipToAncestors = (area, el) => {
+  const hitArea = (el) => extendedArea(el) ?? el.getBoundingClientRect();
+
+  const pressTarget = (el) =>
+    el.tagName === "INPUT" && el.getBoundingClientRect().width <= 1
+      ? el.closest("label") || el
+      : el;
+
+  const clipToAncestors = (area, el, stop) => {
     let box = area;
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = el.parentElement; p && p !== stop; p = p.parentElement) {
       box = clampBox(box, p);
     }
     return box;
+  };
+
+  const pressableInFlow = (el) => {
+    const { position, pointerEvents } = getComputedStyle(el);
+    return visible(el) && !/(absolute|fixed)/.test(position) && pointerEvents !== "none";
+  };
+
+  const inlineAreas = (el) => [
+    ...el.getClientRects(),
+    ...[...el.querySelectorAll("*")]
+      .filter(pressableInFlow)
+      .flatMap((part) => [...part.getClientRects()].map((box) => clipToAncestors(box, part, el))),
+    ...[extendedArea(el)].filter(Boolean),
+  ];
+
+  const pressAreas = (el) =>
+    getComputedStyle(el).display === "inline" ? inlineAreas(el) : [hitArea(el)];
+
+  const sharedScroller = (a, b) => {
+    for (let p = a.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.contains(b) && SCROLLS.test(getComputedStyle(p).overflowY)) return p;
+    }
+    return document.body;
   };
 
   const layerOf = (el) => {
@@ -158,6 +199,31 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
     }
     return null;
   };
+
+  const sizeOf = ({ left, top, right, bottom }) => ({ width: right - left, height: bottom - top });
+
+  const overlaps = ({ width, height }) => width > 1 && height > 1;
+
+  const intersect = (a, b) => ({
+    left: Math.max(a.left, b.left),
+    top: Math.max(a.top, b.top),
+    right: Math.min(a.right, b.right),
+    bottom: Math.min(a.bottom, b.bottom),
+  });
+
+  const sharedArea = (a, b) => {
+    const touching = a.areas
+      .flatMap((area) => b.areas.map((other) => intersect(area, other)))
+      .filter((area) => overlaps(sizeOf(area)));
+    if (touching.length === 0 || layerOf(a.target) !== layerOf(b.target)) return undefined;
+    const scroller = sharedScroller(a.target, b.target);
+    return touching
+      .map((area) => clipToAncestors(area, a.target, scroller))
+      .map((area) => sizeOf(clipToAncestors(area, b.target, scroller)))
+      .find(overlaps);
+  };
+
+  const partOfTheOther = (a, b) => a.target.contains(b.target) || b.target.contains(a.target);
 
   const doc = document.documentElement;
   const vw = doc.clientWidth;
@@ -247,43 +313,41 @@ export function runPageChecks({ selector = null, minTap = 0 } = {}) {
     break;
   }
 
-  if (minTap > 0) {
-    const tapRoot = selector ? scope : document;
-    if (tapRoot) {
-      for (const el of tapRoot.querySelectorAll(INTERACTIVE)) {
-        if (!visible(el) || el.closest("nextjs-portal")) continue;
-        if (el.disabled || el.getAttribute("aria-hidden") === "true") continue;
-        if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
-        let target = el;
-        if (el.tagName === "INPUT" && el.getBoundingClientRect().width <= 1) {
-          target = el.closest("label") || el;
-        }
-        const r = hitArea(target);
-        if (r.width < minTap || r.height < minTap) {
-          out.push({
-            check: "tap",
-            detail: describe(el),
-            extra: `${Math.round(r.width)}x${Math.round(r.height)}`,
-          });
-        }
-      }
+  const pressable = (selectors) =>
+    [...((selector ? scope : document)?.querySelectorAll(selectors) ?? [])].filter(
+      (el) =>
+        visible(el) && !el.closest("nextjs-portal") && el.getAttribute("aria-hidden") !== "true",
+    );
 
-      const controls = [...tapRoot.querySelectorAll(WITH_HIT_AREA)]
-        .filter((el) => visible(el) && !el.closest("nextjs-portal"))
-        .map((el) => ({ el, layer: layerOf(el), area: clipToAncestors(hitArea(el), el) }));
-      for (const [i, a] of controls.entries()) {
-        for (const b of controls.slice(i + 1)) {
-          if (a.layer !== b.layer) continue;
-          const width = Math.min(a.area.right, b.area.right) - Math.max(a.area.left, b.area.left);
-          const height = Math.min(a.area.bottom, b.area.bottom) - Math.max(a.area.top, b.area.top);
-          if (width <= 1 || height <= 1) continue;
-          out.push({
-            check: "tap-overlap",
-            detail: `${describe(a.el)} and ${describe(b.el)}`,
-            extra: `share ${Math.round(width)}x${Math.round(height)}`,
-          });
-        }
+  if (minTap > 0) {
+    for (const el of pressable(INTERACTIVE)) {
+      if (el.disabled) continue;
+      if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
+      const r = hitArea(pressTarget(el));
+      if (r.width < minTap || r.height < minTap) {
+        out.push({
+          check: "tap",
+          detail: describe(el),
+          extra: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        });
       }
+    }
+  }
+
+  const controls = pressable(CONTROL).map((el) => {
+    const target = pressTarget(el);
+    return { el, target, areas: pressAreas(target) };
+  });
+  for (const [i, a] of controls.entries()) {
+    for (const b of controls.slice(i + 1)) {
+      if (partOfTheOther(a, b)) continue;
+      const shared = sharedArea(a, b);
+      if (!shared) continue;
+      out.push({
+        check: "tap-overlap",
+        detail: `${describe(a.el)} and ${describe(b.el)}`,
+        extra: `share ${Math.round(shared.width)}x${Math.round(shared.height)}`,
+      });
     }
   }
 
