@@ -159,9 +159,11 @@ export function fixMissingToolResponses(body) {
 
 const TOOL_TYPE_ANTHROPIC_RUNS = /^(web_search|web_fetch|code_execution)_/;
 
+export const isToolAnthropicRuns = (tool) => TOOL_TYPE_ANTHROPIC_RUNS.test(tool?.type);
+
 export function withoutToolsAnthropicRuns(claudeBody, { executorAddsTools = false } = {}) {
   if (!Array.isArray(claudeBody.tools)) return claudeBody;
-  const clientTools = claudeBody.tools.filter(tool => !TOOL_TYPE_ANTHROPIC_RUNS.test(tool?.type));
+  const clientTools = claudeBody.tools.filter(tool => !isToolAnthropicRuns(tool));
   if (clientTools.length === claudeBody.tools.length) return claudeBody;
 
   const { tools: _tools, tool_choice, ...rest } = claudeBody;

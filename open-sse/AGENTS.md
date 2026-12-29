@@ -149,7 +149,12 @@ Anthropic runs a Claude client's web search, web fetch and code execution on its
 Neither translator runs when a Claude client's request goes to a provider in Claude's format:
 
 - **Claude Code to `claude`, `anthropic` or an `anthropic-compatible-*` provider:** native passthrough keeps these tools.
-- **Every other such request:** `prepareClaudeRequest` in `translator/formats/claude.js` keeps them for the `claude` provider. For any other provider it leaves out every tool with a `type` other than `custom` or `function`, `bash_*` too, unless `claudeSupportedToolTypes` in `transport.quirks` of the registry entry lists that exact type, as `providers/registry/deepseek.js` does for web search. A choice that forces a left-out tool is left out too, unless a tool that is sent has the same name. For a model with `forcedToolChoice: false` in `providers/capabilities.js`, `prepareClaudeRequest` first turns a forced choice into `auto`, which stays if any tool remains.
+- **Every other such request:** `prepareClaudeRequest` in `translator/formats/claude.js` leaves out no tool for the `claude` provider. For any other provider it leaves out every tool with a `type` other than `custom` or `function`, such as `bash_*` or `tool_search_tool_regex_*`, with two exceptions, set in `transport.quirks` of the registry entry:
+  - `runsAnthropicTools: true` keeps web search, web fetch and code execution, recognised by the start of the `type` as above, if the tool has a `name`. Only `providers/registry/anthropic.js` sets it. An `anthropic-compatible-*` provider has no registry entry, so it doesn't get these tools, even at Anthropic's own address.
+  - `claudeSupportedToolTypes` keeps the exact types it lists, as `providers/registry/deepseek.js` does for web search.
+- **Tool choice in those requests:** a choice that forces a kept tool is sent, so a Claude client can force web search on `anthropic`. One that forces a left-out tool is left out too, unless a tool that is sent has the same name. Two kinds of model in `providers/capabilities.js` are exceptions:
+  - `forcedToolChoice: false`, on every provider: `prepareClaudeRequest` first turns a forced choice into `auto`, which stays if any tool remains.
+  - `thinkingCanDisable: false`, on `claude` only: `sanitizeClaudeRequestParams` in `utils/claudeCloaking.js` turns a forced choice into `auto` if the request still has `thinking` of type `enabled` or `adaptive` when it reaches the executor.
 
 [How to add](#how-to-add) says what a new translator has to do for this.
 

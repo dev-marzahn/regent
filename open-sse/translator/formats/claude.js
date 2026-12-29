@@ -11,6 +11,7 @@ import {
 } from "./claudeCacheMarkers.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
 import { removeEffort } from "../concerns/outputConfig.js";
+import { isToolAnthropicRuns } from "../concerns/toolCall.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature } from "../../utils/claudeSignature.js";
@@ -529,9 +530,17 @@ export function hoistToolResultImages(body) {
   return touched ? { ...body, messages } : body;
 }
 
-const isClaudeCustomTool = ({ type, name }) => type === "custom" && typeof name === "string";
+const hasClaudeToolName = ({ name }) => typeof name === "string";
+
+const isClaudeCustomTool = (tool) => tool.type === "custom" && hasClaudeToolName(tool);
 
 const isClientTool = (tool) => !tool.type || tool.type === "function" || isClaudeCustomTool(tool);
+
+function runsBuiltInTool(provider, tool) {
+  const { claudeSupportedToolTypes = [], runsAnthropicTools = false } = PROVIDERS[provider]?.quirks ?? {};
+  if (claudeSupportedToolTypes.includes(tool.type)) return true;
+  return runsAnthropicTools && isToolAnthropicRuns(tool) && hasClaudeToolName(tool);
+}
 
 function toUntypedClaudeTool({ type: _type, ...tool }) {
   if (!tool.function) return tool;
@@ -743,10 +752,9 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // 3. Tools: filter built-in tools for non-Anthropic providers, then handle cache_control
   if (body.tools && Array.isArray(body.tools)) {
     if (provider !== "claude") {
-      const supportedBuiltInTypes = PROVIDERS[provider]?.quirks?.claudeSupportedToolTypes ?? [];
       const declaredTools = body.tools;
       body.tools = declaredTools
-        .filter(tool => isClientTool(tool) || supportedBuiltInTypes.includes(tool.type))
+        .filter(tool => isClientTool(tool) || runsBuiltInTool(provider, tool))
         .map(tool => isClientTool(tool) ? toUntypedClaudeTool(tool) : tool);
       if (forcesToolIn(declaredTools, body.tool_choice) && !forcesToolIn(body.tools, body.tool_choice)) {
         delete body.tool_choice;
