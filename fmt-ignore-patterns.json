@@ -458,6 +458,7 @@
   "!/tests/unit/claude-account-identity.test.js",
   "!/tests/unit/claude-reply-tool-names.test.js",
   "!/tests/unit/chat-custom-tools.test.js",
+  "!/tests/unit/chat-custom-tool-history.test.js",
   "!/tests/unit/client-tool-names.test.js",
   "!/tests/unit/client-tool-choice.test.js",
   "!/tests/unit/claude-thinking-pipeline.test.js",
