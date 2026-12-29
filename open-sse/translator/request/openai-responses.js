@@ -13,7 +13,7 @@ import {
   coerceResponsesOutput,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
-import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
+import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomCall, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 /**
@@ -329,6 +329,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   // Extract system message as instructions
   let hasSystemMessage = false;
   const messages = body.messages || [];
+  const sentCallTypes = new Map();
 
   for (const msg of messages) {
     if (msg.role === ROLE.SYSTEM || msg.role === ROLE.DEVELOPER) {
@@ -388,20 +389,24 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
       for (const tc of msg.tool_calls) {
         // Skip nameless calls — strict Responses upstreams reject them (#444)
         const name = typeof tc.function?.name === "string" ? tc.function.name.trim() : "";
-        if (!name) continue;
-        result.input.push({
+        const customCall = responsesCustomCall(tc, body.tools);
+        if (!customCall && !name) continue;
+        const call = customCall ?? {
           type: RESPONSES_ITEM.FUNCTION_CALL,
           call_id: clampResponsesCallId(tc.id),
           name,
           arguments: coerceResponsesArguments(tc.function?.arguments)
-        });
+        };
+        result.input.push(call);
+        sentCallTypes.set(tc.id, call.type);
       }
     }
 
     // Convert tool results - output must be a string for Responses API
     if (msg.role === ROLE.TOOL) {
+      const answersCustomCall = sentCallTypes.get(msg.tool_call_id) === RESPONSES_ITEM.CUSTOM_TOOL_CALL;
       result.input.push(withFailureOf(msg, {
-        type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT,
+        type: answersCustomCall ? RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT : RESPONSES_ITEM.FUNCTION_CALL_OUTPUT,
         call_id: clampResponsesCallId(msg.tool_call_id),
         output: coerceResponsesOutput(msg.content)
       }));
