@@ -5,17 +5,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { initRuntimeI18n, reloadTranslations } from "@/i18n/runtime";
 import { ProviderOverview } from "@/app/(dashboard)/dashboard/providers/workbench/ProviderOverview";
 import { Overview } from "@/app/(dashboard)/dashboard/proxy-pools/workbench/Overview";
+import { RelayDialog } from "@/app/(dashboard)/dashboard/proxy-pools/workbench/dialogs";
+import { ReferenceThatSurvivesGarbageCollection } from "./helpers/heldReference.js";
 
 const POOL_SENTENCE =
   "<b>{active} active {active|proxy|proxies}</b> of {total}, used by <b>{connections} {connections|connection|connections}</b> · {unreachable} unreachable. Assign a pool to a connection on its provider page.";
-const PIECES_THAT_USED_TO_MIX = { active: "活跃", connections: "个连接" };
+const TOKEN_STEP = "Create an <b>Organization Token</b> (prefix <b>ddo_</b>)";
+const COUNT_LINE = "Showing {count}<hint> · Shift+click to select a range</hint>";
+const PIECES_THAT_USED_TO_MIX = {
+  active: "活跃",
+  connections: "个连接",
+  "Organization Token": "组织令牌",
+  Showing: "显示",
+};
 const LITERALS = {
   "zh-CN": {
     ...PIECES_THAT_USED_TO_MIX,
     [POOL_SENTENCE]:
       "共 {total} 个代理，<b>{active} 个活跃</b>，用于 <b>{connections} 个连接</b> · {unreachable} 个无法访问。",
+    [TOKEN_STEP]: "创建一个 <b>Organization Token</b>（前缀 <b>ddo_</b>）",
+    [COUNT_LINE]: "显示 {count} 个<hint> · 按住 Shift 并点击可选择一个范围</hint>",
+    "Showing disabled pools only.": "仅显示已禁用的代理池。",
   },
-  id: { active: "aktif", connections: "koneksi" },
+  id: {
+    active: "aktif",
+    connections: "koneksi",
+    "Organization Token": "Token Organisasi",
+    Showing: "Menampilkan",
+    disabled: "nonaktif",
+  },
 };
 
 const POOLS = [
@@ -29,6 +47,7 @@ let root;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("WeakRef", ReferenceThatSurvivesGarbageCollection);
   vi.stubGlobal("fetch", async (url) =>
     Response.json(LITERALS[/literals\/(.+)\.json$/.exec(url)[1]]),
   );
@@ -89,6 +108,54 @@ describe("a summary line with bold numbers", () => {
     );
     await overview({ live: 2, healthy: 3, failing: 0 });
     expect(line().textContent).toBe("2 providers and 3 healthy accounts in rotation · all clear.");
+  });
+});
+
+describe("a setup step with bold names", () => {
+  it("is wholly translated or wholly English, and follows a change of language while the dialog is open", async () => {
+    await show(h(RelayDialog, { api: {}, initialKind: "deno", onClose: () => {} }));
+    const step = () => document.querySelector("[role=dialog] ol > li:nth-child(3)");
+    const boldNames = () => [...step().querySelectorAll("b")].map((name) => name.textContent);
+    const english = "Create an Organization Token (prefix ddo_)";
+    expect(step().textContent).toBe(english);
+
+    await start("zh-CN");
+    expect(step().textContent).toBe("创建一个 Organization Token（前缀 ddo_）");
+    expect(boldNames()).toEqual(["Organization Token", "ddo_"]);
+
+    await switchTo("id");
+    expect(step().textContent).toBe(english);
+    expect(boldNames()).toEqual(["Organization Token", "ddo_"]);
+  });
+});
+
+describe("the lines about the pools shown", () => {
+  const lineStarting = (text) =>
+    [...container.querySelectorAll("span, p")].find((element) =>
+      element.textContent.startsWith(text),
+    )?.textContent;
+
+  it("count the pools wholly in the chosen language or wholly in English", async () => {
+    await showPools(POOLS);
+    await start("zh-CN");
+    expect(lineStarting("显示")).toBe("显示 3 个 · 按住 Shift 并点击可选择一个范围");
+
+    await switchTo("id");
+    expect(lineStarting("Showing")).toBe("Showing 3 · Shift+click to select a range");
+    expect(container.textContent).not.toContain("Menampilkan");
+  });
+
+  it("name the filter that finds none wholly in the chosen language or wholly in English", async () => {
+    await showPools([POOLS[0]]);
+    await start("zh-CN");
+    const disabledFilter = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Disabled",
+    );
+    await act(async () => disabledFilter.click());
+    await vi.waitFor(() => expect(container.textContent).toContain("仅显示已禁用的代理池。"));
+
+    await switchTo("id");
+    expect(container.textContent).toContain("Showing disabled pools only.");
   });
 });
 
