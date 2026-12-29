@@ -64,6 +64,32 @@ function fakeDisk(dataDir, room) {
   });
 }
 
+function holdStagedFile() {
+  const { open, rmSync } = fs;
+  const requested = Promise.withResolvers();
+  let createHeldFile = () => {};
+  vi.spyOn(fs, "open").mockImplementation((file, flags, mode, done) => {
+    if (!isStagedDb(file)) return open(file, flags, mode, done);
+    createHeldFile = () => {
+      createHeldFile = () => {};
+      done(null, fs.openSync(file, flags, mode));
+    };
+    requested.resolve();
+  });
+  vi.spyOn(fs, "rmSync").mockImplementation((target, options) => {
+    if (!path.basename(target).startsWith("restore-")) return rmSync(target, options);
+    const emptied = fs.readdirSync(target);
+    for (const name of emptied) rmSync(path.join(target, name), options);
+    createHeldFile();
+    fs.rmdirSync(target);
+  });
+  return { requested: requested.promise, create: () => createHeldFile() };
+}
+
+function isStagedDb(file) {
+  return path.basename(path.dirname(String(file))).startsWith("restore-");
+}
+
 function addUsageRows({ adapter }, count) {
   adapter.exec(`
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
@@ -439,6 +465,46 @@ describe("backup archive create and restore", () => {
     expect(conns[0].apiKey).toBe("sk-live-FAKE-untouched-01");
     expect(safetyCopiesIn(liveDir)).toEqual([]);
     expect(stagesIn(liveDir)).toEqual([]);
+  });
+
+  it("leaves no folder behind when the staged file is created after a cut-off backup has failed", async () => {
+    const dataDir = makeTempDir("regent-bak-late-file-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    const archiveBuf = await buildSignedArchive({ "data.sqlite": crypto.randomBytes(8192) });
+    const stagedFile = holdStagedFile();
+    const { createGunzip } = zlib;
+    vi.spyOn(zlib, "createGunzip").mockImplementation(() =>
+      createGunzip().once("close", () => setImmediate(stagedFile.create)),
+    );
+    async function* cutOffOnceTheFileIsRequested() {
+      yield archiveBuf.subarray(0, archiveBuf.length - 1024);
+      await stagedFile.requested;
+    }
+
+    await expect(
+      live.archive.restoreBackupArchive(cutOffOnceTheFileIsRequested()),
+    ).rejects.toMatchObject({ kind: "damaged" });
+
+    expect(stagesIn(dataDir)).toEqual([]);
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
+  });
+
+  it("leaves no folder behind when the disk fills up while the database is being written", async () => {
+    const dataDir = makeTempDir("regent-bak-write-full-");
+    const live = await bootWithConnection(dataDir, "Live Untouched");
+    const archiveBuf = await buildSignedArchive({ "data.sqlite": crypto.randomBytes(8192) });
+    const diskFull = Object.assign(new Error("write"), { code: "ENOSPC" });
+    const failWrite = (...args) => {
+      const done = args.at(-1);
+      setImmediate(() => done(diskFull));
+    };
+    vi.spyOn(fs, "write").mockImplementation(failWrite);
+    vi.spyOn(fs, "writev").mockImplementation(failWrite);
+
+    await expect(live.archive.restoreBackupArchive([archiveBuf])).rejects.toBe(diskFull);
+
+    expect(stagesIn(dataDir)).toEqual([]);
+    expect(await connectionNames(live)).toEqual(["Live Untouched"]);
   });
 
   const slow = { tags: ["kind/slow", "feature/backup"] };
