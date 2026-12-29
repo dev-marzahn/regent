@@ -18,6 +18,7 @@
 // runOutsideProxyScope, or runCoreInProxyScope, which runs a handler's
 // callbacks outside the scope.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { runWithoutLeakingSecrets } from "./logWithoutSecrets.js";
 
 // One store per process: Next can bundle this module more than once, and the
 // copy that runs the scope must be the one the patched global fetch reads.
@@ -114,7 +115,9 @@ export async function refreshCredentialsWithProxy(executor, credentials, log, pr
     proxyError ||= err;
   });
   const result = await runWithProxyOptions(options, () =>
-    executor.refreshCredentials(credentials, log, options),
+    runWithoutLeakingSecrets(log, [credentials, executor.config], (safeLog) =>
+      executor.refreshCredentials(credentials, safeLog, options),
+    ),
   );
   if (!result && proxyError) throw proxyError;
   return result;
