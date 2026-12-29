@@ -35,7 +35,7 @@ raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/McpMarketplace.
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/PastePanel.tsx :: 6
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/connect/piCaps.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/cli-tools/workbench/CliToolsWorkbench.tsx :: 2
-raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/ComboDetail.tsx :: 22
+raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/ComboDetail.tsx :: 7
 raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/CombosWorkbench.tsx :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/combos/workbench/VisionAdapter.tsx :: 8
 raw-font-size :: src/app/(dashboard)/dashboard/endpoint/gatehouse/Gatehouse.tsx :: 12
@@ -45,7 +45,7 @@ raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/example
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/examples/SttExample.tsx :: 2
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/examples/TtsExample.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/KindConfig.tsx :: 1
-raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaComboDetail.tsx :: 10
+raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaComboDetail.tsx :: 8
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaDetail.tsx :: 1
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaOverview.tsx :: 6
 raw-font-size :: src/app/(dashboard)/dashboard/media-providers/workbench/MediaWorkbench.tsx :: 2
@@ -76,8 +76,6 @@ raw-font-size :: src/app/(dashboard)/dashboard/request-pipelines/workbench/StepC
 raw-font-size :: src/app/(dashboard)/dashboard/skills/SkillsPage.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/token-saver/TokenSaver.tsx :: 5
 raw-font-size :: src/app/(dashboard)/dashboard/translator/Translator.tsx :: 3
-raw-font-size :: src/app/(dashboard)/dashboard/usage/live/LiveTraffic.tsx :: 20
-raw-font-size :: src/app/(dashboard)/dashboard/usage/live/shared.tsx :: 2
 raw-font-size :: src/app/dashboard/settings/pricing/PricingDialog.tsx :: 3
 raw-font-size :: src/ui/budget/Budget.tsx :: 5
 raw-font-size :: src/ui/customer/CustomerView.tsx :: 16

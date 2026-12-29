@@ -21,8 +21,9 @@ import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
+import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
-import { streamedFormat } from "./unaskedStream.js";
+import { streamedFormat, withBlockedPromptAsFinish } from "./unaskedStream.js";
 
 const IS_REPLY_IN_FORMAT = {
   [FORMATS.OPENAI_RESPONSES]: (reply) => reply?.object === "response",
@@ -33,7 +34,7 @@ const IS_REPLY_IN_FORMAT = {
 /**
  * Translate non-streaming response body from provider format → OpenAI format.
  */
-function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, endpoint, clientBody, model, keepImages }) {
+function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, endpoint, clientBody, model, keepImages, replaysAsStream }) {
   if (targetFormat === FORMATS.OPENAI_RESPONSES) {
     const isForClaude = sourceFormat === FORMATS.CLAUDE;
     const isReply = Array.isArray(responseBody?.output) && (isForClaude || !responseBody.error);
@@ -43,7 +44,8 @@ function readAsChatCompletion(responseBody, targetFormat, { sourceFormat, endpoi
 
   // Gemini / Antigravity
   if (targetFormat === FORMATS.GEMINI || targetFormat === FORMATS.ANTIGRAVITY || targetFormat === FORMATS.GEMINI_CLI || targetFormat === FORMATS.VERTEX) {
-    const response = responseBody.response || responseBody;
+    const reply = responseBody.response || responseBody;
+    const response = replaysAsStream ? withBlockedPromptAsFinish(reply) : reply;
     if (!response?.candidates?.[0]) return responseBody;
 
     const candidate = response.candidates[0];
@@ -166,10 +168,7 @@ async function readStreamedReply(providerResponse, { model, sourceFormat, target
   const completion = parseSSEToOpenAIResponse(events, model, streamFormat, { keepImages });
   if (!completion) return badGateway("Invalid SSE response for non-streaming request");
   if (completion.error) {
-    const upstreamStatus = Number(completion.error.status);
-    const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
-      ? upstreamStatus
-      : HTTP_STATUS.BAD_GATEWAY;
+    const status = upstreamErrorStatus(completion.error.status);
     return { failure: { status, message: completion.error.message || "Upstream SSE stream failed" } };
   }
   return {
@@ -190,7 +189,7 @@ async function readJsonReply(providerResponse, { provider, targetFormat }) {
   }
 }
 
-async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
+async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, replaysAsStream = false, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
   const contentType = providerResponse.headers.get("content-type") || "";
   const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
   const reply = contentType.includes("text/event-stream")
@@ -231,7 +230,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   const isInClientFormat = bodyFormat === sourceFormat;
   const replyBeforeConversion = isInClientFormat
     ? responseBody
-    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages });
+    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages, replaysAsStream });
   stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(replyBeforeConversion, customToolNames)

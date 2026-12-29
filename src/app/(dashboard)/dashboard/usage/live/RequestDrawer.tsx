@@ -271,7 +271,7 @@ function Section({
           type="button"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          className="flex items-center gap-2 text-start max-lg:min-h-(--target-touch)"
+          className="flex min-h-(--ui-target) items-center gap-2 text-start"
         >
           <Icon
             name={open ? "expand_more" : "chevron_right"}
@@ -282,9 +282,9 @@ function Section({
           <span className="hidden text-body-small text-text-subtle sm:inline">{hint}</span>
         </button>
       }
-      meta={
+      actions={
         !empty && (
-          <span className="ms-auto text-body-small tabular-nums text-text-subtle">
+          <span className="text-body-small tabular-nums text-text-subtle">
             {fmtCompact(text.length)} chars
           </span>
         )

@@ -1,3 +1,5 @@
+@custom-variant wide-pane (@container detail-pane (width >= 600px));
+
 @layer components {
   .ui-list-group {
     margin-block-end: var(--space-12);

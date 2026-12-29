@@ -1,8 +1,15 @@
-import { GEMINI_ROLE } from "../schema/index.js";
+import { GEMINI_FINISH, GEMINI_ROLE, OPENAI_FINISH } from "../schema/index.js";
+import { toGeminiError } from "./geminiError.js";
 import { isObject, nonempty } from "./geminiValues.js";
 import { safeParseJSON } from "./json.js";
 import { imageParts } from "./imageParts.js";
 import { toGeminiUsageMetadata } from "./usage.js";
+
+const GEMINI_FINISH_BY_CHAT_FINISH = {
+  [OPENAI_FINISH.LENGTH]: GEMINI_FINISH.MAX_TOKENS,
+  [OPENAI_FINISH.CONTENT_FILTER]: GEMINI_FINISH.SAFETY,
+  error: GEMINI_FINISH.OTHER,
+};
 
 function functionCallParts(calls) {
   if (!Array.isArray(calls)) return [];
@@ -75,9 +82,7 @@ function candidate(message, finish, streaming) {
   if (!parts.length && !finish) return null;
   if (!parts.length) parts.push({ text: "" });
   const result = { content: { role: GEMINI_ROLE.MODEL, parts }, index: 0 };
-  if (finish)
-    result.finishReason =
-      finish === "length" ? "MAX_TOKENS" : finish === "content_filter" ? "SAFETY" : "STOP";
+  if (finish) result.finishReason = GEMINI_FINISH_BY_CHAT_FINISH[finish] ?? GEMINI_FINISH.STOP;
   return result;
 }
 
@@ -99,6 +104,10 @@ export function transformOpenAISSEToGeminiSSE(response, model) {
   const pending = pendingCalls();
   let remainder = "";
 
+  function send(controller, event) {
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\r\n\r\n`));
+  }
+
   function emit(controller, message, finish, chunk) {
     const item = candidate(message, finish, true);
     if (!item) return;
@@ -107,12 +116,13 @@ export function transformOpenAISSEToGeminiSSE(response, model) {
       result.usageMetadata = toGeminiUsageMetadata(chunk.usage);
       result.modelVersion = chunk.model || model;
     }
-    controller.enqueue(encoder.encode(`data: ${JSON.stringify(result)}\r\n\r\n`));
+    send(controller, result);
   }
 
   function convertLine(line, controller) {
     if (!line.startsWith("data:")) return;
     const chunk = safeParseJSON(line.slice(5).trim(), null);
+    if (chunk?.error) send(controller, { error: toGeminiError(chunk.error) });
     const choice = chunk?.choices?.[0];
     if (!choice) return;
     const delta = isObject(choice.delta) ? choice.delta : {};

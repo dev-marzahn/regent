@@ -2,7 +2,7 @@
 // gateway. Each is one public URL; the user pastes it into their agent.
 "use client";
 
-import { Button, Icon, Panel, SectionTitle, Tag, ValueField } from "@/ui";
+import { Button, Icon, LinkBelow, Panel, SectionTitle, Tag, ValueField } from "@/ui";
 import { useCopyToClipboard as useCopyJs } from "@/shared/hooks/useCopyToClipboard";
 import {
   SKILLS as SKILLS_JS,
@@ -78,15 +78,10 @@ export function SkillsPage() {
         </Panel>
       </section>
 
-      <a
-        href={`${SKILLS_REPO_URL}/tree/master/skills`}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1.5 text-[13px] text-text-muted hover:text-text relative after:absolute after:-inset-x-1 after:-inset-y-3.5"
-      >
+      <LinkBelow href={`${SKILLS_REPO_URL}/tree/master/skills`} newTab tone="quiet">
         Browse the source and examples on GitHub
-        <Icon name="open_in_new" size={14} />
-      </a>
+        <Icon name="open_in_new" size={11} />
+      </LinkBelow>
     </div>
   );
 }
@@ -101,33 +96,28 @@ function SkillRow({
   onCopy: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 sm:flex-nowrap">
-      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <span className="mt-0.5 flex size-8 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
         <Icon name={skill.icon} size={18} />
       </span>
-      <div className="min-w-0 flex-1">
+      <div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[13px] font-medium">{skill.name}</span>
           {skill.isEntry && <Tag tone="accent">Start here</Tag>}
           {skill.endpoint && <Tag mono>{skill.endpoint}</Tag>}
         </div>
         <p className="mt-0.5 text-xs text-text-muted">{skill.description}</p>
-        <a
-          href={getSkillBlobUrl(skill.id)}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 inline-flex items-center gap-1 text-[11px] text-text-subtle hover:text-text relative after:absolute after:-inset-x-1 after:-inset-y-3.5"
-        >
+        <LinkBelow href={getSkillBlobUrl(skill.id)} newTab tone="quiet">
           Read it on GitHub
-          <Icon name="open_in_new" size={12} />
-        </a>
+          <Icon name="open_in_new" size={11} />
+        </LinkBelow>
       </div>
       <Button
         icon={copied ? "check" : "link"}
         onClick={onCopy}
         title={getSkillRawUrl(skill.id)}
         aria-label={`Copy link to ${skill.name}`}
-        className="ms-11 sm:ms-0"
+        className="justify-self-start max-sm:col-start-2"
       >
         {copied ? "Copied" : "Copy link"}
       </Button>

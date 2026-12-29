@@ -42,6 +42,7 @@ import {
 } from "@/ui";
 import { cn } from "@/ui/cn";
 import { ModelSelectModal } from "@/shared/components";
+import { ComboSetting } from "./ComboSetting";
 import { STEP_LABEL, STEP_STATUS, splitStep, stepDetail } from "./steps";
 import {
   STRATEGIES,
@@ -192,50 +193,40 @@ export function ComboDetail({
       )}
 
       <Panel className="divide-y divide-border px-4">
-        <div className="space-y-3 py-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 sm:max-w-sm">
-              <div className="text-[13px] font-medium">How it picks</div>
-              <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                {HOW[strategy]}
-              </div>
-            </div>
-            {/* Five strategies only fit a segmented control on wide screens; a select below. */}
-            <Segmented<Strategy>
-              label="How it picks"
-              className="hidden shrink-0 xl:block"
-              value={strategy}
-              onChange={(v) => api.setSettings(combo, { fallbackStrategy: v })}
-              options={STRATEGIES.map((v) => ({ value: v, label: STRATEGY_LABEL[v] }))}
-            />
-            <Select
-              aria-label="How it picks"
-              className="w-full sm:w-44 xl:hidden"
-              value={strategy}
-              onChange={(e) =>
-                api.setSettings(combo, { fallbackStrategy: e.target.value as Strategy })
-              }
-            >
-              {STRATEGIES.map((v) => (
-                <option key={v} value={v}>
-                  {STRATEGY_LABEL[v]}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+        <ComboSetting title="How it picks" hint={HOW[strategy]}>
+          <Segmented<Strategy>
+            label="How it picks"
+            className="hidden shrink-0 xl:block"
+            value={strategy}
+            onChange={(v) => api.setSettings(combo, { fallbackStrategy: v })}
+            options={STRATEGIES.map((v) => ({ value: v, label: STRATEGY_LABEL[v] }))}
+          />
+          <Select
+            aria-label="How it picks"
+            className="wide-pane:w-44 wide-pane:shrink-0 xl:hidden"
+            value={strategy}
+            onChange={(e) =>
+              api.setSettings(combo, { fallbackStrategy: e.target.value as Strategy })
+            }
+          >
+            {STRATEGIES.map((v) => (
+              <option key={v} value={v}>
+                {STRATEGY_LABEL[v]}
+              </option>
+            ))}
+          </Select>
+        </ComboSetting>
         {(strategy === "fallback" || strategy === "per-chat") && (
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 sm:max-w-sm">
-              <div className="text-[13px] font-medium">After a fallback</div>
-              <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                {stick
-                  ? "The conversation stays on the step that answered, so its cache stays warm, even once an earlier step is back. Resets after an hour without requests."
-                  : strategy === "fallback"
-                    ? "Every request starts again from the top, so the conversation goes back to your first step as soon as it's ready."
-                    : "The conversation goes back to its own step as soon as that step is ready again."}
-              </div>
-            </div>
+          <ComboSetting
+            title="After a fallback"
+            hint={
+              stick
+                ? "The conversation stays on the step that answered, so its cache stays warm, even once an earlier step is back. Resets after an hour without requests."
+                : strategy === "fallback"
+                  ? "Every request starts again from the top, so the conversation goes back to your first step as soon as it's ready."
+                  : "The conversation goes back to its own step as soon as that step is ready again."
+            }
+          >
             <Segmented<"stay" | "back">
               label="After a fallback"
               className="shrink-0"
@@ -246,41 +237,55 @@ export function ComboDetail({
                 { value: "back", label: "Go back up" },
               ]}
             />
-          </div>
+          </ComboSetting>
         )}
         {strategy === "smart" && (
           <>
-            <div className="grid grid-cols-1 gap-x-3 py-2.5 *:my-1.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-              <div className="min-w-0 sm:max-w-sm">
-                <div className="text-[13px] font-medium">Router model</div>
-                {settings.routerModel ? (
-                  <>
-                    <div className="truncate font-mono text-[12px] text-text-muted">
-                      {settings.routerModel}
+            <ComboSetting
+              title="Router model"
+              hint={
+                <>
+                  {settings.routerModel ? (
+                    <>
+                      <div className="truncate font-mono">{settings.routerModel}</div>
+                      {isFreeThirdPartyRouter(settings.routerModel) && (
+                        <div className="mt-0.5 flex items-start gap-1.5 text-warning-text">
+                          <Icon name="warning" size={14} className="mt-px shrink-0" />
+                          <span>
+                            {FREE_ROUTER_NOTE}. Every customer&rsquo;s latest message goes to a
+                            service you have no account with; pick a router on your own account for
+                            customer traffic.
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex items-start gap-1.5 text-warning-text">
+                      <Icon name="info" size={14} className="mt-px shrink-0" />
+                      <span>Not chosen yet, so the steps are tried in order.</span>
                     </div>
-                    {isFreeThirdPartyRouter(settings.routerModel) && (
-                      <div className="mt-0.5 flex items-start gap-1.5 text-[12px] text-warning-text">
-                        <Icon name="warning" size={14} className="mt-px shrink-0" />
-                        <span>
-                          {FREE_ROUTER_NOTE}. Every customer&rsquo;s latest message goes to a
-                          service you have no account with; pick a router on your own account for
-                          customer traffic.
-                        </span>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="mt-0.5 flex items-start gap-1.5 text-[12px] text-warning-text">
-                    <Icon name="info" size={14} className="mt-px shrink-0" />
-                    <span>Not chosen yet, so the steps are tried in order.</span>
+                  )}
+                  <div className="mt-1">
+                    A System One model (Ollama Clef, OpenCode Jev, Cloudflare). It sees the latest
+                    message, up to 2,000 characters, and its tokens count toward the calling key.
                   </div>
-                )}
-                <div className="mt-1 text-[12px] leading-relaxed text-text-muted">
-                  A System One model (Ollama Clef, OpenCode Jev, Cloudflare). It sees the latest
-                  message, up to 2,000 characters, and its tokens count toward the calling key.
-                </div>
-              </div>
-              <span className="flex shrink-0 gap-1">
+                </>
+              }
+              note={
+                <Note
+                  tone="danger"
+                  open={routers.failed}
+                  action={
+                    <Button variant="ghost" loading={routers.loading} onClick={routers.retry}>
+                      Retry
+                    </Button>
+                  }
+                >
+                  Couldn&rsquo;t load your accounts, so only the free routers are listed.
+                </Note>
+              }
+            >
+              <span className="flex shrink-0 flex-wrap gap-2">
                 {settings.routerModel && (
                   <Button
                     variant="ghost"
@@ -303,26 +308,11 @@ export function ComboDetail({
                   onChange={(id) => api.setSettings(combo, { routerModel: id })}
                 />
               </span>
-              <Note
-                tone="danger"
-                open={routers.failed}
-                className="sm:col-span-2"
-                action={
-                  <Button variant="ghost" loading={routers.loading} onClick={routers.retry}>
-                    Retry
-                  </Button>
-                }
-              >
-                Couldn&rsquo;t load your accounts, so only the free routers are listed.
-              </Note>
-            </div>
-            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0 sm:max-w-sm">
-                <div className="text-[13px] font-medium">Within a conversation</div>
-                <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                  {POLICY_HOW[policy]} Conversations are kept apart per API key.
-                </div>
-              </div>
+            </ComboSetting>
+            <ComboSetting
+              title="Within a conversation"
+              hint={`${POLICY_HOW[policy]} Conversations are kept apart per API key.`}
+            >
               <Segmented<SmartPolicy>
                 label="Within a conversation"
                 className="shrink-0"
@@ -334,16 +324,12 @@ export function ComboDetail({
                   { value: "per-turn", label: "Every message" },
                 ]}
               />
-            </div>
+            </ComboSetting>
             {policy !== "strict" && (
-              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 sm:max-w-sm">
-                  <div className="text-[13px] font-medium">Follow the router when it is</div>
-                  <div className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                    Below this confidence the router&rsquo;s pick is ignored: a new conversation
-                    starts at the first step, an ongoing one stays where it is.
-                  </div>
-                </div>
+              <ComboSetting
+                title="Follow the router when it is"
+                hint="Below this confidence the router’s pick is ignored: a new conversation starts at the first step, an ongoing one stays where it is."
+              >
                 <Segmented<(typeof THRESHOLDS)[number]>
                   label="Follow the router when it is"
                   className="shrink-0"
@@ -354,19 +340,20 @@ export function ComboDetail({
                     label: `${Math.round(Number(t) * 100)}% sure`,
                   }))}
                 />
-              </div>
+              </ComboSetting>
             )}
           </>
         )}
         {strategy === "fusion" && (
-          <div className="flex items-center justify-between gap-3 py-4">
-            <div>
-              <div className="text-[13px] font-medium">Judge</div>
-              <div className="font-mono text-[12px] text-text-muted">
+          <ComboSetting
+            title="Judge"
+            hint={
+              <span className="wrap-anywhere font-mono">
                 {settings.judgeModel || `${models[0] ?? "—"} (first step)`}
-              </div>
-            </div>
-            <span className="flex gap-1">
+              </span>
+            }
+          >
+            <span className="flex shrink-0 flex-wrap gap-2">
               {settings.judgeModel && (
                 <Button
                   variant="ghost"
@@ -379,7 +366,7 @@ export function ComboDetail({
                 Choose
               </Button>
             </span>
-          </div>
+          </ComboSetting>
         )}
       </Panel>
 
@@ -525,16 +512,16 @@ function StepRow({
           </div>
         </div>
         {isNext && (
-          <Tag tone="accent" className="hidden sm:inline-flex">
+          <Tag tone="accent" className="hidden wide-pane:inline-flex">
             Next request
           </Tag>
         )}
         <StatusLabel
           status={STEP_STATUS[tone]}
           label={STEP_LABEL[tone]}
-          className="hidden sm:inline-flex"
+          className="hidden shrink-0 wide-pane:inline-flex"
         />
-        <span className="relative inline-flex sm:hidden">
+        <span className="relative inline-flex wide-pane:hidden">
           <StatusDot status={STEP_STATUS[tone]} />
           <span className="sr-only">{STEP_LABEL[tone]}</span>
         </span>

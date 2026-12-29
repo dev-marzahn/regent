@@ -79,6 +79,17 @@ describe("the values to paste into a tool", () => {
     await page.click("Hide key");
     expect(document.body.textContent).not.toContain(key);
   });
+
+  it("puts the chosen model among them", async () => {
+    await page.render(h(PastePanel, { toolId: "cursor" }));
+    const values = document.querySelector("dl");
+    expect(values.textContent).not.toContain(PICKED_MODEL);
+
+    await page.click("Choose…");
+    await page.click("Pick the demo model");
+    expect(values.textContent).toContain(PICKED_MODEL);
+    expect(page.findButton(PICKED_MODEL)).toBeTruthy();
+  });
 });
 
 describe("a tool's own settings", () => {

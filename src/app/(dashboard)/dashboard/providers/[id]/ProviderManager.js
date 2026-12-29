@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 import { Card, Button, Badge, Input, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard } from "@/shared/components";
@@ -15,7 +14,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { Button as UiButton, Checkbox, EmptyState, Eyebrow, HitArea, Icon, Input as UiInput, Note, ResultNote, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
+import { Button as UiButton, Checkbox, EmptyState, Eyebrow, HitArea, Icon, Input as UiInput, LinkBelow, Note, ResultNote, RunningLine, Select as UiSelect, Switch, cn } from "@/ui";
 import ModelRow from "./ModelRow";
 import { DisabledModels, SuggestedModelButton } from "./ModelAddButtons";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -24,7 +23,7 @@ import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
 import { kindById } from "../../media-providers/workbench/model";
-import { disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
+import { canAddModelsOn, disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
 import { addNewModels, updateQoderModels, useModelImport } from "./modelImport";
 import { ADD_FAILED, saveCustomModel } from "./saveCustomModel";
 import { listSpeechModels, speechModelAlias } from "./speechModels";
@@ -1116,6 +1115,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
     disabledModelIds,
   });
 
+  const canAddModels = canAddModelsOn(modelKind, providerId);
   const activeConnection = connections.find((conn) => conn.isActive !== false);
   const importLabel = isQoder ? "Fetch Qoder Models" : isCline ? "Import from /models" : null;
   const importModels = () => {
@@ -1196,19 +1196,23 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
 
           </div>
           {customModelRows.length === 0 && displayModels.length === 0 && (
-            <p className="px-3 py-4 text-[13px] text-text-muted">No models listed yet — add one by id.</p>
+            <p className="px-3 py-4 text-[13px] text-text-muted">
+              {canAddModels ? "No models listed yet — add one by id." : "All models here are disabled. Restore one below."}
+            </p>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-        <UiButton icon="add" onClick={() => setShowAddCustomModel(true)}>Add model</UiButton>
+        {canAddModels && (
+          <div className="flex flex-wrap gap-2">
+            <UiButton icon="add" onClick={() => setShowAddCustomModel(true)}>Add model</UiButton>
 
-        {importLabel && activeConnection && (
-          <UiButton icon="download" loading={importingModels} onClick={() => runImport(importModels)}>
-            {translate(importingModels ? "Fetching..." : importLabel)}
-          </UiButton>
+            {importLabel && activeConnection && (
+              <UiButton icon="download" loading={importingModels} onClick={() => runImport(importModels)}>
+                {translate(importingModels ? "Fetching..." : importLabel)}
+              </UiButton>
+            )}
+          </div>
         )}
-        </div>
 
         <ResultNote result={modelNote} onDismiss={() => setModelNote(null)} className="wrap-anywhere" />
 
@@ -1253,30 +1257,23 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
 
   if (!providerInfo) {
     return (
-      <div className="text-center py-20">
+      <div className="flex flex-col items-center gap-4 py-20">
         <p className="text-text-muted">Provider not found</p>
-        <Link href="/dashboard/providers" className="text-primary mt-4 inline-flex min-h-(--ui-target) items-center">
-          Back to Providers
-        </Link>
+        <LinkBelow href="/dashboard/providers">Back to Providers</LinkBelow>
       </div>
     );
   }
 
   const headerIconSrc = getProviderIconSrc(providerInfo.id, providerInfo.apiType);
+  const signupHref = providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website;
 
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
       {/* Header */}
       {!embedded && (
-      <div className="min-w-0">
-        <Link
-          href="/dashboard/providers"
-          className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 max-lg:min-h-(--target-touch)"
-        >
-          <span className="material-symbols-outlined text-lg rtl:-scale-x-100">arrow_back</span>
-          Back to Providers
-        </Link>
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+      <div className="flex min-w-0 flex-col gap-2">
+        <LinkBelow href="/dashboard/providers">Back to Providers</LinkBelow>
+        <div className="flex min-w-0 items-start gap-3 sm:gap-4">
           <div
             className="flex size-12 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${providerInfo.color}15` }}
@@ -1303,23 +1300,15 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{providerInfo.name}</h1>
-              {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) && (
-                <a
-                  href={providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-accent-text hover:underline inline-flex items-center gap-1 max-lg:min-h-(--target-touch)"
-                >
-                  <span className="material-symbols-outlined text-sm">open_in_new</span>
-                  {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
-                </a>
-              )}
-            </div>
+            <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{providerInfo.name}</h1>
             <p className="text-text-muted">
               {connections.length} connection{connections.length === 1 ? "" : "s"}
             </p>
+            {signupHref && (
+              <LinkBelow href={signupHref} newTab>
+                {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
+              </LinkBelow>
+            )}
           </div>
         </div>
       </div>
@@ -1337,17 +1326,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       {providerInfo.notice?.text && !providerInfo.deprecated && (
         <div className="flex flex-col gap-2 rounded-xl bg-info/12 px-4 py-3 text-xs leading-relaxed text-info-text sm:flex-row sm:items-start">
           <Icon name="info" size={18} className="mt-px shrink-0" />
-          <p className="min-w-0 flex-1">{providerInfo.notice.text}</p>
-          {providerInfo.notice.apiKeyUrl && (
-            <a
-              href={providerInfo.notice.apiKeyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline max-lg:min-h-(--target-touch)"
-            >
-              Get API key <Icon name="open_in_new" size={14} />
-            </a>
-          )}
+          <div className="min-w-0 flex-1">
+            <p>{providerInfo.notice.text}</p>
+            {providerInfo.notice.apiKeyUrl && (
+              <LinkBelow href={providerInfo.notice.apiKeyUrl} newTab>
+                Get API key
+              </LinkBelow>
+            )}
+          </div>
         </div>
       )}
 

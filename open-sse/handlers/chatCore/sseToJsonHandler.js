@@ -16,6 +16,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
+import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
 
@@ -187,12 +188,8 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
       // Qoder executor emits status 403 for billing envelopes). Preserve it so
       // the account loop locks/falls back on the right status instead of a
       // generic 502. Anything outside 400-599 still maps to 502.
-      const upstreamStatus = Number(parsed.error.status);
-      const status = Number.isInteger(upstreamStatus) && upstreamStatus >= 400 && upstreamStatus <= 599
-        ? upstreamStatus
-        : HTTP_STATUS.BAD_GATEWAY;
       return createErrorResult(
-        status,
+        upstreamErrorStatus(parsed.error.status),
         parsed.error.message || "Upstream SSE stream failed"
       );
     }

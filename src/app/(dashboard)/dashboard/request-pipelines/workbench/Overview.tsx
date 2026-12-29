@@ -56,7 +56,7 @@ export function Overview({
         <Eyebrow>What runs, for whom</Eyebrow>
         {list.length ? (
           <Panel className="divide-y divide-border">
-            <div className="hidden grid-cols-[minmax(0,1.4fr)_16px_minmax(0,1fr)_minmax(0,1fr)] gap-4 px-4 py-2 text-[11px] uppercase tracking-wider text-text-subtle md:grid">
+            <div className="hidden grid-cols-[minmax(0,1.4fr)_16px_minmax(0,1fr)_minmax(0,1fr)] gap-4 px-4 py-2 text-[11px] uppercase tracking-wider text-text-subtle wide-pane:grid">
               <span>When the request comes with</span>
               <span />
               <span>Run</span>
@@ -67,7 +67,7 @@ export function Overview({
               return (
                 <div
                   key={`${r.pipeline.name}:${r.source}:${r.value}`}
-                  className="grid grid-cols-1 items-center gap-1 px-4 py-3 md:grid-cols-[minmax(0,1.4fr)_16px_minmax(0,1fr)_minmax(0,1fr)] md:gap-4"
+                  className="grid grid-cols-1 items-center gap-1 px-4 py-3 wide-pane:grid-cols-[minmax(0,1.4fr)_16px_minmax(0,1fr)_minmax(0,1fr)] wide-pane:gap-4"
                 >
                   <span className="flex min-w-0 items-center gap-2 text-[13px]">
                     <Icon name={r.icon} size={16} className="shrink-0 text-text-muted" />
@@ -76,15 +76,13 @@ export function Overview({
                       {r.value}
                     </span>
                   </span>
-                  <Icon
-                    name="arrow_forward"
-                    size={16}
-                    className="hidden text-text-subtle md:block"
-                  />
+                  <span className="hidden text-text-subtle wide-pane:flex">
+                    <Icon name="arrow_forward" size={16} />
+                  </span>
                   <button
                     type="button"
                     onClick={() => onOpen(r.pipeline.name)}
-                    className="min-w-0 text-start text-[13px] text-accent-text hover:underline max-lg:min-h-(--target-touch) max-lg:min-w-(--target-touch)"
+                    className="min-h-(--ui-target) min-w-(--ui-target) text-start text-[13px] text-accent-text hover:underline"
                   >
                     <span className="block truncate font-mono">{r.pipeline.name}</span>
                   </button>
