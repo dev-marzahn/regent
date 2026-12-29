@@ -2,6 +2,7 @@ import { PROVIDERS, PROVIDER_OAUTH } from "../../config/providers.js";
 import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiHeaders } from "../../config/appConstants.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { dedupRefresh } from "./dedup.js";
+import { logWithoutSecrets } from "../../utils/logWithoutSecrets.js";
 import { AWS_REGION_PATTERN } from "../../config/awsConstants.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
 import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity.js";
@@ -9,7 +10,7 @@ import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity.js";
 let _xaiServiceSingleton = null;
 export async function refreshXaiToken(refreshToken, log) {
   if (!refreshToken) return null;
-  return dedupRefresh("xai", refreshToken, async () => {
+  return dedupRefresh("xai", refreshToken, async (log) => {
     try {
       if (!_xaiServiceSingleton) {
         const mod = await import("../../../src/lib/oauth/services/xai.js");
@@ -101,7 +102,7 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
 
   const dedupKey = profile.dedupKey || provider;
 
-  return dedupRefresh(dedupKey, refreshToken, async () => {
+  return dedupRefresh(dedupKey, refreshToken, async (log) => {
   try {
     const { format: bodyFormat, body } = buildRefreshBody(profile, config, refreshToken);
     const headers = {
@@ -140,7 +141,7 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
     });
     return null;
   }
-  }, log);
+  }, log, credentials, config);
 }
 
 // CLIProxyAPI DeviceFlowClient.RefreshToken: form body (no client_secret) + X-Msh-* headers
@@ -152,7 +153,7 @@ export async function refreshKimiToken(refreshToken, credentials, log) {
 export async function refreshClineToken(refreshToken, log) {
   if (!refreshToken) return null;
 
-  return dedupRefresh("cline", refreshToken, async () => {
+  return dedupRefresh("cline", refreshToken, async (log) => {
     try {
       const response = await fetch(PROVIDERS.cline?.refreshUrl, {
         method: "POST",
@@ -203,7 +204,7 @@ export async function refreshClaudeOAuthToken(refreshToken, log) {
 
 export async function refreshGoogleToken(refreshToken, clientId, clientSecret, log) {
   if (!refreshToken) return null;
-  return dedupRefresh(`google:${clientId}`, refreshToken, async () => {
+  return dedupRefresh(`google:${clientId}`, refreshToken, async (log) => {
   try {
     const response = await fetch(OAUTH_ENDPOINTS.google.token, {
       method: "POST",
@@ -232,7 +233,7 @@ export async function refreshGoogleToken(refreshToken, clientId, clientSecret, l
     log?.error?.("TOKEN_REFRESH", `Network error refreshing Google token: ${error.message}`);
     return null;
   }
-  }, log);
+  }, log, { clientSecret });
 }
 
 export function classifyOAuthRefreshError(errorText = "", status = 0) {
@@ -258,7 +259,7 @@ export function classifyOAuthRefreshError(errorText = "", status = 0) {
 
 export async function refreshCodexToken(refreshToken, log) {
   if (!refreshToken) return null;
-  return dedupRefresh("codex", refreshToken, async () => {
+  return dedupRefresh("codex", refreshToken, async (log) => {
     try {
       const response = await fetch(OAUTH_ENDPOINTS.openai.token, {
         method: "POST",
@@ -329,7 +330,7 @@ export async function refreshKiroToken(credentials, log, proxyOptions = null) {
   const refreshToken = credentials?.refreshToken;
   if (!refreshToken) return null;
   const providerSpecificData = credentials.providerSpecificData;
-  return dedupRefresh("kiro", refreshToken, async () => {
+  return dedupRefresh("kiro", refreshToken, async (log) => {
     try {
   const authMethod = providerSpecificData?.authMethod;
   const clientId = providerSpecificData?.clientId;
@@ -462,7 +463,7 @@ export async function refreshKiroToken(credentials, log, proxyOptions = null) {
       log?.error?.("TOKEN_REFRESH", `Error refreshing Kiro token: ${error?.message || error}`);
       return null;
     }
-  }, log);
+  }, log, credentials);
 }
 
 // iFlow: Basic Auth + client_id+client_secret in body. Delegate to refreshAccessToken("iflow", ...).
@@ -477,7 +478,7 @@ export async function refreshGitHubToken(refreshToken, log) {
 
 export async function refreshCopilotToken(githubAccessToken, log) {
   if (!githubAccessToken) return null;
-  return dedupRefresh("copilot", githubAccessToken, async () => {
+  return dedupRefresh("copilot", githubAccessToken, async (log) => {
   try {
     const response = await fetch(PROVIDER_OAUTH["github"]?.copilotTokenUrl, {
       headers: {
@@ -524,7 +525,7 @@ export async function refreshCopilotToken(githubAccessToken, log) {
 // matching the official CodeBuddy CLI. Response: { code: 0, data: <token> }.
 export async function refreshCodebuddyToken(refreshToken, log) {
   if (!refreshToken) return null;
-  return dedupRefresh("codebuddy-cn", refreshToken, async () => {
+  return dedupRefresh("codebuddy-cn", refreshToken, async (log) => {
     const oauth = PROVIDER_OAUTH["codebuddy-cn"] || {};
     const response = await fetch(oauth.refreshUrl, {
       method: "POST",
@@ -575,7 +576,7 @@ export async function refreshCodebuddyToken(refreshToken, log) {
 
 export async function refreshCodebuddyIntlToken(refreshToken, log) {
   if (!refreshToken) return null;
-  return dedupRefresh("codebuddy-intl", refreshToken, async () => {
+  return dedupRefresh("codebuddy-intl", refreshToken, async (log) => {
     const oauth = PROVIDER_OAUTH["codebuddy-intl"] || {};
     const response = await fetch(oauth.refreshUrl, {
       method: "POST",
@@ -635,7 +636,7 @@ export async function refreshTraeToken(refreshToken, credentials, log) {
     return null;
   }
 
-  return dedupRefresh("trae", refreshToken, async () => {
+  return dedupRefresh("trae", refreshToken, async (log) => {
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -694,7 +695,7 @@ export async function refreshTraeToken(refreshToken, credentials, log) {
       log?.error?.("TOKEN_REFRESH", `Error refreshing Trae token: ${error.message}`);
       return null;
     }
-  }, log);
+  }, log, credentials, oauth);
 }
 
 // Zed access_token is long-lived; auth flow returns no refresh_token.
@@ -732,7 +733,7 @@ const MINIMAX_CODE_SITES = {
 export async function refreshMiniMaxCodeToken(provider, refreshToken, log) {
   const tokenUrl = MINIMAX_CODE_SITES[provider];
   if (!tokenUrl || !refreshToken) return null;
-  return dedupRefresh(provider, refreshToken, async () => {
+  return dedupRefresh(provider, refreshToken, async (log) => {
     try {
       const response = await fetch(tokenUrl, {
         method: "POST",
@@ -780,7 +781,7 @@ export async function refreshMiniMaxCodeToken(provider, refreshToken, log) {
 export async function refreshOpencodeToken(refreshToken, log) {
   const tokenUrl = PROVIDER_OAUTH["opencode-go"]?.tokenUrl;
   if (!tokenUrl || !refreshToken) return null;
-  return dedupRefresh("opencode-console", refreshToken, async () => {
+  return dedupRefresh("opencode-console", refreshToken, async (log) => {
     try {
       const response = await fetch(tokenUrl, {
         method: "POST",
@@ -829,7 +830,7 @@ export async function refreshOpencodeToken(refreshToken, log) {
 // Flow: refresh_token → new access_token → mint fresh agent_key.
 export async function refreshNousToken(refreshToken, log) {
   if (!refreshToken) return null;
-  return dedupRefresh("nous", refreshToken, async () => {
+  return dedupRefresh("nous", refreshToken, async (log) => {
     try {
       const tokenResponse = await fetch("https://portal.nousresearch.com/api/oauth/token", {
         method: "POST",
@@ -861,6 +862,7 @@ export async function refreshNousToken(refreshToken, log) {
         return null;
       }
 
+      log = logWithoutSecrets(log, tokenData.access_token, tokenData.refresh_token);
       let agentKey = null;
       let agentKeyId = null;
       let agentKeyExpiresAt = null;

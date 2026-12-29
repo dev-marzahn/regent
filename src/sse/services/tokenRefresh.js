@@ -27,6 +27,7 @@ import {
   refreshProviderCredentials as _refreshProviderCredentials,
   shouldRefreshCredentials as _shouldRefreshCredentials,
 } from "open-sse/services/oauthCredentialManager.js";
+import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { runWithProxyOptions, proxyOptionsFromConfig, refreshProxyOptions, RESOLVED_PROXY_KEYS } from "open-sse/utils/proxyScope.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 
@@ -334,7 +335,8 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
       });
 
       const copilotProxyOptions = await getProxyOptions();
-      const copilotTokenResult = await runWithProxyOptions(refreshProxyOptions(copilotProxyOptions), () => refreshCopilotToken(creds.accessToken));
+      const copilotTokenResult = await runWithProxyOptions(refreshProxyOptions(copilotProxyOptions), () =>
+        _refreshCopilotToken(creds.accessToken, logWithoutSecrets(log, creds)));
       if (copilotTokenResult) {
         const updatedSpecific = {
           ...creds.providerSpecificData,

@@ -25,6 +25,7 @@ import {
 } from "./tokenRefresh/providers.js";
 import { runWithProxyOptions, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
 import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";
+import { logWithoutSecrets, runWithoutLeakingSecrets } from "../utils/logWithoutSecrets.js";
 
 // Re-export all provider refresh functions (preserves public API for all consumers)
 export {
@@ -107,6 +108,7 @@ export async function refreshVertexToken(saJson, log) {
       .setIssuedAt(now)
       .setExpirationTime(now + 3600)
       .sign(privateKey);
+    log = logWithoutSecrets(log, jwt);
 
     const res = await fetch(OAUTH_ENDPOINTS.google.token, {
       method: "POST",
@@ -185,7 +187,8 @@ export async function getAccessToken(provider, credentials, log, proxyOptions = 
     log?.warn?.("TOKEN_REFRESH", `No valid refresh token available for provider: ${provider}`);
     return null;
   }
-  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () => _getAccessTokenInternal(provider, credentials, log));
+  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () =>
+    runWithoutLeakingSecrets(log, [credentials], (safeLog) => _getAccessTokenInternal(provider, credentials, safeLog)));
 }
 
 async function _getAccessTokenInternal(provider, credentials, log) {
@@ -203,9 +206,10 @@ async function _getAccessTokenInternal(provider, credentials, log) {
 export async function refreshTokenByProvider(provider, credentials, log, proxyOptions = null) {
   if (!credentials.refreshToken) return null;
   const handler = REFRESH_HANDLERS[provider];
-  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () => (handler
-    ? handler(credentials, log)
-    : refreshAccessToken(provider, credentials.refreshToken, credentials, log)));
+  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () =>
+    runWithoutLeakingSecrets(log, [credentials], (safeLog) => (handler
+      ? handler(credentials, safeLog)
+      : refreshAccessToken(provider, credentials.refreshToken, credentials, safeLog))));
 }
 
 export function formatProviderCredentials(provider, credentials, log) {

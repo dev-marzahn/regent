@@ -24,6 +24,8 @@
 
 import { createHash } from "crypto";
 
+import { runWithoutLeakingSecrets } from "../utils/logWithoutSecrets.js";
+import { redactorFor } from "../utils/maskSecrets.cjs";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { buildCosyHeaders } from "../shared/qoder/cosy.js";
 import {
@@ -87,7 +89,7 @@ async function exchangeJobToken(pat, proxyOptions = null, signal = null, region 
   );
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`qoder PAT exchange failed: ${res.status} ${text.slice(0, 200)}`);
+    throw new Error(`qoder PAT exchange failed: ${res.status} ${redactorFor(pat)(text).slice(0, 200)}`);
   }
   const data = await res.json();
   if (!data.token) throw new Error("qoder PAT exchange returned no job token");
@@ -137,7 +139,8 @@ async function resolvePatCredential(pat, proxyOptions = null, signal = null, reg
   const cached = patJobCache.get(cacheKey);
   if (cached && cached.expiresAt - Date.now() > PAT_REFRESH_BUFFER_MS) return cached;
 
-  const { jobToken, expiresAt } = await exchangeJobToken(pat, proxyOptions, signal, region);
+  const { jobToken, expiresAt } = await runWithoutLeakingSecrets(null, [pat], () =>
+    exchangeJobToken(pat, proxyOptions, signal, region));
   const userId = await fetchUserIdForJobToken(jobToken, proxyOptions, signal, region);
   const resolved = { accessToken: jobToken, userId, expiresAt };
   patJobCache.set(cacheKey, resolved);

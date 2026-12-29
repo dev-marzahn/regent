@@ -1,5 +1,6 @@
 import { KIRO_CONFIG, assertValidAwsRegion } from "../constants/oauth.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
+import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 
 /**
  * Kiro OAuth Service
@@ -176,6 +177,11 @@ export class KiroService {
    * Refresh token using refresh token
    */
   async refreshToken(refreshToken, providerSpecificData = {}) {
+    return runWithoutLeakingSecrets(null, [refreshToken, providerSpecificData], () =>
+      this.requestNewTokens(refreshToken, providerSpecificData));
+  }
+
+  async requestNewTokens(refreshToken, providerSpecificData) {
     const { authMethod, clientId, clientSecret, region } = providerSpecificData;
 
     // AWS SSO OIDC refresh (Builder ID or IDC)
