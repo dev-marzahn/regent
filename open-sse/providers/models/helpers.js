@@ -48,15 +48,12 @@ export function isOpencodeFreeTierModel(modelId) {
   return /-free$/i.test(base);
 }
 
-// Endpoint families for OpenCode models outside the curated registry (modelsFetcher /
-// passthrough ids) — regex keeps auto-fetched models on the right endpoint:
-// /responses (gpt/grok/muse-spark), /messages (minimax/qwen), /chat/completions (rest).
 // Curated registry entries always win; this is the unknown-id fallback only.
 const OPENCODE_FAMILIES = [
   { match: /^(grok|gpt|muse[-_]?spark)/i, supportedFormats: [FORMATS.OPENAI_RESPONSES], targetFormat: FORMATS.OPENAI_RESPONSES },
   { match: /^deepseek-v4-(pro|flash)/, supportedFormats: [FORMATS.OPENAI, FORMATS.CLAUDE, FORMATS.OPENAI_RESPONSES] },
   { match: /^(minimax|qwen)/, supportedFormats: [FORMATS.OPENAI, FORMATS.CLAUDE] },
-  { match: /^claude-/i, supportedFormats: [FORMATS.CLAUDE] },
+  { match: /^claude-/i, supportedFormats: [FORMATS.CLAUDE], targetFormat: FORMATS.CLAUDE },
 ];
 
 export function opencodeFamilyFormats(modelId) {

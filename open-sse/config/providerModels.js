@@ -6,9 +6,9 @@ import { CODEX_REVIEW_SUFFIX, isMuseSparkModel, opencodeFamilyFormats } from "..
 import { FORMATS } from "../translator/formats.js";
 export { PROVIDER_MODELS };
 
-// OpenCode providers sharing the endpoint-family fallback for unknown model ids
-const isOpenCodeAlias = (aliasOrId) => !aliasOrId || ["oc", "opencode", "ocg", "opencode-go", "ocz", "opencode-zen"].includes(aliasOrId);
-
+const OPENCODE_WITH_FAMILY_ENDPOINTS = ["ocg", "opencode-go", "ocz", "opencode-zen"];
+const hasFamilyEndpoints = (aliasOrId) => OPENCODE_WITH_FAMILY_ENDPOINTS.includes(aliasOrId);
+const isOpenCodeAlias = (aliasOrId) => !aliasOrId || ["oc", "opencode"].includes(aliasOrId) || hasFamilyEndpoints(aliasOrId);
 
 // Helper functions
 export function getProviderModels(aliasOrId) {
@@ -63,20 +63,18 @@ export function getModelTargetFormat(aliasOrId, modelId) {
   const found = findModel(models, modelId, aliasOrId);
   if (found) return modelTargetFormat(found);
   // Family fallback keeps modelsFetcher/passthrough ids on their endpoint lane
-  if (isOpenCodeAlias(aliasOrId)) return opencodeFamilyFormats(modelId)?.targetFormat || null;
+  if (hasFamilyEndpoints(aliasOrId)) return opencodeFamilyFormats(modelId)?.targetFormat || null;
   return null;
 }
 
 // Declared upstream formats for a model (registry `supportedFormats`). Drives the
 // per-model guard on the sourceFormat-matched transport; null when undeclared.
-// Unknown OpenCode ids fall back to the family regex (chat lane by default) so
-// auto-fetched models never wrongly use the sourceFormat-matched transport.
 export function getModelSupportedFormats(aliasOrId, modelId) {
   const models = PROVIDER_MODELS[aliasOrId];
   if (!models) return null;
   const found = findModel(models, modelId, aliasOrId);
   if (found) return modelSupportedFormats(found);
-  if (isOpenCodeAlias(aliasOrId)) return opencodeFamilyFormats(modelId)?.supportedFormats || [FORMATS.OPENAI];
+  if (hasFamilyEndpoints(aliasOrId)) return opencodeFamilyFormats(modelId)?.supportedFormats || [FORMATS.OPENAI];
   return null;
 }
 

@@ -699,6 +699,7 @@
   "!/tests/unit/opencode-retry-session.test.js",
   "!/tests/unit/opencode-session-headers.test.js",
   "!/tests/unit/opencode-zen-added-tools.test.js",
+  "!/tests/unit/opencode-zen-claude-endpoint.test.js",
   "!/tests/unit/opencode-zen-routing.test.js",
   "!/tests/unit/opendesign-usage-quota.test.js",
   "!/tests/unit/peer-header-sanitizing.test.js",
