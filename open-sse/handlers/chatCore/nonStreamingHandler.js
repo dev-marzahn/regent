@@ -20,6 +20,7 @@ import { restoreCustomToolCalls } from "../../utils/customTools.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
+import { errorReplyFrom } from "./errorReply.js";
 import { finishInOpenAITerms, finishWithToolCalls } from "./openAITerms.js";
 import { upstreamErrorStatus } from "../../utils/providerError.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
@@ -229,9 +230,9 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const isInClientFormat = bodyFormat === sourceFormat;
-  const replyBeforeConversion = isInClientFormat
+  const replyBeforeConversion = errorReplyFrom(responseBody, bodyFormat) ?? (isInClientFormat
     ? responseBody
-    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages, replaysAsStream });
+    : readAsChatCompletion(responseBody, bodyFormat, { sourceFormat, endpoint: clientRawRequest?.endpoint, clientBody, model, keepImages, replaysAsStream }));
   stripAnsweredReasoning(replyBeforeConversion?.choices, { sourceFormat, endpoint: clientRawRequest?.endpoint });
   const translatedResponse = isInClientFormat
     ? restoreCustomToolCalls(replyBeforeConversion, customToolNames)
