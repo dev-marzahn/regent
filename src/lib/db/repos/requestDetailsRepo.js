@@ -95,6 +95,12 @@ function truncateRequest(request, maxSize) {
   return truncated;
 }
 
+function truncateResponse(response, maxSize) {
+  const stored = truncateField(response, maxSize);
+  if (!stored._truncated || typeof response.error !== "string") return stored;
+  return { ...stored, error: response.error.slice(0, maxSize), status: response.status };
+}
+
 async function flushToDatabase() {
   if (flushPromise) return flushPromise;
   if (writeBuffer.length === 0) return;
@@ -130,7 +136,7 @@ function writeBufferedRows(db, config) {
         request: truncateRequest(item.request, config.maxJsonSize),
         providerRequest: truncateField(item.providerRequest, config.maxJsonSize),
         providerResponse: truncateField(item.providerResponse, config.maxJsonSize),
-        response: truncateField(item.response, config.maxJsonSize),
+        response: truncateResponse(item.response, config.maxJsonSize),
         pxpipe: item.pxpipe || undefined,
         traceId: typeof item.traceId === "string" ? item.traceId : undefined,
       };

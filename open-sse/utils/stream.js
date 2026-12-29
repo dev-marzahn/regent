@@ -7,6 +7,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage, logUsage, formatClientUsage, stripClientUsage, COLORS } from "./usageTracking.js";
 import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds, providerErrorBytes } from "./streamHelpers.js";
 import { answerBesideError, errorInStreamEvent } from "./errorInReply.js";
+import { streamFailureReader } from "./streamFailure.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { splitToolNameMap } from "./claudeToolNames.js";
 import { customToolEventRestorer } from "./customTools.js";
@@ -123,6 +124,7 @@ export function createSSEStream(options = {}) {
   let totalContentLength = 0;
   let accumulatedContent = "";
   let accumulatedThinking = "";
+  const failureReader = streamFailureReader(isPassthrough ? sourceFormat : targetFormat);
   let ttftAt = null;
   let sseLineCount = 0;
   let sseEmittedCount = 0;
@@ -187,7 +189,7 @@ export function createSSEStream(options = {}) {
     }
 
     if (onStreamComplete) {
-      onStreamComplete({
+      onStreamComplete(failureReader.failedReply() ?? {
         content: accumulatedContent,
         thinking: accumulatedThinking
       }, finalUsage, ttftAt);
@@ -314,7 +316,7 @@ export function createSSEStream(options = {}) {
   };
 
   const isChatPassthrough = isPassthrough && sourceFormat === FORMATS.OPENAI;
-  const holdsChatError = (chunk) => isChatPassthrough && Boolean(errorInStreamEvent(chunk, FORMATS.OPENAI));
+  const endsChat = (error) => isChatPassthrough && Boolean(error);
 
   const endChatWithError = (chunk, controller) => {
     const clientChunk = stripClientUsage(chunk);
@@ -464,7 +466,8 @@ export function createSSEStream(options = {}) {
                 }
               }
 
-              const isError = holdsChatError(parsed);
+              const providerError = failureReader.readEvent(parsed);
+              const isError = endsChat(providerError);
               if (!isError && !hasValuableContent(parsed, FORMATS.OPENAI)) {
                 continue;
               }
@@ -626,6 +629,8 @@ export function createSSEStream(options = {}) {
           continue;
         }
 
+        const providerError = failureReader.readEvent(parsed);
+
         // Claude format - content
         if (parsed.delta?.text) {
           totalContentLength += parsed.delta.text.length;
@@ -680,7 +685,6 @@ export function createSSEStream(options = {}) {
 
         currentOpenAIResponsesEvent = null;
 
-        const providerError = errorInStreamEvent(parsed, targetFormat);
         if (providerError) return endWithProviderError(parsed, providerError, controller);
 
         // Translate: targetFormat -> openai -> sourceFormat
@@ -751,7 +755,8 @@ export function createSSEStream(options = {}) {
           if (buffer.trim().startsWith("data:")) {
             try { tail = JSON.parse(buffer.trim().slice(5).trim()); } catch { /* not JSON ([DONE] or partial): leave it */ }
           }
-          if (tail && holdsChatError(tail)) return endChatWithError(restoreClientToolNames(tail), controller);
+          const tailError = tail && failureReader.readEvent(tail);
+          if (endsChat(tailError)) return endChatWithError(restoreClientToolNames(tail), controller);
           if (tail) {
             const tailIsUsageTrailer = isUsageOnlyChunk(tail);
             const extracted = tailIsUsageTrailer ? extractUsage(tail) : null;
@@ -805,6 +810,7 @@ export function createSSEStream(options = {}) {
           // counts — so it has to go through.
           const isDoneSentinel = parsed?.done && targetFormat !== FORMATS.OLLAMA;
           if (parsed && !isDoneSentinel) {
+            const providerError = failureReader.readEvent(parsed);
             const extracted = extractUsage(parsed);
             if (extracted) recordExtractedUsage(extracted);
 
@@ -812,7 +818,6 @@ export function createSSEStream(options = {}) {
             if (keepsOpenAIResponsesFormat && openAIResponsesEventName) {
               emitOpenAIResponsesEvent(parsed, openAIResponsesEventName, controller);
             } else {
-              const providerError = errorInStreamEvent(parsed, targetFormat);
               if (providerError) return endWithProviderError(parsed, providerError, controller);
 
               const translated = translateResponse(targetFormat, sourceFormat, restoreClientToolNames(parsed), state);

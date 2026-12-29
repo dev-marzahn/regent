@@ -648,7 +648,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       return result;
     }
 
-    const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
+    const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx, requestSecrets });
     return await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials, streamUsage, onTerminal: trackDone });
   } catch (error) {
     pending?.finish(true);

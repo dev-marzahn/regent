@@ -94,6 +94,16 @@ describe("request details repo edge cases", () => {
     expect(got.request._truncated).toBe(true);
   });
 
+  it("keeps the error of a failed reply too long to store", async () => {
+    await saveDetail({
+      id: "trunc-error",
+      status: "error",
+      response: { error: "Overloaded", status: 503, content: "x".repeat(200 * 1024) },
+    });
+    const { response } = await db.getRequestDetailById("trunc-error");
+    expect(response).toMatchObject({ _truncated: true, error: "Overloaded", status: 503 });
+  });
+
   it("handles sparse rows without tokens cleanly through getInputTokens", async () => {
     adapter.run(
       `INSERT INTO requestDetails(id, timestamp, provider, model, connectionId, status, data) VALUES(?, ?, ?, ?, ?, ?, ?)`,
