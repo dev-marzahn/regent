@@ -56,6 +56,9 @@ vi.mock("open-sse/services/oauthCredentialManager.js", () => ({
   shouldRefreshCredentials: () => true,
   refreshProviderCredentials: mocks.refresh,
 }));
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
 
 const { POST } = await import("../../src/app/api/v1/audio/transcriptions/route.js");
 const { transcribeCodex } = await import("../../open-sse/handlers/codexStt.js");

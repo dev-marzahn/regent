@@ -6,6 +6,10 @@ import path from "node:path";
 import { handleSttCore } from "open-sse/handlers/sttCore.js";
 import { PROVIDER_MODELS } from "open-sse/config/providerModels.js";
 
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
+
 const STTCFG = {
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
   authType: "apikey",
