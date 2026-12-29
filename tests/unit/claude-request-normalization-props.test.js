@@ -161,6 +161,52 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
     expect(roles(emptied)).toEqual(["user", "user"]);
   });
 
+  it.each(["claude", "anthropic", "anthropic-compatible-demo"])(
+    "sends %s only the calls Anthropic or an MCP server ran, whatever the foreign result's type and turn",
+    async (provider) => {
+      const text = { type: "text", text: "Done" };
+      const nextQuestion = { type: "text", text: "Go on" };
+      const resultType = fc.constantFrom(
+        "web_search_tool_result",
+        "web_fetch_tool_result",
+        "code_execution_tool_result",
+        "bash_code_execution_tool_result",
+        "tool_search_tool_result",
+      );
+      const conversation = (assistantBlocks, userBlocks) => [
+        { role: "user", content: "Look" },
+        { role: "assistant", content: assistantBlocks },
+        { role: "user", content: userBlocks },
+      ];
+
+      await fc.assert(
+        fc.property(resultType, fc.boolean(), fc.boolean(), (type, hasCall, isInUserTurn) => {
+          const foreignCalls = hasCall
+            ? [{ type: "server_tool_use", id: "call_1", name: "web_fetch", input: {} }]
+            : [];
+          const foreignResult = { type, tool_use_id: "call_1", content: [] };
+          const accepted = [
+            { type: "server_tool_use", id: "srvtoolu_1", name: "web_fetch", input: {} },
+            { type, tool_use_id: "srvtoolu_1", content: [] },
+            { type: "mcp_tool_use", id: "mcptoolu_1", name: "find", server_name: "crm", input: {} },
+            { type: "mcp_tool_result", tool_use_id: "mcptoolu_1", content: [] },
+            text,
+          ];
+          const messages = isInUserTurn
+            ? conversation([...foreignCalls, ...accepted], [foreignResult, nextQuestion])
+            : conversation([...foreignCalls, foreignResult, ...accepted], [nextQuestion]);
+
+          const sent = normalizeClaudePassthrough(
+            { messages: structuredClone(messages) },
+            "claude-opus-5-5",
+            provider,
+          );
+          expect(sent.messages).toEqual(conversation(accepted, [nextQuestion]));
+        }),
+      );
+    },
+  );
+
   it("keeps container_upload user turns (array or bare object) through prepareClaudeRequest while dropping empty turns", () => {
     const uploadBlock = { type: "container_upload", file_id: "file_abc123" };
     for (const content of [

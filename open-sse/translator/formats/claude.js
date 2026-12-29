@@ -310,8 +310,8 @@ export function normalizeClaudePassthrough(body, model = "", provider = null) {
   // 5. Drop thinking blocks whose signature is not Claude's (combo mixes models,
   // so foreign signatures leak into history and Anthropic rejects them).
   const thinkingEnabled = body.thinking?.type === "enabled";
-  const droppedServerToolUseIds = new Set();
   if (Array.isArray(body.messages)) {
+    body.messages = withoutForeignServerTools(body.messages);
     for (const msg of body.messages) {
       if (msg.role !== ROLE.ASSISTANT || !Array.isArray(msg.content)) continue;
       let hasToolUse = false;
@@ -325,31 +325,12 @@ export function normalizeClaudePassthrough(body, model = "", provider = null) {
           }
           continue;
         }
-        if (hasForeignServerToolUseId(block)) {
-          if (block.id != null) droppedServerToolUseIds.add(String(block.id));
-          continue;
-        }
         if (block.type === CLAUDE_BLOCK.TOOL_USE) hasToolUse = true;
         kept.push(block);
       }
       msg.content = kept;
       if (thinkingEnabled && !hasKeptThinking && hasToolUse) {
         msg.content.unshift(buildThinkingPlaceholder("claude"));
-      }
-    }
-  }
-
-  // A dropped server_tool_use leaves its result behind; Anthropic rejects a
-  // tool_result that references an id no block declares, so both halves must go.
-  if (droppedServerToolUseIds.size > 0 && Array.isArray(body.messages)) {
-    for (const msg of body.messages) {
-      if (!Array.isArray(msg.content)) continue;
-      const kept = msg.content.filter(block => !(
-        (block?.type === CLAUDE_BLOCK.TOOL_RESULT || block?.type === CLAUDE_BLOCK.WEB_SEARCH_TOOL_RESULT)
-        && droppedServerToolUseIds.has(String(block.tool_use_id ?? ""))
-      ));
-      if (kept.length !== msg.content.length) {
-        msg.content = kept;
       }
     }
   }
