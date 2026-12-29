@@ -454,6 +454,159 @@ describe("when one of the files can't be written", () => {
   );
 });
 
+describe("with another entry in the config library", () => {
+  const libraryDir = () => path.dirname(filePaths().library);
+  const otherFile = () => path.join(libraryDir(), "other.json");
+  const writeOther = (config) => fs.writeFileSync(otherFile(), JSON.stringify(config));
+  const readOther = () => JSON.parse(fs.readFileSync(otherFile(), "utf8"));
+  const apply = (appliedId) =>
+    fs.writeFileSync(
+      path.join(libraryDir(), "_meta.json"),
+      JSON.stringify({ appliedId, entries: [] }),
+    );
+  const applyOther = () => apply("other");
+  const OWN_OTHER = { theme: "light", managedMcpServers: [OWN_SERVER] };
+  const OWN_VERTEX = { ...OWN_OTHER, inferenceProvider: "vertex" };
+
+  beforeEach(() => {
+    write(ownFiles());
+    writeOther(OWN_OTHER);
+  });
+
+  it.each([
+    ["another entry is applied", applyOther],
+    ["no entry is applied", () => apply(undefined)],
+    ["the applied entry's file is gone", () => apply("gone")],
+  ])("Disconnect cleans the connected entry when %s", async (_name, switchEntry) => {
+    await connect();
+    const before = fs.readFileSync(otherFile(), "utf8");
+    switchEntry();
+    const shown = await status();
+    expect(shown).toMatchObject({
+      hasRegent: true,
+      configPath: filePaths().library,
+      current: { baseUrl: REGENT_URL, hasKey: true, models: { models: ["a/m"] } },
+      cowork: { baseUrl: REGENT_URL, models: ["a/m"], localPlugins: ["browsermcp"] },
+    });
+    const { headers } = read().library.managedMcpServers.find(({ name }) => name === "browsermcp");
+    for (const secret of [REGENT_KEY, headers[CLI_TOKEN_HEADER], OWN_HEADER]) {
+      expect(JSON.stringify(shown)).not.toContain(secret);
+    }
+
+    await disconnect();
+    expect(read()).toEqual(ownFiles());
+    expect(await status()).toMatchObject({ hasRegent: false, current: null });
+    expect(fs.readFileSync(otherFile(), "utf8")).toBe(before);
+    expect(fs.existsSync(`${otherFile()}.regent.bak`)).toBe(false);
+  });
+
+  it("one Disconnect cleans both connected entries", async () => {
+    await connect();
+    applyOther();
+    await connect({ models: ["b/m"], plugins: [TAVILY] });
+    expect(await status()).toMatchObject({
+      configPath: otherFile(),
+      current: { models: { models: ["b/m"] } },
+    });
+    await disconnect();
+    expect(read()).toEqual(ownFiles());
+    expect(readOther()).toEqual(OWN_OTHER);
+    expect((await status()).hasRegent).toBe(false);
+  });
+
+  it("one Disconnect cleans an earlier version's entry and a newly connected one", async () => {
+    write(emptyFiles);
+    await connectWithEarlierVersion({ plugins: [{ ...EXA, toolNames: ["renamed_tool"] }] });
+    applyOther();
+    await connect({ plugins: [TAVILY] });
+    await disconnect();
+    expect(read()).toEqual({ ...emptyFiles, approvals: { operonSkipMcpApprovals: {} } });
+    expect(readOther()).toEqual(OWN_OTHER);
+  });
+
+  it.each([
+    ["a provider", OWN_VERTEX],
+    ["a gateway", OWN_GATEWAY],
+  ])("Disconnect leaves the mode that %s of the user's own needs", async (_name, own) => {
+    await connect();
+    writeOther(own);
+    applyOther();
+    await disconnect();
+    expect(read()).toEqual({
+      ...ownFiles(),
+      desktop: { ...ownFiles().desktop, deploymentMode: "3p" },
+    });
+    expect(readOther()).toEqual(own);
+  });
+
+  it("Disconnect leaves the mode their provider needs when Connect replaced it", async () => {
+    await connect();
+    writeOther(OWN_VERTEX);
+    applyOther();
+    await connect();
+    await disconnect();
+    expect(readOther()).toEqual(OWN_VERTEX);
+    expect(read().desktop.deploymentMode).toBe("3p");
+  });
+
+  it.each([
+    ["an earlier version's entry", connectWithEarlierVersion],
+    [
+      "a copy of a connected entry",
+      async () => {
+        await connect();
+        fs.copyFileSync(filePaths().library, path.join(libraryDir(), "copy.json"));
+      },
+    ],
+  ])("Disconnect leaves the mode their restored provider needs beside %s", async (_name, setUp) => {
+    await setUp();
+    writeOther(OWN_VERTEX);
+    applyOther();
+    await connect();
+    await disconnect();
+    expect(readOther()).toEqual(OWN_VERTEX);
+    expect(read().desktop.deploymentMode).toBe("3p");
+    expect((await status()).hasRegent).toBe(false);
+  });
+
+  it("Disconnect restores the mode Connect changed beside an earlier version's entry", async () => {
+    await connectWithEarlierVersion();
+    writeOther(OWN_VERTEX);
+    applyOther();
+    write({ desktop: ownFiles().desktop });
+    await connect();
+    await disconnect();
+    expect(readOther()).toEqual(OWN_VERTEX);
+    expect(read().desktop).toEqual(ownFiles().desktop);
+  });
+
+  it.each([
+    ["the applied entry", "this version", otherFile, connect],
+    ["the other entry", "this version", () => filePaths().library, connect],
+    ["the applied entry", "an earlier version", otherFile, connectWithEarlierVersion],
+    ["the other entry", "an earlier version", () => filePaths().library, connectWithEarlierVersion],
+  ])(
+    "Disconnect finishes the next time after %s from %s failed",
+    async (_entry, _version, blockedFile, setUp) => {
+      write(emptyFiles);
+      for (const file of [filePaths().library, otherFile()]) fs.rmSync(file);
+      const renamed = { plugins: [{ ...EXA, toolNames: ["renamed_tool"] }] };
+      await setUp(renamed);
+      applyOther();
+      await setUp(renamed);
+      const backup = `${blockedFile()}.regent.bak`;
+      fs.mkdirSync(backup);
+      const response = await cowork.DELETE(new Request("http://localhost/", { method: "DELETE" }));
+      expect(response.status).toBe(500);
+      expect((await status()).hasRegent).toBe(true);
+      fs.rmdirSync(backup);
+      await disconnect();
+      expect(read()).toEqual(emptyFiles);
+      expect(readOther()).toEqual({});
+    },
+  );
+});
+
 it("a second Disconnect keeps the backup of the connected setup", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   write(ownFiles());
