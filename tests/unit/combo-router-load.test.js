@@ -18,6 +18,8 @@ const unreachable = async () => {
 };
 const accounts = (connections) => async () => Response.json({ connections });
 
+const COMBO = { id: "c1", name: "demo", kind: "llm", models: ["openai/gpt-demo"] };
+
 let fetchAccounts;
 let setSettings;
 let container;
@@ -43,7 +45,7 @@ const openCombo = (settings = {}, strategy = "smart") =>
   act(async () =>
     root.render(
       h(ComboDetail, {
-        combo: { id: "c1", name: "demo", kind: "llm", models: ["openai/gpt-demo"] },
+        combo: COMBO,
         api: {
           strategyOf: () => strategy,
           settingsFor: () => settings,
@@ -81,7 +83,7 @@ describe("a smart combo's router choice", () => {
     await click(picker());
     expect(option(ACCOUNT_ROUTER)).toBeUndefined();
     await click(option(FREE_ROUTER));
-    expect(setSettings).toHaveBeenCalledWith("demo", { routerModel: FREE_ROUTER });
+    expect(setSettings).toHaveBeenCalledWith(COMBO, { routerModel: FREE_ROUTER });
   });
 
   it("stays busy while Retry loads, and drops the note only once a load succeeds", async () => {
