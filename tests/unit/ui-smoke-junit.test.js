@@ -12,6 +12,7 @@ it("names a finding whose text holds markup and a terminal colour code", () => {
       {
         route: "/dashboard/usage?view=a&b",
         viewport: "mobile",
+        width: 375,
         check: "console",
         detail: '\u001b[31muncaught: <Chart> got "NaN" & stopped',
         extra: "a <b> & c",
@@ -20,7 +21,7 @@ it("names a finding whose text holds markup and a terminal colour code", () => {
   );
 
   const testCase = report.querySelector("testcase");
-  expect(testCase.getAttribute("classname")).toBe("/dashboard/usage?view=a&b (mobile)");
+  expect(testCase.getAttribute("classname")).toBe("/dashboard/usage?view=a&b (mobile, 375px)");
   expect(testCase.getAttribute("name")).toBe('\u{FFFD}[31muncaught: <Chart> got "NaN" & stopped');
   const failure = testCase.querySelector("failure");
   expect(failure.getAttribute("type")).toBe("console");

@@ -7,9 +7,9 @@ function xmlText(value) {
     .replace(/[&<>"]/g, (character) => ENTITIES[character]);
 }
 
-function failedTestCase({ route, viewport, check, detail, extra = "" }) {
+function failedTestCase({ route, viewport, width, check, detail, extra = "" }) {
   return [
-    `  <testcase classname="${xmlText(`${route} (${viewport})`)}" name="${xmlText(detail)}">`,
+    `  <testcase classname="${xmlText(`${route} (${viewport}, ${width}px)`)}" name="${xmlText(detail)}">`,
     `    <failure type="${xmlText(check)}">${xmlText(extra)}</failure>`,
     "  </testcase>",
   ].join("\n");
