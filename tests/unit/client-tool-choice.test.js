@@ -327,9 +327,11 @@ const expectNeitherToolsNorChoice = (sent) => {
   expect(sent).not.toHaveProperty("tool_choice");
 };
 
+const toolSearch = { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" };
+
 describe.each([
   ["chat", CHAT, { type: "web_search" }, [ANTHROPIC, COPILOT_CLAUDE]],
-  ["Claude", CLAUDE, { type: "web_search_20250305", name: "web_search" }, [ANTHROPIC]],
+  ["Claude", CLAUDE, toolSearch, [ANTHROPIC]],
 ])(
   "a %s client's tool choice none in Claude's format",
   (_, client, hosted, upstreamsDroppingHosted) => {
@@ -371,11 +373,8 @@ describe("a Claude client's tool choice beside Anthropic's web search", () => {
   const forceWebSearch = CLAUDE.force("web_search");
   const namesOf = (sent) => sent.tools.map(({ name }) => name);
 
-  it.each([
-    ["Anthropic's API", ANTHROPIC],
-    ["OpenCode Zen", ZEN_CLAUDE],
-  ])("is left out for %s when it forces the search that is left out", async (_, upstream) => {
-    const sent = await sentFor(CLAUDE, upstream, {
+  it("is left out for OpenCode Zen when it forces the search that is left out", async () => {
+    const sent = await sentFor(CLAUDE, ZEN_CLAUDE, {
       tools: [webSearch, search],
       tool_choice: forceWebSearch,
     });
@@ -395,6 +394,7 @@ describe("a Claude client's tool choice beside Anthropic's web search", () => {
 
   it.each([
     ["the claude provider", { provider: "claude", model: "claude-opus-5" }],
+    ["Anthropic's API", ANTHROPIC],
     ["DeepSeek", { provider: "deepseek", model: "deepseek-v4-pro" }],
   ])("still forces the search for %s, which gets it", async (_, upstream) => {
     const sent = await sentFor(CLAUDE, upstream, {

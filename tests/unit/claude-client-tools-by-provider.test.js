@@ -49,6 +49,7 @@ const chatClient = { endpoint: "/v1/chat/completions", format: "openai" };
 
 const glm = { provider: "glm", model: "glm-5.3" };
 const anthropic = { provider: "anthropic", model: "claude-sonnet-4-5" };
+const anthropicCompatible = { provider: "anthropic-compatible-demo", model: "claude-sonnet-4-5" };
 const minimax = { provider: "minimax", model: "MiniMax-M3" };
 const minimaxChina = { provider: "minimax-cn", model: "MiniMax-M3" };
 const deepseek = { provider: "deepseek", model: "deepseek-v4-pro" };
@@ -74,7 +75,8 @@ describe("Tools a Messages client declares", () => {
 
   it.each([
     ["GLM", glm, [readFile, listFiles]],
-    ["Anthropic with an API key", anthropic, [readFile, listFiles]],
+    ["Anthropic with an API key", anthropic, [readFile, listFiles, webSearch]],
+    ["an Anthropic-compatible provider", anthropicCompatible, [readFile, listFiles]],
     ["MiniMax", minimax, [typed(readFile), typed(listFiles)]],
     ["MiniMax China", minimaxChina, [typed(readFile), typed(listFiles)]],
     ["DeepSeek", deepseek, [readFile, listFiles, webSearch]],
@@ -214,16 +216,22 @@ describe("The tools Anthropic runs itself", () => {
     expect(await choiceSent("read_file")).toEqual(ownForced);
   });
 
-  it("reach Claude with the choice that forces one", async () => {
+  it.each([
+    ["Claude", claude],
+    ["Anthropic with an API key", anthropic],
+  ])("reach %s with the choice that forces one", async (_label, target) => {
     const tool_choice = forced("web_search");
-    const sent = await bodySentTo(
-      claude,
-      { tools: toolsAnthropicRuns, tool_choice },
-      messagesClient,
-    );
+    const toolFields = { tools: toolsAnthropicRuns, tool_choice };
+    const sent = await bodySentTo(target, toolFields, messagesClient);
     expect(sent.tools.map(withoutCacheMarker)).toEqual(toolsAnthropicRuns);
     expect(sent.tool_choice).toEqual(tool_choice);
   });
+});
+
+it("A chat client's OpenAI web search is left out for Anthropic, which would refuse it", async () => {
+  const chatTools = [{ type: "web_search_preview" }, { type: "function", function: listFiles }];
+  const sent = await toolsSentTo(anthropic, chatTools, chatClient);
+  expect(sent.map((tool) => tool.name)).toEqual(["list_files"]);
 });
 
 it("A chat client's nested custom tool reaches Anthropic beside its function tool", async () => {
