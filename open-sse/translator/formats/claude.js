@@ -539,6 +539,14 @@ function toUntypedClaudeTool({ type: _type, ...tool }) {
   return { name, description, input_schema: parameters };
 }
 
+const isClaudeNoneChoice = (choice) => choice?.type === "none";
+
+export function withoutNoneWhenNoTools(body) {
+  if (body.tools?.length > 0 || !isClaudeNoneChoice(body.tool_choice)) return body;
+  const { tool_choice: _none, ...rest } = body;
+  return rest;
+}
+
 export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, apiKeyId = null) {
   const asksForAutomaticCaching = Boolean(body.cache_control);
   if (asksForAutomaticCaching) {
@@ -748,12 +756,12 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
       return rest;
     });
 
-    // Remove tools array and tool_choice if empty after filtering
     if (body.tools.length === 0) {
       delete body.tools;
-      delete body.tool_choice;
+      if (!isClaudeNoneChoice(body.tool_choice)) delete body.tool_choice;
     }
   }
+  if (!PROVIDERS[provider]?.quirks?.executorAddsTools) body = withoutNoneWhenNoTools(body);
 
   // Anthropic itself reads images inside tool_result; other Anthropic-compatible
   // endpoints (OpenCode Go, Kimi, DeepSeek, GLM, MiniMax) accept image blocks

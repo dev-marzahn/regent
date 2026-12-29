@@ -64,7 +64,7 @@ describe("known translation bugs (OpenAI to Claude)", () => {
     expect(JSON.stringify(out.system)).not.toContain("Claude Code");
   });
 
-  it.fails("does not turn tool_choice=none into auto on OpenAI to Claude", () => {
+  it("keeps tool_choice=none on OpenAI to Claude", () => {
     const out = translate(
       FORMATS.OPENAI,
       FORMATS.CLAUDE,
@@ -80,7 +80,7 @@ describe("known translation bugs (OpenAI to Claude)", () => {
       },
       "anthropic-compatible-x",
     );
-    expect(out.tool_choice?.type).not.toBe("auto");
+    expect(out.tool_choice).toEqual({ type: "none" });
   });
 
   it.fails("preserves input_audio content on OpenAI to Claude", () => {
