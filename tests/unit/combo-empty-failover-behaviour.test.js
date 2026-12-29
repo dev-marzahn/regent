@@ -513,6 +513,8 @@ describe("combo fall-through per client format (real combo.js + streaming pipeli
       body,
       stream: true,
       clientRawRequest: { endpoint: "/v1/chat/completions" },
+      redact: (value) => value,
+      requestSecrets: () => [],
       reqTag: "t",
       log: LOG,
     });

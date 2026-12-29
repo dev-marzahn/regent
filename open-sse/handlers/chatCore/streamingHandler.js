@@ -6,6 +6,7 @@ import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, STREAM_STALL_TIMEOUT_MS, STREAM_KEEPALIVE_MS, KEEPALIVE_PROVIDERS } from "../../config/runtimeConfig.js";
 import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamHelpers.js";
 import { buildStreamErrorBytes } from "../../utils/streamHelpers.js";
+import { redactValuesDeep } from "../../utils/maskSecrets.cjs";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { withOneResponsesFailure } from "./oneResponsesFailure.js";
 import { streamErrorRedactor, withRedactedFailure } from "./replyErrors.js";
@@ -126,7 +127,7 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
 /**
  * Build onStreamComplete callback for streaming usage tracking.
  */
-export function buildOnStreamComplete({ traceAttempt, provider, model, connectionId, apiKey, apiKeyId = null, requestStartTime, body, clientBody = body, stream, finalBody, translatedBody, clientRawRequest, pxpipe, reqTag, log }) {
+export function buildOnStreamComplete({ traceAttempt, provider, model, connectionId, apiKey, apiKeyId = null, requestStartTime, body, clientBody = body, stream, finalBody, translatedBody, clientRawRequest, redact, requestSecrets, pxpipe, reqTag, log }) {
   const streamDetailId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
   const onStreamComplete = (contentObj, usage, ttftAt) => {
@@ -134,8 +135,13 @@ export function buildOnStreamComplete({ traceAttempt, provider, model, connectio
       ttft: ttftAt ? ttftAt - requestStartTime : Date.now() - requestStartTime,
       total: Date.now() - requestStartTime
     };
-    const safeContent = contentObj?.content || "[Empty streaming response]";
-    const safeThinking = contentObj?.thinking || null;
+    const failure = contentObj?.failure;
+    const answer = {
+      content: contentObj?.content || "[Empty streaming response]",
+      thinking: contentObj?.thinking || null,
+      type: "streaming"
+    };
+    const response = failure ? { ...redact(failure), ...redactValuesDeep(answer, requestSecrets()) } : answer;
 
     recordRequestDetail(traceAttempt, buildRequestDetail({
       provider, model, connectionId,
@@ -143,10 +149,10 @@ export function buildOnStreamComplete({ traceAttempt, provider, model, connectio
       tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },
       request: extractRequestConfig(clientBody, stream, clientRawRequest?.regentHeaders),
       providerRequest: finalBody || translatedBody || null,
-      providerResponse: safeContent,
-      response: { content: safeContent, thinking: safeThinking, type: "streaming" },
+      providerResponse: response.content,
+      response,
       pxpipe,
-      status: "success"
+      status: failure ? "error" : "success"
     }, { id: streamDetailId })).catch(err => {
       console.error("[RequestDetail] Failed to update streaming content:", err.message);
     });
