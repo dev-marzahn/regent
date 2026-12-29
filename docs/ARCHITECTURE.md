@@ -39,6 +39,8 @@ An account failure can send the same model to another account. A step failure ca
 
 In sequential fallback, a request-scoped error advances to the next step without waiting. For 502, 503 or 504 the combo waits only for a cooldown of 1–5,000 ms. A 30-second cooldown therefore causes no wait. If all steps fail, the first request-scoped gateway error takes precedence over the combined failure.
 
+A combo in sequential fallback also tries its next model when a reply with status 200 holds only an error, for whole and streamed replies. It watches a stream for at most `EMPTY_PEEK_DEADLINE_MS` (15 seconds by default), so an error that arrives later doesn't make it try the next model. If no model answers, the client gets the last model's reply if that is a stream with status 200, and otherwise the first JSON reply with status 200, if there is one. Some clients get JSON [although they asked for a stream](../open-sse/AGENTS.md#whole-replies).
+
 ### Combo strategies
 
 Set per combo on the Combos page (`settings.comboStrategies[name].fallbackStrategy`); `settings.comboStrategy` is the default, and without either, **In order**.
