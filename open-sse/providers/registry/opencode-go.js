@@ -29,6 +29,7 @@ export default {
     usage: {
       url: "https://opencode.ai/inference/go/v1/usage",
     },
+    quirks: { claudeModelsNeedClaudeSignatures: true },
   },
   // Multi-endpoint: pick the transport matching the client sourceFormat to skip
   // translation. Guarded per-model by `supportedFormats` (see chatCore) because
