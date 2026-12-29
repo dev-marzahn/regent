@@ -12,7 +12,7 @@ Follow `handleChatCore` in `handlers/chatCore.js` for this path. Native passthro
 
 ## Whole replies
 
-`handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format, whether or not Regent asked for a stream. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply: JSON bodies, and event streams in other formats that the provider sent unasked. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks and cache-write breakdown come [from the stream's own events](#conventions).
+`handlers/chatCore/sseToJsonHandler.js` collects the event stream of a provider that always streams (`forceStream`) or answers in the Responses format, whether or not Regent asked for a stream. `handlers/chatCore/nonStreamingHandler.js` takes every other whole reply: JSON bodies, and event streams in other formats that the provider sent unasked. A Responses event stream that fails becomes an error, as described below. A JSON body or a Responses event stream already in the client's format needs no conversion. Every other reply goes through a chat completion, a Claude stream for a Claude client included: only its content blocks and cache-write breakdown come [from the stream's own events](#conventions).
 
 1. **Read into a chat completion.** Finish reasons and token counts from Claude, Gemini, Ollama and the Responses format become OpenAI's here, whichever client the reply is for:
    - JSON body: `readAsChatCompletion` in `nonStreamingHandler.js`, with a branch per provider format. A body in a format without one is returned as it came.
@@ -44,7 +44,13 @@ For Gemini, Ollama and Antigravity clients, an image that isn't an `image/*` dat
 
 **Thinking beside an answer:** `stripAnsweredReasoning` in `handlers/chatCore/reasoning.js` keeps the chat completion's `reasoning_content` for Claude, Responses, Antigravity and Gemini clients and drops it for chat and Ollama clients.
 
-**What a client gets of a Responses reply.** A Responses client gets the reply unconverted. For the others, `chatReplyFromResponses` decides:
+**A Responses event stream that fails**, with `response.failed`, an `error` event or a final event whose status is `failed`, becomes an error for every client, Responses clients included. `failAttempt` in `handlers/chatCore.js` handles it like an HTTP error from the provider: credentials in the message are redacted, the attempt is recorded as failed, and the account and combo fallback run.
+
+- **Status of the attempt:** `parseResponsesFailure` in `utils/providerError.js` takes it from the error's `code` (a known error code or an HTTP error status), then the `status` the provider reported, then the error's `type`, and otherwise uses 502. An error the request caused, such as `context_length_exceeded`, gets 400: a combo tries its next model, but no other account is tried unless the message matches a text rule in `config/errorConfig.js`.
+- **Status the client gets** for a request to a single model: once every account is on cooldown, 503 with a `retry-after` header, and the attempt's status only in the message (`[502]: …`). A 400 that matches no text rule puts no account on cooldown and reaches the client as 400.
+- **Two failure events:** if the first has no code or no message, `transformer/streamToJsonConverter.js` waits up to `RESPONSES_SECOND_FAILURE_WAIT_MS` for a second one to fill the gaps.
+
+**What a client gets of a Responses reply.** A Responses client gets the reply unconverted, unless its event stream failed. For the others, `chatReplyFromResponses` decides:
 
 - **Reasoning:** Claude, Antigravity and Gemini clients get it, unless the request sets `thinking.display` to `omitted` (`clientReadsResponsesReasoning` in `reasoning.js`). Every other client gets none, even when the reply has no text.
 - **Text of a reply with several messages**, such as one before and one after a tool call: Gemini and Antigravity clients get the text of every message, joined (`isGeminiFamilyClient` in `clientEndpoint.js`). Every other client gets only the last message that has text.
