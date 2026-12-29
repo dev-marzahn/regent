@@ -76,8 +76,6 @@ raw-font-size :: src/app/(dashboard)/dashboard/request-pipelines/workbench/StepC
 raw-font-size :: src/app/(dashboard)/dashboard/skills/SkillsPage.tsx :: 3
 raw-font-size :: src/app/(dashboard)/dashboard/token-saver/TokenSaver.tsx :: 5
 raw-font-size :: src/app/(dashboard)/dashboard/translator/Translator.tsx :: 3
-raw-font-size :: src/app/(dashboard)/dashboard/usage/live/LiveTraffic.tsx :: 20
-raw-font-size :: src/app/(dashboard)/dashboard/usage/live/shared.tsx :: 2
 raw-font-size :: src/app/dashboard/settings/pricing/PricingDialog.tsx :: 3
 raw-font-size :: src/ui/budget/Budget.tsx :: 5
 raw-font-size :: src/ui/customer/CustomerView.tsx :: 16

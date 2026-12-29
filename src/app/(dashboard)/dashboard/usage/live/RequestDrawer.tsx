@@ -282,9 +282,9 @@ function Section({
           <span className="hidden text-body-small text-text-subtle sm:inline">{hint}</span>
         </button>
       }
-      meta={
+      actions={
         !empty && (
-          <span className="ms-auto text-body-small tabular-nums text-text-subtle">
+          <span className="text-body-small tabular-nums text-text-subtle">
             {fmtCompact(text.length)} chars
           </span>
         )

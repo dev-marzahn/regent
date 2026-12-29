@@ -18,10 +18,25 @@ export const fmtMetric = (m: Metric, v: number) =>
 
 export function Figure({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn("text-end tabular-nums", className)}>
+    <span className={cn("justify-self-end whitespace-nowrap tabular-nums", className)}>
       <bdi dir="ltr">{children}</bdi>
     </span>
   );
+}
+
+const MOST_LABELS = 5;
+
+function labelledIndices(pointCount: number): number[] {
+  const last = pointCount - 1;
+  const step = Math.max(1, Math.ceil(last / (MOST_LABELS - 1)));
+  return Array.from({ length: pointCount }, (_, i) => i).filter(
+    (i) => i === last || (i % step === 0 && last - i >= step),
+  );
+}
+
+function labelAlignment(index: number, last: number): string {
+  if (index === 0) return "justify-start";
+  return index === last ? "justify-end" : "justify-center";
 }
 
 /** Area chart over the period's buckets. */
@@ -44,7 +59,6 @@ export function AreaChart({
   const xy = values.map((v, i) => [i * step, height - 8 - (v / max) * (height - 24)] as const);
   const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
   const area = `${line} L${W} ${height} L0 ${height} Z`;
-  const labelEvery = Math.max(1, Math.ceil(points.length / 6));
   return (
     <div className={cn("relative", className)}>
       <svg
@@ -83,12 +97,18 @@ export function AreaChart({
           strokeLinejoin="round"
         />
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-text-subtle">
-        {points.map((p, i) =>
-          i % labelEvery === 0 || i === points.length - 1 ? <span key={i}>{p.label}</span> : null,
-        )}
+      <div className="mt-1 grid grid-cols-1 whitespace-nowrap text-label-small tabular-nums text-text-subtle">
+        {labelledIndices(points.length).map((i) => (
+          <span
+            key={i}
+            className={cn("col-start-1 row-start-1 flex w-0", labelAlignment(i, points.length - 1))}
+            style={{ marginInlineStart: `${(xy[i][0] / W) * 100}%` }}
+          >
+            {points[i].label}
+          </span>
+        ))}
       </div>
-      <div className="pointer-events-none absolute end-0 top-0 text-[10px] tabular-nums text-text-subtle">
+      <div className="pointer-events-none absolute end-0 top-0 text-label-small tabular-nums text-text-subtle">
         peak <bdi dir="ltr">{fmtMetric(metric, max)}</bdi>
       </div>
     </div>
