@@ -129,8 +129,8 @@ describe("OpenAI and Responses to Kiro translation", () => {
     ).toEqual([{ toolUseId: "c1", status: "success", content: [{ text: "r" }] }]);
   });
 
-  it("respects max_completion_tokens over max_tokens and defaults to 32000", () => {
-    void fc.assert(
+  it("respects max_completion_tokens over max_tokens and defaults to 32000", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 16, max: 16000 }),
         fc.integer({ min: 16, max: 16000 }),

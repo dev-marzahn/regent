@@ -14,8 +14,8 @@ const apply = (targetFormat, model, body, provider) => {
 };
 
 describe("parseSuffix and extractThinking", () => {
-  it("parses level, numeric budget, auto, none and absent suffixes", () => {
-    void fc.assert(
+  it("parses level, numeric budget, auto, none and absent suffixes", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z][a-z0-9.-]{1,18}$/), (model) => {
         for (const level of ["low", "medium", "high", "ultra"]) {
           expect(parseSuffix(`${model}(${level})`)).toEqual({
@@ -28,7 +28,7 @@ describe("parseSuffix and extractThinking", () => {
       { numRuns: 15 },
     );
 
-    void fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1024, max: 65536 }), (budget) => {
         expect(parseSuffix(`model(${budget})`)).toEqual({
           cleanModel: "model",

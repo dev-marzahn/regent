@@ -28,8 +28,8 @@ describe("a value sent through the Kotlin library", () => {
   const throughLibrary = (value) =>
     JSON.stringify(renameClaudeTools({ tools, value }).request.value);
 
-  it("comes back with the exact JSON text JavaScript would write", () => {
-    fc.assert(
+  it("comes back with the exact JSON text JavaScript would write", async () => {
+    await fc.assert(
       fc.property(fc.dictionary(fc.string({ unit: "binary" }), fc.jsonValue()), (value) => {
         expect(throughLibrary(value)).toBe(JSON.stringify(value));
       }),
@@ -180,8 +180,8 @@ describe("a request signed for Claude Code", () => {
     expect(request).toEqual(before);
   });
 
-  it("keeps every field but the system prompt, whatever the messages hold", () => {
-    fc.assert(
+  it("keeps every field but the system prompt, whatever the messages hold", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), fc.jsonValue(), (messages, metadata) => {
         const { system, ...rest } = signed({ messages, metadata });
 
@@ -245,7 +245,7 @@ describe("a reply on its way back to the client", () => {
 describe("a token in the library's input", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows up in no error or log", () => {
+  it("shows up in no error or log", async () => {
     const written = ["log", "info", "warn", "error", "debug"].map((level) =>
       vi.spyOn(console, level).mockImplementation(() => {}),
     );
@@ -294,7 +294,7 @@ describe("a token in the library's input", () => {
     });
     const names = fc.constantFrom(null, new Map([[`${ACCESS_TOKEN}_ide`, ACCESS_TOKEN]]));
 
-    fc.assert(
+    await fc.assert(
       fc.property(inputs, names, (input, originalNames) => {
         for (const call of [
           renameClaudeTools,

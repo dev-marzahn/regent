@@ -131,7 +131,10 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const settle = (ms = 0) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 const text = () => container.textContent;
 const inClosedNote = (el) => el.closest('.cf-note[data-open="false"]') !== null;
 const button = (label) =>

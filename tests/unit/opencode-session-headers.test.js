@@ -76,11 +76,11 @@ describe("OpenCode session ID generation and translation", () => {
     expect(translateZenSessionId("claude:memo-a", "claude")).toBe("ses_68678e158ffe9k3CzXDw52JowS");
   });
 
-  it("translates arbitrary raw session strings into canonical memoized IDs", () => {
+  it("translates arbitrary raw session strings into canonical memoized IDs", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_700_000_000_000);
 
-    void fc.assert(
+    await fc.assert(
       fc.property(fc.string({ maxLength: 80 }), (raw) => {
         for (const translate of [translateSessionId, translateZenSessionId]) {
           const translated = translate(raw, "claude");
