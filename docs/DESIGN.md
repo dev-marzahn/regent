@@ -71,7 +71,7 @@ Don't set a height on a control. For a skeleton or a part you draw yourself, use
 | two XS controls, such as wrapped lines of `FilterChip`s | `max-lg:gap-4` |
 | an S control and a list row | `max-lg:gap-1` |
 
-At mobile width, `bun run smoke` reports overlapping tap areas as `tap-overlap`. It compares only buttons and links with a `HitArea` directly inside, and the × of a `Tag`. It skips a pair when one is in a fixed or sticky element that the other is outside of. Check the distances to every other control yourself.
+At 375, 800 and 1440 px, `bun run smoke` compares the tap areas of visible links, buttons, fields, `<summary>` elements, tabs, checkboxes, radios, switches and menu items, and reports each pair that overlaps as `tap-overlap`. It doesn't compare the options in the open menu of a `Select` or `ModelPicker`: check those yourself. It skips a control with `aria-hidden="true"`, such as the hidden field of a `Select`. It also skips a pair when one is inside the other, or when one is in a fixed or sticky element that the other is outside of. It doesn't measure the distances in the table: check those yourself.
 
 **Text links:** the link's place in the text decides its height.
 
