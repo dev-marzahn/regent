@@ -57,12 +57,17 @@ const CLAUDE_STREAM = {
     claudeDelta({ type: "thinking_delta", thinking: THOUGHT }),
     claudeDelta({ type: "text_delta", text: ANSWER }),
   ),
+  ending: data(
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 7 } },
+    { type: "message_stop" },
+  ),
   errorWith: (message) =>
     `event: error\n${data({ type: "error", error: { type: "rate_limit_error", message } })}`,
   status: 429,
 };
 const GEMINI_STREAM = {
   answer: data(geminiChunk({ text: THOUGHT, thought: true }), geminiChunk({ text: ANSWER })),
+  ending: data({ candidates: [{ finishReason: "STOP" }] }),
   errorWith: (message) => data({ error: { code: 503, message, status: "UNAVAILABLE" } }),
   status: 503,
 };
@@ -72,10 +77,12 @@ const WRAPPED_GEMINI_STREAM = {
     { response: geminiChunk({ text: THOUGHT, thought: true }) },
     { response: geminiChunk({ text: ANSWER }) },
   ),
+  ending: data({ response: { candidates: [{ finishReason: "STOP" }] } }),
 };
 const OLLAMA_STREAM = {
   type: "application/x-ndjson",
   answer: lines({ message: { thinking: THOUGHT } }, { message: { content: ANSWER } }),
+  ending: lines({ message: { content: "" }, done: true, done_reason: "stop" }),
   errorWith: (error) => lines({ error }),
   status: 502,
 };
@@ -84,12 +91,18 @@ const RESPONSES_STREAM = {
     responsesDelta("reasoning_summary_text", THOUGHT),
     responsesDelta("output_text", ANSWER),
   ),
+  ending: data({ type: "response.completed", response: { status: "completed" } }),
   errorWith: (message) =>
     data({
       type: "response.failed",
       response: { status: "failed", error: { code: "rate_limit_exceeded", message } },
     }),
   status: 429,
+};
+const COMMANDCODE_STREAM = {
+  type: "application/x-ndjson",
+  answer: lines({ type: "reasoning-delta", text: THOUGHT }, { type: "text-delta", text: ANSWER }),
+  ending: lines({ type: "finish", finishReason: "stop" }),
 };
 
 const CHAT_PROVIDER = { provider: "openai-compatible-chat-invented", model: "m" };
@@ -98,6 +111,7 @@ const GEMINI_PROVIDER = { provider: "gemini", model: "gemini-2.5-flash" };
 const ANTIGRAVITY_PROVIDER = { provider: "antigravity", model: "gemini-3.1-pro-preview" };
 const OLLAMA_PROVIDER = { provider: "ollama", model: "gpt-oss:20b" };
 const RESPONSES_PROVIDER = { provider: "openai-compatible-responses-invented", model: "m" };
+const COMMANDCODE_PROVIDER = { provider: "commandcode", model: "m" };
 const REFRAMED_RESPONSES_PROVIDER = { provider: "perplexity-agent", model: "openai/gpt-5.5" };
 
 const PATHS = [
@@ -275,30 +289,80 @@ it("token counts are estimated when the provider sent none before its error", as
   expect(tokens.completion_tokens).toBeGreaterThan(0);
 });
 
-it("a stream that ends normally is stored as successful", async () => {
-  const text = CHAT_STREAM.answer + CHAT_STREAM.ending;
-  const { response, attempt } = await ask(CHAT, CHAT_PROVIDER, { text });
-  await response.text();
+const WHOLE_ANSWER = { content: ANSWER, thinking: THOUGHT, type: "streaming" };
 
-  expect(storedDetail()).toMatchObject({ status: "success", providerResponse: ANSWER });
-  expect(storedDetail().response).toEqual({
-    content: ANSWER,
-    thinking: THOUGHT,
-    type: "streaming",
+async function readUntilAnswer(reader) {
+  const decoder = new TextDecoder();
+  let received = "";
+  while (!received.includes(ANSWER)) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`The stream ended without the answer: ${received}`);
+    received += decoder.decode(value, { stream: true });
+  }
+}
+
+describe.each([
+  ...PATHS,
+  ["a CommandCode stream translated", CHAT, COMMANDCODE_PROVIDER, COMMANDCODE_STREAM],
+])("%s without an error", (_path, client, upstream, { type, answer, ending }) => {
+  it("is stored with its answer when it ends", async () => {
+    const { response, attempt } = await ask(client, upstream, { type, text: answer + ending });
+    await response.text();
+
+    expect(storedDetail()).toMatchObject({ status: "success", providerResponse: ANSWER });
+    expect(storedDetail().response).toEqual(WHOLE_ANSWER);
+    expect(attempt()).toMatchObject({ status: "ok", statusCode: 200 });
   });
-  expect(attempt()).toMatchObject({ status: "ok", statusCode: 200 });
+
+  it("is stored with what had arrived when the client cancels it", async () => {
+    const unfinished = new ReadableStream({
+      start: (controller) => controller.enqueue(new TextEncoder().encode(answer)),
+    });
+    const { response } = await ask(client, upstream, { type, text: unfinished });
+    const reader = response.body.getReader();
+    await readUntilAnswer(reader);
+    await reader.cancel();
+
+    await vi.waitFor(() => expect(storedDetail().response).toEqual(WHOLE_ANSWER));
+    expect(storedDetail().status).toBe("success");
+  });
 });
 
-it("a stream the client cancels is stored as successful", async () => {
-  const unfinished = new ReadableStream({
-    start: (controller) => controller.enqueue(new TextEncoder().encode(CHAT_STREAM.answer)),
-  });
-  const { response } = await ask(CHAT, CHAT_PROVIDER, { text: unfinished });
-  const reader = response.body.getReader();
-  await reader.read();
-  await reader.cancel();
+it.each([
+  ["an Ollama stream translated", CHAT, OLLAMA_PROVIDER, OLLAMA_STREAM],
+  ["a Responses stream translated", CHAT, RESPONSES_PROVIDER, RESPONSES_STREAM],
+  [
+    "a Claude stream passed on",
+    CLAUDE,
+    CLAUDE_PROVIDER,
+    {
+      answer: data(claudeDelta({ type: "text_delta", text: ANSWER })),
+      ending: data({ type: "message_stop" }),
+    },
+  ],
+])("%s gets no estimate from its stored text", async (_path, client, upstream, stream) => {
+  const { type, answer, ending } = stream;
+  const { response } = await ask(client, upstream, { type, text: answer + ending });
 
-  await vi.waitFor(() => expect(storedDetail().response.content).toBe(ANSWER));
-  expect(storedDetail().status).toBe("success");
-  expect(storedDetail().response).not.toHaveProperty("error");
+  expect(await response.text()).not.toMatch(/_tokens":[1-9]/);
+  expect(storedDetail()).toMatchObject({
+    providerResponse: ANSWER,
+    tokens: { prompt_tokens: 0, completion_tokens: 0 },
+  });
+});
+
+it("a stream with only a tool call is stored as empty", async () => {
+  const call = { type: "function_call", id: "1", call_id: "call_1", name: "open", arguments: "" };
+  const text =
+    data(
+      { type: "response.output_item.added", item: call },
+      responsesDelta("function_call_arguments", '{"gate":1}'),
+    ) + RESPONSES_STREAM.ending;
+  const { response } = await ask(RESPONSES, RESPONSES_PROVIDER, { text });
+  await response.text();
+
+  expect(storedDetail()).toMatchObject({
+    status: "success",
+    response: { content: EMPTY, thinking: null },
+  });
 });

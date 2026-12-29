@@ -7,7 +7,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, hasOutputUsage, estimateUsage, logUsage, formatClientUsage, stripClientUsage, COLORS } from "./usageTracking.js";
 import { parseSSELine, hasValuableContent, isUsageOnlyChunk, toolCallsDeltaLength, fixInvalidId, formatSSE, ensureStreamToolCallIds, providerErrorBytes } from "./streamHelpers.js";
 import { answerBesideError, errorInStreamEvent } from "./errorInReply.js";
-import { streamFailureReader } from "./streamFailure.js";
+import { streamedReplyReader } from "./streamedReply.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { splitToolNameMap } from "./claudeToolNames.js";
 import { customToolEventRestorer } from "./customTools.js";
@@ -122,9 +122,7 @@ export function createSSEStream(options = {}) {
     : null;
 
   let totalContentLength = 0;
-  let accumulatedContent = "";
-  let accumulatedThinking = "";
-  const failureReader = streamFailureReader(isPassthrough ? sourceFormat : targetFormat);
+  const replyReader = streamedReplyReader(isPassthrough ? sourceFormat : targetFormat);
   let ttftAt = null;
   let sseLineCount = 0;
   let sseEmittedCount = 0;
@@ -153,10 +151,6 @@ export function createSSEStream(options = {}) {
   let usageTrailerSent = false;
   let openAIDoneSent = false;
 
-  // Lane quirk: upstream streams thinking under the OpenRouter aliases
-  // (`reasoning` / `reasoning_details[]`) instead of reasoning_content — OpenCode
-  // Free's MiMo route does. Lift it on every passthrough delta so OpenAI-shaped
-  // clients, the thinking accumulation below and usage accounting see the text.
   const liftAliases = mode === STREAM_MODE.PASSTHROUGH && !!PROVIDERS[provider]?.quirks?.reasoningAliasFields;
 
   const getUsage = () => (isPassthrough ? usage : state.usage);
@@ -188,12 +182,7 @@ export function createSSEStream(options = {}) {
       appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => { });
     }
 
-    if (onStreamComplete) {
-      onStreamComplete(failureReader.failedReply() ?? {
-        content: accumulatedContent,
-        thinking: accumulatedThinking
-      }, finalUsage, ttftAt);
-    }
+    onStreamComplete?.(replyReader.reply(), finalUsage, ttftAt);
   };
 
   // Emit the deferred response.completed now — at [DONE], or when the watchdog
@@ -312,7 +301,7 @@ export function createSSEStream(options = {}) {
     for (const item of [...translated, ...waitingCallsBeforeError(sourceFormat, state)]) {
       if (hasValuableContent(item, sourceFormat)) emitTranslated(item, controller);
     }
-    const { status } = failureReader.failedReply().failure;
+    const { status } = replyReader.reply().failure;
     endWithError(providerErrorBytes(error, status, sourceFormat), controller);
   };
 
@@ -467,7 +456,7 @@ export function createSSEStream(options = {}) {
                 }
               }
 
-              const providerError = failureReader.readEvent(parsed);
+              const providerError = replyReader.readEvent(parsed);
               const isError = endsChat(providerError);
               if (!isError && !hasValuableContent(parsed, FORMATS.OPENAI)) {
                 continue;
@@ -478,11 +467,9 @@ export function createSSEStream(options = {}) {
               const reasoning = delta?.reasoning_content;
               if (content && typeof content === "string") {
                 totalContentLength += content.length;
-                accumulatedContent += content;
               }
               if (reasoning && typeof reasoning === "string") {
                 totalContentLength += reasoning.length;
-                accumulatedThinking += reasoning;
               }
               totalContentLength += refusalDeltaLength(delta);
               totalContentLength += toolCallsDeltaLength(delta?.tool_calls);
@@ -630,17 +617,15 @@ export function createSSEStream(options = {}) {
           continue;
         }
 
-        const providerError = failureReader.readEvent(parsed);
+        const providerError = replyReader.readEvent(parsed);
 
         // Claude format - content
         if (parsed.delta?.text) {
           totalContentLength += parsed.delta.text.length;
-          accumulatedContent += parsed.delta.text;
         }
         // Claude format - thinking
         if (parsed.delta?.thinking) {
           totalContentLength += parsed.delta.thinking.length;
-          accumulatedThinking += parsed.delta.thinking;
         }
         if (typeof parsed.delta?.partial_json === "string") {
           totalContentLength += parsed.delta.partial_json.length;
@@ -651,11 +636,9 @@ export function createSSEStream(options = {}) {
         
         if (parsed.choices?.[0]?.delta?.content) {
           totalContentLength += parsed.choices[0].delta.content.length;
-          accumulatedContent += parsed.choices[0].delta.content;
         }
         if (parsed.choices?.[0]?.delta?.reasoning_content) {
           totalContentLength += parsed.choices[0].delta.reasoning_content.length;
-          accumulatedThinking += parsed.choices[0].delta.reasoning_content;
         }
         totalContentLength += refusalDeltaLength(parsed.choices?.[0]?.delta);
         totalContentLength += toolCallsDeltaLength(parsed.choices?.[0]?.delta?.tool_calls);
@@ -665,12 +648,6 @@ export function createSSEStream(options = {}) {
           for (const part of parsed.candidates[0].content.parts) {
             if (part.text && typeof part.text === "string") {
               totalContentLength += part.text.length;
-              // Check if this is thinking content
-              if (part.thought === true) {
-                accumulatedThinking += part.text;
-              } else {
-                accumulatedContent += part.text;
-              }
             }
           }
         }
@@ -756,7 +733,7 @@ export function createSSEStream(options = {}) {
           if (buffer.trim().startsWith("data:")) {
             try { tail = JSON.parse(buffer.trim().slice(5).trim()); } catch { /* not JSON ([DONE] or partial): leave it */ }
           }
-          const tailError = tail && failureReader.readEvent(tail);
+          const tailError = tail && replyReader.readEvent(tail);
           if (endsChat(tailError)) return endChatWithError(restoreClientToolNames(tail), controller);
           if (tail) {
             const tailIsUsageTrailer = isUsageOnlyChunk(tail);
@@ -811,7 +788,7 @@ export function createSSEStream(options = {}) {
           // counts — so it has to go through.
           const isDoneSentinel = parsed?.done && targetFormat !== FORMATS.OLLAMA;
           if (parsed && !isDoneSentinel) {
-            const providerError = failureReader.readEvent(parsed);
+            const providerError = replyReader.readEvent(parsed);
             const extracted = extractUsage(parsed);
             if (extracted) recordExtractedUsage(extracted);
 
