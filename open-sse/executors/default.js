@@ -11,7 +11,7 @@ import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { ensureClaudeAccountId } from "../utils/claudeAccountId.js";
-import { claudeHeadersFor } from "../utils/claudeCodeHeaders.js";
+import { claudeHeadersFor, clientBetaFor } from "../utils/claudeCodeHeaders.js";
 import { sendsKeyOnlyAsBearer } from "../utils/customAnthropicKey.js";
 import { finalizeClaudeRequest, isOfficialAnthropicBase, needsClaudeIdentity, reachesAnthropicItself } from "../utils/claudeCodeRequest.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
@@ -296,7 +296,7 @@ export class DefaultExecutor extends BaseExecutor {
     // gateways that would choke on unknown beta flags are left untouched.
     const clientBeta = credentials?.rawHeaders?.["anthropic-beta"];
     if (this.provider === "anthropic" && clientBeta) {
-      headers["Anthropic-Beta"] = mergeAnthropicBeta(headers["Anthropic-Beta"], clientBeta);
+      headers["Anthropic-Beta"] = mergeAnthropicBeta(headers["Anthropic-Beta"], clientBetaFor(model, body, credentials));
     } else {
       Object.assign(headers, claudeHeadersFor(this.provider, model, body, credentials));
     }

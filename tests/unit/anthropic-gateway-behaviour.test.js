@@ -55,6 +55,48 @@ describe("DefaultExecutor.buildHeaders() forwards client anthropic-beta", () => 
   });
 });
 
+describe("client beta flags on the anthropic provider", () => {
+  const CLIENT_FLAGS =
+    "claude-code-20250219,redact-thinking-2026-02-12,some-new-flag-2026-12-01,timing-2026-09-09";
+  const ALL_FLAGS =
+    "claude-code-20250219,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,some-new-flag-2026-12-01,timing-2026-09-09";
+  const WITHOUT_HIDDEN_THINKING =
+    "claude-code-20250219,interleaved-thinking-2025-05-14,some-new-flag-2026-12-01,timing-2026-09-09";
+  const claudeCode = { "x-app": "cli", "user-agent": "claude-cli/2.1.300 (external, cli)" };
+  const otherClient = { "user-agent": "my-app/1.0" };
+  const metadata = {
+    user_id: JSON.stringify({ session_id: "0f8fad5b-d9cb-469f-a165-70867728950e" }),
+  };
+  const asking = (display) => ({ metadata, thinking: { type: "adaptive", display } });
+  const nestedTooDeep = JSON.parse(`${"[".repeat(100_000)}${"]".repeat(100_000)}`);
+
+  it.each([
+    ["Claude Code, summarized", claudeCode, asking("summarized"), WITHOUT_HIDDEN_THINKING],
+    ["Claude Code, updates", claudeCode, asking("updates"), WITHOUT_HIDDEN_THINKING],
+    ["Claude Code, another display", claudeCode, asking("omitted"), ALL_FLAGS],
+    ["Claude Code, no display", claudeCode, { metadata }, ALL_FLAGS],
+    ["another client, summarized", otherClient, asking("summarized"), ALL_FLAGS],
+    ["no body", claudeCode, null, ALL_FLAGS],
+    [
+      "a body too deep to read",
+      claudeCode,
+      { ...asking("summarized"), system: nestedTooDeep },
+      ALL_FLAGS,
+    ],
+  ])("%s", (_name, client, body, sent) => {
+    const rawHeaders = { ...client, "anthropic-beta": CLIENT_FLAGS };
+    const credentials = { apiKey: "k", rawHeaders };
+    const headers = new DefaultExecutor("anthropic").buildHeaders(
+      credentials,
+      true,
+      undefined,
+      "claude-opus-5-5",
+      body,
+    );
+    expect(headers["Anthropic-Beta"]).toBe(sent);
+  });
+});
+
 describe("upstream response header forwarding", () => {
   const upstream = new Headers({
     "retry-after": "12",

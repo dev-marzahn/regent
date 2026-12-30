@@ -20,17 +20,21 @@ internal fun Map<String, String>.betaFlags(): List<String> =
   valueOf("anthropic-beta").split(',').map { it.trimLikeJavaScript() }.filter { it.isNotEmpty() }
 
 internal fun ClaudeChat.betaHeader(isForClaudeCode: Boolean): String {
-  val asked = clientHeaders.betaFlags()
-  val inClientsOrder = if (isFromClaudeCode) flagsOfClaudeCode(asked) else emptyList()
+  val asked = clientBetaFlags()
+  val inClientsOrder = if (isFromClaudeCode) withSubscriptionFlag(asked) else emptyList()
   return (inClientsOrder + flagsNeeded(asked.toSet(), isForClaudeCode) + asked).distinct().joinToString(",")
 }
 
-private fun ClaudeChat.flagsOfClaudeCode(asked: List<String>): List<String> {
-  val readsThinking = request.thinking("display").stringOrNull() in READABLE_THINKING_DISPLAYS
-  val flags = asked.filterNot { readsThinking && it == REDACTED_THINKING_BETA }
-  if (!hasSubscriptionToken || OAUTH_BETA in flags) return flags
-  val afterClaudeCode = flags.indexOf(CLAUDE_CODE_BETA) + 1
-  return flags.take(afterClaudeCode) + OAUTH_BETA + flags.drop(afterClaudeCode)
+internal fun ClaudeChat.clientBetaFlags(): List<String> {
+  val flags = clientHeaders.betaFlags()
+  val asksForReadableThinking = request.thinking("display").stringOrNull() in READABLE_THINKING_DISPLAYS
+  return if (isFromClaudeCode && asksForReadableThinking) flags.filterNot { it == REDACTED_THINKING_BETA } else flags
+}
+
+private fun ClaudeChat.withSubscriptionFlag(asked: List<String>): List<String> {
+  if (!hasSubscriptionToken || OAUTH_BETA in asked) return asked
+  val afterClaudeCode = asked.indexOf(CLAUDE_CODE_BETA) + 1
+  return asked.take(afterClaudeCode) + OAUTH_BETA + asked.drop(afterClaudeCode)
 }
 
 private fun ClaudeChat.flagsNeeded(asked: Set<String>, isForClaudeCode: Boolean): List<String> {
