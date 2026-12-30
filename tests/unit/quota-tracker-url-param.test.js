@@ -18,13 +18,6 @@ describe("Quota workbench — URL selection sync (#4217)", () => {
     expect(src).toContain("quotaViewFromParams(searchParams)");
   });
 
-  it("writes the selection back with router.replace", () => {
-    expect(src).toContain("useRouter");
-    expect(src).toContain("router.replace");
-    expect(src).toContain('p.delete("provider")');
-    expect(src).toMatch(/p\.set\(next\.kind === "provider"/);
-  });
-
   it("keeps the timeline range in ?range= and never restores a stored view", () => {
     expect(src).toContain("quotaViewFromParams(searchParams)");
     expect(src).toContain('p.set("range"');

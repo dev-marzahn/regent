@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic, useRef, useState } from "react";
 import {
   Button,
@@ -16,6 +16,7 @@ import {
   WorkbenchList,
   WorkbenchOverviewRow,
   useListKeyboard,
+  useWorkbenchHistory,
 } from "@/ui";
 import { Overview } from "./Overview";
 import { PipelineDetail } from "./PipelineDetail";
@@ -23,6 +24,7 @@ import { compact, timeAgo, type Pipeline } from "./steps";
 import { usePipelines } from "./usePipelines";
 
 const PATH = "/dashboard/request-pipelines";
+const DETAIL_PARAMS = ["pipeline", "view"];
 
 export function uniqueName(base: string, list: Pipeline[]) {
   let name = base;
@@ -33,7 +35,7 @@ export function uniqueName(base: string, list: Pipeline[]) {
 export function PipelinesWorkbench() {
   const api = usePipelines();
   const params = useSearchParams();
-  const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const [sel, setSel] = useOptimistic(params.get("pipeline"));
   const listLoading = !api.pipelines;
   const list = api.pipelines ?? [];
@@ -48,16 +50,18 @@ export function PipelinesWorkbench() {
   const select = (name: string | null) =>
     startTransition(() => {
       setSel(name);
-      router.replace(name ? `${PATH}?pipeline=${encodeURIComponent(name)}` : PATH, {
-        scroll: false,
-      });
+      goTo(name ? `${PATH}?pipeline=${encodeURIComponent(name)}` : PATH);
     });
-  const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
+  const openOverview = () => goTo(`${PATH}?view=overview`);
 
   const create = (template: Pipeline) => {
     const name = uniqueName(template.name, list);
     api.change([...list, { ...structuredClone(template), name }]);
     select(name);
+  };
+  const discard = () => {
+    api.discard();
+    if (current && !api.saved?.some((p) => p.name === current.name)) select(null);
   };
   const atLimit = list.length >= 50;
   const createBlank = () =>
@@ -75,7 +79,7 @@ export function PipelinesWorkbench() {
       {api.dirty && (
         <TopBarActions>
           <span className="hidden text-[12px] text-text-muted sm:inline">Unsaved changes</span>
-          <Button variant="ghost" phoneIcon="undo" onClick={api.discard} disabled={api.saving}>
+          <Button variant="ghost" phoneIcon="undo" onClick={discard} disabled={api.saving}>
             Discard
           </Button>
           <Button
