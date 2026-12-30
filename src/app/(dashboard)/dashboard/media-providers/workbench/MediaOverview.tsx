@@ -15,6 +15,8 @@ import {
 } from "@/ui";
 import { isLive, type MediaCombo, type MediaEntry, type MediaKind } from "./model";
 
+type Opened = { provider: string | null; combo: string | null };
+
 /** Nothing selected: how this media kind is set up, problems first. */
 export function MediaOverview({
   kind,
@@ -27,10 +29,17 @@ export function MediaOverview({
   kind: MediaKind;
   providers: MediaEntry[];
   combos: MediaCombo[];
-  onSelect: (id: string) => void;
-  hrefFor: (selection: { provider: string | null; combo: string | null }) => string;
+  onSelect: (opened: Opened) => void;
+  hrefFor: (opened: Opened) => string;
   onCreateCombo: () => void;
 }) {
+  const linkTo = (opened: Opened) => ({
+    href: hrefFor(opened),
+    onNavigate: (navigation: { preventDefault: () => void }) => {
+      navigation.preventDefault();
+      onSelect(opened);
+    },
+  });
   const failing = providers.filter((p) => needsAttention(p.status));
   const live = providers.filter((p) => isLive(p) && !needsAttention(p.status));
   const accounts = providers.reduce((n, p) => n + p.stats.total, 0);
@@ -92,7 +101,10 @@ export function MediaOverview({
                     {p.stats.lastError || `${p.stats.error} failing account(s)`}
                   </div>
                 </div>
-                <Button onClick={() => onSelect(p.id)} trailingIcon="arrow_forward">
+                <Button
+                  onClick={() => onSelect({ provider: p.id, combo: null })}
+                  trailingIcon="arrow_forward"
+                >
                   Inspect
                 </Button>
               </Panel>
@@ -127,9 +139,7 @@ export function MediaOverview({
               {combos.map((c) => (
                 <LinkedPanel
                   key={c.id}
-                  href={hrefFor({ provider: null, combo: c.id })}
-                  replace
-                  scroll={false}
+                  {...linkTo({ provider: null, combo: c.id })}
                   prefetch={false}
                   className="p-3"
                 >
@@ -154,9 +164,7 @@ export function MediaOverview({
             {live.map((p) => (
               <LinkedPanel
                 key={p.id}
-                href={hrefFor({ provider: p.id, combo: null })}
-                replace
-                scroll={false}
+                {...linkTo({ provider: p.id, combo: null })}
                 prefetch={false}
                 className="p-3"
               >

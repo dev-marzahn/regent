@@ -59,7 +59,7 @@ function sleep(ms) {
  * `mediaKind` (Media Providers workbench) scopes the models list and custom
  * models to that kind (tts, embedding, …) instead of chat models; null = LLM.
  */
-export default function ProviderManager({ providerId, embedded = false, liveVersion, mediaKind = null }) {
+export default function ProviderManager({ providerId, embedded = false, liveVersion, mediaKind = null, onDeleted }) {
   const modelKind = mediaKind || "llm";
   const isMedia = !!mediaKind;
   const isSpeech = mediaKind === "tts";
@@ -1364,7 +1364,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                       try {
                         const res = await fetch(`/api/provider-nodes/${providerId}`, { method: "DELETE" });
                         if (res.ok) {
-                          router.push("/dashboard/providers");
+                          if (onDeleted) onDeleted();
+                          else router.push("/dashboard/providers");
                         }
                       } catch (error) {
                         console.log("Error deleting provider node:", error);
