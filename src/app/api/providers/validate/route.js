@@ -16,6 +16,7 @@ import {
 } from "open-sse/services/nous.js";
 import { decryptionRefusal, sendDecryptably } from "@/lib/encryptedEndpoint";
 import { checkCustomAnthropicKey, sendOnlyIfValid } from "open-sse/utils/customAnthropicKeyCheck.js";
+import { failSafeRedactor } from "open-sse/utils/logWithoutSecrets.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
@@ -96,6 +97,12 @@ async function probeMediaProvider(provider, apiKey) {
 
 // POST /api/providers/validate - Validate API key with provider
 export async function POST(request) {
+  const typed = await request.clone().json().catch(() => null);
+  const answer = await checkTypedKey(request);
+  return NextResponse.json(failSafeRedactor([typed])(await answer.json()), { status: answer.status });
+}
+
+async function checkTypedKey(request) {
   try {
     const body = await request.json();
     const provider = normalizeProviderId(body.provider);
