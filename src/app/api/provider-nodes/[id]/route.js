@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { nodeKeySettings } from "@/lib/nodeKeySettings";
+import { startupWaitRefusal } from "@/shared/utils/startupWait";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, streamUsage } = body;
+    const { name, prefix, apiType, baseUrl, streamUsage, startupWaitSeconds } = body;
     const node = await getProviderNodeById(id);
 
     if (!node) {
@@ -29,6 +31,9 @@ export async function PUT(request, { params }) {
     if (!baseUrl?.trim()) {
       return NextResponse.json({ error: "Base URL is required" }, { status: 400 });
     }
+
+    const refusal = startupWaitRefusal(node.type, startupWaitSeconds);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
 
     let sanitizedBaseUrl = baseUrl.trim();
     
@@ -65,19 +70,14 @@ export async function PUT(request, { params }) {
       }
     }
 
+    if (startupWaitSeconds !== undefined) updates.startupWaitSeconds = startupWaitSeconds;
+
     const updated = await updateProviderNode(id, updates);
 
     const connections = await getProviderConnections({ provider: id });
     await Promise.all(connections.map((connection) => (
       updateProviderConnection(connection.id, {
-        providerSpecificData: {
-          ...(connection.providerSpecificData || {}),
-          prefix: prefix.trim(),
-          apiType: node.type === "openai-compatible" ? apiType : undefined,
-          ...(node.type === "openai-compatible" && updated.streamUsage !== undefined ? { streamUsage: updated.streamUsage } : {}),
-          baseUrl: sanitizedBaseUrl,
-          nodeName: updated.name,
-        }
+        providerSpecificData: { ...connection.providerSpecificData, ...nodeKeySettings(updated) },
       })
     )));
 
