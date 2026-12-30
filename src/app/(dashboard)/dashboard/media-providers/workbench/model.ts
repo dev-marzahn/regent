@@ -8,14 +8,9 @@ import {
   getProvidersByKind,
 } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
+import type { ProviderNode } from "@/shared/utils/providerNode";
 import { STATUS_ORDER, type Status } from "@/ui/status";
-import {
-  statsFor,
-  statusFor,
-  type Connection,
-  type ProviderNode,
-  type ProviderStats,
-} from "../../providers/model";
+import { statsFor, statusFor, type Connection, type ProviderStats } from "../../providers/model";
 
 export interface MediaKind {
   id: string;

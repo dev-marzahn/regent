@@ -91,7 +91,10 @@ describe.each(TYPES)("the public key of %s", (type) => {
         ),
       ]) {
         expect(reply.status).toBe(400);
-        expect((await reply.json()).error).toMatch(/public key of 43 characters/);
+        expect(await reply.json()).toEqual({
+          error: expect.stringContaining("public key of 43 characters"),
+          keyProblem: "invalid",
+        });
       }
     }
     expect(await shownKey(id)).toBe(otherKey);
@@ -171,6 +174,30 @@ describe.each([
         expect(headers["content-type"]).toBe("application/vnd.regent.sealed-request");
       }
     }
+  });
+});
+
+describe("keyProblem in the check before saving", () => {
+  it("tells another server's key from any other failure", async () => {
+    const result = await beforeSaving({
+      type: "openai-compatible",
+      encryptionPublicKey: otherKey,
+    });
+    expect(result.keyProblem).toBe("undecryptable");
+  });
+
+  it.each([
+    [200, "unencrypted"],
+    [401, undefined],
+    [404, undefined],
+    [503, undefined],
+  ])("when the host answers %i itself is %s", async (status, keyProblem) => {
+    endpoint.answerAsHost = answerJson(status, null);
+    const result = await beforeSaving({
+      type: "openai-compatible",
+      encryptionPublicKey: endpoint.publicKey,
+    });
+    expect(result.keyProblem).toBe(keyProblem);
   });
 });
 

@@ -6,6 +6,9 @@ import PropTypes from "prop-types";
 import { Button, Badge, Input, Select } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
 import { Switch } from "@/ui/Switch";
+import PublicKeyField from "@/shared/components/PublicKeyField";
+import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
+import { usePublicKey } from "@/shared/hooks/usePublicKey";
 import { STARTUP_WAIT_HINT, effectiveStartupWait, startupWaitOptions } from "@/shared/utils/startupWait";
 
 export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose, isAnthropic }) {
@@ -20,11 +23,14 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   const [saving, setSaving] = useState(false);
   const [checkKey, setCheckKey] = useState("");
   const [checkModelId, setCheckModelId] = useState("");
-  const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null);
+  const publicKey = usePublicKey();
+  const { open: openPublicKey } = publicKey;
+  const { check, clear: clearCheck, isChecking, result: checkResult } = useEndpointCheck(publicKey);
 
   useEffect(() => {
     if (isOpen && node) {
+      clearCheck();
+      openPublicKey(node.encryptionPublicKey);
       setFormData({
         name: node.name || "",
         prefix: node.prefix || "",
@@ -34,7 +40,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         startupWaitSeconds: effectiveStartupWait(node.startupWaitSeconds),
       });
     }
-  }, [isOpen, node, isAnthropic]);
+  }, [isOpen, node, isAnthropic, openPublicKey, clearCheck]);
 
   const apiTypeOptions = [
     { value: "chat", label: "Chat Completions" },
@@ -43,6 +49,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (publicKey.refuse()) return;
     setSaving(true);
     try {
       const payload = {
@@ -50,38 +57,27 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         prefix: formData.prefix,
         baseUrl: formData.baseUrl,
         startupWaitSeconds: formData.startupWaitSeconds,
+        encryptionPublicKey: publicKey.key,
       };
       if (!isAnthropic) {
         payload.apiType = formData.apiType;
         payload.streamUsage = formData.streamUsage;
       }
-      await onSave(payload);
+      const keyProblem = await onSave(payload);
+      if (keyProblem) publicKey.showProblem(keyProblem);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleValidate = async () => {
-    setValidating(true);
-    try {
-      const res = await fetch("/api/provider-nodes/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: formData.baseUrl,
-          apiKey: checkKey,
-          type: isAnthropic ? "anthropic-compatible" : "openai-compatible",
-          modelId: checkModelId.trim() || undefined
-        }),
-      });
-      const data = await res.json();
-      setValidationResult(data.valid ? "success" : "failed");
-    } catch {
-      setValidationResult("failed");
-    } finally {
-      setValidating(false);
-    }
-  };
+  const handleValidate = () =>
+    check({
+      type: isAnthropic ? "anthropic-compatible" : "openai-compatible",
+      baseUrl: formData.baseUrl,
+      apiKey: checkKey,
+      apiType: isAnthropic ? undefined : formData.apiType,
+      modelId: checkModelId.trim() || undefined,
+    });
 
   if (!node) return null;
 
@@ -132,6 +128,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
           hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? "Anthropic" : "OpenAI"}-compatible API.`}
         />
+        <PublicKeyField publicKey={publicKey} />
         <Select
           label="Startup wait"
           hint={STARTUP_WAIT_HINT}
@@ -148,8 +145,8 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             className="flex-1"
           />
           <div className="pt-5.5 md:pt-5">
-            <Button onClick={handleValidate} disabled={!checkKey || validating || !formData.baseUrl.trim()} variant="secondary">
-              {validating ? "Checking..." : "Check"}
+            <Button onClick={handleValidate} disabled={!checkKey || isChecking || !formData.baseUrl.trim()} variant="secondary">
+              {isChecking ? "Checking..." : "Check"}
             </Button>
           </div>
         </div>
@@ -160,9 +157,9 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           placeholder="e.g. my-model-id"
           hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
         />
-        {validationResult && (
-          <Badge variant={validationResult === "success" ? "success" : "error"}>
-            {validationResult === "success" ? "Valid" : "Invalid"}
+        {checkResult && (
+          <Badge variant={checkResult.valid ? "success" : "error"}>
+            {checkResult.valid ? "Valid" : "Invalid"}
           </Badge>
         )}
         <div className="mt-2 flex justify-end gap-2">
@@ -170,7 +167,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || saving}>
-            {saving ? "Saving..." : "Save"}
+            {saving ? "Saving..." : publicKey.isRemoved ? "Save without encryption" : "Save"}
           </Button>
         </div>
       </div>
@@ -188,6 +185,7 @@ EditCompatibleNodeModal.propTypes = {
     baseUrl: PropTypes.string,
     streamUsage: PropTypes.bool,
     startupWaitSeconds: PropTypes.any,
+    encryptionPublicKey: PropTypes.string,
   }),
   onSave: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

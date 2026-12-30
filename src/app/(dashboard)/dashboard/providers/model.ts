@@ -9,6 +9,7 @@ import {
 } from "@/shared/constants/providers";
 import { getErrorCode, getRelativeTime } from "@/shared/utils";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
+import type { ProviderNode } from "@/shared/utils/providerNode";
 import { STATUS_ORDER, type Status } from "@/ui/status";
 
 export type ProviderKind = "custom" | "oauth" | "free" | "freeTier" | "apikey";
@@ -39,15 +40,6 @@ export interface Connection {
   [key: string]: unknown;
 }
 
-export interface ProviderNode {
-  id: string;
-  type: string;
-  name?: string;
-  prefix?: string;
-  apiType?: string;
-  baseUrl?: string;
-}
-
 interface ProviderInfo {
   id?: string;
   name: string;
@@ -76,6 +68,7 @@ export interface ProviderEntry {
   noAuth: boolean;
   apiType?: string;
   baseUrl?: string;
+  encryptionPublicKey?: string;
   authTypes: string[];
   connections: Connection[];
   stats: ProviderStats;
@@ -236,7 +229,7 @@ export function buildProviders(connections: Connection[], nodes: ProviderNode[])
       { name: n.name || (anthropic ? "Anthropic Compatible" : "OpenAI Compatible") },
       ["apikey"],
       getProviderIconSrc(n.id, n.apiType),
-      { apiType: n.apiType, baseUrl: n.baseUrl },
+      { apiType: n.apiType, baseUrl: n.baseUrl, encryptionPublicKey: n.encryptionPublicKey },
     );
   }
   for (const [k, info] of Object.entries(oauth))

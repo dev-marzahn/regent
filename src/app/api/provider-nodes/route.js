@@ -50,7 +50,7 @@ export async function POST(request) {
     const nodeType = type || "openai-compatible";
 
     const refusal = startupWaitRefusal(nodeType, startupWaitSeconds) ?? publicKeyRefusal(encryptionPublicKey);
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+    if (refusal) return NextResponse.json(refusal, { status: 400 });
 
     if (nodeType === "openai-compatible") {
       if (!apiType || !["chat", "responses"].includes(apiType)) {

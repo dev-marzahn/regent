@@ -53,6 +53,8 @@ Open <http://localhost:20128/dashboard>, enter the `INITIAL_PASSWORD` you set ab
 
    The client gets nothing until the server is up. The client and any proxy in front of Regent must allow a silent connection that long: check [their default limits](docs/ARCHITECTURE.md#how-long-clients-and-proxies-wait).
 
+   If the model runs on a rented server, Regent can encrypt the requests to it, so its host can't read them on the way. Run the [decryption server](sealed-server/README.md) next to the model and enter its key as **Public key**. Read [what the encryption doesn't hide](docs/SECURITY.md#what-the-encryption-doesnt-hide) first.
+
 ### 4. Create an API key
 
 1. Open **Endpoint & Key** in the sidebar.
