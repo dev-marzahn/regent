@@ -17,6 +17,7 @@ import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 import { enforceBudget } from "@/sse/services/budget.js";
 import { comboStrategyOf } from "../services/comboStrategy.js";
 import { resolveWebProvider } from "../services/webProvider.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 /**
  * Handle web fetch (URL extraction) request for the SSE/Next.js server.
@@ -24,7 +25,7 @@ import { resolveWebProvider } from "../services/webProvider.js";
  *
  * @param {Request} request
  */
-export async function handleFetch(request) {
+export const handleFetch = asOneRequest(async (request) => {
   let body;
   try {
     body = await request.json();
@@ -125,7 +126,7 @@ export async function handleFetch(request) {
   }
 
   return handleSingleProviderFetch(body, providerInput, provider);
-}
+});
 
 async function handleSingleProviderFetch(body, providerInput, resolvedProvider) {
   const targetUrl = body.url;

@@ -14,6 +14,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import * as log from "../utils/logger.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 // Video generation is xAI-only today; requests without a provider prefix
 // (bare model id, or multipart bodies we deliberately don't parse) land here.
@@ -109,7 +110,7 @@ function withConnectionHeader(response, connectionId) {
 /**
  * POST /v1/videos/{generations|edits|extensions} — async job creation proxy.
  */
-export async function handleVideoCreate(request, action) {
+export const handleVideoCreate = asOneRequest(async (request, action) => {
   const authError = await requireValidApiKey(request);
   if (authError) return authError;
 
@@ -200,14 +201,14 @@ export async function handleVideoCreate(request, action) {
 
     return result.response;
   }
-}
+});
 
 /**
  * GET /v1/videos/{request_id} — poll job status.
  * Jobs are account-bound upstream, so no cross-account rotation here: the
  * caller pins the creating account via `x-connection-id` (returned on create).
  */
-export async function handleVideoGet(request, requestId) {
+export const handleVideoGet = asOneRequest(async (request, requestId) => {
   const authError = await requireValidApiKey(request);
   if (authError) return authError;
 
@@ -248,4 +249,4 @@ export async function handleVideoGet(request, requestId) {
     credentials.connectionId, result.status, sanitizeSecrets(result.error, refreshedCredentials), provider, null
   );
   return result.response;
-}
+});

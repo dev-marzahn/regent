@@ -801,6 +801,7 @@
   "!/tests/unit/failed-request-drawer.test.js",
   "!/tests/unit/one-responses-failure.test.js",
   "!/tests/unit/refresh-log-secrets.test.js",
+  "!/tests/unit/refresh-sent-once.test.js",
   "!/tests/unit/account-key-secrets.test.js",
   "!/tests/unit/key-check-secrets.test.js",
   "!/tests/unit/sign-in-secrets.test.js",
