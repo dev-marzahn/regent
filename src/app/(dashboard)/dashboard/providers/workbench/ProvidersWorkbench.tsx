@@ -55,7 +55,7 @@ export function ProvidersWorkbench() {
 
 function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
   const router = useRouter();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo, closeDeleted } = useWorkbenchHistory(DETAIL_PARAMS);
   const pathname = usePathname();
   const params = useSearchParams();
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
@@ -93,7 +93,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
   const select = (id: string | null) => goTo(hrefFor(id));
   const leaveDeleted = (id: string) => {
     setDeletedIds((ids) => [...ids, id]);
-    select(null);
+    closeDeleted("p", id);
     void refresh();
   };
 
