@@ -43,7 +43,7 @@ import { knownSecrets, redactError, redactTextDeep } from "../utils/maskSecrets.
 import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection, rememberStreamUsageRejected } from "../translator/concerns/streamUsage.js";
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
 import { withBodyActivity } from "../utils/bodyActivity.js";
-import { errorToSave } from "../utils/sealedEndpoint.js";
+import { errorToSave, mayKeepContent } from "../utils/sealedEndpoint.js";
 import { throwIfAborted } from "../utils/retryDelay.js";
 import {
   acceptsOpenRouterFields,
@@ -217,7 +217,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     try {
       const n = await prefetchRemoteImages(body, sourceFormat, targetFormat, { signal: undefined });
       if (n > 0) log?.debug?.("MODALITY", `prefetched ${n} remote image(s) for ${targetFormat}`);
-    } catch (e) { log?.warn?.("MODALITY", `image prefetch failed: ${e.message}`); }
+    } catch (e) { log?.warn?.("MODALITY", `image prefetch failed: ${errorToSave(credentials, e.message)}`); }
   }
 
   let translatedBody;
@@ -503,7 +503,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       signal: streamController.signal,
       retrySignal,
       startupWait,
-      log,
+      log: mayKeepContent(credentials) ? log : null,
       proxyOptions,
       providerOverrides,
     });

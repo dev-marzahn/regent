@@ -15,6 +15,7 @@ import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo
 import { getKeyAccessContext, enforceKeyAccessProvider } from "../services/keyAccess.js";
 import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { comboStrategyOf } from "../services/comboStrategy.js";
 import { resolveWebProvider } from "../services/webProvider.js";
 
 /**
@@ -105,8 +106,7 @@ export async function handleFetch(request) {
   const overBudget = await enforceBudget(request);
   if (overBudget) return overBudget;
   if (comboModels) {
-    const comboStrategies = settings.comboStrategies || {};
-    const comboStrategy = comboStrategies[providerInput]?.fallbackStrategy || settings.comboStrategy || "fallback";
+    const comboStrategy = comboStrategyOf(settings, providerInput);
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     log.info("FETCH", `Combo "${providerInput}" with ${comboModels.length} providers (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
     return handleComboChat({

@@ -827,6 +827,8 @@ function collectPanel(calls, { minPanel, stragglerGraceMs, panelHardTimeoutMs, s
   });
 }
 
+export const fusionJudge = (panel, judgeModel) => judgeModel?.trim() || panel[0];
+
 /**
  * Handle a fusion combo: fan the prompt out to every panel model in parallel,
  * then a judge model synthesizes one final answer from all panel responses.
@@ -867,7 +869,7 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
 
   const cfg = { ...FUSION_DEFAULTS, ...(tuning || {}) };
   const minPanel = Math.min(Math.max(2, cfg.minPanel), panel.length);
-  const judge = judgeModel && judgeModel.trim() ? judgeModel.trim() : panel[0];
+  const judge = fusionJudge(panel, judgeModel);
   log.info("FUSION", `Combo "${comboName}" | panel=${panel.length} [${panel.join(", ")}] | judge=${judge} | quorum=${minPanel}`);
 
   // 1. Fan out to the panel in parallel: non-streaming, tools stripped (we want prose).

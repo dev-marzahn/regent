@@ -25,6 +25,7 @@ export {
   getProviderNodes, getProviderNodeById,
   createProviderNode, updateProviderNode, deleteProviderNode,
 } from "./repos/nodesRepo.js";
+export { getEncryptedProviderIds } from "./repos/encryptedProvidersRepo.js";
 
 // Proxy pools
 export {

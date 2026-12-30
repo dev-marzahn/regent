@@ -350,6 +350,26 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
     },
   );
 
+  it("prints no error text for a combo with an encrypted endpoint", async () => {
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answer = JSON.stringify({ choices: [{ delta: { content: "The gates" } }] });
+    const refusal = JSON.stringify({ message: "can't answer: open the gates" });
+    fetchMock.mockResolvedValueOnce(upstream([okEnvelope(answer), frame(400, refusal)]).response);
+
+    const { response } = await new QoderExecutor().execute({
+      model: "auto",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      stream: true,
+      credentials: { ...credentials, inEncryptedCombo: true },
+    });
+
+    expect(await response.text()).toContain("open the gates");
+    const lines = printed.mock.calls.join("\n");
+    printed.mockRestore();
+    expect(lines).toContain("error envelope status=400");
+    expect(lines).not.toContain("open the gates");
+  });
+
   it("coalesces empty finish-in-delta + usage-only chunks and maps input_tokens aliases", async () => {
     const content = JSON.stringify({
       id: "chatcmpl-qoder-1",

@@ -31,6 +31,7 @@ import { SSE_DONE } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
 import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 import { errorIn } from "../utils/errorInReply.js";
+import { errorToSave } from "../utils/sealedEndpoint.js";
 import { redactReplyErrors } from "../utils/redactReply.js";
 import { retryDelay } from "../utils/retryDelay.js";
 import { FETCH_CONNECT_TIMEOUT_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
@@ -459,7 +460,7 @@ async function peekFirstQoderFrame(reader, decoder) {
  * usage from the finish chunk, so we coalesce those two frames (see
  * createQoderSseCoalescer) before forwarding.
  */
-function wrapQoderSSE(response, { reader, decoder, peek }, { model, redact, signal }) {
+function wrapQoderSSE(response, { reader, decoder, peek }, { model, credentials, redact, signal }) {
   let buffer = peek.consumed;
   const upstreamDrained = peek.upstreamDone === true;
   const encoder = new TextEncoder();
@@ -498,7 +499,7 @@ function wrapQoderSSE(response, { reader, decoder, peek }, { model, redact, sign
     if (statusVal !== 200) {
       const reported = redact(inner);
       try {
-        console.error(`[QODER] error envelope status=${statusVal} statusType=${typeof envelope.statusCodeValue} bodyType=${typeof envelope.body} body=${truncate(reported, 300)}`);
+        console.error(`[QODER] error envelope status=${statusVal} statusType=${typeof envelope.statusCodeValue} bodyType=${typeof envelope.body} body=${errorToSave(credentials, truncate(reported, 300))}`);
       } catch { /* logging must not break the stream */ }
       if (isBillingBlock(inner)) {
         // Billing/quota envelope at any stream position (peek only covers the
@@ -584,7 +585,7 @@ function wrapQoderSSE(response, { reader, decoder, peek }, { model, redact, sign
         try {
           processUnfinishedLine(controller);
         } catch (lineError) {
-          console.error(`[QODER] malformed last line: ${redact(lineError.message)}`);
+          console.error(`[QODER] malformed last line: ${errorToSave(credentials, redact(lineError.message))}`);
         }
         if (!doneEmitted) endWith(controller, { error: { message: redact(err.message || String(err)) } });
       } finally {
@@ -883,7 +884,7 @@ export class QoderExecutor extends BaseExecutor {
             transformedBody: sent.transformedBody,
           };
         }
-        const wrapped = wrapQoderSSE(sent.response, { reader, decoder, peek }, { model: label, redact, signal });
+        const wrapped = wrapQoderSSE(sent.response, { reader, decoder, peek }, { model: label, credentials, redact, signal });
         return { response: wrapped, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 

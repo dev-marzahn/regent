@@ -13,6 +13,8 @@ import { getSettings } from "@/lib/localDb";
 import { getModelInfo, getComboModels, stripComboPrefix } from "../services/model.js";
 import { isStepReady } from "../services/stepReadiness.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
+import { comboStrategyOf } from "../services/comboStrategy.js";
+import { mayCallEncryptedEndpoint } from "../services/encryptedCombo.js";
 import { normalizeSmartConfig, scopeSessionToKey } from "open-sse/services/systemoneRouter.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { StartupWait } from "open-sse/executors/startupWait.js";
@@ -187,11 +189,11 @@ async function handleChatTraced(request, clientRawRequest) {
   if (!comboModels && modelStr !== rawModelStr) {
     return errorResponse(HTTP_STATUS.NOT_FOUND, `No combo named "${modelStr}"`);
   }
+  const inEncryptedCombo = await mayCallEncryptedEndpoint(modelStr, { settings, requiredCapabilities, keyAccess });
+  const callOptions = { apiKeyId, retrySignal: request.signal, inEncryptedCombo };
   if (comboModels) {
-    // Check for combo-specific strategy first, fallback to global
     const comboStrategies = settings.comboStrategies || {};
-    const comboSpecificStrategy = comboStrategies[modelStr]?.fallbackStrategy;
-    const comboStrategy = comboSpecificStrategy || settings.comboStrategy || "fallback";
+    const comboStrategy = comboStrategyOf(settings, modelStr);
     const augmentedModels = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings), comboModels);
     const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
 
@@ -202,7 +204,7 @@ async function handleChatTraced(request, clientRawRequest) {
         body,
         signal: request?.signal,
         models: comboModels,
-        handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
+        handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, callOptions),
         log,
         comboName: modelStr,
         judgeModel: comboStrategies[modelStr]?.judgeModel,
@@ -218,7 +220,7 @@ async function handleChatTraced(request, clientRawRequest) {
       signal: request?.signal,
       models: augmentedModels,
       handleSingleModel: withCapacityAdapterStripping(
-        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
+        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, callOptions),
         adapterAdded
       ),
       log,
@@ -226,7 +228,7 @@ async function handleChatTraced(request, clientRawRequest) {
       comboStrategy,
       comboStickyLimit,
       ...comboAffinityOptions(comboStrategies[modelStr], comboStrategy, body, request),
-      ...comboSmartOptions(comboStrategies[modelStr], comboStrategy, body, request, apiKey, modelStr),
+      ...comboSmartOptions({ entry: comboStrategies[modelStr], strategy: comboStrategy, body, request, apiKey, comboName: modelStr, inEncryptedCombo }),
     });
     return rewriteResponseModel(response, clientModel);
   }
@@ -243,7 +245,7 @@ async function handleChatTraced(request, clientRawRequest) {
       signal: request?.signal,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
-        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
+        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, callOptions),
         adapterAdded
       ),
       log,
@@ -253,21 +255,22 @@ async function handleChatTraced(request, clientRawRequest) {
   }
 
   const requestedModel = contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null;
-  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel, apiKeyId, retrySignal: request.signal });
+  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { ...callOptions, requestedModel });
 }
 
-function fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal }) {
+function fusionCallHandler(clientRawRequest, request, apiKey, callOptions) {
   const { tools, tool_choice, ...bodyWithoutTools } = clientRawRequest.body || {};
   const panelRawRequest = { ...clientRawRequest, body: bodyWithoutTools };
   return (body, modelStr, isPanel, clientSignal, panelRetrySignal) =>
     handleSingleModelChat(body, modelStr, isPanel ? panelRawRequest : clientRawRequest, request, apiKey, {
+      ...callOptions,
       clientSignal,
-      apiKeyId,
-      retrySignal: panelRetrySignal ?? retrySignal,
+      retrySignal: panelRetrySignal ?? callOptions.retrySignal,
     });
 }
 
-async function handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel = null, clientSignal = null, apiKeyId, retrySignal }) {
+async function handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel = null, clientSignal = null, ...callOptions }) {
+  const { apiKeyId, retrySignal, inEncryptedCombo } = callOptions;
   const modelInfo = await getModelInfo(modelStr);
 
   // If provider is null, this might be a combo name - check and handle
@@ -275,10 +278,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
     const comboModels = await getComboModels(modelStr);
     if (comboModels) {
       const chatSettings = await getSettings();
-      // Check for combo-specific strategy first, fallback to global
       const comboStrategies = chatSettings.comboStrategies || {};
-      const comboSpecificStrategy = comboStrategies[modelStr]?.fallbackStrategy;
-      const comboStrategy = comboSpecificStrategy || chatSettings.comboStrategy || "fallback";
+      const comboStrategy = comboStrategyOf(chatSettings, modelStr);
       const requiredCapabilities = detectRequiredCapabilities(body);
       // Nested combo (a combo member that is itself a combo): the access decision
       // was made on the outer target; only drop adapter models the key may not call.
@@ -293,7 +294,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
           body,
           signal: retrySignal,
           models: comboModels,
-          handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal }),
+          handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, callOptions),
           log,
           comboName: modelStr,
           judgeModel: comboStrategies[modelStr]?.judgeModel,
@@ -308,7 +309,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
         signal: retrySignal,
         models: augmentedModels,
         handleSingleModel: withCapacityAdapterStripping(
-          (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal }),
+          (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, callOptions),
           adapterAdded
         ),
         log,
@@ -316,7 +317,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
         comboStrategy,
         comboStickyLimit,
         ...comboAffinityOptions(comboStrategies[modelStr], comboStrategy, body, request),
-        ...comboSmartOptions(comboStrategies[modelStr], comboStrategy, body, request, apiKey, modelStr),
+        ...comboSmartOptions({ entry: comboStrategies[modelStr], strategy: comboStrategy, body, request, apiKey, comboName: modelStr, inEncryptedCombo }),
       });
     }
     log.warn("CHAT", "Invalid model format", { model: modelStr });
@@ -360,7 +361,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
     }
 
     // Account selection shown in the unified "▶" line (acc:...)
-    const refreshedCredentials = await checkAndRefreshToken(provider, credentials);
+    const refreshedCredentials = await checkAndRefreshToken(provider, { ...credentials, inEncryptedCombo });
 
     // Ensure real project ID is available for providers that need it (P0 fix: cold miss)
     if ((provider === "antigravity" || provider === "gemini-cli") && !refreshedCredentials.projectId) {
@@ -458,7 +459,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
     // Do not persist a modelLock_* for this path.
     const shouldFallback = provider === "antigravity" && quotaResetMs
       ? true
-      : (await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model, resetsAtMs)).shouldFallback;
+      : (await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model, { resetsAtMs, credentials: refreshedCredentials })).shouldFallback;
 
     endAttempt(traceAttempt, { status: result.status ?? result.response?.status, error: result.error, fallback: shouldFallback ? "account" : null });
     if (shouldFallback && !retrySignal?.aborted) {
@@ -498,7 +499,7 @@ function comboAffinityOptions(entry, strategy, body, request) {
  * the router is confident the task changed. Conversations are tracked per API key.
  * Without a router model the steps are tried in order.
  */
-export function comboSmartOptions(entry, strategy, body, request, apiKey, comboName) {
+export function comboSmartOptions({ entry, strategy, body, request, apiKey, comboName, inEncryptedCombo }) {
   if (strategy !== "smart") return {};
   const cfg = normalizeSmartConfig(entry);
   if (!cfg.routerModel) log.warn("COMBO", `Smart combo "${comboName}" has no router model; trying steps in order`);
@@ -508,7 +509,7 @@ export function comboSmartOptions(entry, strategy, body, request, apiKey, comboN
     sessionSticky: cfg.policy !== "per-turn",
     confidenceThreshold: cfg.threshold,
     resolveSmartChoice: cfg.routerModel
-      ? (b, m) => resolveSmartChoice({ body: b, models: m, routerModel: cfg.routerModel, log, apiKey, comboName })
+      ? (b, m) => resolveSmartChoice({ body: b, models: m, routerModel: cfg.routerModel, log, apiKey, comboName, inEncryptedCombo })
       : null,
   };
 }

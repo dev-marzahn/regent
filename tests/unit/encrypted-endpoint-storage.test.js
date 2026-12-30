@@ -38,6 +38,7 @@ const printed = [];
 let db,
   handleChat,
   handleEmbeddings,
+  mayCallEncryptedEndpoint,
   requestTrace,
   adapter,
   flushRequestDetails,
@@ -57,6 +58,7 @@ beforeAll(async () => {
   ({ flushRequestDetails } = await import("@/lib/db/repos/requestDetailsRepo.js"));
   requestTrace = await import("@/lib/requestTrace.js");
   ({ handleChat } = await import("../../src/sse/handlers/chat.js"));
+  ({ mayCallEncryptedEndpoint } = await import("../../src/sse/services/encryptedCombo.js"));
   ({ testSingleConnection } = await import("../../src/app/api/providers/[id]/test/testUtils.js"));
   ({ POST: sendFromTranslator } = await import("../../src/app/api/translator/send/route.js"));
   ({ handleEmbeddings } = await import("../../src/sse/handlers/embeddings.js"));
@@ -210,8 +212,8 @@ async function connect(provider, encryptionPublicKey) {
   });
 }
 
-async function send(model, stream) {
-  const body = { model, stream, messages: [{ role: "user", content: PROMPT }] };
+async function send(model, stream, content = PROMPT) {
+  const body = { model, stream, messages: [{ role: "user", content }] };
   const response = await handleChat(
     new Request("http://localhost/v1/chat/completions", {
       method: "POST",
@@ -364,27 +366,285 @@ it("a combo whose endpoints all fail leaves no content behind", async () => {
   expect(await contentKept()).toEqual(NOTHING);
 });
 
-it("a combo that falls back to an endpoint with no key saves only that endpoint's request", async () => {
-  await connect(CHAT.provider, KEY);
-  await connect(RESPONSES.provider);
-  await db.createCombo({
-    name: "mixed",
-    models: [`${CHAT.provider}/m`, `${RESPONSES.provider}/m`],
+const ENCRYPTED = `${CHAT.provider}/m`;
+const OTHER_ENCRYPTED = `${CHAT.provider}/n`;
+const NO_KEY = `${RESPONSES.provider}/m`;
+const NO_KEY_VISION = `${RESPONSES.provider}/gpt-4o`;
+const ROUTER = "ollama/clef-flash";
+const PHOTO = [
+  { type: "text", text: PROMPT },
+  { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
+];
+const visionFallback = (model) => ({ vision: { enabled: true, models: [model] } });
+const isRateLimited = () => Response.json({ error: { message: FAILURE } }, { status: 429 });
+
+async function saveCombo(name, models, strategy = {}) {
+  if (!(await db.getComboByName(name))) await db.createCombo({ name, models });
+  const { comboStrategies } = await db.getSettings();
+  await db.updateSettings({ comboStrategies: { ...comboStrategies, [name]: strategy } });
+}
+
+function answerFrom(encrypted, noKey) {
+  providerFetch.mockImplementation(async (url) =>
+    String(url).endsWith("/responses") ? noKey() : encrypted(),
+  );
+}
+
+const MIXED_REQUESTS = [
+  [
+    "falls back to an endpoint with no key",
+    async (streamed, noKey) => {
+      await saveCombo("mixed", [ENCRYPTED, NO_KEY]);
+      answerFrom(isRateLimited, noKey);
+      return send("mixed", streamed);
+    },
+  ],
+  [
+    "falls back to an endpoint with no key from a combo inside the combo",
+    async (streamed, noKey) => {
+      await saveCombo("inner", [ENCRYPTED]);
+      await saveCombo("outer", ["inner", NO_KEY]);
+      answerFrom(isRateLimited, noKey);
+      return send("outer", streamed);
+    },
+  ],
+  [
+    "is judged by an endpoint with no key",
+    async (streamed, noKey) => {
+      const strategy = { fallbackStrategy: "fusion", judgeModel: NO_KEY };
+      await saveCombo("judged", [ENCRYPTED, OTHER_ENCRYPTED], strategy);
+      answerFrom(() => succeeds(CHAT, false), noKey);
+      return send("judged", streamed);
+    },
+  ],
+  [
+    "goes to a vision fallback with no key",
+    async (streamed, noKey) => {
+      await db.updateSettings({ capacityAdapter: visionFallback(NO_KEY_VISION) });
+      answerFrom(isRateLimited, noKey);
+      return send(ENCRYPTED, streamed, PHOTO);
+    },
+  ],
+];
+
+describe.each(MIXED_REQUESTS)("a request for an encrypted endpoint that %s", (_what, request) => {
+  beforeEach(async () => {
+    await connect(CHAT.provider, KEY);
+    await connect(RESPONSES.provider);
   });
+
+  const detailsWithNoKey = async () =>
+    (await savedDetails()).filter(({ provider }) => provider === RESPONSES.provider);
+
+  it.each(OUTCOMES)("leaves no content behind when that one %s", async (_outcome, answer) => {
+    await request(true, () => answer(RESPONSES, true));
+
+    expect(providerFetch.mock.calls.map(([url]) => String(url))).toContainEqual(
+      expect.stringMatching(/\/responses$/),
+    );
+    expect(await contentKept()).toEqual(NOTHING);
+    for (const detail of await detailsWithNoKey()) {
+      expect(detail.contentNotSaved).toBe("encrypted-combo");
+    }
+  });
+
+  it.each([true, false])("keeps its usage (streamed: %s)", async (streamed) => {
+    const { text } = await request(streamed, () => succeeds(RESPONSES, streamed));
+
+    expect(text).toContain(REPLY);
+    expect(await contentKept()).toEqual(NOTHING);
+    expect(await detailsWithNoKey()).toEqual([
+      expect.objectContaining({
+        status: "success",
+        tokens: expect.objectContaining({ prompt_tokens: 11, completion_tokens: 7 }),
+        contentNotSaved: "encrypted-combo",
+      }),
+    ]);
+    const usage = adapter.all(`SELECT * FROM usageHistory WHERE provider = ?`, [
+      RESPONSES.provider,
+    ]);
+    expect(usage).toEqual([
+      expect.objectContaining({ promptTokens: 11, completionTokens: 7, status: "ok" }),
+    ]);
+  });
+});
+
+describe('a "Smart" combo of encrypted endpoints whose router has no key', () => {
+  beforeEach(async () => {
+    await connect(CHAT.provider, KEY);
+    await connect("ollama");
+    await saveCombo("smart", [ENCRYPTED, OTHER_ENCRYPTED], {
+      fallbackStrategy: "smart",
+      smartPolicy: "per-turn",
+      routerModel: ROUTER,
+    });
+    providerFetch.mockImplementation(async () => succeeds(CHAT, false));
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the router's usage but no content", async () => {
+    const route = { choice: OTHER_ENCRYPTED, confidence: 0.9, reason: REPLY };
+    const router = vi.fn(async () =>
+      Response.json({ answers: { route }, usage: { input_tokens: 5, output_tokens: 1 } }),
+    );
+    vi.stubGlobal("fetch", router);
+
+    expect((await send("smart", false)).text).toContain(REPLY);
+
+    expect(router.mock.calls[0][1].body).toContain(PROMPT);
+    expect(await contentKept()).toEqual(NOTHING);
+    expect(adapter.all(`SELECT * FROM usageHistory WHERE provider = 'ollama'`)).toEqual([
+      expect.objectContaining({ promptTokens: 5, completionTokens: 1 }),
+    ]);
+  });
+
+  it.each([
+    ["is refused", async () => refuses()],
+    ["never answers", () => Promise.reject(new Error(FAILURE))],
+  ])("keeps no error text when the router %s", async (_how, answer) => {
+    const router = vi.fn(answer);
+    vi.stubGlobal("fetch", router);
+
+    await send("smart", false);
+
+    expect(router).toHaveBeenCalled();
+    expect(await contentKept()).toEqual(NOTHING);
+  });
+});
+
+it("a built-in provider in an encrypted combo prints none of its error text", async () => {
+  await connect(CHAT.provider, KEY);
+  await connect("codex");
+  await saveCombo("with-codex", ["codex/gpt-5.5", ENCRYPTED]);
+  const error = { code: "model_at_capacity", message: `Selected model is at capacity ${FAILURE}` };
   providerFetch
-    .mockImplementationOnce(async () =>
-      Response.json({ error: { message: FAILURE } }, { status: 429 }),
+    .mockImplementationOnce(
+      async () =>
+        new Response(
+          `event: response.failed\n${event({ type: "response.failed", response: { error } })}`,
+          SSE,
+        ),
     )
-    .mockImplementationOnce(async () => succeeds(RESPONSES, false));
+    .mockImplementation(async () => succeeds(CHAT, false));
 
-  expect((await send("mixed", false)).text).toContain(REPLY);
+  const { text } = await settleUnderFakeClock(() => send("with-codex", false));
 
-  const { database, files, output } = await contentKept();
-  expect(database).toEqual([PROMPT, REPLY]);
-  expect(files).toEqual([PROMPT, REPLY]);
-  expect(output).toEqual([]);
-  const failed = (await savedDetails()).find(({ provider }) => provider === CHAT.provider);
-  expect(JSON.stringify(failed)).not.toMatch(CONTENT);
+  expect(text).toContain(REPLY);
+  expect(await contentKept()).toEqual(NOTHING);
+  const [codex] = await db.getProviderConnections({ provider: "codex" });
+  expect(codex).toMatchObject({
+    testStatus: "unavailable",
+    lastError: "Error text not saved: the combo has an encrypted endpoint",
+  });
+});
+
+it("a combo with no encrypted endpoint is saved in full", async () => {
+  await connect(RESPONSES.provider);
+  await connect(CLAUDE.provider);
+  await saveCombo("open", [NO_KEY, `${CLAUDE.provider}/m`]);
+  providerFetch
+    .mockImplementationOnce(async () => isRateLimited())
+    .mockImplementation(async () => succeeds(CLAUDE, false));
+
+  expect((await send("open", false)).text).toContain(REPLY);
+
+  const { database, files } = await contentKept();
+  expect(database).toEqual([FAILURE, PROMPT, REPLY]);
+  expect(files).toEqual([FAILURE, PROMPT, REPLY]);
+  for (const detail of await savedDetails()) {
+    expect(detail).not.toHaveProperty("contentNotSaved");
+  }
+});
+
+describe("whether a request may reach an encrypted endpoint", () => {
+  const mayReach = (requested, settings = {}, requiredCapabilities = new Set()) =>
+    mayCallEncryptedEndpoint(requested, { settings, requiredCapabilities, keyAccess: null });
+
+  beforeEach(async () => {
+    await connect(CHAT.provider, KEY);
+    await connect(RESPONSES.provider);
+    await saveCombo("open-steps", [NO_KEY, NO_KEY_VISION]);
+    await saveCombo("encrypted-step", [NO_KEY, ENCRYPTED]);
+    await saveCombo("encrypted-inside", [NO_KEY, "encrypted-step"]);
+    await saveCombo("loop-a", ["loop-b", NO_KEY]);
+    await saveCombo("loop-b", ["loop-a"]);
+  });
+
+  const strategy = (entry) => ({ comboStrategies: { "open-steps": entry } });
+
+  it.each([
+    ["a step", "encrypted-step", {}, true],
+    ["a step of a combo inside the combo", "encrypted-inside", {}, true],
+    [
+      'the "Ask all" judge',
+      "open-steps",
+      strategy({ fallbackStrategy: "fusion", judgeModel: ENCRYPTED }),
+      true,
+    ],
+    [
+      'an "Ask all" judge that is a combo',
+      "open-steps",
+      strategy({ fallbackStrategy: "fusion", judgeModel: "encrypted-step" }),
+      true,
+    ],
+    [
+      'the "Smart" router',
+      "open-steps",
+      strategy({ fallbackStrategy: "smart", routerModel: ENCRYPTED }),
+      true,
+    ],
+    [
+      'an "Ask all" judge stored with spaces around it',
+      "open-steps",
+      strategy({ fallbackStrategy: "fusion", judgeModel: ` ${ENCRYPTED} ` }),
+      true,
+    ],
+    [
+      'a "Smart" router stored with spaces around it',
+      "open-steps",
+      strategy({ fallbackStrategy: "smart", routerModel: ` ${ENCRYPTED} ` }),
+      true,
+    ],
+    [
+      "a judge left over from another strategy",
+      "open-steps",
+      strategy({ fallbackStrategy: "fallback", judgeModel: ENCRYPTED }),
+      false,
+    ],
+    ["no step", "open-steps", {}, false],
+    ["no step of combos that contain each other", "loop-a", {}, false],
+  ])("counts %s", async (_what, requested, settings, expected) => {
+    expect(await mayReach(requested, settings)).toBe(expected);
+  });
+
+  it("counts a vision fallback only for a request that needs it", async () => {
+    const settings = { capacityAdapter: visionFallback(`${CHAT.provider}/gpt-4o`) };
+
+    expect(await mayReach(NO_KEY, settings, new Set(["vision"]))).toBe(true);
+    expect(await mayReach(NO_KEY, settings)).toBe(false);
+  });
+
+  it("counts an encrypted endpoint that has no account", async () => {
+    const node = await db.createProviderNode({
+      type: "openai-compatible",
+      name: "away",
+      prefix: "away",
+      apiType: "chat",
+      baseUrl: "https://away.invalid/v1",
+    });
+    await db.updateProviderNode(node.id, { encryptionPublicKey: KEY });
+
+    expect(await mayReach("away/m")).toBe(true);
+  });
+
+  it("assumes so when the endpoints can't be read", async () => {
+    vi.spyOn(adapter, "all").mockImplementation(() => {
+      throw new Error("database is locked");
+    });
+
+    expect(await mayReach(NO_KEY)).toBe(true);
+  });
 });
 
 describe.each([
