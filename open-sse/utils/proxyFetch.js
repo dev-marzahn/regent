@@ -9,7 +9,6 @@ import {
   isFreshSocketReplayEnabled,
 } from "../config/runtimeConfig.js";
 import { dbg } from "./debugLog.js";
-import { maskString } from "./maskSecrets.cjs";
 import { createTlsFailureHint } from "./tlsFailureHint.js";
 import { wreqFetch, redactUserinfo } from "./tlsImpersonation.js";
 import { getScopedProxyOptions, PROXY_UNAVAILABLE } from "./proxyScope.js";
@@ -168,7 +167,7 @@ export function allowInsecureTlsFallback(options = {}) {
   if (options.strictTls === true || isTruthyEnv(process.env.STRICT_SSL)) return false;
   return isTruthyEnv(process.env.REGENT_ALLOW_INSECURE_TLS);
 }
-const tlsFailureHint = createTlsFailureHint({ warn: (msg) => console.warn(msg), mask: maskString });
+const tlsFailureHint = createTlsFailureHint({ warn: (msg) => console.warn(msg) });
 const MITM_BYPASS_HOSTS = [
   "cloudcode-pa.googleapis.com",
   "daily-cloudcode-pa.googleapis.com",
@@ -188,12 +187,12 @@ function normalizeString(value) {
 }
 
 /** scheme://host:port only — never credentials. */
-function safeProxyHost(proxyUrl) {
+function safeAddress(url, unparseableLabel) {
   try {
-    const parsed = new URL(String(proxyUrl));
-    return `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
+    const parsed = new URL(String(url));
+    return `${parsed.protocol}//${parsed.host}`;
   } catch {
-    return "unparseable-proxy-url";
+    return unparseableLabel;
   }
 }
 
@@ -432,8 +431,9 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
     const dispatcher = await getDispatcher(proxyUrl, false, forceFreshSocket, ecdhCurveFor(url));
     return await rawFetch(url, { ...options, dispatcher });
   } catch (err) {
+    const address = safeAddress(url, "unparseable-url");
     if (isTlsCertError(err) && !allowInsecureTlsFallback(options)) {
-      tlsFailureHint(url, err);
+      tlsFailureHint(address, err);
       throw err;
     }
     if (isTlsCertError(err)) {
@@ -441,7 +441,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
         throw err;
       }
       // Opt-in insecure agent fallback for self-signed MITM corporate/antivirus certs
-      console.warn(`[ProxyFetch] TLS cert verification failed (${err.cause?.code || err.code}), retrying with insecure TLS: ${maskString(String(url))}`);
+      console.warn(`[ProxyFetch] TLS cert verification failed (${err.cause?.code || err.code}), retrying with insecure TLS: ${address}`);
       const insecureDispatcher = await getDispatcher(proxyUrl, true, forceFreshSocket, ecdhCurveFor(url));
       return await rawFetch(url, { ...options, dispatcher: insecureDispatcher });
     }
@@ -455,7 +455,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
       && isFreshSocketReplayEnabled()
       && isStaleSocketError(err)
     ) {
-      dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying on fresh socket: ${maskString(String(url))}`);
+      dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying on fresh socket: ${address}`);
       return await fetchWithTlsFallback(url, options, proxyUrl, null, true, false);
     }
     throw err;
@@ -628,7 +628,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       const res = await options.directFetch(url, { ...options, proxyUrl, ...(forceFreshSocket ? { forceFreshSocket } : {}) }, proxyUrl, proxyOptions);
       // Reported only after the adapter that holds the tunnel returned.
       const via = res?.headers?.get?.("x-regent-proxy-via");
-      dbg("PROXY", `PROXY ROUTING VERIFIED | ${safeTargetHost(targetUrl)} | transport=adapter | proxy=${via || safeProxyHost(proxyUrl)} | status=${res?.status}`);
+      dbg("PROXY", `PROXY ROUTING VERIFIED | ${safeTargetHost(targetUrl)} | transport=adapter | proxy=${via || safeAddress(proxyUrl, "unparseable-proxy-url")} | status=${res?.status}`);
       return res;
     } catch (err) {
       if (options?.signal?.aborted || err?.name === "AbortError") throw err;
