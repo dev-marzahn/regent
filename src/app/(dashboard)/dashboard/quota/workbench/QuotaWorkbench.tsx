@@ -7,7 +7,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Button,
   EmptyState,
@@ -34,6 +34,7 @@ import {
   WorkbenchList,
   WorkbenchOverviewRow,
   useListKeyboard,
+  useWorkbenchHistory,
 } from "@/ui";
 import { STATUS_ORDER, type Status } from "@/ui/status";
 import { cn } from "@/ui/cn";
@@ -53,7 +54,13 @@ import {
 } from "./parts";
 import { ResetTimeline, type Span } from "./ResetTimeline";
 import { useAccountOpening } from "./useAccountOpening";
-import { LEGACY_LAST_VIEW_KEY, SPAN_TO_RANGE, quotaViewFromParams, type Sel } from "./viewState";
+import {
+  DETAIL_PARAMS,
+  LEGACY_LAST_VIEW_KEY,
+  SPAN_TO_RANGE,
+  quotaViewFromParams,
+  type Sel,
+} from "./viewState";
 import {
   EXHAUSTED,
   LOW,
@@ -130,14 +137,14 @@ function Workbench({
   // ?provider=claude | ?account=<id>, ?range=6h|24h|7d, ?view=overview (mobile).
   // Opening the page bare (e.g. from the sidebar) shows the default overview.
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const qs = searchParams.toString();
   const { sel, span, overview } = quotaViewFromParams(searchParams);
   const update = (edit: (p: URLSearchParams) => void) => {
     const params = new URLSearchParams(qs);
     edit(params);
     const next = params.toString();
-    router.replace(next ? `/dashboard/quota?${next}` : "/dashboard/quota", { scroll: false });
+    goTo(next ? `/dashboard/quota?${next}` : "/dashboard/quota");
   };
   const setSel = (next: Sel) => {
     // The hovered row may unmount on navigation without a mouseleave; clear it.
@@ -145,7 +152,8 @@ function Workbench({
     update((p) => {
       p.delete("provider");
       p.delete("account");
-      if (next) p.set(next.kind === "provider" ? "provider" : "account", next.id);
+      if (next) p.set(next.kind, next.id);
+      else p.delete("view");
     });
   };
   const setSpan = (next: Span) =>
@@ -153,11 +161,7 @@ function Workbench({
       if (next === 24) p.delete("range");
       else p.set("range", SPAN_TO_RANGE[next]);
     });
-  const setOverview = (on: boolean) =>
-    update((p) => {
-      if (on) p.set("view", "overview");
-      else p.delete("view");
-    });
+  const openOverview = () => update((p) => p.set("view", "overview"));
   useEffect(() => {
     try {
       // Drop the old "restore last view" entry so it can't come back.
@@ -248,7 +252,7 @@ function Workbench({
         <WorkbenchOverviewRow
           icon="data_usage"
           subtitle="Capacity left and when limits come back"
-          onClick={() => setOverview(true)}
+          onClick={openOverview}
         />
         {listLoading ? (
           <ListSkeleton />
@@ -306,11 +310,9 @@ function Workbench({
           sel?.kind === "account" && selProvider ? providerName(selProvider) : "All accounts"
         }
         onBack={() =>
-          sel?.kind === "account" && selProvider
-            ? setSel({ kind: "provider", id: selProvider })
-            : sel
-              ? setSel(null)
-              : setOverview(false)
+          setSel(
+            sel?.kind === "account" && selProvider ? { kind: "provider", id: selProvider } : null,
+          )
         }
       >
         <div className="mx-auto max-w-4xl space-y-8 px-4 py-6 md:space-y-10 md:px-8 md:py-8">

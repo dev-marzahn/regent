@@ -6,6 +6,7 @@ import {
 } from "../utils/kiroCreateResponse.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { retryDelay } from "../utils/retryDelay.js";
+import { errorToSave } from "../utils/sealedEndpoint.js";
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import {
@@ -455,6 +456,7 @@ export class KiroExecutor extends BaseExecutor {
         // An invalid tool_call with zero output is retried once upstream (plain
         // re-send; the one-shot guard lives in the transformer).
         result.response = this.transformEventStreamToSSE(result.response, args.model, {
+          credentials: args.credentials,
           cacheContext: buildKiroCacheContext(args.body, args.credentials?.connectionId),
           retryUpstream: async () => {
             const retry = await BaseExecutor.prototype.execute.call(this, {
@@ -556,6 +558,7 @@ export class KiroExecutor extends BaseExecutor {
             ttftTimeoutMs,
             stallTimeoutMs,
             repairEnabled,
+            credentials: args.credentials,
             cacheContext: buildKiroCacheContext(args.body, args.credentials?.connectionId)
           });
           if (abortController.signal.aborted) throw makeAbortError(abortController.signal.reason);
@@ -700,6 +703,7 @@ export class KiroExecutor extends BaseExecutor {
   async readIntegrityAttempt(rawResponse, model, options, attempt) {
     let diagnostics;
     const transformed = this.transformEventStreamToSSE(rawResponse, model, {
+      credentials: options.credentials,
       maxToolBytes: Math.max(1, Math.floor(options.maxBytes / 2)),
       // Only the first attempt counts: a repair retry re-sends the same request.
       cacheContext: attempt === "initial" ? options.cacheContext : undefined,
@@ -1008,7 +1012,7 @@ export class KiroExecutor extends BaseExecutor {
                 throw new Error("Invalid Kiro tool_call payload: calls must be a non-empty array");
               }
               if (!input.calls.every(validWrapperCall)) {
-                console.error(`[Kiro] invalid batched tool_call element ${tool.id}: ${describeBatchShape(input.calls)}`);
+                console.error(`[Kiro] invalid batched tool_call element ${tool.id}: ${errorToSave(options.credentials, describeBatchShape(input.calls))}`);
                 throw new Error("Invalid Kiro tool_call payload: invalid element in calls");
               }
               batch = input.calls;
@@ -1024,7 +1028,7 @@ export class KiroExecutor extends BaseExecutor {
         } catch (error) {
           state.droppedTools = (state.droppedTools || 0) + 1;
           state.toolValidationError ||= error.message;
-          console.error(`[Kiro] dropping unusable tool call ${tool.id} (${tool.name}): ${error.message} ${describeToolShape(tool, input)}`);
+          console.error(`[Kiro] dropping unusable tool call ${tool.id} ${errorToSave(options.credentials, `(${tool.name}): ${error.message} ${describeToolShape(tool, input)}`)}`);
           continue;
         }
         if (batch) {
@@ -1255,7 +1259,7 @@ export class KiroExecutor extends BaseExecutor {
             // Keep whatever is already buffered: the rejected fragment belongs to
             // one tool, and clearing the map dropped the complete calls too.
             state.toolValidationError ||= error.message;
-            console.error(`[Kiro] tool fragment rejected, keeping ${state.tools.size} buffered tool(s): ${error.message}`);
+            console.error(`[Kiro] tool fragment rejected, keeping ${state.tools.size} buffered tool(s): ${errorToSave(options.credentials, error.message)}`);
             continue;
           }
           if (!bufferExceeded) throw error;

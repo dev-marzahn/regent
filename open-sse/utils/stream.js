@@ -13,6 +13,7 @@ import { splitToolNameMap } from "./claudeToolNames.js";
 import { customToolEventRestorer } from "./customTools.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
+import { errorToSave } from "./sealedEndpoint.js";
 import { clientRequestedStreamUsage, placeOpenAIStreamUsage } from "../translator/concerns/streamUsage.js";
 
 import { SSE_DONE, SSE_HEADERS, SSE_HEADERS_NO_BUFFER } from "./sseConstants.js";
@@ -76,7 +77,7 @@ export function createSSEStream(options = {}) {
     onStreamComplete = null,
     onTerminal = null,
     apiKey = null,
-    credentials = null,
+    credentials,
     // Passthrough only. awaitTrailer: the upstream was asked for
     // stream_options.include_usage, so real usage arrives in a `choices: []`
     // chunk after the finish chunk; hold the finish chunk until then.
@@ -854,7 +855,7 @@ export function createSSEStream(options = {}) {
         emitOpenAIDone(controller);
         finalizeStream();
       } catch (error) {
-        console.log("Error in flush:", error);
+        console.log("Error in flush:", errorToSave(credentials, error));
         if (heldTailTimer) { clearTimeout(heldTailTimer); heldTailTimer = null; }
         finalizeStream();
       }
@@ -862,7 +863,7 @@ export function createSSEStream(options = {}) {
   });
 }
 
-export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, customToolNames = null, credentials = null, onTerminal = null) {
+export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, customToolNames = null, credentials, onTerminal = null) {
   return createSSEStream({
     mode: STREAM_MODE.TRANSLATE,
     targetFormat,
@@ -881,7 +882,7 @@ export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, p
   });
 }
 
-export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, streamUsage = null, toolNameMap = null, onTerminal = null, sourceFormat = null) {
+export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, streamUsage = null, toolNameMap = null, onTerminal = null, sourceFormat = null, credentials) {
   return createSSEStream({
     mode: STREAM_MODE.PASSTHROUGH,
     sourceFormat,
@@ -894,6 +895,7 @@ export function createPassthroughStreamWithLogger(provider = null, reqLogger = n
     onStreamComplete,
     onTerminal,
     apiKey,
+    credentials,
     streamUsage
   });
 }

@@ -8,9 +8,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root;
 
-async function openDetails(status, response) {
+async function openDrawer(status, detail) {
   const host = document.body.appendChild(document.createElement("div"));
-  vi.stubGlobal("fetch", async () => Response.json({ response }));
+  vi.stubGlobal("fetch", async () => Response.json(detail));
   root = createRoot(host);
   const item = { id: "r1", model: "m", provider: "demo", status, logged: true };
   await act(async () =>
@@ -25,6 +25,10 @@ async function openDetails(status, response) {
       }),
     ),
   );
+}
+
+async function openDetails(status, response) {
+  await openDrawer(status, { response });
   await vi.waitFor(() => expect(document.body.textContent).toContain("Client response"));
   const { textContent } = document.body;
   return [textContent.split("Client request")[0], textContent.split("Client response")[1]];
@@ -50,3 +54,25 @@ it.each([
   expect(summary).toMatch(/503\s*Overloaded/);
   expect(reply).toContain(inReply);
 });
+
+it.each([
+  ["encrypted-endpoint", "ok", 200, "This request went to an encrypted endpoint"],
+  ["encrypted-combo", "error", 503, "This request's route contains an encrypted endpoint"],
+])(
+  "the content of a request saved as %s is replaced by the reason",
+  async (contentNotSaved, status, code, reason) => {
+    await openDrawer(status, {
+      request: { model: "m", stream: true },
+      response: { status: code },
+      contentNotSaved,
+    });
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        `${reason}, so Regent didn't save the prompt, the reply or any error text.`,
+      ),
+    );
+    expect(document.body.textContent).toContain("First token");
+    expect(document.body.textContent).not.toMatch(/Client request|Regent headers/);
+  },
+);

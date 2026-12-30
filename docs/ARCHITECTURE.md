@@ -15,6 +15,7 @@ Elizabeth's Proxy (`regent`) serves an OpenAI-compatible gateway and a dashboard
 | `kotlin/providers/*` | [Kotlin library](../kotlin/README.md), compiled to JavaScript and imported as `@regent/providers`. For Claude Code requests, it cleans up the parameters, adds the identity prompt and the user id, builds the request that looks up the account id, signs the request and renames a client's tools. It restores the names in replies still in Claude's format. [Where it is called](../open-sse/AGENTS.md#claude-code-requests). |
 | `open-sse/services/accountFallback.js`, `open-sse/config/errorConfig.js` | General error classification and cooldown rules. |
 | `open-sse/services/combo.js` | Combo strategies and step fallback. |
+| `sealed-server/*` | The [decryption server](../sealed-server/README.md) for [encrypted custom endpoints](SECURITY.md#encrypted-custom-endpoints). Regent imports its `protocol.js`, the only file that encrypts and decrypts requests: `open-sse/utils/sealedFetch.js` wraps the upstream `fetch` with it. `open-sse/utils/sealedEndpoint.js` decides what may be saved, and `src/sse/services/encryptedCombo.js` whether a request may reach an encrypted endpoint and which fallback models it may use. |
 | `src/lib/db/*` | Persistence (below). |
 
 [`open-sse/AGENTS.md`](../open-sse/AGENTS.md) explains how to add a provider, executor or translator.
@@ -43,7 +44,7 @@ A combo in sequential fallback also tries its next model when a reply with statu
 
 ### Retries and the startup wait
 
-Before Regent tries another account or combo step, it can send the request to the same account again. The defaults are in `DEFAULT_RETRY_CONFIG` (`open-sse/config/runtimeConfig.js`): three retries 3 seconds apart after a 502 or a network error, three 2 seconds apart after a 503, and two 3 seconds apart after a 504. A provider's registry entry can change them, and some executors have retries of their own.
+Before Regent tries another account or combo step, it can send the request to the same account again. The defaults are in `DEFAULT_RETRY_CONFIG` (`open-sse/config/runtimeConfig.js`): three retries 3 seconds apart after a 502 or a network error, three 2 seconds apart after a 503, and two 3 seconds apart after a 504. A provider's registry entry can change them, and some executors have retries of their own. A failed encryption or decryption isn't retried on the same account.
 
 A custom OpenAI-compatible or Anthropic-compatible endpoint can have a **Startup wait** (`startupWaitSeconds`, up to 600), for a server that answers 503 while it starts. It covers chat requests in every client format, not embeddings or media. `open-sse/executors/startupWait.js` applies it:
 
@@ -148,7 +149,7 @@ Protect the whole data folder. These entries can appear on first run or as you u
 
 - Console logs from `src/sse/utils/logger.js`, filtered by `LOG_LEVEL` (default `INFO`).
 - `/api/usage/*` serves usage data. The Usage inspector uses routing traces.
-- Setting `ENABLE_REQUEST_LOGS` overrides the dashboard's database request-detail switch, including when set to `false`. With `true`, file logs also capture requests and translations under `REQUEST_LOGS_DIR` (default `logs/` in the working directory). Treat these files as sensitive: header masking doesn't remove prompts from bodies.
+- Setting `ENABLE_REQUEST_LOGS` overrides the dashboard's database request-detail switch, including when set to `false`. With `true`, file logs also capture requests and translations under `REQUEST_LOGS_DIR` (default `logs/` in the working directory). Treat these files as sensitive: header masking doesn't remove prompts from bodies. Neither place gets the content of [requests to encrypted endpoints](SECURITY.md#what-regent-saves).
 
 ## Security
 

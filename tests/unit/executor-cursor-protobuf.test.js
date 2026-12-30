@@ -1,7 +1,7 @@
 // Cursor executor, legacy ChatService path: ConnectRPC/protobuf frame parsing
 // (gzip frames, truncated frames, JSON error frames, streamed tool calls) for both
 // JSON and SSE outputs, plus execute() error mapping via the fetch transport.
-import { describe, it, expect, vi, beforeEach } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vite-plus/test";
 import zlib from "node:zlib";
 
 const fetchMock = vi.fn();
@@ -155,6 +155,50 @@ describe("CursorExecutor.execute (legacy ChatService via fetch transport)", () =
     expect(url).toMatch(/^https:\/\//);
     expect(init.method).toBe("POST");
     expect(JSON.stringify(init.headers)).toContain("cursor-SECRET-token");
+  });
+
+  describe("with Cursor's debug output on", () => {
+    let printed;
+    let DebuggedExecutor;
+
+    beforeEach(async () => {
+      vi.stubEnv("CURSOR_STREAM_DEBUG", "1");
+      vi.stubEnv("CURSOR_PROTOBUF_DEBUG", "1");
+      vi.resetModules();
+      ({ CursorExecutor: DebuggedExecutor } = await import("../../open-sse/executors/cursor.js"));
+      printed = [];
+      vi.spyOn(console, "log").mockImplementation((...args) => printed.push(JSON.stringify(args)));
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    const undecodable = Buffer.from([1, 0, 0, 0, 4, 0xde, 0xad, 0xbe, 0xef]);
+    const reply = Buffer.concat([
+      undecodable,
+      frame(textPayload("MARKER-text")),
+      frame(toolPayload({ id: "c1", name: "MARKER-tool", args: '{"a":"MARKER-args"}', isLast: true })),
+      frame(jsonError({ error: { message: "MARKER-error" } })),
+    ]);
+    const printedFor = async (stream, credentials) => {
+      fetchMock.mockResolvedValueOnce(new Response(reply, { status: 200 }));
+      const out = await new DebuggedExecutor().execute({ model: "gpt-5", body: imgBody, stream, credentials, proxyOptions });
+      expect(await out.response.text()).toContain("MARKER-error");
+      return printed.join("\n");
+    };
+
+    it.each([true, false])("prints nothing of a reply in a combo with an encrypted endpoint (streamed: %s)", async (stream) => {
+      const output = await printedFor(stream, { ...creds, inEncryptedCombo: true });
+      expect(output).toContain("Total length");
+      expect(output).not.toMatch(/MARKER|deadbeef/);
+    });
+
+    it.each([true, false])("prints the reply of any other request (streamed: %s)", async (stream) => {
+      const output = await printedFor(stream, creds);
+      for (const part of ["deadbeef", "MARKER-text", "MARKER-args", "MARKER-error"]) expect(output).toContain(part);
+    });
   });
 
   it("non-200 upstream maps to same status with upstream text", async () => {

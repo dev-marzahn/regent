@@ -65,7 +65,7 @@ describe("request logger legacy paths", () => {
     vi.stubEnv("REQUEST_LOGS_DIR", dir);
     vi.resetModules();
     const { createRequestLogger, logError } = await import("../../open-sse/utils/requestLogger.js");
-    const logger = await createRequestLogger("openai", "openai", "m");
+    const logger = await createRequestLogger("openai", "openai", "m", { apiKey: KEY });
     logger.appendProviderChunk(new TextEncoder().encode(`data: {"refresh_token":"${KEY}"}\n`));
     logger.appendOpenAIChunk(`url=https://x.test/?key=${KEY}`);
     logger.appendConvertedChunk(`Bearer ${KEY}`);

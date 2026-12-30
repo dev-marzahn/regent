@@ -17,6 +17,7 @@ import {
   WorkbenchDetail,
   WorkbenchList,
   useListKeyboard,
+  useWorkbenchHistory,
   type Status as UiStatus,
 } from "@/ui";
 import { CLI_TOOLS, MITM_TOOLS } from "@/shared/constants/cliTools.js";
@@ -24,6 +25,9 @@ import { ConnectPanel } from "../connect/ConnectPanel";
 import { PastePanel } from "../connect/PastePanel";
 import { SPECS } from "../connect/specs";
 import { ConnectAll } from "../connect/ConnectAll";
+
+const PATH = "/dashboard/cli-tools";
+const DETAIL_PARAMS = ["tool"];
 
 type State = "connected" | "installed" | "missing" | "guide" | "unknown";
 interface Tool {
@@ -71,6 +75,7 @@ function stateOf(t: Tool, s: Status | undefined): State {
 export function CliToolsWorkbench() {
   const params = useSearchParams();
   const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const sel = params.get("tool");
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -91,11 +96,7 @@ export function CliToolsWorkbench() {
     return () => clearTimeout(t);
   }, [load]);
 
-  const select = (id: string | null) =>
-    router.replace(
-      id ? `/dashboard/cli-tools?tool=${encodeURIComponent(id)}` : "/dashboard/cli-tools",
-      { scroll: false },
-    );
+  const select = (id: string | null) => goTo(id ? `${PATH}?tool=${encodeURIComponent(id)}` : PATH);
 
   const tool = TOOLS.find((t) => t.id === sel);
   const selId = tool ? tool.id : null;

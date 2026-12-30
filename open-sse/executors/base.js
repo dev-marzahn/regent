@@ -7,6 +7,9 @@ import { dbg } from "../utils/debugLog.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
 import { OMIT_REASONING_SUMMARY } from "../translator/schema/index.js";
+import { sealedFetch } from "../utils/sealedFetch.js";
+import { errorToSave } from "../utils/sealedEndpoint.js";
+import { SealedTransportError } from "../../sealed-server/protocol.js";
 
 /**
  * BaseExecutor - Base class for provider executors
@@ -170,7 +173,7 @@ export class BaseExecutor {
         const effectiveProxyOptions = forceFreshSocketByUrl[urlIndex]
           ? { ...(proxyOptions || {}), forceFreshSocket: true }
           : proxyOptions;
-        const response = await proxyAwareFetch(url, {
+        const response = await sealedFetch(proxyAwareFetch, credentials)(url, {
           method: "POST",
           headers,
           body: bodyStr,
@@ -207,13 +210,14 @@ export class BaseExecutor {
         const isConnectTimeout = connectCtrl.signal.aborted && mergedSignal.reason === connectCtrl.signal.reason;
         if (isConnectTimeout) error = connectCtrl.signal.reason;
         lastError = error;
-        dbg("FETCH", `${this.provider.toUpperCase()} ✖ ${error.name}: ${error.message}${isConnectTimeout ? " (connect timeout)" : ""}`);
+        dbg("FETCH", `${this.provider.toUpperCase()} ✖ ${error.name}: ${errorToSave(credentials, error.message)}${isConnectTimeout ? " (connect timeout)" : ""}`);
         // Connect timeout is internal — convert to retryable network error, don't propagate AbortError
         if (error.name === "AbortError" && !isConnectTimeout) throw error;
+        if (error instanceof SealedTransportError) throw error;
 
         // Map network/fetch exceptions to 502 retry config; force a fresh socket on retry
         // so a silently-dropped keep-alive socket is never reused from the pool.
-        if (await tryRetry(urlIndex, HTTP_STATUS.BAD_GATEWAY, `network "${error.message}"`)) {
+        if (await tryRetry(urlIndex, HTTP_STATUS.BAD_GATEWAY, `network "${errorToSave(credentials, error.message)}"`)) {
           forceFreshSocketByUrl[urlIndex] = true;
           urlIndex--;
           continue;

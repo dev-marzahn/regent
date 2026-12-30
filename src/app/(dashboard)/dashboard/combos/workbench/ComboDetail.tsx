@@ -32,6 +32,7 @@ import {
   Panel,
   Popover,
   ProviderLogo,
+  ResultNote,
   Segmented,
   Select,
   Tag,
@@ -43,6 +44,7 @@ import {
 import { cn } from "@/ui/cn";
 import { ModelSelectModal } from "@/shared/components";
 import { ComboSetting } from "./ComboSetting";
+import { isEncryptedStep, useEncryptionNote } from "./encryption";
 import { STEP_LABEL, STEP_STATUS, splitStep, stepDetail } from "./steps";
 import {
   STRATEGIES,
@@ -114,6 +116,7 @@ export function ComboDetail({
   const [unsavedModels, setUnsavedModels] = useState<string[] | null>(null);
   const lastSave = useRef(Promise.resolve());
   const models = unsavedModels ?? combo.models;
+  const encryptionNote = useEncryptionNote({ ...combo, models }, api);
   const next =
     strategy === "fallback"
       ? models.findIndex((m) => !["cooling", "off"].includes(api.readiness[m]?.state ?? "ready"))
@@ -370,7 +373,7 @@ export function ComboDetail({
         )}
       </Panel>
 
-      <section className="space-y-2">
+      <section className="flex flex-col gap-(--space-8)">
         <div className="flex items-center justify-between">
           <h2 className="text-[13px] font-medium">
             Steps <span className="text-text-subtle">{models.length}</span>
@@ -381,6 +384,7 @@ export function ComboDetail({
             </Button>
           )}
         </div>
+        <ResultNote result={encryptionNote ? { tone: "warning", text: encryptionNote } : null} />
         {models.length === 0 ? (
           <EmptyState
             variant="empty"
@@ -506,9 +510,17 @@ function StepRow({
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate font-mono text-[13px]">{step}</div>
-          <div className="truncate text-[12px] text-text-muted">
-            {p.providerName}
-            {detail ? ` · ${detail}` : ""}
+          <div className="flex items-center gap-(--space-4) text-[12px] text-text-muted">
+            {isEncryptedStep(step, api) && (
+              <span title="Encrypted" className="relative inline-flex shrink-0">
+                <Icon name="lock" size={14} />
+                <span className="sr-only">Encrypted</span>
+              </span>
+            )}
+            <span className="min-w-0 truncate">
+              {p.providerName}
+              {detail ? ` · ${detail}` : ""}
+            </span>
           </div>
         </div>
         {isNext && (

@@ -189,7 +189,7 @@ async function readJsonReply(providerResponse, { provider, model, targetFormat, 
   }
 }
 
-async function readNonStreamingResponse({ traceAttempt, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, replaysAsStream = false, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, redact, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
+async function readNonStreamingResponse({ traceAttempt, credentials, providerResponse, provider, model, sourceFormat, targetFormat, body, clientBody = body, stream, replaysAsStream = false, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, redact, reqLogger, toolNameMap, customToolNames, appendLog, pxpipe, reqTag, log }) {
   const contentType = providerResponse.headers.get("content-type") || "";
   const keepImages = clientReadsImages(sourceFormat, clientRawRequest?.endpoint);
   const reply = contentType.includes("text/event-stream")
@@ -266,7 +266,7 @@ async function readNonStreamingResponse({ traceAttempt, providerResponse, provid
 
   const recordedChoice = (replyBeforeConversion?.choices ?? completion?.choices)?.[0];
   const totalLatency = Date.now() - requestStartTime;
-  recordRequestDetail(traceAttempt, buildRequestDetail({
+  recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
     provider, model, connectionId,
     latency: { ttft: totalLatency, total: totalLatency },
     tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },

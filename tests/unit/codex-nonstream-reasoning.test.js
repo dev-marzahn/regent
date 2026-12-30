@@ -70,6 +70,7 @@ async function reply(
     stream: false,
     requestStartTime: Date.now(),
     connectionId: "test-connection",
+    credentials: { connectionId: "test-connection" },
     clientRawRequest: { endpoint: claude ? "/v1/messages" : "/v1/chat/completions" },
     reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
     trackDone: vi.fn(),

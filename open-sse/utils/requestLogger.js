@@ -1,4 +1,5 @@
 import { maskHeaders, maskBody, maskString, redactValues, redactValuesDeep } from "./maskSecrets.cjs";
+import { mayKeepContent } from "./sealedEndpoint.js";
 
 // Check if running in Node.js environment (has fs module)
 const isNode = typeof process !== "undefined" && process.versions?.node && typeof window === "undefined";
@@ -106,9 +107,8 @@ function createNoOpLogger() {
  * @param {() => string[]} [getSecrets] - Credential values this request carries; redacted literally
  * @returns {Promise<object>} Promise that resolves to logger object with methods to log each stage
  */
-export async function createRequestLogger(sourceFormat, targetFormat, model, getSecrets = () => []) {
-  // Return no-op logger if logging is disabled
-  if (!LOGGING_ENABLED) {
+export async function createRequestLogger(sourceFormat, targetFormat, model, credentials, getSecrets = () => []) {
+  if (!LOGGING_ENABLED || !mayKeepContent(credentials)) {
     return createNoOpLogger();
   }
   

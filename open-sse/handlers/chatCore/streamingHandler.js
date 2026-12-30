@@ -12,6 +12,7 @@ import { withOneResponsesFailure } from "../../utils/oneResponsesFailure.js";
 import { streamErrorRedactor, withRedactedFailure } from "./replyErrors.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
+import { errorToSave } from "../../utils/sealedEndpoint.js";
 
 // Codex returns Responses API SSE → which client format to translate INTO, by request sourceFormat.
 // Gemini-family all map to ANTIGRAVITY decoder; unknown sources fall back to OPENAI.
@@ -44,7 +45,7 @@ function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent,
   // The passthrough path has no format translation, so the fingerprint's tool
   // rename map (read -> read_client) has to be handed over explicitly —
   // otherwise the client receives a call to a tool it never declared (#4986).
-  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, streamUsage, toolNameMap, onTerminal, sourceFormat);
+  return createPassthroughStreamWithLogger(provider, reqLogger, model, connectionId, body, onStreamComplete, apiKey, streamUsage, toolNameMap, onTerminal, sourceFormat, credentials);
 }
 
 /**
@@ -77,8 +78,8 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
     const shortMsg = sanitizedTitle
       || (bodyText.length < 200 ? readableText(bodyText) : `Upstream returned non-SSE response (${upstreamContentType})`);
     const status = providerResponse.status || 502;
-    if (log?.errorLine) log.errorLine(reqTag, "✗", `BLOCKED ${status} · ${provider}/${model} · non-SSE (${upstreamContentType})\n    ${shortMsg}`);
-    else console.warn(`[STREAM] ${provider} | ${model} | blocked pipe: ${shortMsg} [${status}]`);
+    if (log?.errorLine) log.errorLine(reqTag, "✗", `BLOCKED ${status} · ${provider}/${model} · non-SSE (${upstreamContentType})\n    ${errorToSave(credentials, shortMsg)}`);
+    else console.warn(`[STREAM] ${provider} | ${model} | blocked pipe: ${errorToSave(credentials, shortMsg)} [${status}]`);
     streamController?.handleError?.(new Error(`upstream non-SSE: ${status}`));
     return {
       success: false,
@@ -104,7 +105,7 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
   const transformedBody = pipeWithDisconnect(withRedactedFailure(providerResponse, redact), transformStream, streamController, onAbortTerminal, stallTimeoutMs,
     KEEPALIVE_PROVIDERS.has(provider) ? STREAM_KEEPALIVE_MS : 0);
 
-  recordRequestDetail(traceAttempt, buildRequestDetail({
+  recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
     provider, model, connectionId,
     latency: { ttft: 0, total: Date.now() - requestStartTime },
     tokens: { prompt_tokens: 0, completion_tokens: 0 },
@@ -127,7 +128,7 @@ export async function handleStreamingResponse({ traceAttempt, providerResponse, 
 /**
  * Build onStreamComplete callback for streaming usage tracking.
  */
-export function buildOnStreamComplete({ traceAttempt, provider, model, connectionId, apiKey, apiKeyId = null, requestStartTime, body, clientBody = body, stream, finalBody, translatedBody, clientRawRequest, redact, requestSecrets, pxpipe, reqTag, log }) {
+export function buildOnStreamComplete({ traceAttempt, credentials, provider, model, connectionId, apiKey, apiKeyId = null, requestStartTime, body, clientBody = body, stream, finalBody, translatedBody, clientRawRequest, redact, requestSecrets, pxpipe, reqTag, log }) {
   const streamDetailId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
   const onStreamComplete = (contentObj, usage, ttftAt) => {
@@ -143,7 +144,7 @@ export function buildOnStreamComplete({ traceAttempt, provider, model, connectio
     };
     const response = failure ? { ...redact(failure), ...redactValuesDeep(answer, requestSecrets()) } : answer;
 
-    recordRequestDetail(traceAttempt, buildRequestDetail({
+    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
       provider, model, connectionId,
       latency,
       tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Button,
   EmptyState,
@@ -23,6 +23,7 @@ import {
   WorkbenchList,
   WorkbenchOverviewRow,
   useListKeyboard,
+  useWorkbenchHistory,
 } from "@/ui";
 import { AddCustomEmbeddingModal } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
@@ -46,6 +47,7 @@ import { MediaOverview } from "./MediaOverview";
 type Notify = { getState: () => { error: (m: string) => void } };
 const notify = () => (useNotificationStore as unknown as Notify).getState();
 
+const DETAIL_PARAMS = ["provider", "combo", "view"];
 const COMBO_BASE: Record<string, string> = { webSearch: "search-combo", webFetch: "fetch-combo" };
 
 type Item = { type: "provider"; p: MediaEntry } | { type: "combo"; c: MediaCombo };
@@ -153,7 +155,7 @@ function Workbench({
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const unlessDeleted = (id: string | null) => (id && deletedIds.includes(id) ? null : id);
   const combos = combosApi.combos && withoutDeleted(combosApi.combos, deletedIds);
-  const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const pathname = usePathname();
   const params = useSearchParams();
   const selCombo = unlessDeleted(comboInAddress);
@@ -190,10 +192,7 @@ function Workbench({
     },
     [params, pathname],
   );
-  const navigate = useCallback(
-    (next: Selection) => router.replace(hrefFor(next), { scroll: false }),
-    [hrefFor, router],
-  );
+  const navigate = useCallback((next: Selection) => goTo(hrefFor(next)), [hrefFor, goTo]);
   const selectItem = useCallback(
     (i: Item | null) =>
       navigate(
@@ -475,7 +474,7 @@ function Workbench({
               kind={kind}
               providers={providers}
               combos={kindCombos}
-              onSelect={(id) => navigate({ provider: id, combo: null })}
+              onSelect={navigate}
               hrefFor={hrefFor}
               onCreateCombo={createCombo}
             />

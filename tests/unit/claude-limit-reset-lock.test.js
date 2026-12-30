@@ -74,7 +74,7 @@ describe("Claude parseError", () => {
 
 describe("Claude window lock", () => {
   it("locks every model on the account until the reset", async () => {
-    await markAccountUnavailable("cc-a", 429, "limit", "claude", "claude-opus-5-5", IN_10_MIN * 1000);
+    await markAccountUnavailable("cc-a", 429, "limit", "claude", "claude-opus-5-5", { resetsAtMs: IN_10_MIN * 1000 });
     const update = dbMocks.updateProviderConnection.mock.calls[0][1];
     expect(update.modelLock___all).toBe(new Date(IN_10_MIN * 1000).toISOString());
     expect(update).not.toHaveProperty("modelLock_claude-opus-5-5");
@@ -88,7 +88,7 @@ describe("Claude window lock", () => {
   });
 
   it("keeps other providers' precise resets model-scoped", async () => {
-    await markAccountUnavailable("cc-a", 429, "limit", "codex", "gpt-5", IN_10_MIN * 1000);
+    await markAccountUnavailable("cc-a", 429, "limit", "codex", "gpt-5", { resetsAtMs: IN_10_MIN * 1000 });
     expect(dbMocks.updateProviderConnection.mock.calls[0][1]).toHaveProperty("modelLock_gpt-5");
   });
 });

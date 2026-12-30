@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import {
   Button,
@@ -21,6 +21,7 @@ import {
   WorkbenchOverviewRow,
   needsAttention,
   useListKeyboard,
+  useWorkbenchHistory,
 } from "@/ui";
 import { LoadFailed } from "../../LoadFailed";
 import {
@@ -37,6 +38,7 @@ import { RELAY_LABEL, STATUS_TEXT, poolStatus, type ProxyPool } from "./pools";
 import { useProxyPools } from "./useProxyPools";
 
 const PATH = "/dashboard/proxy-pools";
+const DETAIL_PARAMS = ["pool", "view"];
 
 type Open = { kind: "new" } | { kind: "import" } | { kind: "relay"; relay: RelayKind } | null;
 
@@ -44,7 +46,7 @@ export function ProxyPoolsWorkbench() {
   const api = useProxyPools();
   const listLoading = !api.pools;
   const params = useSearchParams();
-  const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const sel = params.get("pool");
   const current = api.list.find((p) => p.id === sel);
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
@@ -65,9 +67,8 @@ export function ProxyPoolsWorkbench() {
   const rest = shown.filter((p) => !needsAttention(poolStatus(p)));
   const order = [...failing, ...rest].map((p) => p.id);
 
-  const select = (id: string | null) =>
-    router.replace(id ? `${PATH}?pool=${encodeURIComponent(id)}` : PATH, { scroll: false });
-  const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
+  const select = (id: string | null) => goTo(id ? `${PATH}?pool=${encodeURIComponent(id)}` : PATH);
+  const openOverview = () => goTo(`${PATH}?view=overview`);
 
   useListKeyboard({ order, selected: current?.id ?? null, onSelect: select, searchRef });
 

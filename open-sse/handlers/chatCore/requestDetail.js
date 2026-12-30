@@ -2,6 +2,7 @@ import { saveRequestUsage, appendRequestLog, saveRequestDetail } from "@/lib/usa
 import { COLORS } from "../../utils/stream.js";
 import { traceDetail } from "@/lib/requestTrace.js";
 import { canonicalizeUsage } from "../../utils/usageTracking.js";
+import { requestDetailToSave } from "../../utils/sealedEndpoint.js";
 import { CLAUDE_BILLING_COUNTS, copyDefined, openaiCacheReadTokens, openaiCacheWriteTokens, reportedTokenCount, reportedUsageCost, reportedWebSearches } from "../../translator/concerns/usage.js";
 import { REQUEST_DETAIL_FIELDS } from "../../config/requestDetailConfig.js";
 
@@ -185,12 +186,12 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
  * Save a request detail for the Usage feed and fold its metadata into the
  * routing trace attempt (if any). Trace errors never affect the save.
  */
-export function recordRequestDetail(traceAttempt, detail) {
+export function recordRequestDetail(traceAttempt, credentials, detail) {
   if (traceAttempt && detail) {
     try {
       detail.traceId = traceAttempt.traceId;
       traceDetail(traceAttempt, detail);
     } catch { /* tracing is fail-open */ }
   }
-  return saveRequestDetail(detail);
+  return saveRequestDetail(requestDetailToSave(credentials, detail));
 }
