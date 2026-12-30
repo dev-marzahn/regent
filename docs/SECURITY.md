@@ -21,6 +21,26 @@ Provider credentials and server secrets stored in SQLite are encrypted with **AE
 - Pinned pre-encryption restore points left on disk for downgrade recovery.
 - Tool configuration files written to your home directory by the **CLI Tools** page.
 
+## Encrypted custom endpoints
+
+A custom endpoint can have a public key. Regent then encrypts the body of every chat and embeddings request just before sending it, and only a [decryption server](../sealed-server/README.md) with the private key can read it. That server encrypts the replies, streamed ones piece by piece.
+
+- **Scheme:** HPKE (RFC 9180) with X25519, HKDF-SHA256 and AES-256-GCM, through the npm package [`hpke`](https://www.npmjs.com/package/hpke). Each request has a fresh key, and the key of its reply is derived from it. A changed, reordered, missing or cut-off piece of a reply is an error.
+- **Keys:** you make the pair on your server. Regent stores only the public key, unencrypted.
+- **Failures:** if the encryption or decryption fails, or a successful reply arrives unencrypted, the request to the endpoint fails. Regent never sends it there in plaintext. If the failure puts the account on [cooldown](ARCHITECTURE.md#fallback), clients get `Error text not saved: the endpoint is encrypted` instead of the cause until the cooldown ends.
+
+### What the encryption doesn't hide
+
+- **From the upstream host:** it can read its container's memory and disk, and with them the private key and the decrypted requests. It also sees the web address, the headers with the endpoint's API key, the time and size of each request and reply, and the list of models.
+- **On the machine running Regent:** requests and replies are in plaintext there. If the token saver Headroom is on, its server gets the messages in plaintext too.
+- **From a combo's other models:** its other steps, the **Ask all** judge and the **Smart** router model read the prompt or the replies if their endpoint has no key. The fallback models for images, PDFs, audio and video skip an encrypted endpoint, and every combo that contains one, unless the fallback model's endpoint has a key too.
+- **Repeated requests:** the decryption server doesn't refuse repeats. The host can send a captured request again, and your model answers it again. The host can't read the reply without the private key.
+- **A lost or leaked private key:** [make a new pair](../sealed-server/README.md#make-a-new-key-pair) and set the new public key in Regent. Whoever has the old private key can also decrypt the requests and replies they recorded earlier.
+
+### What Regent saves
+
+Regent saves no prompt, reply or error text of a request to an encrypted endpoint, in the database or in log files. The same goes for every request to a combo that contains one as a step, judge or router model, whichever model answers. Usage rows and routing traces stay, with the model, tokens, cost, time and status.
+
 ## SSRF guard
 
 The server uses different checks for different outbound requests:
@@ -86,6 +106,7 @@ Outbound network calls Regent makes by default:
 - When a client lists models and at least one provider connection is active, a lookup (a successful result is cached 5 minutes) of the free OpenCode models at `https://opencode.ai/zen/v1/models`, even if none of the connections is OpenCode.
 - When sending requests with Claude CLI headers, a lookup (cached 6 hours) to `https://registry.npmjs.org/@anthropic-ai/claude-code/latest` for the current CLI version. Disable by pinning `CLAUDE_CLI_VERSION=<x.y.z>`.
 - When a request goes to certain Google, GitHub Copilot, AWS or Cursor hosts without a proxy, or after a proxy fails and Regent goes direct, a DNS lookup of the host at Google's public DNS servers (`8.8.8.8`, `8.8.4.4`).
+- When a chat request has an image, audio or video that its model isn't known to support, the request itself to a fallback model, by default a free OpenCode one at `https://opencode.ai`. A fallback model you choose can get requests with PDFs too. [Encrypted endpoints](#what-the-encryption-doesnt-hide) are an exception.
 - When you open a provider's page in the dashboard, a request for its public model list, if the provider has one. This happens before you connect the provider too.
 
 Additional outbound calls happen only when you configure or trigger the feature: a redeploy webhook ([`docs/UPDATES.md`](UPDATES.md)), SMTP or Resend budget alert emails, OIDC sign-in, Cloudflare or Tailscale tunnels (with installer downloads and, while one is enabled, even if the [tunnel exposure gate](#dashboard-and-host-boundaries) keeps it off, a TCP connection to `1.1.1.1:443` every 5 seconds to check that the internet is reachable), the pinned `pxpipe-proxy` install from `https://registry.npmjs.org/`, proxy-pool tests and deploys, and MCP registry lookups.
