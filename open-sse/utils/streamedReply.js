@@ -69,7 +69,7 @@ function failureIn(event, error, providerFormat) {
   return { error: upstreamErrorMessage(error) || defaultMessage, status };
 }
 
-export function streamFailureReader(format) {
+export function streamedReplyReader(format) {
   const readAnswer = ANSWER_READERS.get(format) ?? readChatChunk;
   let content = "";
   let thinking = "";
@@ -85,6 +85,6 @@ export function streamFailureReader(format) {
       if (error) failure = failureIn(event, error, format);
       return error;
     },
-    failedReply: () => failure && { content, thinking, failure },
+    reply: () => ({ content, thinking, failure }),
   };
 }
