@@ -19,9 +19,14 @@ export const generateId = uuidv4;
  */
 export function getErrorCode(lastError) {
   if (!lastError) return null;
-  const match = lastError.match(/\b([45]\d{2})\b/);
-  return match ? match[1] : "ERR";
+  const match = lastError.replace(URL_REST_OR_PATH, " ").replace(NAMED_PORT, " ").match(STATUS_OUTSIDE_HOST_AND_PORT);
+  return match ? match[0] : "ERR";
 }
+
+const URL_REST_OR_PATH = /(?<!http)\/[^\s"'<>]+/gi;
+const NAMED_PORT = /(?<![a-z])port["']?\s*[=:]?\s*\d+/gi;
+const STATUS_OUTSIDE_HOST_AND_PORT =
+  /(?<=^|[^\w:-]|[^\w\]:][:-]|(?<![a-z\d-])(?:status|code|error|http)+[:-])[45]\d{2}(?!\w|[\w-]*\.\w)/i;
 
 /**
  * Get relative time string (e.g. "5 min ago")
