@@ -517,6 +517,7 @@
   "!/tests/unit/custom-provider-icon.test.js",
   "!/tests/unit/claude-account-identity.test.js",
   "!/tests/unit/claude-custom-provider-request.test.js",
+  "!/tests/unit/connection-test-credentials.test.js",
   "!/tests/unit/custom-anthropic-key-checks.test.js",
   "!/tests/unit/custom-anthropic-key-verdicts.test.js",
   "!/tests/unit/claude-reply-tool-names.test.js",
