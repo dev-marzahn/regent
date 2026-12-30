@@ -2,6 +2,7 @@ import { isClaudeSubscriptionToken, renameClaudeTools } from "@regent/providers"
 import { FORMATS } from "./formats.js";
 import { ensureToolCallIds, fixMissingToolResponses } from "./concerns/toolCall.js";
 import { prepareClaudeRequest, ensureTrailingUserTurn } from "./formats/claude.js";
+import { isPreparedByLibrary, prepareTranslatedRequest } from "../utils/claudeTranslated.js";
 import { restoreToolNames } from "../utils/opencodeFingerprint.js";
 import { filterToOpenAIFormat } from "./formats/openai.js";
 import { withCustomToolsAsChatFunctions } from "../utils/customTools.js";
@@ -164,8 +165,12 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
 
   // Final step: prepare request for Claude format endpoints
   if (targetFormat === FORMATS.CLAUDE) {
-    const apiKey = credentials?.accessToken || credentials?.apiKey || null;
-    result = prepareClaudeRequest(result, provider, apiKey, connectionId, credentials?.rawHeaders, clientSessionId, apiKeyId);
+    if (isPreparedByLibrary(provider)) {
+      const token = credentials?.accessToken || credentials?.apiKey;
+      result = prepareTranslatedRequest(result, provider, { token, connectionId, apiKeyId, sessionId: clientSessionId, rawHeaders: credentials?.rawHeaders });
+    } else {
+      result = prepareClaudeRequest(result, provider);
+    }
     if (Array.isArray(result?.messages)) result.messages = ensureTrailingUserTurn(result.messages, clientLastRole);
   }
 

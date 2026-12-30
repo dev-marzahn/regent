@@ -32,6 +32,9 @@ internal val THINKING_PLACEHOLDER: JsonObject =
     put("signature", PLACEHOLDER_SIGNATURE)
   }
 
+internal fun JsonObject.withPlaceholderSignature(): JsonObject =
+  with("signature", THINKING_PLACEHOLDER.getValue("signature"))
+
 internal fun isClaudeSignature(signature: String): Boolean {
   val encoded = signature.trimLikeJavaScript().substringAfter('#').trimLikeJavaScript()
   if (encoded.length > LONGEST_SIGNATURE) return false

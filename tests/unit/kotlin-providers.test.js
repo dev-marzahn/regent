@@ -8,6 +8,7 @@ import {
   cleanClaudeParameters,
   hasClaudeBillingHeader,
   markClaudeCache,
+  prepareTranslatedClaudeRequest,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
@@ -17,8 +18,10 @@ import {
   withMissingClaudeUserId,
   withoutClaudeBillingHeader,
 } from "@regent/providers";
+import { hasFailed, withFailureOf } from "../../open-sse/rtk/failedToolResult.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const ACCESS_TOKEN = "sk-ant-oat01-PLANTED-4f1c";
 
@@ -358,6 +361,99 @@ describe("a request Claude Code sent in Claude's own format", () => {
   });
 });
 
+describe.each(["claude", "anthropic-compatible-demo"])(
+  "a request translated for %s",
+  (provider) => {
+    const model = "claude-sonnet-4-5";
+    const marker = { type: "ephemeral" };
+    const hourMarker = { type: "ephemeral", ttl: "1h" };
+    const hi = { type: "text", text: "hi" };
+    const markedHi = { ...hi, cache_control: marker };
+    const lookup = { name: "lookup" };
+    const user = (...content) => ({ role: "user", content });
+    const reply = (...content) => ({ role: "assistant", content });
+    const call = { type: "tool_use", id: "t1", name: "lookup", input: {} };
+    const result = { type: "tool_result", tool_use_id: "t1", content: "found" };
+    const thinking = { type: "enabled", budget_tokens: 5000 };
+    const sent = (request) => {
+      const body = { model, max_tokens: 100, messages: [user(hi)], ...request };
+      return translateRequest(FORMATS.CLAUDE, FORMATS.CLAUDE, model, body, true, null, provider);
+    };
+
+    it.each([["be brief"], [5], [true], [null], [["be brief"]]])(
+      "keeps %j among its system blocks and tools as it came",
+      (entry) => {
+        const request = sent({ system: [entry, hi], tools: [entry, lookup] });
+
+        expect(request.system).toEqual([entry, { ...hi, cache_control: hourMarker }]);
+        expect(request.tools).toEqual([entry, { ...lookup, cache_control: hourMarker }]);
+        expect(request.messages).toEqual([user(hi)]);
+      },
+    );
+
+    it.each([["be brief"], [5], [null], [["be brief"]]])(
+      "gives its last system block and tool no cache mark when they are %j",
+      (entry) => {
+        const request = sent({ system: [hi, entry], tools: [lookup, entry] });
+
+        expect(request.system).toEqual([hi, entry]);
+        expect(request.tools).toEqual([lookup, entry]);
+      },
+    );
+
+    it("loses the choice of no tool when its tools are text", () => {
+      const request = sent({ tools: "lookup", tool_choice: { type: "none" } });
+
+      expect(request).toEqual({ model, max_tokens: 100, messages: [user(hi)], tools: "lookup" });
+    });
+
+    it.each([[true], [[100]]])("keeps a token limit of %j beside thinking", (max_tokens) => {
+      expect(sent({ max_tokens, thinking })).toMatchObject({ max_tokens, thinking });
+    });
+
+    it.each([[["x"]], ["x"], [5], [true]])(
+      "marks the block before %j among its blocks",
+      (entry) => {
+        const { messages } = sent({ messages: [user(hi), reply(hi, entry), user(hi)] });
+        const toolLoop = sent({ messages: [user(hi), reply(call), user(result, entry)] });
+
+        expect(messages).toEqual([user(hi), reply(markedHi, entry), user(hi)]);
+        expect(toolLoop.messages.at(-1)).toEqual(user({ ...result, cache_control: marker }, entry));
+      },
+    );
+
+    it.each([
+      [true, false],
+      [false, true],
+    ])(
+      "tells whether a tool result failed (%j) beside a dropped one with its id (%j)",
+      (failed, droppedFailed) => {
+        const resultThat = (fails) => withFailureOf({ is_error: fails }, result);
+        const messages = [
+          user(hi),
+          reply(call, resultThat(droppedFailed)),
+          user(resultThat(failed)),
+          reply(call, resultThat(droppedFailed)),
+          user(hi),
+        ];
+
+        const prepared = prepareTranslatedRequest({ model, messages }, provider);
+        const results = prepared.messages
+          .flatMap(({ content }) => content)
+          .filter(({ type }) => type === "tool_result");
+
+        expect(results.map(hasFailed)).toEqual([failed]);
+      },
+    );
+
+    it("goes out with a text that is a number", () => {
+      const number = { type: "text", text: 5 };
+
+      expect(sent({ messages: [user(number)] }).messages).toEqual([user(number)]);
+    });
+  },
+);
+
 describe("a reply on its way back to the client", () => {
   it.each([null, undefined, "text", 5, {}, { content: "text" }, { content: null }])(
     "passes %j through",
@@ -479,6 +575,18 @@ describe("a token in the library's input", () => {
             expect(tokensIn(cleaned)).toBeLessThanOrEqual(tokensIn(request));
             expect(tokensIn(markClaudeCache(cleaned, true))).toBeLessThanOrEqual(tokensIn(cleaned));
           },
+          ...["claude", "anthropic-compatible-demo"].map((provider) => (request) => {
+            const limits = { maxOutput: 1000, thinkingOffType: null, forcedToolChoice: true };
+            const { request: prepared, unknownSignaturePrefixes } = prepareTranslatedClaudeRequest(
+              request,
+              provider,
+              limits,
+              [ACCESS_TOKEN],
+              new Map(),
+            );
+            expect(tokensIn(unknownSignaturePrefixes)).toBe(0);
+            expect(tokensIn(prepared)).toBeLessThanOrEqual(tokensIn(request));
+          }),
           ({ metadata }) => claudeSessionIdIn(metadata?.user_id),
           claudeAccountIdIn,
           (request) => withClaudeIdentity(request, ACCESS_TOKEN, null, "session-1"),

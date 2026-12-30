@@ -5,10 +5,11 @@ import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { claudeToOpenAIResponse } from "../../open-sse/translator/response/claude-to-openai.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { createResponsesApiTransformStream } from "../../open-sse/transformer/responsesTransformer.js";
 
-describe("prepareClaudeRequest — context_management scoping", () => {
+describe("context_management in a translated request", () => {
   const makeBody = () => ({
     model: "claude-haiku-5-5",
     max_tokens: 1024,
@@ -29,12 +30,12 @@ describe("prepareClaudeRequest — context_management scoping", () => {
   });
 
   it.each([
-    ["opencode-go", false],
-    ["deepseek", false],
-    ["claude", true],
-    ["anthropic-compatible-someproxy", true],
-  ])("provider %s keeps context_management=%s", (provider, kept) => {
-    const out = prepareClaudeRequest(makeBody(), provider);
+    ["opencode-go", false, prepareClaudeRequest],
+    ["deepseek", false, prepareClaudeRequest],
+    ["claude", true, prepareTranslatedRequest],
+    ["anthropic-compatible-someproxy", true, prepareTranslatedRequest],
+  ])("provider %s keeps context_management=%s", (provider, kept, prepare) => {
+    const out = prepare(makeBody(), provider);
     expect(out.context_management !== undefined).toBe(kept);
     expect(out.messages).toHaveLength(3);
   });
@@ -82,7 +83,7 @@ describe("a passed-through request with adaptive thinking", () => {
 
 describe("Claude 5.5 request shape (Opus 5.5 and Sonnet 5.5)", () => {
   const prepare = (body) =>
-    prepareClaudeRequest(
+    prepareTranslatedRequest(
       { max_tokens: 1024, messages: [{ role: "user", content: "hi" }], ...body },
       "claude",
     );

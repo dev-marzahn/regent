@@ -15,15 +15,26 @@ public fun markClaudeCache(request: JsonObject, asksForOneHour: Boolean): JsonOb
 private fun JsonObject.withCacheMarkers(): JsonObject {
   val asksForAutomaticCaching = isCacheMarked()
   val request = if (asksForAutomaticCaching) withoutAnyCacheMarker() else this
-  val withMarkedHead =
-    request
-      .withEach("messages") { it.withContentInList() }
-      .withOnlyMarkedItem("system") { it.lastIndex }
-      .withOnlyMarkedItem("tools") { tools -> tools.indexOfLast { !it.isDeferred() } }
+  val withMarkedHead = request.withEach("messages") { it.withContentInList() }.withMarkedHead()
   val hasRoom = withMarkedHead.topLevelMarkers() < MOST_CACHE_MARKERS
-  val marked = if (hasRoom) withMarkedHead.withMarkedMessages(asksForAutomaticCaching) else withMarkedHead
+  val marked =
+    if (hasRoom) withMarkedHead.withUnmarkedMessages().withMarkedLastExchange().withMarkedTail(asksForAutomaticCaching)
+    else withMarkedHead
   return marked.withoutSurplusMessageMarkers()
 }
+
+internal fun JsonObject.withTranslatedCacheMarkers(asksForAutomaticCaching: Boolean): JsonObject =
+  withEach("system") { it.withoutCacheMarker() }
+    .withEach("tools") { it.withoutCacheMarker() }
+    .withMarkedHead()
+    .withUnmarkedMessages()
+    .withMarkedLastTurn { it.isReply() }
+    .withMarkedTail(asksForAutomaticCaching)
+    .withoutSurplusMessageMarkers()
+
+private fun JsonObject.withMarkedHead(): JsonObject =
+  withOnlyMarkedItem("system") { it.lastIndex }
+    .withOnlyMarkedItem("tools") { tools -> tools.indexOfLast { !it.isDeferred() } }
 
 private fun JsonObject.withOneHourMessages(): JsonObject {
   val marked = if (cacheMarkersIn("messages") > 0) this else withLastMessage { it.withMarkedEnd() }
@@ -46,21 +57,25 @@ private fun JsonObject.withOnlyMarkedItem(field: String, indexToMark: (JsonArray
   return with(field, JsonArray(changed))
 }
 
-private fun JsonObject.withMarkedMessages(asksForAutomaticCaching: Boolean): JsonObject =
+private fun JsonObject.withUnmarkedMessages(): JsonObject =
   withEach("messages") { message -> message.withEach("content") { it.withoutCacheMarker() } }
-    .withMarkedLastExchange()
-    .withLastMessage {
-      when {
-        asksForAutomaticCaching -> it.withMarkedEnd()
-        it.isUnmarkedToolResultTurn() -> it.withMarkedBlock(it.lastCacheableBlock())
-        else -> it
-      }
-    }
+
+private fun JsonObject.withMarkedTail(asksForAutomaticCaching: Boolean): JsonObject = withLastMessage {
+  when {
+    asksForAutomaticCaching -> it.withMarkedEnd()
+    it.isUnmarkedToolResultTurn() -> it.withMarkedBlock(it.lastCacheableBlock())
+    else -> it
+  }
+}
 
 private fun JsonObject.withMarkedLastExchange(): JsonObject {
+  val hasMarkableReply = (this["messages"] as? JsonArray).orEmpty().any { it.isReply() && it.lastCacheableBlock() >= 0 }
+  return withMarkedLastTurn { !hasMarkableReply || it.isReply() }
+}
+
+private fun JsonObject.withMarkedLastTurn(accepts: (JsonElement) -> Boolean): JsonObject {
   val messages = this["messages"] as? JsonArray ?: return this
-  val lastReply = messages.indexOfLast { it.roleOrNull() == "assistant" && it.lastCacheableBlock() >= 0 }
-  val marked = if (lastReply >= 0) lastReply else messages.indexOfLast { it.lastCacheableBlock() >= 0 }
+  val marked = messages.indexOfLast { accepts(it) && it.lastCacheableBlock() >= 0 }
   return with("messages", messages.withItem(marked) { it.withMarkedBlock(it.lastCacheableBlock()) })
 }
 

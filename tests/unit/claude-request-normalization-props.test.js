@@ -4,6 +4,7 @@ import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.j
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../open-sse/config/defaultThinkingSignature.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const passedThrough = (body, provider = "anthropic-compatible-demo") =>
   cleanPassedThroughRequest(body, provider);
@@ -251,7 +252,7 @@ describe("Claude trailing user turn preservation", () => {
           { role: "assistant", content: [{ type: "text", text: "hello" }] },
           last,
         ];
-        const prep = prepareClaudeRequest(
+        const prep = prepareTranslatedRequest(
           { model: "claude-opus-4-5", max_tokens: 100, messages: structuredClone(messages) },
           "claude",
         );
@@ -291,7 +292,7 @@ describe("Claude trailing user turn preservation", () => {
         { role: "assistant", content: [{ type: "text", text: "Sure:" }] },
       ],
     };
-    expect(roles(prepareClaudeRequest(structuredClone(prefill), "claude"))).toEqual([
+    expect(roles(prepareTranslatedRequest(structuredClone(prefill), "claude"))).toEqual([
       "user",
       "assistant",
     ]);

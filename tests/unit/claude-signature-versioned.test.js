@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
 import { isValidClaudeSignature } from "../../open-sse/utils/claudeSignature.js";
-import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const b64 = (...bytes) => Buffer.from([...bytes, ...Buffer.from("thinking-payload")]).toString("base64");
 const VERSIONED = b64(0x08, 0x04, 0x12, 0x93, 0x05, 0x0a, 0x10);
@@ -50,6 +50,6 @@ describe("versioned (C-form) Claude thinking signatures", () => {
       ],
     });
     expect(cleanPassedThroughRequest(history(), "claude").messages[1].content[0]).toEqual(thinking);
-    expect(prepareClaudeRequest(history(), "claude").messages[1].content[0]).toEqual(thinking);
+    expect(prepareTranslatedRequest(history(), "claude").messages[1].content[0]).toEqual(thinking);
   });
 });

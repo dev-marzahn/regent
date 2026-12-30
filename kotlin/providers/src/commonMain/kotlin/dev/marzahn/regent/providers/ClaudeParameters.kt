@@ -6,8 +6,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
 private const val LOWEST_TOP_P_WITH_THINKING = 0.95
-private val ACTIVE_THINKING = setOf("enabled", "adaptive")
-private val FORCED_TOOL_CHOICES = setOf("any", "tool")
+internal val ACTIVE_THINKING: Set<String?> = setOf("enabled", "adaptive")
+internal val FORCED_TOOL_CHOICES: Set<String?> = setOf("any", "tool")
 
 public fun cleanClaudeParameters(
   request: JsonObject,
@@ -39,7 +39,7 @@ private fun JsonObject.hasHighTopP(): Boolean {
   return topP != null && topP >= LOWEST_TOP_P_WITH_THINKING
 }
 
-private fun automaticChoiceLike(choice: JsonElement?): JsonObject =
+internal fun automaticChoiceLike(choice: JsonElement?): JsonObject =
   JsonObject(
     mapOf("type" to JsonPrimitive("auto")) +
       (choice as? JsonObject).orEmpty().filterKeys { it == "disable_parallel_tool_use" }

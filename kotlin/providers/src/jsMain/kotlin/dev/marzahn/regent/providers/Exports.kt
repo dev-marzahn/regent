@@ -4,6 +4,9 @@ package dev.marzahn.regent.providers
 
 import kotlin.js.collections.JsReadonlyMap
 import kotlin.js.collections.toMap
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @JsExport
 public external interface ClaudeRequest {
@@ -63,7 +66,24 @@ public class RenamedClaudeRequest(
 public external interface ClaudeModelCapabilities {
   public val forcedToolChoice: Boolean?
   public val thinkingCanDisable: Boolean?
+  public val thinkingOffType: String?
+  public val maxOutput: Int
 }
+
+@JsExport
+@JsName("KeptClaudeThinking")
+public external interface JsKeptClaudeThinking {
+  public val toolUseId: String
+  public val blocks: Array<ClaudeContentBlock>
+}
+
+@JsExport
+@JsName("PreparedClaudeRequest")
+public class JsPreparedClaudeRequest(
+  public val request: ClaudeRequest,
+  public val restoredThinking: Array<JsKeptClaudeThinking>,
+  public val unknownSignaturePrefixes: Array<String>,
+)
 
 @JsExport
 @JsName("CleanedClaudeRequest")
@@ -171,6 +191,42 @@ public fun cleanJsClaudeMessages(
     unknownSignaturePrefixes = cleaned.unknownSignaturePrefixes.toTypedArray(),
   )
 }
+
+@JsExport
+@JsName("prepareTranslatedClaudeRequest")
+public fun prepareJsTranslatedClaudeRequest(
+  request: ClaudeRequest,
+  provider: String,
+  capabilities: ClaudeModelCapabilities,
+  knownSignatures: Array<String>,
+  replyByToolUseId: JsReadonlyMap<String, Array<JsKeptClaudeThinking>>,
+): JsPreparedClaudeRequest {
+  val limits =
+    ClaudeModelLimits(capabilities.maxOutput, capabilities.thinkingOffType, capabilities.forcedToolChoice != false)
+  val sentReplies = replyByToolUseId.toMap()
+  val keptReplies = sentReplies.values.distinct().associateWith { it.map(::keptClaudeThinkingOf) }
+  val replies = sentReplies.mapValues { (_, reply) -> keptReplies.getValue(reply) }
+  val prepared =
+    prepareTranslatedClaudeRequest(
+      jsonObjectOf(request),
+      provider,
+      limits,
+      ClaudeThinkingMemory(knownSignatures.toSet(), replies),
+    )
+  return JsPreparedClaudeRequest(
+    request = prepared.request.toJs().unsafeCast<ClaudeRequest>(),
+    restoredThinking = prepared.restoredThinking.map { it.toJs() }.toTypedArray(),
+    unknownSignaturePrefixes = prepared.unknownSignaturePrefixes.toTypedArray(),
+  )
+}
+
+private fun keptClaudeThinkingOf(kept: JsKeptClaudeThinking): KeptClaudeThinking =
+  KeptClaudeThinking(kept.toolUseId, kept.blocks.map { jsonObjectOf(it) })
+
+private fun KeptClaudeThinking.toJs(): JsKeptClaudeThinking =
+  JsonObject(mapOf("toolUseId" to JsonPrimitive(toolUseId), "blocks" to JsonArray(blocks)))
+    .toJs()
+    .unsafeCast<JsKeptClaudeThinking>()
 
 @JsExport
 @JsName("markClaudeCache")

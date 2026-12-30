@@ -1,10 +1,15 @@
-import { describe, it, expect } from "vite-plus/test";
+import { beforeEach, describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
 import { markClaudeCache } from "@regent/providers";
-import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import {
+  clearClaudeThinkingStore,
+  storeClaudeThinking,
+} from "../../open-sse/services/claudeThinkingStore.js";
+import { translateRequest } from "../../open-sse/translator/index.js";
 import { asksForOneHourOnMessages } from "../../open-sse/translator/formats/claudeCacheMarkers.js";
 import { claudeToOpenAIRequest } from "../../open-sse/translator/request/claude-to-openai.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const passedThrough = (body) =>
   markClaudeCache(cleanPassedThroughRequest(body, "claude"), asksForOneHourOnMessages(body));
@@ -51,7 +56,7 @@ function markersInPromptOrder({ tools, system, messages }) {
 
 describe.each([
   ["Claude Code", (body) => markClaudeCache(cleanPassedThroughRequest(body, "claude"), false)],
-  ["any other client", (body) => prepareClaudeRequest(body, "claude")],
+  ["any other client", (body) => prepareTranslatedRequest(body, "claude")],
 ])("top-level cache_control from %s", (_client, prepare) => {
   const toolConversation = (marker = {}) => ({
     model: "claude-sonnet-4-5",
@@ -135,6 +140,13 @@ describe.each([
   });
 });
 
+const blocksInPromptOrder = ({ tools, system, messages }) => [
+  ...tools,
+  ...system,
+  ...messages.flatMap(({ role, content }) => content.map((block) => ({ role, ...block }))),
+];
+const unmarked = ({ cache_control: _marker, ...block }) => JSON.stringify(block);
+
 describe("a Claude Code conversation sent again with its next turn", () => {
   const signed = { type: "thinking", thinking: "plan", signature: "EgQBAgME" };
   const redacted = { type: "redacted_thinking", data: "CAQSBAEC" };
@@ -167,12 +179,6 @@ describe("a Claude Code conversation sent again with its next turn", () => {
       return { role, content: [...content.slice(0, -1), last] };
     }),
   });
-  const blocksInPromptOrder = ({ tools, system, messages }) => [
-    ...tools,
-    ...system,
-    ...messages.flatMap(({ role, content }) => content.map((block) => ({ role, ...block }))),
-  ];
-  const unmarked = ({ cache_control: _marker, ...block }) => JSON.stringify(block);
 
   it.each([
     ["marks nothing", undefined],
@@ -211,6 +217,104 @@ describe("a Claude Code conversation sent again with its next turn", () => {
 
     expect(JSON.stringify(sent.system)).toBe(
       JSON.stringify([{ type: "text", cache_control: ONE_HOUR, text: "Be brief." }]),
+    );
+  });
+});
+
+describe("a chat client's conversation sent again with its next turn", () => {
+  const model = "claude-opus-4-6";
+  const connectionId = "connection-1";
+  const signed = (step) => ({ type: "thinking", thinking: `plan ${step}`, signature: "EgQBAgME" });
+  const callOf = (id) => ({ type: "tool_use", id, name: "read_file", input: { path: id } });
+  const chatCall = (id) => ({
+    role: "assistant",
+    content: null,
+    tool_calls: [
+      {
+        id,
+        type: "function",
+        function: { name: "read_file", arguments: JSON.stringify({ path: id }) },
+      },
+    ],
+  });
+  const conversation = [
+    { role: "system", content: "You are an agent." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "What is in the picture?" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
+      ],
+    },
+    chatCall("toolu_1"),
+    { role: "tool", tool_call_id: "toolu_1", content: "a page" },
+    chatCall("toolu_2"),
+    { role: "tool", tool_call_id: "toolu_2", content: "another page" },
+    { role: "assistant", content: "A fox." },
+    { role: "user", content: "Thanks, and its colour?" },
+  ];
+  const tools = [
+    { type: "function", function: { name: "read_file", parameters: { type: "object" } } },
+  ];
+  const sentAfter = (messageCount) => {
+    const messages = structuredClone(conversation.slice(0, messageCount));
+    const body = { model, max_tokens: 20_000, reasoning_effort: "high", tools, messages };
+    return translateRequest(
+      "openai",
+      "claude",
+      model,
+      body,
+      true,
+      null,
+      "claude",
+      null,
+      [],
+      connectionId,
+    );
+  };
+
+  beforeEach(() => {
+    clearClaudeThinkingStore();
+    for (const step of [1, 2]) {
+      const content = [signed(step), callOf(`toolu_${step}`)];
+      storeClaudeThinking({ content, provider: "claude", model, connectionId });
+    }
+  });
+
+  it("starts with the prefix cached before", () => {
+    const turns = [2, 4, 6, 8].map(sentAfter);
+
+    for (const [index, sent] of turns.slice(0, -1).entries()) {
+      const blocks = blocksInPromptOrder(sent);
+      const cached = blocks.slice(0, blocks.findLastIndex((block) => block.cache_control) + 1);
+      const next = blocksInPromptOrder(turns[index + 1]).slice(0, cached.length);
+
+      expect(next.map(unmarked)).toEqual(cached.map(unmarked));
+    }
+    for (const step of turns.slice(1, 3)) {
+      expect(step.messages.at(-1).content.at(-1).cache_control).toEqual(CC);
+    }
+  });
+
+  it("keeps the thinking Regent stored, the tool ids and the image", () => {
+    const { messages } = sentAfter(8);
+
+    expect(messages.map(({ content }) => content.map(unmarked))).toEqual(
+      [
+        [
+          text("What is in the picture?"),
+          {
+            type: "image",
+            source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" },
+          },
+        ],
+        [signed(1), callOf("toolu_1")],
+        [{ ...result("toolu_1", "a page"), is_error: false }],
+        [signed(2), callOf("toolu_2")],
+        [{ ...result("toolu_2", "another page"), is_error: false }],
+        [text("A fox.")],
+        [text("Thanks, and its colour?")],
+      ].map((content) => content.map(unmarked)),
     );
   });
 });
@@ -267,7 +371,7 @@ describe("Claude cache anchor properties", () => {
     );
   });
 
-  it("keeps and normalizes single-object turns across passthrough, prepareClaudeRequest, and claudeToOpenAIRequest", async () => {
+  it("keeps and normalizes single-object turns across passthrough, prepareTranslatedRequest, and claudeToOpenAIRequest", async () => {
     await fc.assert(
       fc.property(fc.boolean(), fc.boolean(), (markUser, markAssistant) => {
         const body = {
@@ -280,7 +384,7 @@ describe("Claude cache anchor properties", () => {
             { role: "user", content: [text("q")] },
           ],
         };
-        const prepared = prepareClaudeRequest(structuredClone(body), "claude");
+        const prepared = prepareTranslatedRequest(structuredClone(body), "claude");
         expect(prepared.messages).toHaveLength(3);
         expect(prepared.messages.every((m) => Array.isArray(m.content))).toBe(true);
         expect(markerPositions(prepared).length).toBeLessThanOrEqual(4);
@@ -358,7 +462,7 @@ describe("Claude cache anchor properties", () => {
       ],
     });
 
-    const prepared = prepareClaudeRequest(loop(), "claude");
+    const prepared = prepareTranslatedRequest(loop(), "claude");
     expect(markerPositions(prepared)).toEqual([
       "system[0]",
       "tools[1]",
@@ -377,7 +481,7 @@ describe("Claude cache anchor properties", () => {
 
     const noTools = loop();
     delete noTools.tools;
-    expect(markerPositions(prepareClaudeRequest(noTools, "claude"))).toEqual([
+    expect(markerPositions(prepareTranslatedRequest(noTools, "claude"))).toEqual([
       "system[0]",
       "messages[3].1",
       "messages[4].1",
@@ -388,15 +492,15 @@ describe("Claude cache anchor properties", () => {
       { role: "assistant", content: [text("Done.")] },
       { role: "user", content: [text("Thanks, and the tests?")] },
     );
-    expect(markerPositions(prepareClaudeRequest(typedTail, "claude"))).toEqual([
+    expect(markerPositions(prepareTranslatedRequest(typedTail, "claude"))).toEqual([
       "system[0]",
       "tools[1]",
       "messages[5].0",
     ]);
   });
 
-  it("does not anchor a deferred tail tool in prepareClaudeRequest", () => {
-    const out = prepareClaudeRequest(
+  it("does not anchor a deferred tail tool in prepareTranslatedRequest", () => {
+    const out = prepareTranslatedRequest(
       {
         model: "claude-sonnet-4.5",
         system: "Be concise.",

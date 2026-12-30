@@ -27,7 +27,6 @@ import {
   storeClaudeThinking,
 } from "../../open-sse/services/claudeThinkingStore.js";
 import { refreshClaudeOAuthToken } from "../../open-sse/services/tokenRefresh.js";
-import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { asksForOneHourOnMessages } from "../../open-sse/translator/formats/claudeCacheMarkers.js";
 import {
   applyClaudeCliVersion,
@@ -36,6 +35,7 @@ import {
 import { ensureClaudeAccountId } from "../../open-sse/utils/claudeAccountId.js";
 import { applyCloaking, finalizeClaudeRequest } from "../../open-sse/utils/claudeCodeRequest.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 import { resolveSessionId } from "../../open-sse/utils/sessionManager.js";
 import { exchangeTokens, getProvider } from "@/lib/oauth/providers/index.js";
 import { generateCodeChallenge } from "@/lib/oauth/utils/pkce.js";
@@ -150,11 +150,10 @@ const MESSAGE_STEPS = {
     const body = JSON.parse(input.body);
     expectModelCapabilities(input, body);
     recallEarlierReply(input, body.model);
-    const { _restoredThinking: restoredThinking = null, ...prepared } = prepareClaudeRequest(
+    const { _restoredThinking: restoredThinking = null, ...prepared } = prepareTranslatedRequest(
       body,
       input.provider,
-      null,
-      input.connectionId,
+      { connectionId: input.connectionId },
     );
     return { body: JSON.stringify(prepared), restoredThinking };
   },

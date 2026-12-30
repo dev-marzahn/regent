@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private const val CLAUDE_CODE = "claude"
+internal const val CLAUDE_CODE: String = "claude"
 private val PROVIDERS_TAKING_EMPTY_THINKING = setOf(CLAUDE_CODE, "anthropic")
 
 private val MODEL_TAKING_SYSTEM_MESSAGES = Regex("^claude-(opus|fable|sonnet-5-5|haiku-5-5)")
@@ -53,12 +53,15 @@ public fun cleanClaudeMessages(
         turn.withBlocksWhere { !it.isBlankText() && (!it.isBlankThinking() || (keepsEmptyThinking && isClaudes(it))) }
       }
       .filterNot { it.isEmptyMessage() }
-  val endsAsReceived = received.lastOrNull().isReply() || !cleaned.lastOrNull().isReply()
   return CleanedClaudeRequest(
-    request = fitted.with("messages", JsonArray(if (endsAsReceived) cleaned else cleaned + userTurn("Continue."))),
+    request = fitted.with("messages", JsonArray(cleaned + userTurnMissingFrom(cleaned, received))),
     unknownSignaturePrefixes = ownTurns.filter { it.isReply() }.signaturePrefixes { !isClaudes(it) },
   )
 }
+
+internal fun userTurnMissingFrom(cleaned: List<JsonElement>, received: List<JsonElement>): List<JsonObject> =
+  if (cleaned.lastOrNull().isReply() && !received.lastOrNull().isReply()) listOf(userTurn("Continue."))
+  else emptyList()
 
 private fun JsonObject.withThinkingItsModelTakes(): JsonObject {
   if (takesAdaptiveThinking(modelId())) return this
@@ -94,7 +97,7 @@ private fun JsonObject.modelId(): String = this["model"].stringOrNull().orEmpty(
 
 private fun JsonElement.isSystemMessage(): Boolean = roleOrNull() == "system"
 
-private fun JsonElement?.isReply(): Boolean = roleOrNull() == "assistant"
+internal fun JsonElement?.isReply(): Boolean = roleOrNull() == "assistant"
 
 private fun List<JsonElement>.withFoldedSystemMessages(): List<JsonElement> =
   fold(mutableListOf()) { turns, message ->
@@ -148,12 +151,16 @@ private fun JsonElement?.isFromAnthropic(): Boolean = ANTHROPIC_SERVER_TOOL_ID.m
 
 private fun JsonObject.withClaudesThinking(isThinkingOn: Boolean, isClaudes: (JsonObject) -> Boolean): JsonObject {
   val kept = withBlocksWhere { !it.isThinking() || isClaudes(it) }
-  val blocks = kept.listedBlocks()
-  val lacksThinking = isThinkingOn && blocks.none { it.isThinking() } && blocks.any { it.typeOrNull() == "tool_use" }
-  return if (lacksThinking) kept.with("content", JsonArray(listOf(THINKING_PLACEHOLDER) + blocks)) else kept
+  return if (isThinkingOn) kept.withThinkingBeforeTools() else kept
 }
 
-private fun List<JsonElement>.signaturePrefixes(where: (JsonObject) -> Boolean): Set<String> =
+internal fun JsonObject.withThinkingBeforeTools(): JsonObject {
+  val blocks = listedBlocks()
+  val lacksThinking = blocks.none { it.isThinking() } && blocks.any { it.typeOrNull() == "tool_use" }
+  return if (lacksThinking) with("content", JsonArray(listOf(THINKING_PLACEHOLDER) + blocks)) else this
+}
+
+internal fun List<JsonElement>.signaturePrefixes(where: (JsonObject) -> Boolean): Set<String> =
   flatMap { it.listedBlocks() }
     .filterIsInstance<JsonObject>()
     .filter { it.isThinking() && where(it) }
@@ -161,13 +168,15 @@ private fun List<JsonElement>.signaturePrefixes(where: (JsonObject) -> Boolean):
     .filter { it.isNotEmpty() }
     .toSet()
 
-private fun JsonObject.isSignedByClaude(knownSignatures: Set<String>): Boolean =
+internal fun JsonObject.isSignedByClaude(knownSignatures: Set<String>): Boolean =
   thinkingSignature().let { it in knownSignatures || isClaudeSignature(it) }
 
-private fun JsonObject.thinkingSignature(): String =
-  this[if (typeOrNull() == "redacted_thinking") "data" else "signature"].stringOrNull().orEmpty()
+internal fun JsonObject.thinkingSignature(): String =
+  this[if (isRedacted()) "data" else "signature"].stringOrNull().orEmpty()
 
-private fun JsonObject.withBlocksWhere(keep: (JsonObject) -> Boolean): JsonObject {
+internal fun JsonElement.isRedacted(): Boolean = typeOrNull() == "redacted_thinking"
+
+internal fun JsonObject.withBlocksWhere(keep: (JsonObject) -> Boolean): JsonObject {
   val blocks = this["content"] as? JsonArray ?: return this
   return with("content", JsonArray(blocks.filter { it !is JsonObject || keep(it) }))
 }

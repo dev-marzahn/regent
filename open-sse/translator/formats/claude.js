@@ -5,10 +5,7 @@ import { adjustMaxTokens } from "./maxTokens.js";
 import { markedBlocks, removeClientCacheMarkers, trimMessageMarkers } from "./claudeCacheMarkers.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
 import { isToolAnthropicDefines } from "../concerns/toolCall.js";
-import { applyCloaking } from "../../utils/claudeCodeRequest.js";
-import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature, warnOfUnknownSignature } from "../../utils/claudeSignature.js";
-import { completeClaudeThinking, isKnownClaudeSignature } from "../../services/claudeThinkingStore.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { isDeepSeekModel } from "../../providers/models/helpers.js";
@@ -133,26 +130,16 @@ export function fixToolUseOrdering(messages, { keepServerToolBlocks = false } = 
 }
 
 function acceptsOnlyClaudeSignatures(provider, model) {
-  if (provider === "claude") return true;
   return PROVIDERS[provider]?.quirks?.claudeModelsNeedClaudeSignatures === true && isClaudeModel(model);
 }
 
 const SIGNATURE_WARN_PREFIX_LEN = 4;
 
 function isKeepableClaudeSignature(signature, provider, model) {
-  if (isKnownClaudeSignature({ signature, provider, model })) return true;
   if (isValidClaudeSignature(signature)) return true;
   const prefix = typeof signature === "string" ? signature.trim().slice(0, SIGNATURE_WARN_PREFIX_LEN) : "";
   warnOfUnknownSignature(prefix, provider, model);
   return false;
-}
-
-function restoreSignedThinking(msg, body, scope) {
-  const type = body.thinking?.type;
-  if (type !== "enabled" && type !== "adaptive") return [];
-  const { content, restored } = completeClaudeThinking({ content: msg.content, ...scope, model: body.model });
-  msg.content = content;
-  return restored;
 }
 
 function redactedThinkingTurn(msg, provider, model) {
@@ -267,9 +254,7 @@ export function applyCacheLifetime(body, asksForOneHour) {
 // Prepare request for Claude format endpoints
 // - Cleanup cache_control
 // - Filter empty messages
-// - Add thinking block for Anthropic endpoint (provider === "claude")
 // - Fix tool_use/tool_result ordering
-// - Apply cloaking (billing header + fake user ID) for OAuth tokens
 export function hoistToolResultImages(body) {
   if (!Array.isArray(body?.messages)) return body;
   let touched = false;
@@ -321,13 +306,12 @@ export function withoutNoneWhenNoTools(body) {
   return rest;
 }
 
-export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, apiKeyId = null) {
+export function prepareClaudeRequest(body, provider = null) {
   const asksForAutomaticCaching = Boolean(body.cache_control);
   if (asksForAutomaticCaching) {
     body = { ...body };
     removeClientCacheMarkers(body);
   }
-  const restoredThinking = [];
   const outputConfigModels = PROVIDERS[provider]?.quirks?.outputConfigModels;
   if (outputConfigModels && !outputConfigModels.includes(body.model)) {
     delete body.output_config;
@@ -338,14 +322,9 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // answer 400 "context_management: Extra inputs are not permitted". Same-format
   // claude→claude requests skip body rebuilding in the translator, so the field
   // rides through to every non-Anthropic provider on the Claude transport.
-  const isAnthropicServing = provider === "claude" || provider?.startsWith?.("anthropic-compatible-");
-  if (!isAnthropicServing) {
-    delete body.context_management;
-  }
+  delete body.context_management;
 
   // Models whose API rejects thinking "disabled" and forced tool use with a 400
-  // (Sonnet 5.5). Runs on every Claude-bound body, so OpenAI clients, native
-  // passthrough and the provider-level "off" override are all covered.
   const modelCaps = getCapabilitiesForModel(provider, body.model);
   if (modelCaps.thinkingOffType && body.thinking?.type === "disabled") {
     body.thinking = { type: modelCaps.thinkingOffType };
@@ -422,7 +401,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
       const isFinalAssistant = i === len - 1 && msg.role === "assistant";
       if (isFinalAssistant || hasValidContent(msg) || (keepServerToolBlocks && hasServerToolBlock(msg))) {
         filtered.push(msg);
-      } else if (isAnthropicServing || onlyClaudeSignatures) {
+      } else if (onlyClaudeSignatures) {
         const thinkingTurn = redactedThinkingTurn(msg, provider, body.model);
         if (thinkingTurn) filtered.push(thinkingTurn);
       }
@@ -470,8 +449,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
           }
         }
 
-        // Handle thinking blocks for Anthropic-compatible endpoints.
-        if (onlyClaudeSignatures || provider?.startsWith("anthropic-compatible") || deepSeekServed) {
+        if (onlyClaudeSignatures || deepSeekServed) {
           let hasToolUse = false;
           let hasKeptThinking = false;
 
@@ -481,13 +459,10 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
           for (const block of msg.content) {
             const isThinking = block.type === CLAUDE_BLOCK.THINKING || block.type === CLAUDE_BLOCK.REDACTED_THINKING;
             if (isThinking) {
-              const mustBeClaudes = onlyClaudeSignatures || (!deepSeekServed && block.type === CLAUDE_BLOCK.REDACTED_THINKING);
-              const takesDefaultSignature = !mustBeClaudes && !deepSeekServed;
-              const isKept = mustBeClaudes
+              const isKept = onlyClaudeSignatures
                 ? isKeepableClaudeSignature(thinkingSignature(block), provider, body.model)
                 : !!String(block.thinking ?? "").trim();
               if (!isKept) continue;
-              if (takesDefaultSignature) block.signature = DEFAULT_THINKING_CLAUDE_SIGNATURE;
               hasKeptThinking = true;
               kept.push(block);
               continue;
@@ -496,14 +471,6 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
             kept.push(block);
           }
           msg.content = kept;
-
-          if (onlyClaudeSignatures && hasToolUse) {
-            const restored = restoreSignedThinking(msg, body, { provider, connectionId, apiKeyId });
-            if (restored.length) {
-              restoredThinking.push(...restored);
-              hasKeptThinking = true;
-            }
-          }
 
           // Add thinking block if thinking enabled + has tool_use but no thinking
           if (thinkingEnabled && !hasKeptThinking && hasToolUse) {
@@ -514,16 +481,13 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     }
   }
 
-  // 3. Tools: filter built-in tools for non-Anthropic providers, then handle cache_control
   if (body.tools && Array.isArray(body.tools)) {
-    if (provider !== "claude") {
-      const declaredTools = body.tools;
-      body.tools = declaredTools
-        .filter(tool => isClientTool(tool) || acceptsBuiltInTool(provider, tool))
-        .map(tool => isClientTool(tool) ? toUntypedClaudeTool(tool) : tool);
-      if (forcesToolIn(declaredTools, body.tool_choice) && !forcesToolIn(body.tools, body.tool_choice)) {
-        delete body.tool_choice;
-      }
+    const declaredTools = body.tools;
+    body.tools = declaredTools
+      .filter(tool => isClientTool(tool) || acceptsBuiltInTool(provider, tool))
+      .map(tool => isClientTool(tool) ? toUntypedClaudeTool(tool) : tool);
+    if (forcesToolIn(declaredTools, body.tool_choice) && !forcesToolIn(body.tools, body.tool_choice)) {
+      delete body.tool_choice;
     }
 
     const lastCacheable = lastCacheableToolIndex(body.tools);
@@ -546,22 +510,11 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // endpoints (OpenCode Go, Kimi, DeepSeek, GLM, MiniMax) accept image blocks
   // only as user content and silently drop them inside a tool result. Move a
   // tool's screenshot out of the result and into the same user turn.
-  if (provider !== "claude" && !provider?.startsWith("anthropic-compatible")) {
-    body = hoistToolResultImages(body);
-  }
+  body = hoistToolResultImages(body);
 
   // A tool loop's final tool results: cached now, so the next step reads them.
   markTail(body, asksForAutomaticCaching);
   trimMessageMarkers(body);
 
-  // Apply cloaking for OAuth tokens (billing header + fake user ID)
-  // session_id in user_id must match X-Claude-Code-Session-Id for fingerprint consistency
-  if ((provider === "claude" || provider?.startsWith("anthropic-compatible")) && apiKey) {
-    const sid = sessionId || resolveSessionId({ headers: rawHeaders, body, connectionId, scope: "claude" });
-    body = applyCloaking(body, apiKey, sid);
-  }
-
-  if (restoredThinking.length) body._restoredThinking = restoredThinking;
-  else delete body._restoredThinking;
   return body;
 }

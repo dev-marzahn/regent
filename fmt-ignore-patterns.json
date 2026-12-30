@@ -314,6 +314,7 @@
   "!/open-sse/utils/claudeCodeDetection.js",
   "!/open-sse/utils/claudeCodeRequest.js",
   "!/open-sse/utils/claudePassthrough.js",
+  "!/open-sse/utils/claudeTranslated.js",
   "!/open-sse/utils/claudeErrors.js",
   "!/open-sse/utils/claudeHeaders.js",
   "!/open-sse/utils/claudeRequestHeaders.js",
