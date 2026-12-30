@@ -18,6 +18,7 @@ import * as log from "../utils/logger.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { comboStrategyOf } from "../services/comboStrategy.js";
 
 // Providers that don't require credentials (noAuth)
 const NO_AUTH_PROVIDERS = new Set(["sdwebui", "comfyui"]);
@@ -84,8 +85,7 @@ export async function handleImageGeneration(request) {
   // Combo expansion: model may be a combo name → run fallback/round-robin across models
   const comboModels = await getComboModels(modelStr);
   if (comboModels) {
-    const comboStrategies = settings.comboStrategies || {};
-    const comboStrategy = comboStrategies[modelStr]?.fallbackStrategy || settings.comboStrategy || "fallback";
+    const comboStrategy = comboStrategyOf(settings, modelStr);
     const comboStickyLimit = settings.comboStickyRoundRobinLimit;
     log.info("IMAGE", `Combo "${modelStr}" with ${comboModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
     return handleComboChat({

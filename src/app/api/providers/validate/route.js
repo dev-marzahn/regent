@@ -14,6 +14,8 @@ import {
   getNousApiKeyValidationError,
   isNousApiKeyAccepted,
 } from "open-sse/services/nous.js";
+import { decryptionRefusal } from "@/lib/encryptedEndpoint";
+import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 
@@ -112,8 +114,15 @@ export async function POST(request) {
 
     // Validate with each provider
     try {
+      const node = await getProviderNodeById(provider);
+      const nodeCredentials = { apiKey, providerSpecificData: node };
+      if (node?.encryptionPublicKey) {
+        const refusal = await decryptionRefusal(provider, nodeCredentials, fetch);
+        if (refusal) return NextResponse.json({ valid: false, error: refusal });
+      }
+      const postToNode = sealedFetch(fetch, nodeCredentials);
+
       if (isOpenAICompatibleProvider(provider)) {
-        const node = await getProviderNodeById(provider);
         if (!node) {
           return NextResponse.json({ error: "OpenAI Compatible node not found" }, { status: 404 });
         }
@@ -130,7 +139,6 @@ export async function POST(request) {
 
       // Custom Embedding nodes: probe /models (most embedding APIs are OpenAI-compatible)
       if (isCustomEmbeddingProvider(provider)) {
-        const node = await getProviderNodeById(provider);
         if (!node) {
           return NextResponse.json({ error: "Custom Embedding node not found" }, { status: 404 });
         }
@@ -146,7 +154,7 @@ export async function POST(request) {
           return NextResponse.json({ valid: false, error: "Invalid API key" });
         }
         // Fallback: probe /embeddings with a common test model — many providers lack /models
-        const embedRes = await fetch(`${baseUrl}/embeddings`, {
+        const embedRes = await postToNode(`${baseUrl}/embeddings`, {
           method: "POST",
           headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({ model: "test", input: "ping" }),
@@ -160,7 +168,6 @@ export async function POST(request) {
       }
 
       if (isAnthropicCompatibleProvider(provider)) {
-        const node = await getProviderNodeById(provider);
         if (!node) {
           return NextResponse.json({ error: "Anthropic Compatible node not found" }, { status: 404 });
         }
@@ -173,7 +180,7 @@ export async function POST(request) {
         const messagesUrl = `${normalizedBase}/v1/messages`;
         const model = node.defaultModel || "claude-3-haiku-20240307";
 
-        const res = await fetch(messagesUrl, {
+        const res = await postToNode(messagesUrl, {
           method: "POST",
           headers: {
             "x-api-key": apiKey,

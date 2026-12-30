@@ -26,6 +26,7 @@ import { FORMATS } from "../translator/formats.js";
 import { ROLE, OPENAI_BLOCK } from "../translator/schema/index.js";
 import { proxyAwareFetch, resolveConnectionProxyUrl } from "../utils/proxyFetch.js";
 import { retryDelay } from "../utils/retryDelay.js";
+import { mayKeepContent } from "../utils/sealedEndpoint.js";
 import { connectTlsThroughHttpProxy } from "../utils/httpProxyTunnel.js";
 import { proxyOptionsFromCredentials, refreshProxyOptions } from "../utils/proxyScope.js";
 import zlib from "zlib";
@@ -285,6 +286,7 @@ const CURSOR_STREAM_DEBUG = process.env.CURSOR_STREAM_DEBUG === "1";
 const debugLog = (...args) => {
   if (CURSOR_STREAM_DEBUG) console.log(...args);
 };
+const contentDebugLog = (credentials) => (mayKeepContent(credentials) ? debugLog : () => {});
 
 function isComposerModel(model) {
   const modelId = String(model || "").split("/").pop();
@@ -299,7 +301,7 @@ function visibleComposerContentFromThinking(thinking) {
   return thinking.slice(endIdx + endTag.length).trimStart();
 }
 
-function decompressPayload(payload, flags) {
+function decompressPayload(payload, flags, debugContent) {
   // Check if payload is JSON error (starts with {"error")
   if (payload.length > 10 && payload[0] === 0x7b && payload[1] === 0x22) {
     try {
@@ -331,7 +333,7 @@ function decompressPayload(payload, flags) {
           debugLog(
             `[DECOMPRESS ERROR] flags=${flags}, payloadSize=${payload.length}, gzip=${gzipErr.message}, deflate=${deflateErr.message}, raw=${rawErr.message}`
           );
-          debugLog(
+          debugContent(
             `[DECOMPRESS ERROR] First 50 bytes (hex):`,
             payload.slice(0, 50).toString("hex")
           );
@@ -344,7 +346,7 @@ function decompressPayload(payload, flags) {
 }
 
 // Read one cursor protobuf frame: header + bounds + decompress. Returns status + payload + new offset.
-function readCursorFrame(buffer, offset, frameNum, tag) {
+function readCursorFrame(buffer, offset, frameNum, tag, debugContent) {
   if (offset + 5 > buffer.length) {
     debugLog(`[CURSOR BUFFER${tag}] Reached end, offset=${offset}, remaining=${buffer.length - offset}`);
     return { status: "done" };
@@ -361,7 +363,7 @@ function readCursorFrame(buffer, offset, frameNum, tag) {
 
   let payload = buffer.slice(offset + 5, offset + 5 + length);
   const newOffset = offset + 5 + length;
-  payload = decompressPayload(payload, flags);
+  payload = decompressPayload(payload, flags, debugContent);
   if (!payload) {
     debugLog(`[CURSOR BUFFER${tag}] Frame ${frameNum + 1}: decompression failed, skipping`);
     return { status: "skip", offset: newOffset };
@@ -1099,8 +1101,8 @@ export class CursorExecutor extends BaseExecutor {
       }
 
       const transformedResponse = stream !== false
-        ? this.transformProtobufToSSE(response.body, model, body)
-        : this.transformProtobufToJSON(response.body, model, body);
+        ? this.transformProtobufToSSE(response.body, model, body, credentials)
+        : this.transformProtobufToJSON(response.body, model, body, credentials);
 
       return { response: transformedResponse, url, headers, transformedBody: body };
     } catch (error) {
@@ -1118,7 +1120,8 @@ export class CursorExecutor extends BaseExecutor {
     }
   }
 
-  transformProtobufToJSON(buffer, model, body) {
+  transformProtobufToJSON(buffer, model, body, credentials) {
+    const debugContent = contentDebugLog(credentials);
     const responseId = `chatcmpl-cursor-${Date.now()}`;
     const created = Math.floor(Date.now() / 1000);
 
@@ -1133,7 +1136,7 @@ export class CursorExecutor extends BaseExecutor {
     debugLog(`[CURSOR BUFFER] Total length: ${buffer.length} bytes`);
 
     while (offset < buffer.length) {
-      const frame = readCursorFrame(buffer, offset, frameCount, "");
+      const frame = readCursorFrame(buffer, offset, frameCount, "", debugContent);
       if (frame.status === "done") break;
       offset = frame.offset;
       frameCount++;
@@ -1146,7 +1149,7 @@ export class CursorExecutor extends BaseExecutor {
           const text = payload.toString("utf-8");
           if (text.includes('"error"')) {
             const hasContent = totalContent || toolCallsMap.size > 0;
-            debugLog(
+            debugContent(
               `[CURSOR BUFFER] Error frame (hasContent=${hasContent}): ${text.slice(0, 500)}`
             );
             return createErrorResponse(JSON.parse(text));
@@ -1155,7 +1158,7 @@ export class CursorExecutor extends BaseExecutor {
       }
 
       const result = extractTextFromResponse(new Uint8Array(payload));
-      debugLog(`[CURSOR DECODED] Frame ${frameCount}:`, result);
+      debugContent(`[CURSOR DECODED] Frame ${frameCount}:`, result);
 
       if (result.toolCall) {
         const tc = result.toolCall;
@@ -1247,7 +1250,8 @@ export class CursorExecutor extends BaseExecutor {
     });
   }
 
-  transformProtobufToSSE(buffer, model, body) {
+  transformProtobufToSSE(buffer, model, body, credentials) {
+    const debugContent = contentDebugLog(credentials);
     const responseId = `chatcmpl-cursor-${Date.now()}`;
     const created = Math.floor(Date.now() / 1000);
 
@@ -1265,7 +1269,7 @@ export class CursorExecutor extends BaseExecutor {
     debugLog(`[CURSOR BUFFER SSE] Total length: ${buffer.length} bytes`);
 
     while (offset < buffer.length) {
-      const frame = readCursorFrame(buffer, offset, frameCount, " SSE");
+      const frame = readCursorFrame(buffer, offset, frameCount, " SSE", debugContent);
       if (frame.status === "done") break;
       offset = frame.offset;
       frameCount++;
@@ -1278,7 +1282,7 @@ export class CursorExecutor extends BaseExecutor {
           const text = payload.toString("utf-8");
           if (text.includes('"error"')) {
             const hasContent = chunks.length > 0 || totalContent || toolCallsMap.size > 0;
-            debugLog(
+            debugContent(
               `[CURSOR BUFFER SSE] Error frame (hasContent=${hasContent}): ${text.slice(0, 500)}`
             );
             const jsonError = JSON.parse(text);
@@ -1292,7 +1296,7 @@ export class CursorExecutor extends BaseExecutor {
       }
 
       const result = extractTextFromResponse(new Uint8Array(payload));
-      debugLog(`[CURSOR DECODED SSE] Frame ${frameCount}:`, result);
+      debugContent(`[CURSOR DECODED SSE] Frame ${frameCount}:`, result);
 
       if (result.toolCall) {
         const tc = result.toolCall;

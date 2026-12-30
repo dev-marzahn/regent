@@ -138,6 +138,7 @@ function writeBufferedRows(db, config) {
         providerResponse: truncateField(item.providerResponse, config.maxJsonSize),
         response: truncateResponse(item.response, config.maxJsonSize),
         pxpipe: item.pxpipe || undefined,
+        contentNotSaved: item.contentNotSaved,
         traceId: typeof item.traceId === "string" ? item.traceId : undefined,
       };
 

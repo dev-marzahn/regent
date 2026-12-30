@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { assertPublicUrlResolved, fetchPublic } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 import { hasDashboardSession } from "@/lib/auth/dashboardSession";
+import { decryptionRefusal, publicKeyRefusal } from "@/lib/encryptedEndpoint";
+import { nodeBaseUrl } from "@/lib/nodeBaseUrl";
+import { ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers";
+import { sealedFetch } from "open-sse/utils/sealedFetch.js";
+
+function unsavedProviderId(type) {
+  if (type === "anthropic-compatible") return `${ANTHROPIC_COMPATIBLE_PREFIX}unsaved`;
+  if (type === "custom-embedding") return `${CUSTOM_EMBEDDING_PREFIX}unsaved`;
+  return `${OPENAI_COMPATIBLE_PREFIX}unsaved`;
+}
 
 // Fetch with timeout wrapper. `guard` is the SSRF policy for this caller: null (local
 // host, fetch anything) or the options fetchPublic re-checks on every redirect hop.
@@ -70,7 +80,7 @@ const getChatErrorMessage = (status) => {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { baseUrl, apiKey, type, modelId } = body;
+    const { baseUrl, apiKey, type, apiType, modelId, encryptionPublicKey } = body;
 
     if (!baseUrl || !apiKey) {
       return NextResponse.json({ error: "Base URL and API key required" }, { status: 400 });
@@ -80,6 +90,9 @@ export async function POST(request) {
     if (!isValidUrl(baseUrl)) {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
     }
+
+    const keyRefusal = publicKeyRefusal(encryptionPublicKey);
+    if (keyRefusal) return NextResponse.json({ error: keyRefusal }, { status: 400 });
 
     // SSRF guard for remote callers; local host keeps self-hosted nodes (e.g. ollama-local)
     const guard = await ssrfGuardFor(request);
@@ -91,13 +104,23 @@ export async function POST(request) {
       }
     }
 
+    const credentials = {
+      apiKey,
+      providerSpecificData: { apiType, baseUrl: nodeBaseUrl(type, baseUrl), encryptionPublicKey },
+    };
+    if (encryptionPublicKey) {
+      const refusal = await decryptionRefusal(unsavedProviderId(type), credentials, (url, options) => fetchWithTimeout(url, options, guard));
+      if (refusal) return NextResponse.json({ valid: false, error: refusal });
+    }
+    const postWithTimeout = sealedFetch(fetchWithTimeout, credentials);
+
     // Custom Embedding Validation - test POST /embeddings directly
     if (type === "custom-embedding") {
       const normalizedBase = baseUrl.trim().replace(/\/$/, "");
       if (!modelId?.trim()) {
         return NextResponse.json({ valid: false, error: "Model ID required for embedding validation" });
       }
-      const embedRes = await fetchWithTimeout(`${normalizedBase}/embeddings`, {
+      const embedRes = await postWithTimeout(`${normalizedBase}/embeddings`, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${apiKey}`,
@@ -147,7 +170,7 @@ export async function POST(request) {
 
       // Fallback: try chat/completions if modelId provided
       if (modelId) {
-        const chatRes = await fetchWithTimeout(`${normalizedBase}/chat/completions`, {
+        const chatRes = await postWithTimeout(`${normalizedBase}/chat/completions`, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${apiKey}`,
@@ -189,7 +212,7 @@ export async function POST(request) {
 
     // Fallback: try chat/completions if modelId provided
     if (modelId) {
-      const chatRes = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+      const chatRes = await postWithTimeout(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${apiKey}`,

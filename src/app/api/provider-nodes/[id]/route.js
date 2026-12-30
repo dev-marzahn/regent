@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { nodeBaseUrl } from "@/lib/nodeBaseUrl";
 import { nodeKeySettings } from "@/lib/nodeKeySettings";
 import { startupWaitRefusal } from "@/shared/utils/startupWait";
+import { publicKeyRefusal } from "@/lib/encryptedEndpoint";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, streamUsage, startupWaitSeconds } = body;
+    const { name, prefix, apiType, baseUrl, streamUsage, startupWaitSeconds, encryptionPublicKey } = body;
     const node = await getProviderNodeById(id);
 
     if (!node) {
@@ -32,31 +34,13 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "Base URL is required" }, { status: 400 });
     }
 
-    const refusal = startupWaitRefusal(node.type, startupWaitSeconds);
+    const refusal = startupWaitRefusal(node.type, startupWaitSeconds) ?? publicKeyRefusal(encryptionPublicKey);
     if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
-
-    let sanitizedBaseUrl = baseUrl.trim();
-    
-    // Sanitize Base URL for Anthropic Compatible
-    if (node.type === "anthropic-compatible") {
-      sanitizedBaseUrl = sanitizedBaseUrl.replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/messages")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -9); // remove /messages
-      }
-    }
-
-    // Sanitize Base URL for Custom Embedding (strip trailing slash and /embeddings)
-    if (node.type === "custom-embedding") {
-      sanitizedBaseUrl = sanitizedBaseUrl.replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/embeddings")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -"/embeddings".length);
-      }
-    }
 
     const updates = {
       name: name.trim(),
       prefix: prefix.trim(),
-      baseUrl: sanitizedBaseUrl,
+      baseUrl: nodeBaseUrl(node.type, baseUrl),
     };
 
     if (node.type === "openai-compatible") {
@@ -71,6 +55,7 @@ export async function PUT(request, { params }) {
     }
 
     if (startupWaitSeconds !== undefined) updates.startupWaitSeconds = startupWaitSeconds;
+    if (encryptionPublicKey !== undefined) updates.encryptionPublicKey = encryptionPublicKey || undefined;
 
     const updated = await updateProviderNode(id, updates);
 

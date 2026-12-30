@@ -105,13 +105,14 @@ describe("smart combos through the chat handler", () => {
 
 describe("comboSmartOptions", () => {
   const request = new Request("http://localhost/", { headers: { "x-session-id": "same" } });
+  const smart = { entry: { routerModel: "ollama/clef" }, strategy: "smart", body: {}, request, comboName: "c" };
   it("scopes the session to the API key", () => {
-    const a = comboSmartOptions({ routerModel: "ollama/clef" }, "smart", {}, request, "sk-a", "c");
-    const b = comboSmartOptions({ routerModel: "ollama/clef" }, "smart", {}, request, "sk-b", "c");
+    const a = comboSmartOptions({ ...smart, apiKey: "sk-a" });
+    const b = comboSmartOptions({ ...smart, apiKey: "sk-b" });
     expect(a.sessionId).toBeTruthy();
     expect(a.sessionId).not.toBe(b.sessionId);
   });
   it("adds nothing for other strategies", () => {
-    expect(comboSmartOptions({}, "fallback", {}, request, "sk-a", "c")).toEqual({});
+    expect(comboSmartOptions({ ...smart, strategy: "fallback" })).toEqual({});
   });
 });

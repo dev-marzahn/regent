@@ -249,7 +249,10 @@ describe("multi-account fallback", () => {
     expect(await res.json()).toEqual({ tag: "second" });
     expect(handleChatCore.mock.calls.map((c) => c[0].connectionId)).toEqual(["a1", "a2"]);
     // cooldown hint from upstream is forwarded to the lock logic
-    expect(markAccountUnavailable).toHaveBeenCalledWith("a1", status, "boom", "openai", "gpt-4o", 1234);
+    expect(markAccountUnavailable).toHaveBeenCalledWith("a1", status, "boom", "openai", "gpt-4o", {
+      resetsAtMs: 1234,
+      credentials: expect.objectContaining({ connectionId: "a1", inEncryptedCombo: false }),
+    });
     const excluded = getProviderCredentials.mock.calls[1][1];
     expect([...excluded]).toEqual(["a1"]);
   });
