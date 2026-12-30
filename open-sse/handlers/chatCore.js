@@ -212,7 +212,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // Auto-strip media blocks the model can't read (vision/audio/pdf) before translation.
   if (!passthrough) {
     const caps = getCapabilitiesForModel(provider, model);
-    if (stripUnsupportedModalities(body, sourceFormat, caps)) {
+    if (stripUnsupportedModalities(body, sourceFormat, caps, targetFormat)) {
       log?.debug?.("MODALITY", `stripped unsupported media for ${provider}/${model}`);
     }
     // Convert remote image URLs to base64 for targets that can't fetch URLs.

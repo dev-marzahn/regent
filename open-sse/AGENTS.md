@@ -219,18 +219,31 @@ RTK keeps a tool result whole if it recognises it as failed or as a file read. O
   - A `file` part with a PDF as a base64 data URI in `file.file_data` becomes a `document` block, and one with a text file becomes text.
   - `document`, `search_result` and `tool_reference` blocks stay as sent.
   - Any other part becomes a text block with the part's JSON. That includes images and PDFs in another shape, such as `input_image`, `input_file` or an MCP `image` with `data` and `mimeType`: Claude doesn't see those.
-  - `[base64 left out]` replaces each bare string, and each string in that JSON, that `isBase64` in the same file recognises as base64.
+  - `[base64 left out]` replaces each bare string, and each string in that JSON, that `isBase64` in `translator/concerns/partText.js` recognises as base64.
 - **Failed results** go out with `is_error: true` and only text that isn't blank, because Claude's API is reported to refuse anything else in them. `withTextOnlyFailures` in `translator/concerns/failedClaudeResults.js` does this:
   - `image` and `document` blocks with a `source`, whatever the source's type, move into the content of the same user message, behind the text `[Attached to tool result <id>]`. If nothing else is left in the result, it gets the text `(attached below)`.
   - Any other block that isn't text, such as a `search_result`, becomes its JSON as text.
   - An empty or blank result gets the text `The tool failed and returned no text.`
 - **Images of successful results** stay inside the result for `claude`, `anthropic-compatible-*` and Zed. For every other provider, Copilot included, `prepareClaudeRequest` moves the `image` blocks out of every result in the same way, but not the `document` blocks.
-- **Attachments that don't arrive as parts:** `openai-responses.js` makes a Responses client's list output one JSON text, with the base64 of its images. For a Claude client's request to Copilot or Zed, `claude-to-openai.js` moves base64 images into the user message, behind `[Image from tool result <id>]`. If the result has non-empty text or a base64 image, it drops every other block, such as a linked image, a PDF or a `search_result`. Otherwise it makes the whole content JSON text, base64 included.
+- **Attachments that don't arrive as parts of the result:** those of a Responses client arrive in a [user message after the results](#tool-outputs-of-a-responses-client), so Claude gets them behind all results of the turn, whether the calls failed or not. For a Claude client's request to Copilot or Zed, `claude-to-openai.js` moves base64 images into the user message, behind `[Image from tool result <id>]`. If the result has non-empty text or a base64 image, it drops every other block, such as a linked image, a PDF or a `search_result`. Otherwise it makes the whole content JSON text, base64 included.
 
 Two kinds of request skip `openaiToClaudeRequest`:
 
 - **A Claude client's request to a provider in Claude's format:** a failed result goes out with the client's `is_error` and content, even if that is empty or holds images. Unless the request is passed through, `prepareClaudeRequest` still moves the images out, for every provider except `claude` and `anthropic-compatible-*`.
 - **Claude models on Antigravity:** `openaiToClaudeRequestForAntigravity`, also in `openai-to-claude.js`, converts the parts, but leaves failed results as they are. The request then goes out in Gemini's format, without `is_error`.
+
+## Tool outputs of a Responses client
+
+A tool message in the chat format takes only text. `openaiResponsesToOpenAIRequest` in `translator/request/openai-responses.js` therefore splits the `output` of a `function_call_output` or `custom_tool_call_output` with `chatResultFromToolOutput` in `translator/concerns/toolResultAttachments.js`. This happens for every provider format except the Responses one:
+
+- **String:** goes into the tool message unchanged.
+- **List:** the texts of its parts go into the tool message, one per line. The images and files below go into one user message after all results of the turn, each result's images behind `[Image from tool result <id>]` and its files behind `[File from tool result <id>]`. The translator to the provider's format treats them like a user's attachments: one that it leaves out, such as any image for Cursor, leaves only its label. If the texts are blank, the tool message gets `(attached below)` when the list holds such an image or file, and otherwise the JSON of the whole list, such as `[]`, because the Ollama translator drops an empty result.
+  - An `input_image` whose `image_url` is a base64 data URI or an address that starts with `http://` or `https://` in lower case becomes an `image_url` part.
+  - An `input_file` whose `file_data` is a base64 data URI becomes a `file` part.
+  - Any other part becomes its JSON as text, with `[base64 left out]` for each string that `isBase64` in `translator/concerns/partText.js` recognises. That includes an image or file with only a `file_id`, which only the provider that stores it can open, and a file with only a `file_url`.
+- **Any other output**, such as an object: becomes its JSON as text in the same way.
+
+**What the model can't read:** before the translation, `stripUnsupportedModalities` in `translator/concerns/modality.js` replaces images for a model without `vision` in `providers/capabilities.js`, and files for one without `pdf`, with the note a user's attachment gets. For a provider in the Responses format, it replaces only the images in a tool output, and everything else in the output goes out as sent. Native passthrough skips this step.
 
 ## Conventions
 

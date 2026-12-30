@@ -6,6 +6,7 @@ import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
+import { attachedToResult } from "../concerns/toolResultAttachments.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 function toOpenAIFunctionTool(tool, opts) {
@@ -258,13 +259,7 @@ function convertClaudeMessage(msg, opts = {}) {
             tool_call_id: block.tool_use_id,
             content: resultContent
           }));
-          // The OpenAI tool role is text-only, so a screenshot or any other image a
-          // tool returned would otherwise vanish. Hand it to the model in the user
-          // turn that follows the tool messages, tagged with the call it came from.
-          if (resultImages.length) {
-            parts.push({ type: OPENAI_BLOCK.TEXT, text: `[Image from tool result ${block.tool_use_id}]` });
-            parts.push(...resultImages);
-          }
+          parts.push(...attachedToResult("Image", block.tool_use_id, resultImages));
           break;
         }
       }

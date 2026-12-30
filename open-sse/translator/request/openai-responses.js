@@ -15,6 +15,7 @@ import {
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
 import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomCall, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
+import { chatImageFrom, chatResultFromToolOutput } from "../concerns/toolResultAttachments.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -32,7 +33,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
 
   // Group items by conversation turn
   let currentAssistantMsg = null;
-  let pendingToolResults = [];
+  let pendingAttachments = [];
   let pendingReasoning = "";
   let pendingReasoningEncrypted = "";
   const additionalTools = [];
@@ -61,6 +62,13 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
     pendingReasoningEncrypted = "";
   };
 
+  const flushAttachments = () => {
+    if (pendingAttachments.length > 0) {
+      result.messages.push({ role: ROLE.USER, content: pendingAttachments });
+    }
+    pendingAttachments = [];
+  };
+
   for (const item of inputItems) {
     // Determine item type - Droid CLI sends role-based items without 'type' field
     // Fallback: if no type but has role property, treat as message
@@ -72,23 +80,14 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
         result.messages.push(currentAssistantMsg);
         currentAssistantMsg = null;
       }
-      // Flush pending tool results
-      if (pendingToolResults.length > 0) {
-        for (const tr of pendingToolResults) {
-          result.messages.push(tr);
-        }
-        pendingToolResults = [];
-      }
+      flushAttachments();
 
       // Convert content: input_text → text, output_text → text, input_image → image_url
       const content = Array.isArray(item.content)
         ? item.content.map(c => {
           if (c.type === RESPONSES_ITEM.INPUT_TEXT) return { type: OPENAI_BLOCK.TEXT, text: c.text };
           if (c.type === RESPONSES_ITEM.OUTPUT_TEXT) return { type: OPENAI_BLOCK.TEXT, text: c.text };
-          if (c.type === RESPONSES_ITEM.INPUT_IMAGE) {
-            const url = c.image_url || c.file_id || "";
-            return { type: OPENAI_BLOCK.IMAGE_URL, image_url: { url, detail: c.detail || "auto" } };
-          }
+          if (c.type === RESPONSES_ITEM.INPUT_IMAGE) return chatImageFrom(c);
           return c;
         })
         : item.content;
@@ -104,6 +103,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
     else if (itemType === RESPONSES_ITEM.FUNCTION_CALL || itemType === RESPONSES_ITEM.CUSTOM_TOOL_CALL) {
       // Start or append to assistant message with tool_calls
       if (!currentAssistantMsg) {
+        flushAttachments();
         currentAssistantMsg = {
           role: ROLE.ASSISTANT,
           content: null,
@@ -132,19 +132,9 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
         result.messages.push(currentAssistantMsg);
         currentAssistantMsg = null;
       }
-      // Flush any pending tool results first
-      if (pendingToolResults.length > 0) {
-        for (const tr of pendingToolResults) {
-          result.messages.push(tr);
-        }
-        pendingToolResults = [];
-      }
-      // Add tool result immediately
-      result.messages.push(withFailureOf(item, {
-        role: ROLE.TOOL,
-        tool_call_id: item.call_id,
-        content: typeof item.output === "string" ? item.output : JSON.stringify(item.output)
-      }));
+      const { content, attachments } = chatResultFromToolOutput(item);
+      result.messages.push(withFailureOf(item, { role: ROLE.TOOL, tool_call_id: item.call_id, content }));
+      pendingAttachments.push(...attachments);
     }
     else if (itemType === RESPONSES_ITEM.ADDITIONAL_TOOLS) {
       if (Array.isArray(item.tools)) additionalTools.push(...item.tools);
@@ -167,11 +157,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
   if (currentAssistantMsg) {
     result.messages.push(currentAssistantMsg);
   }
-  if (pendingToolResults.length > 0) {
-    for (const tr of pendingToolResults) {
-      result.messages.push(tr);
-    }
-  }
+  flushAttachments();
 
   // Convert tools format.
   // Responses API supports "hosted" tools (e.g. { type: "request_user_input" }) that carry no
@@ -360,6 +346,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials,
               return { type: RESPONSES_ITEM.INPUT_IMAGE, image_url: url, detail: c.image_url?.detail || "auto" };
             }
             if (c.type === RESPONSES_ITEM.INPUT_IMAGE) return c;
+            if (c.type === OPENAI_BLOCK.FILE && c.file) return { type: RESPONSES_ITEM.INPUT_FILE, ...c.file };
             // Serialize any unknown type (tool_use, tool_result, thinking, etc.) as text
             const text = c.text || c.content || JSON.stringify(c);
             return { type: contentType, text: typeof text === "string" ? text : JSON.stringify(text) };

@@ -2,6 +2,7 @@
 // Driven by getCapabilitiesForModel: vision/audioInput/pdf. Replaces removed
 // media with a short text placeholder so messages never become empty.
 import { FORMATS } from "../formats.js";
+import { RESPONSES_ITEM } from "../schema/index.js";
 
 // Placeholder text inserted where a media block was removed.
 // Current turn: explain the active model can't read what the user just sent.
@@ -92,19 +93,35 @@ function stripClaude(body, caps) {
   });
 }
 
-// OpenAI Responses input[].content[] (input_image / input_file).
-function stripResponses(body, caps) {
+function withoutUnsupportedResponsesParts(parts, caps, isCurrent) {
+  const removed = new Set();
+  const kept = parts.filter((b) => {
+    const cap = b?.type === "input_image" ? "vision" : b?.type === "input_file" ? "pdf" : null;
+    if (cap && caps[cap] === false) { removed.add(cap); return false; }
+    return true;
+  });
+  return [...kept, ...[...removed].map((cap) => ({ type: "input_text", text: ph(cap, isCurrent) }))];
+}
+
+const isToolOutput = (item) =>
+  item?.type === RESPONSES_ITEM.FUNCTION_CALL_OUTPUT || item?.type === RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT;
+
+function stripResponses(body, caps, targetFormat) {
   if (!Array.isArray(body.input)) return;
   const last = body.input.length - 1;
-  body.input.forEach((item, i) => {
-    if (!Array.isArray(item.content)) return;
-    const removed = new Set();
-    item.content = item.content.filter((b) => {
-      const cap = b?.type === "input_image" ? "vision" : b?.type === "input_file" ? "pdf" : null;
-      if (cap && caps[cap] === false) { removed.add(cap); return false; }
-      return true;
-    });
-    for (const cap of removed) item.content.push({ type: "input_text", text: ph(cap, i === last) });
+  const firstTrailingOutput = body.input.findLastIndex((item) => !isToolOutput(item)) + 1;
+  const firstCurrent = Math.min(last, firstTrailingOutput);
+  const outputCaps = targetFormat === FORMATS.OPENAI_RESPONSES ? { ...caps, pdf: true } : caps;
+
+  body.input = body.input.map((item, i) => {
+    const isCurrent = i >= firstCurrent;
+    if (Array.isArray(item.content)) {
+      return { ...item, content: withoutUnsupportedResponsesParts(item.content, caps, isCurrent) };
+    }
+    if (isToolOutput(item) && Array.isArray(item.output)) {
+      return { ...item, output: withoutUnsupportedResponsesParts(item.output, outputCaps, isCurrent) };
+    }
+    return item;
   });
 }
 
@@ -132,7 +149,7 @@ function stripGeminiParts(contents, caps) {
  * @param {object} caps - capabilities from getCapabilitiesForModel
  * @returns {boolean} true if anything was stripped-eligible (cap false for some modality)
  */
-export function stripUnsupportedModalities(body, sourceFormat, caps) {
+export function stripUnsupportedModalities(body, sourceFormat, caps, targetFormat) {
   if (!body || !caps) return false;
   // Fast exit: model supports everything we'd strip.
   if (caps.vision !== false && caps.audioInput !== false && caps.pdf !== false) return false;
@@ -151,7 +168,7 @@ export function stripUnsupportedModalities(body, sourceFormat, caps) {
     case FORMATS.OPENAI_RESPONSES:
     case FORMATS.OPENAI_RESPONSE:
     case FORMATS.CODEX:
-      stripResponses(body, caps);
+      stripResponses(body, caps, targetFormat);
       break;
     case FORMATS.GEMINI:
     case FORMATS.GEMINI_CLI:

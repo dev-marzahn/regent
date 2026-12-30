@@ -11,6 +11,7 @@ import { parseSSELine, formatSSE } from "../utils/streamHelpers.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { isClaudeModel } from "../translator/concerns/claudeModel.js";
+import { jsonWithoutBase64 } from "../translator/concerns/partText.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
 import { redactorFor } from "../utils/maskSecrets.cjs";
@@ -77,9 +78,8 @@ export class GithubExecutor extends BaseExecutor {
           .map(part => {
             if (part.type === "text") return part;
             if (part.type === "image_url") return part;
-            // Serialize tool_use, tool_result, thinking, etc. as text
-            const text = part.text || part.content || JSON.stringify(part);
-            return { type: "text", text: typeof text === "string" ? text : JSON.stringify(text) };
+            const text = part.text || part.content || part;
+            return { type: "text", text: typeof text === "string" ? text : jsonWithoutBase64(text) };
           })
           .filter(part => part.text !== ""); // remove empty text parts
 
