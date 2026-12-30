@@ -46,7 +46,7 @@ export function ProxyPoolsWorkbench() {
   const api = useProxyPools();
   const listLoading = !api.pools;
   const params = useSearchParams();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo, closeDeleted } = useWorkbenchHistory(DETAIL_PARAMS);
   const sel = params.get("pool");
   const current = api.list.find((p) => p.id === sel);
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
@@ -225,7 +225,7 @@ export function ProxyPoolsWorkbench() {
             key={`${current.id}:${current.updatedAt ?? ""}`}
             pool={current}
             api={api}
-            onDeleted={() => select(null)}
+            onDeleted={() => closeDeleted("pool", current.id)}
           />
         ) : (
           <Overview api={api} onOpen={select} onAdd={() => setOpen({ kind: "new" })} />

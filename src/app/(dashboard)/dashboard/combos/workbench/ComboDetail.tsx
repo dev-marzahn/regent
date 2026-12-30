@@ -90,12 +90,12 @@ function uniqueStepIds(models: string[]) {
 export function ComboDetail({
   combo,
   api,
-  onBack,
+  onDeleted,
   onRename,
 }: {
   combo: Combo;
   api: CombosApi;
-  onBack: () => void;
+  onDeleted: () => void;
   onRename: () => void;
 }) {
   const strategy = api.strategyOf(combo);
@@ -447,7 +447,7 @@ export function ComboDetail({
         confirmText="Delete"
         onConfirm={() => {
           setDel(false);
-          void api.remove(combo).then(onBack, () => {});
+          void api.remove(combo).then(onDeleted, () => {});
         }}
       />
     </div>

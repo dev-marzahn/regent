@@ -3,6 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const PROVIDER = "anthropic-compatible-lab";
 const saved = vi.hoisted(() => ({}));
+const OTHER_CONNECTION = {
+  id: "other",
+  provider: "openai",
+  providerSpecificData: { enabledModels: ["gpt-5"] },
+};
 
 vi.mock("@/models", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -13,6 +18,11 @@ vi.mock("@/lib/localDb", async (importOriginal) => ({
   ...(await importOriginal()),
   getProviderConnectionById: async () => saved.connection,
   updateProviderConnection: async () => ({}),
+  getProviderConnections: async () => [saved.connection, OTHER_CONNECTION],
+}));
+vi.mock("open-sse/services/opencodeModels.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  createOpencodeFreeModelsResolver: () => async () => null,
 }));
 vi.mock("@/lib/network/connectionProxy", () => ({
   resolveConnectionProxyConfig: async () => ({}),
@@ -23,6 +33,7 @@ import { GET as listModels } from "@/app/api/providers/[id]/models/route.js";
 import { testSingleConnection } from "@/app/api/providers/[id]/test/testUtils.js";
 import { POST as checkKey } from "@/app/api/providers/validate/route.js";
 import { POST as checkForm } from "@/app/api/provider-nodes/validate/route.js";
+import { GET as listAllModels } from "@/app/api/v1/models/route.js";
 
 const SUBSCRIPTION_TOKEN = "sk-ant-oat01-invented-subscription-token";
 const PLAIN_KEY = "sk-ant-api03-invented-plain-key";
@@ -38,6 +49,7 @@ const OTHER_ADDRESSES = [
 const post = (body) =>
   new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
 const answerOf = async (reply) => (await reply).json();
+const requestAllModels = () => listAllModels(new Request("http://localhost/api/v1/models"));
 
 const CHECKS = [
   [
@@ -64,6 +76,7 @@ const CHECKS = [
         checkForm(post({ type: "anthropic-compatible", baseUrl, apiKey, modelId: "claude" })),
       ),
   ],
+  ["GET /v1/models", ["/v1/models"], () => answerOf(requestAllModels())],
 ];
 
 const service = vi.fn();
@@ -95,6 +108,7 @@ describe.each(CHECKS)("%s of a custom Anthropic provider", (_, paths, check) => 
     service.mockImplementation(async () => new Response("no such path", { status: 404 }));
     vi.stubGlobal("fetch", service);
     vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -137,5 +151,47 @@ describe.each(CHECKS)("%s of a custom Anthropic provider", (_, paths, check) => 
 
       expect(inspect([answer, logged], { depth: null })).not.toContain(SUBSCRIPTION_TOKEN);
     }
+  });
+});
+
+describe("GET /v1/models with a custom provider", () => {
+  const logged = [];
+  const saveConnection = (provider) => {
+    saved.connection = {
+      id: "lab",
+      provider,
+      apiKey: SUBSCRIPTION_TOKEN,
+      providerSpecificData: { baseUrl: ANTHROPIC, prefix: "lab" },
+    };
+  };
+
+  beforeEach(() => {
+    logged.length = 0;
+    vi.stubGlobal("fetch", service);
+    for (const method of ["debug", "log", "info", "warn", "error"]) {
+      vi.spyOn(console, method).mockImplementation((...entries) => logged.push(entries));
+    }
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [PROVIDER, 401],
+    ["openai-compatible-lab", 403],
+  ])("logs one line without the key when %s refuses with %i", async (provider, status) => {
+    saveConnection(provider);
+    service.mockImplementation(async (_url, { headers }) =>
+      Response.json({ error: `refused ${inspect(headers)}` }, { status }),
+    );
+
+    const reply = await requestAllModels();
+    const answer = await reply.text();
+
+    expect(reply.status).toBe(200);
+    expect(answer).toContain('"openai/gpt-5"');
+    expect(answer).not.toMatch(/refused|"lab/);
+    expect(logged).toEqual([[`${provider} refused its model list with status ${status}`]]);
   });
 });

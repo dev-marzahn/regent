@@ -1,7 +1,7 @@
 "use client";
 
-import { startTransition, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { startTransition, useCallback, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 const KEEP_SCROLL = { scroll: false };
 
@@ -24,10 +24,20 @@ function arrivesAt({ key }: NavigationHistoryEntry) {
 
 export function useWorkbenchHistory(detailParams: readonly string[]) {
   const router = useRouter();
-  return useCallback(
+  const params = useSearchParams();
+  const onTheWayTo = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      onTheWayTo.current = null;
+    },
+    [params],
+  );
+
+  const goTo = useCallback(
     (address: string) => {
       const here = new URL(window.location.href);
       const target = new URL(address, here);
+      onTheWayTo.current = target.href;
       const showsDetail = ({ searchParams }: URL) =>
         detailParams.some((name) => searchParams.has(name));
       const isList = (url: URL) => url.pathname === target.pathname && !showsDetail(url);
@@ -48,4 +58,16 @@ export function useWorkbenchHistory(detailParams: readonly string[]) {
     },
     [router, detailParams],
   );
+
+  const closeDeleted = useCallback(
+    (detailParam: string, id: string) => {
+      const open = new URL(onTheWayTo.current ?? window.location.href);
+      if (open.searchParams.get(detailParam) !== id) return;
+      for (const name of detailParams) open.searchParams.delete(name);
+      goTo(`${open.pathname}${open.search}`);
+    },
+    [goTo, detailParams],
+  );
+
+  return { goTo, closeDeleted };
 }

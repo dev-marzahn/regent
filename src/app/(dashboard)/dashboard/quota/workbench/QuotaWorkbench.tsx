@@ -137,7 +137,7 @@ function Workbench({
   // ?provider=claude | ?account=<id>, ?range=6h|24h|7d, ?view=overview (mobile).
   // Opening the page bare (e.g. from the sidebar) shows the default overview.
   const searchParams = useSearchParams();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo } = useWorkbenchHistory(DETAIL_PARAMS);
   const qs = searchParams.toString();
   const { sel, span, overview } = quotaViewFromParams(searchParams);
   const update = (edit: (p: URLSearchParams) => void) => {

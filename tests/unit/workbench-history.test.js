@@ -34,17 +34,19 @@ const trailBecomes = (...trail) => page.settle(() => expect(session.trail()).toE
 describe("the address of a workbench", () => {
   const DETAIL_PARAMS = ["item", "view"];
   let goTo;
+  let closeDeleted;
   function Things({ onReady }) {
-    const goToAddress = useWorkbenchHistory(DETAIL_PARAMS);
-    useEffect(() => onReady(goToAddress), [onReady, goToAddress]);
+    const workbenchHistory = useWorkbenchHistory(DETAIL_PARAMS);
+    useEffect(() => onReady(workbenchHistory));
     return null;
   }
-  const keepGoTo = (goToAddress) => {
-    goTo = goToAddress;
+  const keepHistory = (workbenchHistory) => {
+    goTo = (address) => act(() => workbenchHistory.goTo(address));
+    closeDeleted = (...item) => act(() => workbenchHistory.closeDeleted(...item));
   };
   const from = async (...trail) => {
     session.visit(...trail);
-    await page.render(h(Things, { onReady: keepGoTo }));
+    await page.render(h(Things, { onReady: keepHistory }));
   };
 
   it("adds one step for the first item and none for the next ones", async () => {
@@ -106,6 +108,39 @@ describe("the address of a workbench", () => {
     await page.settle(() => expect(traverseTo).toHaveBeenCalled());
     expect(session.trail()).toEqual([HOME, LIST, `${LIST}?item=a`]);
   });
+
+  it("keeps an item that is still on its way into the address when another one's delete finishes", async () => {
+    await from(HOME, LIST, `${LIST}?item=a`);
+    const replace = session.router.replace.bind(session.router);
+    const arrivals = [];
+    vi.spyOn(session.router, "replace").mockImplementation((address) =>
+      arrivals.push(() => replace(address)),
+    );
+    goTo(`${LIST}?item=b`);
+    closeDeleted("item", "a");
+    await act(async () => arrivals.forEach((arrive) => arrive()));
+    await page.settle(() => {});
+    expect(session.trail()).toEqual([HOME, LIST, `${LIST}?item=b`]);
+  });
+
+  it("stays on the page the user left for when a delete finishes", async () => {
+    await from(HOME, LIST, `${LIST}?item=a`);
+    goTo(`${LIST}?item=a`);
+    await page.render(null);
+    session.visit(HOME);
+    closeDeleted("item", "a");
+    await page.settle(() => {});
+    expect(session.trail()).toEqual([HOME]);
+  });
+
+  it("closes a deleted item that the browser's Forward has shown again", async () => {
+    await from(HOME, LIST, `${LIST}?item=a`);
+    goTo(LIST);
+    await trailBecomes(HOME, LIST);
+    await act(async () => session.router.push(`${LIST}?item=a`));
+    closeDeleted("item", "a");
+    await trailBecomes(HOME, LIST);
+  });
 });
 
 const TopBar = () => h("header", { ref: useFrameSlots().setActions });
@@ -134,6 +169,56 @@ const pressMenuItem = (text) =>
     [...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes(text)),
   );
 const focusLandsOn = (id) => page.settle(() => expect(document.activeElement).toBe(row(id)));
+const confirmDelete = () => page.click("Delete", document.querySelector("[role=alertdialog]"));
+const deleteFromMenu = async () => {
+  await page.click("More");
+  await pressMenuItem("Delete");
+  await confirmDelete();
+};
+
+function holdDeleteAnswers() {
+  const { promise: released, resolve: release } = Promise.withResolvers();
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (url, init) => {
+    if (init?.method === "DELETE") await released;
+    return answer(url, init);
+  });
+  return () => act(async () => release());
+}
+
+function itClosesOnlyTheDeletedItem({
+  list,
+  overview,
+  deleted,
+  sendDelete,
+  other,
+  otherAddress,
+  alsoAfter = [],
+}) {
+  it.each([
+    ["another item was opened", () => page.press(row(other)), [HOME, list, otherAddress]],
+    [
+      "the overview was opened",
+      async () => {
+        await pressKey("Escape");
+        await trailBecomes(HOME, list);
+        await pressOverviewRow();
+      },
+      [HOME, list, overview],
+    ],
+    ...alsoAfter,
+  ])("leaves the page alone when a delete finishes after %s", async (_name, meanwhile, trail) => {
+    await page.press(row(deleted));
+    const releaseAnswer = holdDeleteAnswers();
+    await sendDelete();
+    await meanwhile();
+    await trailBecomes(...trail);
+    await releaseAnswer();
+    await page.settle(() => expect(row(deleted)).toBeNull());
+    await page.settle(() => {});
+    expect(session.trail()).toEqual(trail);
+  });
+}
 
 describe("Back in Combos", () => {
   const COMBOS = "/dashboard/combos";
@@ -181,11 +266,18 @@ describe("Back in Combos", () => {
 
   it("has no deleted combo behind the list", async () => {
     await page.press(row("second"));
-    await page.click("More");
-    await pressMenuItem("Delete");
-    await page.click("Delete", document.querySelector("[role=alertdialog]"));
+    await deleteFromMenu();
     await trailBecomes(HOME, COMBOS);
     expect(row("second")).toBeNull();
+  });
+
+  itClosesOnlyTheDeletedItem({
+    list: COMBOS,
+    overview: `${COMBOS}?view=overview`,
+    deleted: "second",
+    sendDelete: deleteFromMenu,
+    other: "first",
+    otherAddress: opened("first"),
   });
 });
 
@@ -235,19 +327,94 @@ describe("Back in Providers", () => {
     expect(row(endpoint.id)).toBeNull();
     await focusLandsOn("codex");
   });
+
+  itClosesOnlyTheDeletedItem({
+    list: PROVIDERS,
+    overview: `${PROVIDERS}?view=overview`,
+    deleted: endpoint.id,
+    sendDelete: async () => {
+      await page.click("Delete");
+      await page.click("Confirm", page.dialog("Delete Compatible Node"));
+    },
+    other: "codex",
+    otherAddress: opened("codex"),
+  });
 });
 
 describe("Back in Media Providers", () => {
   const MEDIA = "/dashboard/media-providers";
+  const EMBEDDINGS = `${MEDIA}?kind=embedding`;
+  const SEARCH = `${MEDIA}?kind=webSearch`;
+  const switchToSpeech = () =>
+    page.press(document.querySelector("[aria-label='Media kind'] [title='Text To Speech']"));
+  const afterSwitchingKind = ["the kind was switched", switchToSpeech, [HOME, `${MEDIA}?kind=tts`]];
   beforeEach(async () => {
     page.routes["GET /api/providers"] = {
       connections: [
         { id: "a1", provider: "openai", authType: "apikey", name: "Demo", isActive: true },
       ],
     };
-    session.visit(HOME, `${MEDIA}?kind=embedding`);
+    page.routes["GET /api/provider-nodes"] = {
+      nodes: [{ id: "custom-demo", name: "Demo", type: "custom-embedding", prefix: "demo" }],
+    };
+    page.routes["GET /api/combos"] = {
+      combos: ["first", "second"].map((id) => ({ id, name: id, models: [], kind: "webSearch" })),
+    };
+    session.visit(HOME, EMBEDDINGS);
     await renderWorkbench(MediaWorkbench);
     await rowShows("p:openai");
+  });
+
+  describe("with a custom embedding provider", () => {
+    const deleteProvider = async () => {
+      await page.click("Delete");
+      await confirmDelete();
+    };
+
+    it("has no deleted provider behind the list", async () => {
+      await page.press(row("p:custom-demo"));
+      await deleteProvider();
+      await trailBecomes(HOME, EMBEDDINGS);
+      expect(row("p:custom-demo")).toBeNull();
+    });
+
+    itClosesOnlyTheDeletedItem({
+      list: EMBEDDINGS,
+      overview: `${EMBEDDINGS}&view=overview`,
+      deleted: "p:custom-demo",
+      sendDelete: deleteProvider,
+      other: "p:openai",
+      otherAddress: `${EMBEDDINGS}&provider=openai`,
+      alsoAfter: [afterSwitchingKind],
+    });
+  });
+
+  describe("with web search combos", () => {
+    const deleteCombo = async () => {
+      await page.click("Delete combo");
+      await confirmDelete();
+    };
+    beforeEach(async () => {
+      await act(async () => session.visit(HOME, SEARCH));
+      await rowShows("c:second");
+    });
+
+    it("has no deleted combo behind the list", async () => {
+      await page.press(row("c:second"));
+      await deleteCombo();
+      await trailBecomes(HOME, SEARCH);
+      expect(row("c:second")).toBeNull();
+    });
+
+    itClosesOnlyTheDeletedItem({
+      list: SEARCH,
+      overview: `${SEARCH}&view=overview`,
+      deleted: "c:second",
+      sendDelete: deleteCombo,
+      other: "c:first",
+      otherAddress: `${SEARCH}&combo=first`,
+      alsoAfter: [afterSwitchingKind],
+    });
   });
 
   it("has the list behind an item, also from a panel", async () => {
@@ -262,7 +429,7 @@ describe("Back in Media Providers", () => {
 
   it("closes the item when the kind above the list changes", async () => {
     await page.press(row("p:openai"));
-    await page.press(document.querySelector("[aria-label='Media kind'] [title='Text To Speech']"));
+    await switchToSpeech();
     await trailBecomes(HOME, `${MEDIA}?kind=tts`);
   });
 });
@@ -366,11 +533,18 @@ describe("Back in Proxy Pools", () => {
   it("has no deleted pool behind the list", async () => {
     await page.press(row("first"));
     await trailBecomes(HOME, POOLS, opened("first"));
-    await page.click("More");
-    await pressMenuItem("Delete");
-    await page.click("Delete", document.querySelector("[role=alertdialog]"));
+    await deleteFromMenu();
     await trailBecomes(HOME, POOLS);
     expect(row("first")).toBeNull();
+  });
+
+  itClosesOnlyTheDeletedItem({
+    list: POOLS,
+    overview: `${POOLS}?view=overview`,
+    deleted: "first",
+    sendDelete: deleteFromMenu,
+    other: "second",
+    otherAddress: opened("second"),
   });
 });
 
@@ -392,9 +566,7 @@ describe("Back in Request Pipelines", () => {
     await page.type(name, "renamed");
     await act(async () => name.blur());
     await trailBecomes(HOME, PIPELINES, opened("renamed"));
-    await page.click("More");
-    await pressMenuItem("Delete");
-    await page.click("Delete", document.querySelector("[role=alertdialog]"));
+    await deleteFromMenu();
     await trailBecomes(HOME, PIPELINES);
     expect(row("renamed")).toBeNull();
   });

@@ -92,7 +92,7 @@ A Claude Code request is one sent to Claude with a subscription token, which `is
 - **[Signature](#signature).** `signClaudeRequest` puts Claude Code's billing header first in the system prompt.
 - **[Headers](#headers).** `claudeChatRequest` returns the address and headers for the signed request. They and the signature name the [CLI version](#cli-version), which the caller looks up with a request the library builds.
 
-Call them in the order of this list, with `withoutClaudeBillingHeader` before `withClaudeIdentity`. Regent does its other steps, sign-in and token refresh among them, in JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
+Call them in the order of this list. `signClaudeRequest` [removes a billing header](#removing-a-billing-header) the client sent, so call `withoutClaudeBillingHeader` yourself only for a request you don't sign. Regent does its other steps, sign-in and token refresh among them, in JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
 
 ### Messages and cache marks
 
@@ -173,6 +173,14 @@ x-anthropic-billing-header: cc_version=<CLI version>.<build hash>; cc_entrypoint
 - **Signature:** the last five hex digits of a seeded xxHash64 over the request's JSON text, with `cch=00000` in the header, every `model` name emptied and every `max_tokens` left out.
 
 Sign last: a later change to anything but `model` and `max_tokens` makes the signature wrong. The text sent must be the text signed. In JavaScript that is `JSON.stringify` of the signed request, in Kotlin its `toJsonText()`.
+
+#### Removing a billing header
+
+`withoutClaudeBillingHeader` takes a request, `withoutClaudeBillingLines` a single text. Neither needs a subscription token.
+
+- **Removed:** the billing lines at the start of a system text, which is `system` as a string or the `text` of one of its blocks. A billing line starts with `x-anthropic-billing-header:`, in upper or lower case. `withoutClaudeBillingHeader` also removes a request field named `x-anthropic-billing-header`.
+- **Kept:** the instructions after those lines, in the same block with its other fields, such as `cache_control`. A billing line after any other line, even a blank one, stays too.
+- **If only whitespace follows the billing lines,** the block is removed, and `system` with it if no block is left. `withoutClaudeBillingLines` returns an empty text.
 
 ### Headers
 

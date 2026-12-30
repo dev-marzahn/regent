@@ -35,7 +35,7 @@ export function uniqueName(base: string, list: Pipeline[]) {
 export function PipelinesWorkbench() {
   const api = usePipelines();
   const params = useSearchParams();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo } = useWorkbenchHistory(DETAIL_PARAMS);
   const [sel, setSel] = useOptimistic(params.get("pipeline"));
   const listLoading = !api.pipelines;
   const list = api.pipelines ?? [];

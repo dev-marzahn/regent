@@ -1,9 +1,10 @@
+import { withoutClaudeBillingLines } from "@regent/providers";
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
-import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
+import { collapseTextParts } from "../concerns/message.js";
 import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
@@ -44,18 +45,18 @@ export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {
   // System message
   if (body.system) {
     let systemContent = Array.isArray(body.system)
-      ? body.system.map(s => stripAnthropicBillingHeader(s.text || "")).filter(Boolean).join("\n")
-      : stripAnthropicBillingHeader(body.system);
+      ? body.system.map(s => withoutClaudeBillingLines(s?.text)).filter(Boolean).join("\n")
+      : withoutClaudeBillingLines(body.system);
 
-    if (opts.preserveCacheControl && Array.isArray(body.system) && body.system.some(s => s.cache_control)) {
+    if (opts.preserveCacheControl && Array.isArray(body.system) && body.system.some(s => s?.cache_control)) {
       const systemParts = [];
       for (const block of body.system) {
-        const text = stripAnthropicBillingHeader(block.text || "");
+        const text = withoutClaudeBillingLines(block?.text);
         if (text) {
           systemParts.push({ type: OPENAI_BLOCK.TEXT, text,
             ...(block.cache_control ? { cache_control: block.cache_control } : {}),
           });
-        } else if (block.cache_control && systemParts.length) {
+        } else if (block?.cache_control && systemParts.length) {
           // Removing a billing-only block must not remove its prefix cache boundary.
           systemParts[systemParts.length - 1].cache_control = block.cache_control;
         }
