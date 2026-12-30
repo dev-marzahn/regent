@@ -1,6 +1,6 @@
 import { claudeAccountIdIn, claudeProfileRequest } from "@regent/providers";
 import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
-import { getClaudeCliVersion } from "./claudeCliVersion.js";
+import { getClaudeCliVersion } from "./claudeCliRelease.js";
 import { proxyAwareFetch } from "./proxyFetch.js";
 
 const ACCOUNT_ID_TTL_MS = 12 * 60 * 60 * 1000;

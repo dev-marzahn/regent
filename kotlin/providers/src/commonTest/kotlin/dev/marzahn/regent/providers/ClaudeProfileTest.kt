@@ -6,9 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 private const val TOKEN = "sk-ant-oat01-PLANTED-4f1c"
 
@@ -22,10 +20,9 @@ class ClaudeProfileTest {
         assertNull(request)
       } else {
         val sent = expected.jsonObject
-        val headers = sent.getValue("headers").jsonArray.map { header -> header.jsonArray.map { it.jsonPrimitive.content } }
         assertEquals(sent.text("method"), request?.method)
         assertEquals(sent.text("url"), request?.url)
-        assertEquals(headers, buildList { request?.forEachHeader { name, value -> add(listOf(name, value)) } })
+        assertEquals(sent.getValue("headers").headerPairs(), request?.headerPairs())
       }
     }
 

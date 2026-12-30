@@ -93,12 +93,21 @@ public class JsCleanedClaudeRequest(
 )
 
 @JsExport
-@JsName("ClaudeProfileRequest")
-public class JsClaudeProfileRequest(
+@JsName("ClaudeHttpRequest")
+public class JsClaudeHttpRequest(
   public val method: String,
   public val url: String,
   public val headers: JsReadonlyMap<String, String>,
 )
+
+@JsExport
+@JsName("ClaudeChat")
+public external interface JsClaudeChat {
+  public val model: String
+  public val request: ClaudeRequest?
+  public val clientHeaders: Any?
+  public val hasSubscriptionToken: Boolean
+}
 
 @JsExport
 @JsName("renameClaudeTools")
@@ -139,10 +148,8 @@ public fun restoreJsClaudeToolNameInChunk(
 
 @JsExport
 @JsName("hasClaudeBillingHeader")
-public fun hasJsClaudeBillingHeader(request: ClaudeRequest?): Boolean {
-  if (request == null) return false
-  return hasClaudeBillingHeader(jsonObjectOf(request, fields = FIELDS_FOR_BILLING_TEXT))
-}
+public fun hasJsClaudeBillingHeader(request: ClaudeRequest?): Boolean =
+  request != null && hasClaudeBillingHeader(jsonViewOf(request))
 
 @JsExport
 @JsName("withoutClaudeBillingHeader")
@@ -263,19 +270,52 @@ public fun withJsMissingClaudeUserId(
     .unsafeCast<ClaudeRequest>()
 
 @JsExport
-@JsName("claudeSessionIdIn")
-public fun claudeSessionIdInJs(userId: Any?): String? = (userId as? String)?.let(::claudeSessionIdIn)
+@JsName("claudeCodeHeaders")
+public fun claudeCodeJsHeaders(chat: JsClaudeChat, platform: String, arch: String): JsReadonlyMap<String, String> =
+  claudeCodeHeaders(claudeChatOf(chat), ClaudeHost(platform, arch)).asJsReadonlyMapView()
+
+@JsExport
+@JsName("customAnthropicHeaders")
+public fun customAnthropicJsHeaders(chat: JsClaudeChat, reachesAnthropic: Boolean): JsReadonlyMap<String, String> =
+  customAnthropicHeaders(claudeChatOf(chat), reachesAnthropic).asJsReadonlyMapView()
+
+private fun claudeChatOf(chat: JsClaudeChat): ClaudeChat =
+  ClaudeChat(
+    model = chat.model,
+    request = viewOrEmpty(chat.request),
+    clientHeaders =
+      viewOrEmpty(chat.clientHeaders).mapValues { (_, value) -> value.stringOrNull().orEmpty() },
+    hasSubscriptionToken = chat.hasSubscriptionToken,
+  )
+
+private fun viewOrEmpty(value: Any?): JsonObject = value?.let(::jsonViewOf) ?: JsonObject(emptyMap())
+
+@JsExport
+@JsName("isClaudeCliVersion")
+public fun isJsClaudeCliVersion(text: String?): Boolean = text != null && isClaudeCliVersion(text)
+
+@JsExport
+@JsName("claudeCliVersionRequest")
+public fun claudeJsCliVersionRequest(): JsClaudeHttpRequest = claudeCliVersionRequest().toJs()
+
+@JsExport
+@JsName("claudeCliVersionIn")
+public fun claudeCliVersionInJs(release: Any?, oldest: String): String? =
+  claudeCliVersionIn(viewOrEmpty(release), oldest)
+
+@JsExport
+@JsName("withClaudeCliVersion")
+public fun withJsClaudeCliVersion(headerValue: String, cliVersion: String): String =
+  withClaudeCliVersion(headerValue, cliVersion)
 
 @JsExport
 @JsName("claudeProfileRequest")
-public fun claudeJsProfileRequest(
-  accessToken: String?,
-  cliVersion: String,
-  entrypoint: String,
-): JsClaudeProfileRequest? {
-  val request = claudeProfileRequest(accessToken.orEmpty(), cliVersion, entrypoint) ?: return null
-  val headers = buildMap { request.forEachHeader { name, value -> put(name, value) } }
-  return JsClaudeProfileRequest(request.method, request.url, headers.asJsReadonlyMapView())
+public fun claudeJsProfileRequest(accessToken: String?, cliVersion: String, entrypoint: String): JsClaudeHttpRequest? =
+  claudeProfileRequest(accessToken.orEmpty(), cliVersion, entrypoint)?.toJs()
+
+private fun ClaudeHttpRequest.toJs(): JsClaudeHttpRequest {
+  val headers = buildMap { forEachHeader { name, value -> put(name, value) } }
+  return JsClaudeHttpRequest(method, url, headers.asJsReadonlyMapView())
 }
 
 @JsExport

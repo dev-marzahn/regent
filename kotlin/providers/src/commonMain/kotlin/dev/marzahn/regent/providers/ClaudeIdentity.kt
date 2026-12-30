@@ -49,6 +49,12 @@ public fun claudeSessionIdIn(userId: String): String? {
   return session?.withoutSessionPrefix()?.ifEmpty { null }
 }
 
+internal fun JsonObject.claudeUserId(): String = metadata()["user_id"].stringOrNull().orEmpty()
+
+internal fun String.namesClaudeSession(): Boolean =
+  if (startsWith('{')) fieldsOfUserId(this)["session_id"].stringOrNull().orEmpty().trimLikeJavaScript().isNotEmpty()
+  else startsWith(SESSION_PREFIX, ignoreCase = true)
+
 private fun JsonObject.withIdentityPrompt(): JsonObject {
   if (withoutClaudeBillingHeader(this).systemBlocks().any { it.namesClaudeCode() }) return this
   val isBlank = this["system"].stringOrNull()?.trimLikeJavaScript()?.isEmpty() == true
@@ -57,7 +63,7 @@ private fun JsonObject.withIdentityPrompt(): JsonObject {
 }
 
 private fun JsonObject.withUserIdOfConnection(seed: String, accountId: String?, sessionId: String): JsonObject {
-  val clientUserId = metadata()["user_id"].stringOrNull().orEmpty()
+  val clientUserId = claudeUserId()
   val knownSessions = listOfNotNull(claudeSessionIdIn(clientUserId), sessionId)
   val parentSession = fieldsOfUserId(clientUserId)["parent_session_id"].stringOrNull()?.takeIf(UUID::matches)
   val userId =

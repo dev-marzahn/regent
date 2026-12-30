@@ -5,7 +5,7 @@ Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Reg
 The library has two parts:
 
 - **[Provider catalog](#provider-catalog):** the address, headers and models of Claude Code and of the providers that chat with only an API key. It is for Kotlin callers: the JavaScript build doesn't export it, and Regent reads its own registry.
-- **[Claude Code requests](#claude-code-requests):** the messages, cache marks, tool names, parameters, identity and signature of a request sent to Claude with a subscription token, and the lookup of its account id.
+- **[Claude Code requests](#claude-code-requests):** the messages, cache marks, tool names, parameters, identity, signature and headers of a request sent to Claude with a subscription token, and the lookups of its account id and of Claude Code's CLI version.
 
 ## Provider catalog
 
@@ -31,7 +31,7 @@ Send a `POST` to `url` with these headers and `Content-Type: application/json`. 
 | `keyUrl` | The page where a user gets a key, or `null`. |
 | `riskNotice` | A warning to show before a user connects an account, or `null`. |
 
-Claude Code's entry (`claude`) takes a subscription token instead of an API key. Its headers are the registry's; Regent replaces some of them per request. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists the other steps such a request needs.
+Claude Code's entry (`claude`) takes a subscription token instead of an API key. Some of its `headers` depend on the request, so take them from [`claudeChatRequest`](#headers) instead. [Claude Code requests](#claude-code-requests) lists the other steps such a request needs.
 
 ### Which providers are in it
 
@@ -90,8 +90,9 @@ A Claude Code request is one sent to Claude with a subscription token, which `is
 - **[Parameters](#parameters).** `cleanClaudeParameters` leaves out or changes sampling settings, thinking and a forced tool choice that don't go together.
 - **[Identity prompt and user id](#identity-prompt-and-user-id).** `withClaudeIdentity` adds both. The user id holds the [account id](#account-id), which the caller looks up with a request the library builds.
 - **[Signature](#signature).** `signClaudeRequest` puts Claude Code's billing header first in the system prompt.
+- **[Headers](#headers).** `claudeChatRequest` returns the address and headers for the signed request. They and the signature name the [CLI version](#cli-version), which the caller looks up with a request the library builds.
 
-Call them in the order of this list. `signClaudeRequest` [removes a billing header](#removing-a-billing-header) the client sent, so call `withoutClaudeBillingHeader` yourself only for a request you don't sign. The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
+Call them in the order of this list. `signClaudeRequest` [removes a billing header](#removing-a-billing-header) the client sent, so call `withoutClaudeBillingHeader` yourself only for a request you don't sign. Regent does its other steps, sign-in and token refresh among them, in JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
 
 ### Messages and cache marks
 
@@ -181,13 +182,92 @@ Sign last: a later change to anything but `model` and `max_tokens` makes the sig
 - **Kept:** the instructions after those lines, in the same block with its other fields, such as `cache_control`. A billing line after any other line, even a blank one, stays too.
 - **If only whitespace follows the billing lines,** the block is removed, and `system` with it if no block is left. `withoutClaudeBillingLines` returns an empty text.
 
+### Headers
+
+`claudeChatRequest` (Kotlin only) returns the method, the address and all headers of a chat request, or `null` if the token isn't a subscription token. As with the [account id](#account-id), read the headers with `forEachHeader`. Pass in:
+
+- the access token, the model and the signed request: the flags and the session header depend on its fields;
+- `clientHeaders`: the headers of the client whose request you pass on, or an empty map if your app wrote the request;
+- `host`: a `ClaudeHost` with the platform and CPU as Node names them, such as `darwin` and `arm64`. A name the library doesn't know goes out as `Other::<platform>` or `other::<arch>`;
+- the [CLI version](#cli-version), the same one as in the signature.
+
+Send the text you signed as the body. The headers accept a reply compressed with `gzip`, `deflate`, `br` or `zstd`, so decode each of them if your HTTP client doesn't.
+
+What the library decides per request:
+
+- **Beta flags** (`Anthropic-Beta`): the flags the model, the request and a subscription token need, and every flag the client sent.
+- **Session:** with a subscription token, `x-claude-code-session-id` repeats the session id in the user id.
+- **From Claude Code itself:** its beta flags come first, in its order, and its `x-client-request-id`, `x-claude-code-agent-id` and `x-claude-code-parent-agent-id` are passed on. `isFromClaudeCode` (Kotlin only) recognises such a request by all of these:
+  - the header `x-app: cli`;
+  - a `User-Agent` with `claude-cli/<x.y.z> (external, <entrypoint>`, where the entrypoint is `cli`, `sdk-cli`, `sdk-ts` or `claude-vscode`;
+  - a billing header in the request, or both the flag `claude-code-20250219` and a user id with a session id.
+
+Regent calls two JavaScript exports instead and sets the other headers itself, the one with the key or token included. `claudeCodeHeaders` returns the headers in this list, `Accept`, `Accept-Encoding` and the two for platform and CPU, also for a request with an API key. `customAnthropicHeaders`, for a custom Anthropic provider, returns only `Anthropic-Beta` and, at Anthropic's own address, `Accept` and `Accept-Encoding`.
+
+### CLI version
+
+The library sends nothing and remembers nothing here either. A caller must:
+
+1. Send `claudeCliVersionRequest()`, which asks npm for Claude Code's latest release, with a time limit.
+2. Pass the parsed reply to `claudeCliVersionIn` with the oldest version to use. It returns the newer of the two, or `null` if the reply has no version of the form `x.y.z`. The catalog's `User-Agent` for `claude` names the version Regent uses as the oldest.
+3. Keep the version, and repeat the lookup from time to time. If one fails, use the last known version, or else the oldest.
+
+`withClaudeCliVersion` replaces the version after `claude-cli/` in a header's value. `claudeChatRequest` already does that. [CLI version lookup](../open-sse/AGENTS.md#cli-version-lookup) says when Regent looks it up.
+
+### When a new model needs a flag or a version
+
+**A beta flag for the `claude` provider and for `claude-` models of custom Anthropic providers:**
+
+1. Add it to `flagsNeeded` in `ClaudeBeta.kt` with its condition, in the place where Claude Code sends it. If the model needs an existing flag, change that flag's condition, such as `MODEL_WITH_TURN_CONTROL`.
+2. Add a [fixture](#golden-fixtures) to `headers` for the model, with only its `input`.
+3. Update the fixtures:
+
+   ```bash
+   bun run kotlin:build
+   vp test run tests/unit/claude-code-golden.test.js -u
+   ```
+
+4. Read the diff. The flag must be in the new fixture and in every other one that meets its condition, and nothing else may change.
+5. Check the result:
+
+   ```bash
+   vp test run tests/unit/claude-code-golden.test.js
+   (cd kotlin && ./gradlew :providers:jvmTest --tests 'dev.marzahn.regent.providers.ClaudeHeadersTest')
+   ```
+
+**A beta flag for the `anthropic` provider** (API key): Regent sends the fixed `Anthropic-Beta` in `open-sse/providers/registry/anthropic.js` and the client's own flags, whatever the model. Add the flag there and to `anthropic` in `tests/__baseline__/providers-baseline.json`, then run:
+
+```bash
+bun run providers:catalog
+bun run kotlin:build
+vp test run tests/unit/provider-catalog.test.js
+node tests/__baseline__/verify-providers.mjs
+```
+
+**A higher CLI version:** unless the version is pinned, Regent looks up the latest one. Until its first lookup succeeds, it sends `CLAUDE_CLI_VERSION` from `open-sse/providers/shared.js`. Raise that constant and the version that these files expect:
+
+- `tests/unit/claude-headers-behaviour.test.js`
+- `tests/unit/claude-cloaking.test.js`
+- `tests/__baseline__/providers-baseline.json`, in the `User-Agent` of `claude`
+
+Then run:
+
+```bash
+bun run providers:catalog
+bun run kotlin:build
+vp test run tests/unit/provider-catalog.test.js tests/unit/claude-headers-behaviour.test.js tests/unit/claude-cloaking.test.js
+node tests/__baseline__/verify-providers.mjs
+```
+
+After either of the last two changes, commit the changed catalog too.
+
 ## Layout
 
 The Gradle build has one module, `providers`. Under `providers/src/`:
 
 | Path | Holds |
 |---|---|
-| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeMessages.kt` cleans up a passed-through request. `ClaudeTranslated.kt` prepares a translated one, with its messages in `ClaudeTranslatedMessages.kt` and kept thinking in `ClaudeKeptThinking.kt`. `ClaudeThinkingSignature.kt` recognises Claude's signatures and holds the placeholder. `ClaudeCache.kt` decides where the cache marks go, `ClaudeCacheMarkers.kt` finds, sets and removes them, and `ClaudeBlocks.kt` has helpers for content blocks. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
+| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeMessages.kt` cleans up a passed-through request. `ClaudeTranslated.kt` prepares a translated one, with its messages in `ClaudeTranslatedMessages.kt` and kept thinking in `ClaudeKeptThinking.kt`. `ClaudeThinkingSignature.kt` recognises Claude's signatures and holds the placeholder. `ClaudeCache.kt` decides where the cache marks go, `ClaudeCacheMarkers.kt` finds, sets and removes them, and `ClaudeBlocks.kt` has helpers for content blocks. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `ClaudeChatRequest.kt` puts the address and headers of a chat request together, `ClaudeHeaders.kt` builds the headers that depend on the request or the computer, and `ClaudeBeta.kt` picks the beta flags. `ClaudeChat.kt` recognises a request from Claude Code itself. `ClaudeCliVersion.kt` builds the npm request, reads its reply and puts the version into headers. `ClaudeHttpRequest.kt` is the type of the requests a caller sends. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
 | `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node. In `Json.js.kt`, `toJsonText()` uses `JSON.stringify`, and `parsedJsonObject`, which reads the JSON text in a user id, uses `JSON.parse`. |
 | `jvmMain/` | SHA-256 from the JDK. In `Json.jvm.kt`, `toJsonText()` writes what `JSON.stringify` would, and `parsedJsonObject` parses with `kotlinx.serialization`. |
 | `commonTest/` | The tests and the [golden fixtures](#golden-fixtures). |
@@ -246,8 +326,10 @@ vp test run tests/unit/kotlin-providers.test.js tests/unit/claude-code-golden.te
 | `identity` | `ClaudeIdentityTest` | Every case. `identify-*`: the identity prompt and the user id. `cloak-*`: the billing header and the user id of a translated request. |
 | `messages` | `ClaudeMessagesTest`, `ClaudeParametersTest` | Every case. `passthrough-*`: the cleaned messages with their cache marks. `translated-*`: the prepared request and the thinking put back. `parameters-*`: the cleaned parameters, in `ClaudeParametersTest`. |
 | `profile-request` | `ClaudeProfileTest` | Every case. |
+| `headers` | `ClaudeHeadersTest` | Every case. For `claude` with a subscription token: all headers, in order. With an API key or for a custom Anthropic provider: only the headers the library builds. |
+| `cli-version` | `ClaudeCliVersionTest` | Every case: the version put into the headers. |
 
-The other parts run only in Vitest.
+`sign-in`, `token-exchange` and `token-refresh` run only in Vitest, because those steps are JavaScript.
 
 To add a case to a part:
 

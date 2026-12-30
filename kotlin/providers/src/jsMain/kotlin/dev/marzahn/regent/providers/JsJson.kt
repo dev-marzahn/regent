@@ -18,11 +18,36 @@ private external object JsObjects {
 internal fun jsonObjectOf(value: Any): JsonObject =
   StackSafeConversion().run { jsonObjectOf(value).also { fillAll() } }
 
-internal fun jsonObjectOf(value: Any, fields: Set<String>): JsonObject {
-  val picked: dynamic = js("({})")
-  for (field in fields) picked[field] = value.asDynamic()[field]
-  return jsonObjectOf(picked.unsafeCast<Any>())
+internal fun jsonViewOf(value: Any): JsonObject = JsonObject(FieldsView(value))
+
+private class FieldsView(private val source: Any) : AbstractMap<String, JsonElement>() {
+  override val entries: Set<Map.Entry<String, JsonElement>> by lazy {
+    val fields = LinkedHashMap<String, JsonElement>()
+    forEachField(source) { name, value -> fields[name] = jsonElementOf(value, ::jsonViewOf, ::jsonListViewOf) }
+    fields.entries
+  }
 }
+
+private fun jsonListViewOf(items: Array<*>): JsonArray =
+  JsonArray(items.asList().map { jsonElementOf(it, ::jsonViewOf, ::jsonListViewOf) })
+
+private inline fun forEachField(source: Any, use: (name: String, value: Any?) -> Unit) {
+  for ((name, value) in JsObjects.entries(source)) if (value !== undefined) use(name as String, value)
+}
+
+private inline fun jsonElementOf(
+  value: Any?,
+  objectOf: (Any) -> JsonObject,
+  arrayOf: (Array<*>) -> JsonArray,
+): JsonElement =
+  when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Array<*> -> arrayOf(value)
+    else -> objectOf(value)
+  }
 
 internal fun JsonObject.toJs(): Any =
   StackSafeConversion().run { jsObjectOf(this@toJs).also { fillAll() } }
@@ -37,26 +62,14 @@ private class StackSafeConversion {
   fun jsonObjectOf(value: Any): JsonObject {
     val fields = LinkedHashMap<String, JsonElement>()
     unfilled.addLast {
-      for ((key, field) in JsObjects.entries(value)) {
-        if (field !== undefined) fields[key as String] = jsonElementOf(field)
-      }
+      forEachField(value) { name, field -> fields[name] = jsonElementOf(field, ::jsonObjectOf, ::jsonArrayOf) }
     }
     return JsonObject(fields)
   }
 
-  private fun jsonElementOf(value: Any?): JsonElement =
-    when (value) {
-      null -> JsonNull
-      is String -> JsonPrimitive(value)
-      is Boolean -> JsonPrimitive(value)
-      is Number -> JsonPrimitive(value)
-      is Array<*> -> jsonArrayOf(value)
-      else -> jsonObjectOf(value)
-    }
-
   private fun jsonArrayOf(values: Array<*>): JsonArray {
     val items = ArrayList<JsonElement>(values.size)
-    unfilled.addLast { values.mapTo(items) { jsonElementOf(it) } }
+    unfilled.addLast { values.mapTo(items) { jsonElementOf(it, ::jsonObjectOf, ::jsonArrayOf) } }
     return JsonArray(items)
   }
 

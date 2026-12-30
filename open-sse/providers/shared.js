@@ -1,4 +1,3 @@
-import { setClaudeCliFallback } from "../utils/claudeCliVersion.js";
 import { platform, arch } from "os";
 // The version and the UA builder live in the MITM module (CJS): it also owns
 // the intercepted-client rewrite, so both layers share one source and cannot
@@ -6,7 +5,7 @@ import { platform, arch } from "os";
 import { ANTIGRAVITY_IDE_VERSION, buildAntigravityUserAgent } from "../../src/mitm/antigravityIdeVersion.js";
 
 // === OS/Arch helpers (Stainless fingerprint) ===
-export function mapStainlessOs() {
+function mapStainlessOs() {
   switch (platform()) {
     case "darwin": return "MacOS";
     case "win32": return "Windows";
@@ -16,7 +15,7 @@ export function mapStainlessOs() {
   }
 }
 
-export function mapStainlessArch() {
+function mapStainlessArch() {
   switch (arch()) {
     case "x64": return "x64";
     case "arm64": return "arm64";
@@ -27,11 +26,8 @@ export function mapStainlessArch() {
 
 // Anthropic API version (single source — reused across claude-format providers/executors)
 export const ANTHROPIC_API_VERSION = "2023-06-01";
-// Floor version only; the live value comes from npm (utils/claudeCliVersion.js)
-// and outbound claude-cli/x.y.z headers are rewritten in proxyAwareFetch.
 export const CLAUDE_CLI_VERSION = "2.1.337";
 export const CLAUDE_CODE_ENTRYPOINT = "cli";
-setClaudeCliFallback(CLAUDE_CLI_VERSION);
 
 // Shared Claude-compatible API headers (reused across claude-format providers)
 export const CLAUDE_API_HEADERS = {
@@ -60,35 +56,15 @@ export const CLAUDE_CLI_SPOOF_HEADERS = {
 export const ANTHROPIC_BETA = Object.freeze({
   CLAUDE_CODE: "claude-code-20250219",
   OAUTH: "oauth-2025-04-20",
-  CONTEXT_1M: "context-1m-2025-08-07",
   INTERLEAVED_THINKING: "interleaved-thinking-2025-05-14",
   REDACT_THINKING: "redact-thinking-2026-02-12",
-  THINKING_TOKEN_COUNT: "thinking-token-count-2026-05-13",
   CONTEXT_MANAGEMENT: "context-management-2025-06-27",
   PROMPT_CACHING_SCOPE: "prompt-caching-scope-2026-01-05",
   TOKEN_EFFICIENT_TOOLS: "token-efficient-tools-2026-03-28",
-  MID_CONVERSATION_SYSTEM: "mid-conversation-system-2026-04-07",
-  MID_CONVERSATION_OUTPUT_CONFIG: "mid-conversation-output-config-2026-07-01",
-  MID_CONVERSATION_TOOL_CHANGES: "mid-conversation-tool-changes-2026-07-01",
-  MID_CONVERSATION_CLEAR_AT: "mid-conversation-system-clear-at-2026-08-21",
-  PER_TURN_CONTROL: "per-turn-control-2026-07-01",
-  TIMING: "timing-2026-09-09",
-  INLINE_TOOLS: "inline-tools-2026-09-15",
-  DANGEROUS_TOOL_USE: "dangerous-tool-use-2026-09-03",
-  ADVISOR_TOOL: "advisor-tool-2026-03-01",
   ADVANCED_TOOL_USE: "advanced-tool-use-2025-11-20",
   EFFORT: "effort-2025-11-24",
-  SERVER_SIDE_FALLBACK: "server-side-fallback-2026-06-01",
-  FALLBACK_CREDIT: "fallback-credit-2026-06-01",
   STRUCTURED_OUTPUTS: "structured-outputs-2025-12-15",
-  THINKING_DISPLAY_UPDATES: "thinking-display-updates-2026-08-18",
-  THINKING_BINDING: "thinking-binding-controls-2026-08-01",
-  THINKING_RESUMPTION: "thinking-resumption-2026-07-17",
-  EXTENDED_CACHE_TTL: "extended-cache-ttl-2025-04-11",
-  PROMPT_CACHING_EVICT: "prompt-caching-evict-2026-05-12",
-  CACHE_DIAGNOSIS: "cache-diagnosis-2026-04-07",
   FAST_MODE: "fast-mode-2026-02-01",
-  AFK_MODE: "afk-mode-2026-01-31",
 });
 
 const ANTHROPIC_BETA_BASE = [
@@ -108,7 +84,7 @@ export function wantsThinkingSummaries(body) {
   return body?.thinking?.display === "summarized";
 }
 
-export function splitBetaFlags(value) {
+function splitBetaFlags(value) {
   return (typeof value === "string" ? value : "")
     .split(",")
     .map((flag) => flag.trim())

@@ -28,11 +28,12 @@ import {
 } from "../../open-sse/services/claudeThinkingStore.js";
 import { refreshClaudeOAuthToken } from "../../open-sse/services/tokenRefresh.js";
 import { asksForOneHourOnMessages } from "../../open-sse/translator/formats/claudeCacheMarkers.js";
-import {
-  applyClaudeCliVersion,
-  ensureClaudeCliVersion,
-} from "../../open-sse/utils/claudeCliVersion.js";
 import { ensureClaudeAccountId } from "../../open-sse/utils/claudeAccountId.js";
+import {
+  getClaudeCliVersion,
+  refreshClaudeCliVersion,
+  withCurrentClaudeCliVersion,
+} from "../../open-sse/utils/claudeCliRelease.js";
 import { applyCloaking, finalizeClaudeRequest } from "../../open-sse/utils/claudeCodeRequest.js";
 import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
 import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
@@ -67,8 +68,8 @@ function sentRequest() {
 }
 
 async function adoptCliVersion(version) {
-  const adopted = await ensureClaudeCliVersion(async () => Response.json({ version }));
-  expect(adopted).toBe(version);
+  await refreshClaudeCliVersion(async () => Response.json({ version }));
+  expect(getClaudeCliVersion()).toBe(version);
 }
 
 async function signedInCredentials(input, body) {
@@ -201,11 +202,11 @@ const PARTS = {
     const executor = new DefaultExecutor(provider);
     const url = executor.buildUrl(model, stream, 0, credentials);
     const headers = executor.buildHeaders(credentials, stream, url, model, JSON.parse(body));
-    return Object.entries(applyClaudeCliVersion(headers));
+    return Object.entries(withCurrentClaudeCliVersion(headers));
   },
   async "cli-version"({ headers, cliVersion }) {
     await adoptCliVersion(cliVersion);
-    return Object.entries(applyClaudeCliVersion(Object.fromEntries(headers)));
+    return Object.entries(withCurrentClaudeCliVersion(Object.fromEntries(headers)));
   },
   "sign-in"({ redirectUri, state, codeVerifier }) {
     const { config, buildAuthUrl } = getProvider("claude");

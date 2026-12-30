@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { withClaudeBillingHeader } from "@regent/providers";
-import { detectClaudeCodeRequest } from "../../open-sse/utils/claudeCodeDetection.js";
-import { selectClaudeBeta } from "../../open-sse/utils/claudeBeta.js";
-import { applyClaudeRequestHeaders } from "../../open-sse/utils/claudeRequestHeaders.js";
+import { claudeHeadersFor } from "../../open-sse/utils/claudeCodeHeaders.js";
 import { isUnifiedRateLimitRejection, parseClaudeResetMs, classifyClaudeError } from "../../open-sse/utils/claudeErrors.js";
 import { finalizeClaudeRequest, isOfficialAnthropicBase } from "../../open-sse/utils/claudeCodeRequest.js";
 
@@ -61,7 +59,6 @@ describe("Claude Code fingerprint and request shaping", () => {
   });
 
   it("applies Claude request headers and selects model-appropriate beta flags", () => {
-    const headers = {};
     const request = {
       model: "claude-opus-5-5",
       speed: "fast",
@@ -75,7 +72,7 @@ describe("Claude Code fingerprint and request shaping", () => {
       "anthropic-beta": "claude-code-20250219,custom-future-beta-2026-12-01",
       "x-client-request-id": "req-123",
     };
-    applyClaudeRequestHeaders(headers, "claude", "claude-opus-5-5", body, {
+    const headers = claudeHeadersFor("claude", "claude-opus-5-5", body, {
       accessToken: "sk-ant-oat01-test",
       rawHeaders,
     });
@@ -85,10 +82,6 @@ describe("Claude Code fingerprint and request shaping", () => {
     expect(headers["Anthropic-Beta"]).toContain("fast-mode-2026-02-01");
     expect(headers["Anthropic-Beta"]).toContain("custom-future-beta-2026-12-01");
     expect(headers["x-client-request-id"]).toBe("req-123");
-
-    const native = detectClaudeCodeRequest(rawHeaders, body);
-    expect(native.confirmed).toBe(true);
-    expect(selectClaudeBeta("claude-sonnet-5", body, { oauth: false, firstParty: true })).toContain("claude-code-20250219");
   });
 
   it("classifies unified rate-limit rejections, overage-only rejections, entitlement 429s, and 502 transport errors", () => {

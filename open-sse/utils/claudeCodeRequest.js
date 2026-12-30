@@ -13,7 +13,7 @@ import { isAnthropicCompatible } from "../providers/anthropicCompatible.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
 import { claudeAccountIdOf } from "./claudeAccountId.js";
-import { getClaudeCliVersion } from "./claudeCliVersion.js";
+import { getClaudeCliVersion } from "./claudeCliRelease.js";
 import { resolveSessionId } from "./sessionManager.js";
 
 export function isClaudeOAuthToken(credentials) {

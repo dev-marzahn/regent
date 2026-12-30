@@ -12,7 +12,7 @@ import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../../open-sse/providers/shared.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
-import { getClaudeCliVersion } from "../../open-sse/utils/claudeCliVersion.js";
+import { getClaudeCliVersion } from "../../open-sse/utils/claudeCliRelease.js";
 
 const PROVIDER = "anthropic-compatible-lab";
 const MODEL = "claude-sonnet-4-5";
