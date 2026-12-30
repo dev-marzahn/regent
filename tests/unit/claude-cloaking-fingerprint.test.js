@@ -4,10 +4,9 @@ import { detectClaudeCodeRequest } from "../../open-sse/utils/claudeCodeDetectio
 import { selectClaudeBeta } from "../../open-sse/utils/claudeBeta.js";
 import { applyClaudeRequestHeaders } from "../../open-sse/utils/claudeRequestHeaders.js";
 import { isUnifiedRateLimitRejection, parseClaudeResetMs, classifyClaudeError } from "../../open-sse/utils/claudeErrors.js";
-import { isOfficialAnthropicBase, needsClaudeIdentity } from "../../open-sse/utils/claudeIdentity.js";
-import { sanitizeClaudeRequestParams, finalizeClaudeRequest } from "../../open-sse/utils/claudeCloaking.js";
+import { finalizeClaudeRequest, isOfficialAnthropicBase, needsClaudeIdentity } from "../../open-sse/utils/claudeCodeRequest.js";
 
-describe("claudeCloaking fingerprint and request shaping", () => {
+describe("Claude Code fingerprint and request shaping", () => {
   it("identifies official Anthropic hosts and rejects third-party relays", () => {
     expect(isOfficialAnthropicBase("https://api.anthropic.com/v1/messages")).toBe(true);
     expect(isOfficialAnthropicBase("https://proxy.example.com/v1/messages")).toBe(false);
@@ -15,30 +14,25 @@ describe("claudeCloaking fingerprint and request shaping", () => {
   });
 
   it("sanitizes incompatible sampling and forced tool_choice parameters", () => {
-    const opusForced = sanitizeClaudeRequestParams(
-      {
-        model: "claude-opus-5-5",
-        top_k: 40,
-        top_p: 0.5,
-        temperature: 0.7,
-        thinking: { type: "enabled", budget_tokens: 2048 },
-        tool_choice: { type: "tool", name: "lookup" },
-      },
-      "claude",
-    );
+    const sentWithApiKey = (body) => finalizeClaudeRequest(body, "claude", "claude", { apiKey: "sk-ant-api03-key" });
+    const opusForced = sentWithApiKey({
+      model: "claude-opus-5-5",
+      top_k: 40,
+      top_p: 0.5,
+      temperature: 0.7,
+      thinking: { type: "enabled", budget_tokens: 2048 },
+      tool_choice: { type: "tool", name: "lookup" },
+    });
     expect(opusForced.top_k).toBeUndefined();
     expect(opusForced.top_p).toBeUndefined();
     expect(opusForced.tool_choice).toEqual({ type: "auto" });
 
-    const sonnetForced = sanitizeClaudeRequestParams(
-      {
-        model: "claude-sonnet-4-5",
-        thinking: { type: "enabled", budget_tokens: 2048 },
-        tool_choice: { type: "tool", name: "lookup" },
-        output_config: { effort: "high" },
-      },
-      "claude",
-    );
+    const sonnetForced = sentWithApiKey({
+      model: "claude-sonnet-4-5",
+      thinking: { type: "enabled", budget_tokens: 2048 },
+      tool_choice: { type: "tool", name: "lookup" },
+      output_config: { effort: "high" },
+    });
     expect(sonnetForced.thinking).toBeUndefined();
     expect(sonnetForced.output_config).toBeUndefined();
   });

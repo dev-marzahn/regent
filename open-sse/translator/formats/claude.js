@@ -12,7 +12,7 @@ import {
 import { isClaudeModel } from "../concerns/claudeModel.js";
 import { removeEffort } from "../concerns/outputConfig.js";
 import { isToolAnthropicDefines } from "../concerns/toolCall.js";
-import { applyCloaking } from "../../utils/claudeCloaking.js";
+import { applyCloaking } from "../../utils/claudeCodeRequest.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature, thinkingSignature } from "../../utils/claudeSignature.js";
 import { completeClaudeThinking, isKnownClaudeSignature } from "../../services/claudeThinkingStore.js";
