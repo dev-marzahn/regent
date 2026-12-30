@@ -79,11 +79,11 @@ describe("CursorExecutor.transformProtobufToJSON", () => {
     expect((await other.json()).error.message).toBe("bad model");
   });
 
-  it("JSON error frame after content keeps the partial answer", async () => {
+  it("JSON error frame after content fails the reply", async () => {
     const buffer = Buffer.concat([frame(textPayload("partial")), frame(jsonError({ error: { message: "late" } }))]);
     const r = new CursorExecutor().transformProtobufToJSON(buffer, "gpt-5", body);
-    expect(r.status).toBe(200);
-    expect((await r.json()).choices[0].message.content).toBe("partial");
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.message).toBe("late");
   });
 
   it("undecodable gzip-flagged frame is passed through without throwing", async () => {
@@ -126,13 +126,14 @@ describe("CursorExecutor.transformProtobufToSSE", () => {
     expect(ev.at(-1).choices[0].finish_reason).toBe("stop");
   });
 
-  it("JSON error frame first → error response; after content → truncated stream", async () => {
+  it("JSON error frame first → error response; after content → error event", async () => {
     const ex = new CursorExecutor();
     expect(ex.transformProtobufToSSE(frame(jsonError({ error: { code: "resource_exhausted" } })), "gpt-5", body).status).toBe(429);
     const r = ex.transformProtobufToSSE(Buffer.concat([frame(textPayload("x")), frame(jsonError({ error: { message: "e" } })), frame(textPayload("never"))]), "gpt-5", body);
     const text = await r.text();
     expect(text).toContain('"x"');
     expect(text).not.toContain("never");
+    expect(sseEvents(text).at(-1).error.message).toBe("e");
   });
 });
 

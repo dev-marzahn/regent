@@ -703,6 +703,61 @@ describe("Kiro terminal integrity recovery", () => {
     expect(body).toContain('"transport_state":"corrupt_frame"');
   });
 
+  describe("a stream that breaks after its token limit keeps the answer and reports the break", () => {
+    const answer = () => kiroFrame("assistantResponseEvent", { content: "The gates open." });
+    const tokenLimit = () => kiroFrame("metadataEvent", { stopReason: "max_tokens" });
+    const failedRead = () => {
+      const frames = [answer(), tokenLimit()];
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            const frame = frames.shift();
+            if (frame) controller.enqueue(frame);
+            else controller.error(new Error("socket closed"));
+          },
+        }),
+      );
+    };
+
+    it.each([
+      [
+        "a cut-off frame",
+        () => kiroResponse([answer(), tokenLimit(), tokenLimit().slice(0, -3)]),
+        {
+          terminal_provenance: "incomplete_eventstream_frame",
+          transport_state: "incomplete_frame",
+        },
+      ],
+      [
+        "a corrupt frame",
+        () => kiroResponse([answer(), tokenLimit(), tokenLimit().fill(0, 8, 12)]),
+        { terminal_provenance: "corrupt_eventstream_frame", transport_state: "corrupt_frame" },
+      ],
+      [
+        "a failed read",
+        failedRead,
+        { terminal_provenance: "upstream_read_error", transport_state: "upstream_error" },
+      ],
+    ])("%s", async (_break, upstream, reported) => {
+      let terminal;
+      const transformed = new KiroExecutor().transformEventStreamToSSE(
+        upstream(),
+        "kr/claude-opus-4.8",
+        {
+          onTerminalState: (value) => {
+            terminal = value;
+          },
+        },
+      );
+
+      const body = await transformed.text();
+
+      expect(body).toContain("The gates open.");
+      expect(body).toContain('"finish_reason":"length"');
+      expect(terminal).toMatchObject({ ...reported, stop_disposition: "length" });
+    });
+  });
+
   it("caps diagnostic event-type cardinality and rejects raw chunks beyond protocol bound", async () => {
     let terminal;
     const executor = new KiroExecutor();

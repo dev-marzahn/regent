@@ -200,21 +200,14 @@ function isShortFutureAction(value) {
     !COMPLETED_FINAL.test(text) && !RESULT_EVIDENCE.test(text);
 }
 
-// Error frame, then a finish_reason chunk, then [DONE]. Clients keyed on
-// choices[].finish_reason (e.g. Hermes) otherwise report an "empty stream".
-function encodeSSEError(code, message, details, finishReason = "error") {
+function encodeSSEError(code, message, details) {
   const errorFrame = `data: ${JSON.stringify({ error: {
     message,
     type: "upstream_error",
     code,
     ...(details ? { details } : {})
   } })}\n\n`;
-  const finishFrame = `data: ${JSON.stringify({
-    object: "chat.completion.chunk",
-    created: Math.floor(Date.now() / 1000),
-    choices: [{ index: 0, delta: {}, finish_reason: finishReason }]
-  })}\n\n`;
-  return encoder.encode(`${errorFrame}${finishFrame}data: [DONE]\n\n`);
+  return encoder.encode(`${errorFrame}${SSE_DONE}`);
 }
 
 function inspectSSEChunk(chunk, state) {
@@ -858,21 +851,29 @@ export class KiroExecutor extends BaseExecutor {
       state.chunkIndex++;
       controller.enqueue(sseChunk(delta));
     };
+    const recordBreak = (provenance, transportState = "corrupt_frame") => {
+      state.terminalProvenance = provenance;
+      state.transportState = transportState;
+    };
     const fail = (controller, provenance, code, message, extra = {}) => {
       state.finished = true;
-      state.terminalProvenance = provenance;
-      state.transportState = extra.transport_state || "corrupt_frame";
-      const detail = diagnostics({
-        stop_disposition: extra.stop_disposition || "terminal_incomplete",
-        ...extra
-      });
+      recordBreak(provenance, extra.transport_state);
+      const detail = diagnostics({ stop_disposition: "terminal_incomplete", ...extra });
       options.onTerminalState?.(detail);
       // Gateway-side diagnostics only: no tokens, credentials or content.
       console.warn(`[KIRO] fail code=${code} disposition=${detail.stop_disposition} stop_reason=${detail.stop_reason} provenance=${provenance} chunkIndex=${state.chunkIndex} model=${model} bytes=${state.bytesReceived}`);
-      // Zero-output truncation stays "error" so clients retry; "length" only after real output.
-      const finishReason = state.chunkIndex > 0 && (extra.stop_disposition === "length" ||
-        KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason)) ? "length" : "error";
-      controller.enqueue(encodeSSEError(code, message, detail, finishReason));
+      controller.enqueue(encodeSSEError(code, message, detail));
+    };
+    const ranOutOfTokensAfterOutput = () =>
+      KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason) && state.chunkIndex > 0;
+    const endBrokenStream = (controller, provenance, code, message, extra) => {
+      if (!ranOutOfTokensAfterOutput()) {
+        fail(controller, provenance, code, message, extra);
+        return;
+      }
+      console.warn(`[KIRO] stream broke after stop_reason=${state.stopReason}; keeping output code=${code} provenance=${provenance} model=${model}`);
+      recordBreak(provenance, extra?.transport_state);
+      closeReply(controller);
     };
     const assertToolBufferBound = () => {
       if (state.bufferedToolBytes <= (options.maxToolBytes || KIRO_REPAIR_BUFFER_MAX_BYTES / 2)) return;
@@ -1050,7 +1051,7 @@ export class KiroExecutor extends BaseExecutor {
           controller,
           "upstream_eventstream_error",
           "kiro_upstream_eventstream_error",
-          event.payload?.message || `Kiro upstream sent an EventStream ${messageType}`,
+          event.payload?.message || event.headers[":error-message"] || `Kiro upstream sent an EventStream ${messageType}`,
           { transport_state: "upstream_error" }
         );
         return false;
@@ -1198,7 +1199,7 @@ export class KiroExecutor extends BaseExecutor {
       state.bytesReceived += chunk.byteLength;
       const combinedLength = state.buffer.byteLength + chunk.byteLength;
       if (combinedLength > (options.maxRawBytes || EVENTSTREAM_MAX_MESSAGE_BYTES)) {
-        fail(
+        endBrokenStream(
           controller,
           "corrupt_eventstream_frame",
           "kiro_missing_terminal",
@@ -1223,14 +1224,14 @@ export class KiroExecutor extends BaseExecutor {
           state.buffer.byteLength - offset
         );
         if (view.getUint32(8, false) !== crc32(state.buffer.subarray(offset, offset + 8))) {
-          fail(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", "Kiro EventStream prelude CRC mismatch");
+          endBrokenStream(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", "Kiro EventStream prelude CRC mismatch");
           return false;
         }
         const totalLength = view.getUint32(0, false);
         const headersLength = view.getUint32(4, false);
         if (totalLength < 16 || totalLength > EVENTSTREAM_MAX_MESSAGE_BYTES ||
             headersLength > EVENTSTREAM_MAX_HEADERS_BYTES || headersLength > totalLength - 16) {
-          fail(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", "Kiro EventStream frame bounds are invalid");
+          endBrokenStream(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", "Kiro EventStream frame bounds are invalid");
           return false;
         }
         if (state.buffer.byteLength - offset < totalLength) break;
@@ -1240,7 +1241,7 @@ export class KiroExecutor extends BaseExecutor {
         try {
           event = parseEventFrame(frame);
         } catch (error) {
-          fail(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", error.message);
+          endBrokenStream(controller, "corrupt_eventstream_frame", "kiro_missing_terminal", error.message);
           return false;
         }
         state.transportState = "valid_complete_frame";
@@ -1257,7 +1258,7 @@ export class KiroExecutor extends BaseExecutor {
             continue;
           }
           if (!bufferExceeded) throw error;
-          fail(
+          endBrokenStream(
             controller,
             "integrity_buffer_exceeded",
             "kiro_integrity_buffer_exceeded",
@@ -1276,7 +1277,7 @@ export class KiroExecutor extends BaseExecutor {
     const finish = (controller) => {
       if (state.finished) return;
       if (state.buffer.byteLength) {
-        fail(
+        endBrokenStream(
           controller,
           "incomplete_eventstream_frame",
           "kiro_missing_terminal",
@@ -1286,17 +1287,19 @@ export class KiroExecutor extends BaseExecutor {
         return;
       }
       state.transportState = "clean_eof";
+      closeReply(controller);
+    };
+    const closeReply = (controller) => {
+      const truncatedAfterOutput = ranOutOfTokensAfterOutput();
       const declaredDisposition = stopDisposition(state.stopReason, state.sawToolUse);
       // model_context_window_exceeded / max_tokens map to terminal_incomplete. When
       // they arrive after the model already streamed content, fail() threw away a
       // complete-enough answer; a truncated turn is what finish_reason "length" is
       // for. chunkIndex > 0 means at least one delta already reached the client.
-      const declaredTruncatedAfterOutput = declaredDisposition === "terminal_incomplete" &&
-        KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason) && state.chunkIndex > 0;
-      if (declaredTruncatedAfterOutput) {
+      if (truncatedAfterOutput) {
         console.error(`[Kiro] truncated after ${state.chunkIndex} chunk(s) (stop_reason=${state.stopReason}); keeping output`);
       }
-      if (!declaredTruncatedAfterOutput && ["retryable_protocol_failure", "terminal_incomplete", "terminal_refusal", "unknown_failure"].includes(declaredDisposition)) {
+      if (!truncatedAfterOutput && ["retryable_protocol_failure", "terminal_incomplete", "terminal_refusal", "unknown_failure"].includes(declaredDisposition)) {
         const code = declaredDisposition === "retryable_protocol_failure"
           ? "kiro_retryable_protocol_failure"
           : declaredDisposition === "terminal_refusal"
@@ -1365,29 +1368,6 @@ export class KiroExecutor extends BaseExecutor {
       }
 
       const disposition = stopDisposition(state.stopReason, state.hasToolCalls);
-      // Same reasoning as declaredTruncatedAfterOutput above.
-      const truncatedAfterOutput = disposition === "terminal_incomplete" &&
-        KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason) && state.chunkIndex > 0;
-      if (truncatedAfterOutput) {
-        console.error(`[Kiro] truncated after ${state.chunkIndex} chunk(s) (stop_reason=${state.stopReason}); closing as length`);
-      }
-      if (!truncatedAfterOutput && ["retryable_protocol_failure", "terminal_incomplete", "terminal_refusal", "unknown_failure"].includes(disposition)) {
-        const code = disposition === "retryable_protocol_failure"
-          ? "kiro_retryable_protocol_failure"
-          : disposition === "terminal_refusal"
-            ? "kiro_terminal_refusal"
-            : disposition === "terminal_incomplete"
-              ? "kiro_terminal_incomplete"
-              : "kiro_unknown_stop_reason";
-        fail(
-          controller,
-          state.terminalProvenance || "metadata_stop_reason",
-          code,
-          `Kiro ended with non-success stop reason: ${state.stopReason}`,
-          { transport_state: state.transportState, stop_disposition: disposition }
-        );
-        return;
-      }
 
       // Prompt tokens come from the context-usage percentage alone; metering only adds credits.
       if (state.hasContextUsage && state.contextUsagePercentage > 0 && !state.usage?.total_tokens) {
@@ -1495,7 +1475,7 @@ export class KiroExecutor extends BaseExecutor {
           controller.close();
         } catch (error) {
           if (!state.finished) {
-            fail(
+            endBrokenStream(
               controller,
               "upstream_read_error",
               "kiro_missing_terminal",

@@ -15,7 +15,7 @@ function feed(events) {
   const state = {};
   const all = [];
   for (const e of events) {
-    const out = commandCodeToOpenAIResponse(JSON.stringify(e), state);
+    const out = commandCodeToOpenAIResponse(e, state);
     if (out) for (const c of out) all.push(c);
   }
   return { state, chunks: all };
@@ -133,20 +133,5 @@ describe("commandcode-to-openai — finish", () => {
       cached_tokens: 80,
       cache_creation_tokens: 10,
     });
-  });
-});
-
-describe("commandcode-to-openai — error event", () => {
-  // Mid-stream errors throw (so the stream is marked errored) instead of being emitted as content.
-  it("stringifies object errors so client sees readable message", () => {
-    let err;
-    try {
-      feed([{ type: "error", error: { type: "server_error", message: "Boom" } }]);
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain("Boom");
-    expect(err.message).not.toContain("[object Object]");
   });
 });

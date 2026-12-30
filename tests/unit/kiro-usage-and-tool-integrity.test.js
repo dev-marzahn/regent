@@ -284,7 +284,7 @@ describe("F: invalid tool_call with zero output retries upstream once", () => {
     const body = await (await execute()).response.text();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(body).toContain("invalid_kiro_tool_call");
-    expect(body).toContain('"finish_reason":"error"');
+    expect(body).not.toMatch(/"finish_reason":"/);
     expect(body).toContain("[DONE]");
   });
 
@@ -334,8 +334,8 @@ describe("B: truncation after output closes as length, not as a failure", () => 
     const body = await run([
       frame("metadataEvent", { stopReason: "model_context_window_exceeded" })
     ]);
-    expect(body).toContain('"finish_reason":"error"');
-    expect(body).not.toContain('"finish_reason":"length"');
+    expect(body).toContain("kiro_terminal_incomplete");
+    expect(body).not.toMatch(/"finish_reason":"/);
   });
 });
 

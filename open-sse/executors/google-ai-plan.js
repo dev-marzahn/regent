@@ -6,6 +6,8 @@ import {
   DEFAULT_THINKING_GEMINI_CLI_SIGNATURE,
   DEFAULT_THINKING_VERTEX_SIGNATURE,
 } from "../config/defaultThinkingSignature.js";
+import { httpStatusOfRpcCode } from "../config/rpcStatus.js";
+import { isWholeBeforeError } from "../translator/concerns/callArguments.js";
 
 
 const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
@@ -18,17 +20,7 @@ const PACKED_SIGNATURE_PREFIX = "gaip1:";
 const FORBIDDEN_HEADERS = new Set(["x-goog-api-key", "x-goog-user-project", "dpop", "authorization"]);
 const PERMISSION_PROPAGATION_DELAYS_MS = [2000, 4000, 8000, 15000];
 const HEAD_BUFFER_MAX_MS = 15_000;
-const RPC_STATUS_HTTP = {
-  INVALID_ARGUMENT: 400,
-  FAILED_PRECONDITION: 400,
-  UNAUTHENTICATED: 401,
-  PERMISSION_DENIED: 403,
-  NOT_FOUND: 404,
-  RESOURCE_EXHAUSTED: 429,
-  INTERNAL: 500,
-  UNAVAILABLE: 503,
-  DEADLINE_EXCEEDED: 504,
-};
+const UNEXPLAINED_ERROR = "Google AI plan stream error";
 const SSE_HEADERS = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
 
 const FINISH_REASON = {
@@ -267,6 +259,8 @@ function parseJsonObject(text) {
   }
 }
 
+const errorWithMessage = (error) => (typeof error === "string" ? { message: error } : error);
+
 export class InteractionsToGemini {
   constructor(model) {
     this.model = model;
@@ -323,6 +317,14 @@ export class InteractionsToGemini {
     for (const index of [...this.open.keys()].sort((a, b) => a - b)) this.closeStep(index, out);
   }
 
+  fail(error, out) {
+    for (const [index, { kind, args }] of this.open) {
+      if (kind === "call" && !isWholeBeforeError(args)) this.open.delete(index);
+    }
+    this.closeAll(out);
+    this.error = error;
+  }
+
   push(event) {
     const out = [];
     if (!event || typeof event !== "object") return out;
@@ -363,17 +365,18 @@ export class InteractionsToGemini {
         if (event.index !== undefined) this.closeStep(event.index, out);
         break;
       case "interaction.completed": {
-        this.closeAll(out);
         const interaction = event.interaction || {};
         const finishReason = FINISH_REASON[interaction.status];
         if (!finishReason) {
-          this.error = {
-            ...(interaction.error && typeof interaction.error === "object" ? interaction.error : {}),
-            code: interaction.error?.code ?? 502,
-            message: interaction.error?.message || `Google AI plan interaction ended with status "${interaction.status || "unknown"}"`,
-          };
+          const error = errorWithMessage(interaction.error);
+          this.fail({
+            ...error,
+            code: error?.code ?? 502,
+            message: error?.message || `Google AI plan interaction ended with status "${interaction.status || "unknown"}"`,
+          }, out);
           break;
         }
+        this.closeAll(out);
         for (const sig of this.pendingThoughts) this.emit(out, { thoughtSignature: sig });
         this.pendingThoughts = [];
         const usage = interaction.usage || {};
@@ -390,8 +393,7 @@ export class InteractionsToGemini {
         break;
       }
       case "error":
-        this.closeAll(out);
-        this.error = event.error || { message: "Google AI plan stream error" };
+        this.fail(errorWithMessage(event.error || UNEXPLAINED_ERROR), out);
         break;
       default:
         break;
@@ -451,8 +453,12 @@ function parseSseLine(line) {
 function errorStatus(error) {
   const code = Number(error?.code);
   if (Number.isInteger(code) && code >= 400 && code <= 599) return code;
-  return RPC_STATUS_HTTP[error?.code] || RPC_STATUS_HTTP[error?.status] || 502;
+  return httpStatusOfRpcCode(error?.code) || httpStatusOfRpcCode(error?.status) || 502;
 }
+
+const errorEvent = (error) => ({
+  error: { code: errorStatus(error), status: error.status, message: error.message || UNEXPLAINED_ERROR },
+});
 
 function errorResponse(error) {
   const status = errorStatus(error);
@@ -512,8 +518,11 @@ async function toGeminiSseResponse(response, model) {
           const { value, done } = await next;
           if (done) throw new Error("Google AI plan stream ended before the interaction completed");
           const chunks = folder.push(value);
-          if (folder.error) throw new Error(`Google AI plan stream error: ${folder.error.message || "unknown"}`);
           for (const chunk of chunks) controller.enqueue(encode(chunk));
+          if (folder.error) {
+            controller.enqueue(encode(errorEvent(folder.error)));
+            break;
+          }
           if (chunks.length) return;
         }
         controller.close();

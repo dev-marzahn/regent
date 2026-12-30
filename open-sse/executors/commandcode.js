@@ -77,6 +77,9 @@ export class CommandCodeExecutor extends BaseExecutor {
   }
 }
 
+const unwrappedError = (error) =>
+  typeof error.error === "object" ? { ...error, ...error.error } : error;
+
 export function parseCommandCodeError(event) {
   if (!event || typeof event !== "object") {
     return {
@@ -86,23 +89,19 @@ export function parseCommandCodeError(event) {
     };
   }
 
-  const errVal = event.error ?? event.message ?? "unknown";
-  let message = "";
+  const errVal = unwrappedError(event.error ?? event.message ?? "unknown");
+  const reported = errVal.message || errVal.error || errVal;
+  const message = typeof reported === "string" ? reported : JSON.stringify(reported);
   let statusCode = null;
   let type = "server_error";
 
-  if (typeof errVal === "object" && errVal !== null) {
-    message = errVal.message || errVal.error || JSON.stringify(errVal);
+  if (typeof errVal === "object") {
     if (errVal.statusCode && Number.isInteger(Number(errVal.statusCode))) {
       statusCode = Number(errVal.statusCode);
     } else if (errVal.status && Number.isInteger(Number(errVal.status))) {
       statusCode = Number(errVal.status);
     }
     if (errVal.type) type = errVal.type;
-  } else if (typeof errVal === "string") {
-    message = errVal;
-  } else {
-    message = JSON.stringify(errVal);
   }
 
   if (event.statusCode && Number.isInteger(Number(event.statusCode))) {
@@ -137,6 +136,37 @@ export function parseCommandCodeError(event) {
   return { statusCode, message, type };
 }
 
+const errorReply = ({ statusCode, message, type }) => ({
+  error: { message: `[CommandCode error: ${message}]`, type, code: statusCode },
+});
+
+function eventInLine(line) {
+  const trimmed = line.trim();
+  try {
+    return JSON.parse(trimmed.startsWith("data:") ? trimmed.slice("data:".length) : trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function errorInLine(line) {
+  const event = eventInLine(line);
+  return event?.type === "error" ? event : null;
+}
+
+const DECIDING_EVENTS = new Set([
+  "error",
+  "text-delta",
+  "reasoning-delta",
+  "tool-input-start",
+  "tool-call",
+  "finish",
+  "finish-step",
+]);
+
+const showsWhetherReplyFailed = (line) =>
+  line.trim().endsWith("[DONE]") || DECIDING_EVENTS.has(eventInLine(line)?.type);
+
 export async function inspectAndWrapCommandCodeResponse(originalResponse, model) {
   const reader = originalResponse.body.getReader();
   const decoder = new TextDecoder();
@@ -148,18 +178,7 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
     while (true) {
       const { value, done } = await reader.read();
       if (done) {
-        const trimmed = buffer.trim();
-        if (trimmed) {
-          try {
-            const jsonStr = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
-            const parsed = JSON.parse(jsonStr);
-            if (parsed?.type === "error") {
-              detectedError = parsed;
-            }
-          } catch {
-            /* ignore */
-          }
-        }
+        detectedError = errorInLine(buffer);
         break;
       }
 
@@ -168,43 +187,11 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
 
-      let stopLoop = false;
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const jsonStr = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
-        if (!jsonStr || jsonStr === "[DONE]") {
-          stopLoop = true;
-          break;
-        }
-
-        let event;
-        try {
-          event = JSON.parse(jsonStr);
-        } catch {
-          continue;
-        }
-
-        if (event?.type === "error") {
-          detectedError = event;
-          stopLoop = true;
-          break;
-        }
-
-        if (
-          event?.type === "text-delta" ||
-          event?.type === "reasoning-delta" ||
-          event?.type === "tool-input-start" ||
-          event?.type === "tool-call" ||
-          event?.type === "finish" ||
-          event?.type === "finish-step"
-        ) {
-          stopLoop = true;
-          break;
-        }
+      const decidingLine = lines.find(showsWhetherReplyFailed);
+      if (decidingLine) {
+        detectedError = errorInLine(decidingLine);
+        break;
       }
-
-      if (stopLoop) break;
     }
   } catch {
     try { reader.releaseLock(); } catch { /* ignore */ }
@@ -213,15 +200,10 @@ export async function inspectAndWrapCommandCodeResponse(originalResponse, model)
 
   if (detectedError) {
     try { await reader.cancel(); } catch { /* ignore */ }
-    const { statusCode, message, type } = parseCommandCodeError(detectedError);
+    const failure = parseCommandCodeError(detectedError);
+    const { statusCode } = failure;
     return new Response(
-      JSON.stringify({
-        error: {
-          message: `[CommandCode error: ${message}]`,
-          type,
-          code: statusCode,
-        },
-      }),
+      JSON.stringify(errorReply(failure)),
       {
         status: statusCode,
         statusText: statusCode === 503 ? "Service Unavailable" : (statusCode === 429 ? "Too Many Requests" : "Bad Gateway"),
@@ -283,22 +265,23 @@ function wrapNdjsonAsOpenAISse(streamBody, model, originalResponse = null) {
     }
   };
 
+  const toChatChunks = (event) => event?.type === "error"
+    ? errorReply(parseCommandCodeError(event))
+    : commandCodeToOpenAIResponse(event, state);
+
   const transform = new TransformStream({
     transform(chunk, controller) {
       buffer += decoder.decode(chunk, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        emitChunks(commandCodeToOpenAIResponse(trimmed, state), controller);
+        const event = eventInLine(line);
+        emitChunks(toChatChunks(event), controller);
+        if (event?.type === "error") return controller.terminate();
       }
     },
     flush(controller) {
-      const trimmed = buffer.trim();
-      if (trimmed) {
-        emitChunks(commandCodeToOpenAIResponse(trimmed, state), controller);
-      }
+      emitChunks(toChatChunks(eventInLine(buffer)), controller);
       controller.enqueue(encoder.encode(SSE_DONE));
     },
   });

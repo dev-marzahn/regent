@@ -250,16 +250,16 @@ describe("google-ai-plan streaming responses", () => {
     expect((await response.json()).error.message).toBe("backend down");
   });
 
-  it("errors the stream when a failure arrives after content started", async () => {
+  it("sends the error on when a failure arrives after content started", async () => {
     fetchMock.mockResolvedValue(
       upstream([textStep(0, "partial"), { event_type: "error", error: { message: "boom" } }]),
     );
     const { response } = await run();
     expect(response.status).toBe(200);
-    const reader = response.body.getReader();
-    const first = await reader.read();
-    expect(parseChunks(new TextDecoder().decode(first.value))).toHaveLength(1);
-    await expect(reader.read()).rejects.toThrow("Google AI plan stream error: boom");
+    const [text, error, ...rest] = parseChunks(await response.text());
+    expect(text.candidates[0].content.parts).toEqual([{ text: "partial" }]);
+    expect(error).toEqual({ error: { code: 502, message: "boom" } });
+    expect(rest).toEqual([]);
   });
 
   it("reports an unknown error without a message after content started", async () => {
@@ -267,7 +267,9 @@ describe("google-ai-plan streaming responses", () => {
       upstream([textStep(0, "partial"), { event_type: "error", error: {} }]),
     );
     const { response } = await run();
-    await expect(response.text()).rejects.toThrow("Google AI plan stream error: unknown");
+    expect(parseChunks(await response.text()).at(-1)).toEqual({
+      error: { code: 502, message: "Google AI plan stream error" },
+    });
   });
 
   it("errors the stream when upstream ends before the interaction completes", async () => {
