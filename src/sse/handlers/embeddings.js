@@ -17,6 +17,7 @@ import { updateProviderCredentials, checkAndRefreshToken } from "../services/tok
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 function exactEmbeddingUsage(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.estimated === true) return null;
@@ -33,7 +34,7 @@ function exactEmbeddingUsage(raw) {
  *
  * @param {Request} request
  */
-export async function handleEmbeddings(request) {
+export const handleEmbeddings = asOneRequest(async (request) => {
   let body;
   try {
     body = await request.json();
@@ -179,4 +180,4 @@ export async function handleEmbeddings(request) {
 
     return result.response;
   }
-}
+});

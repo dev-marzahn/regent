@@ -1,6 +1,8 @@
 import { KIRO_CONFIG, assertValidAwsRegion } from "../constants/oauth.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
+import { refreshProxyOptions, sendRefreshOnce } from "open-sse/utils/proxyScope.js";
 
 /**
  * Kiro OAuth Service
@@ -177,8 +179,13 @@ export class KiroService {
    * Refresh token using refresh token
    */
   async refreshToken(refreshToken, providerSpecificData = {}) {
-    return runWithoutLeakingSecrets(null, [refreshToken, providerSpecificData], () =>
-      this.requestNewTokens(refreshToken, providerSpecificData));
+    const tokens = await sendRefreshOnce({ refreshToken }, null, refreshProxyOptions(null), () =>
+      runWithoutLeakingSecrets(null, [refreshToken, providerSpecificData], () =>
+        this.requestNewTokens(refreshToken, providerSpecificData)));
+    if (!tokens) {
+      throw new Error("The connection broke while this token was being refreshed. Wait ten seconds, then try again.");
+    }
+    return tokens;
   }
 
   async requestNewTokens(refreshToken, providerSpecificData) {
@@ -190,7 +197,7 @@ export class KiroService {
       assertValidAwsRegion(safeRegion);
       const endpoint = `https://oidc.${safeRegion}.amazonaws.com/token`;
 
-      const response = await fetch(endpoint, {
+      const response = await proxyAwareFetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -218,7 +225,7 @@ export class KiroService {
     }
 
     // Social auth refresh (Google/GitHub)
-    const response = await fetch(`${KIRO_AUTH_SERVICE}/refreshToken`, {
+    const response = await proxyAwareFetch(`${KIRO_AUTH_SERVICE}/refreshToken`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

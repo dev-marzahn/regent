@@ -13,7 +13,7 @@ import * as log from "../utils/logger.js";
 import { enforceBudget } from "@/sse/services/budget.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy.js";
-import { proxyOptionsFromCredentials } from "open-sse/utils/proxyScope.js";
+import { asOneRequest, proxyOptionsFromCredentials } from "open-sse/utils/proxyScope.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
@@ -81,7 +81,7 @@ async function resolveCustomModelTransport(provider, model) {
   }
 }
 
-export async function handleStt(request) {
+export const handleStt = asOneRequest(async (request) => {
   let formData;
   try {
     formData = await request.formData();
@@ -146,7 +146,7 @@ export async function handleStt(request) {
     if (left > 0) codexInFlight.set(slot, left);
     else codexInFlight.delete(slot);
   }
-}
+});
 
 // Credentialed — account fallback loop
 async function transcribeWithAccounts({ request, provider, model, modelStr, formData, modelTransport, apiKey, apiKeyId }) {

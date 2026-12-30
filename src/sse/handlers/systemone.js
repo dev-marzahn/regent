@@ -16,6 +16,7 @@ import * as log from "../utils/logger.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { enforceBudget } from "@/sse/services/budget.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 /**
  * Handle System One (Jev) decision requests for the Next.js server.
@@ -23,7 +24,7 @@ import { enforceBudget } from "@/sse/services/budget.js";
  *
  * @param {Request} request
  */
-export async function handleSystemone(request) {
+export const handleSystemone = asOneRequest(async (request) => {
   let body;
   try {
     body = await request.json();
@@ -179,4 +180,4 @@ export async function handleSystemone(request) {
 
     return result.response;
   }
-}
+});

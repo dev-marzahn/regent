@@ -19,6 +19,7 @@ import { saveRequestUsage } from "@/lib/usageDb.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { enforceBudget } from "@/sse/services/budget.js";
 import { comboStrategyOf } from "../services/comboStrategy.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 // Providers that don't require credentials (noAuth)
 const NO_AUTH_PROVIDERS = new Set(["sdwebui", "comfyui"]);
@@ -49,7 +50,7 @@ function recordImageRequestUsage({ provider, model, requestedModel, connectionId
  * Handle image generation request
  * @param {Request} request
  */
-export async function handleImageGeneration(request) {
+export const handleImageGeneration = asOneRequest(async (request) => {
   let body;
   try {
     body = await request.json();
@@ -101,7 +102,7 @@ export async function handleImageGeneration(request) {
   }
 
   return handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, apiKeyId, endpoint: url.pathname });
-}
+});
 
 async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, apiKeyId, endpoint, requestedModel = modelStr } = {}) {
   const modelInfo = await getModelInfo(modelStr);

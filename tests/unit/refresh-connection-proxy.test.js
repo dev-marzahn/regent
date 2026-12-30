@@ -313,8 +313,7 @@ describe("non-chat upstream calls", () => {
 
 describe("dashboard usage refresh (refreshAndUpdateCredentials)", () => {
   it("refreshes through the proxy it is given", async () => {
-    const { refreshAndUpdateCredentials } =
-      await import("../../src/lib/connectionCredentials.js");
+    const { refreshAndUpdateCredentials } = await import("../../src/lib/connectionCredentials.js");
     await refreshAndUpdateCredentials(
       {
         provider: "codex",
@@ -410,9 +409,7 @@ describe("side effects run outside the scope", () => {
           },
         },
         onUsage: () => {
-          later = gate.then(() =>
-            fetch("https://notify.example.invalid/").catch(() => null),
-          );
+          later = gate.then(() => fetch("https://notify.example.invalid/").catch(() => null));
         },
       },
       async (args) => {
@@ -734,8 +731,11 @@ describe("every refresh is connect-only, whatever the call site", () => {
     }
   });
 
-  it("refreshProxyOptions(null) is null outside any scope", () => {
-    expect(refreshProxyOptions(null)).toBeNull();
+  it("a refresh outside any scope is connect-only too, on its own connection", () => {
+    expect(refreshProxyOptions(null)).toMatchObject({
+      directFallback: "connect-only",
+      forceFreshSocket: true,
+    });
   });
 
   it("refreshWithRetry stops after a proxy-unavailable error", async () => {
