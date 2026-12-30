@@ -228,6 +228,7 @@ export async function handlePlaygroundChat(request) {
         authorization: `Bearer ${secret}`,
       },
       body: JSON.stringify(body),
+      signal: request.signal,
     });
     await ensureTranslators();
     const response = await handleChat(internal);

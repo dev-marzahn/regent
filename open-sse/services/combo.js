@@ -11,6 +11,7 @@ import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { onlyErrorIn } from "../utils/errorInReply.js";
+import { retryDelay } from "../utils/retryDelay.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
 import { isEmptyAntigravityReply, isEmptyChatReply, isEmptyClaudeMessage, isEmptyResponsesReply } from "./emptyWholeReply.js";
 import {
@@ -621,7 +622,7 @@ export async function handleComboChat({
       if (cooldownMs && cooldownMs > 0 && cooldownMs <= 5000 &&
           (result.status === 503 || result.status === 502 || result.status === 504)) {
         log.info("COMBO", `Model ${modelStr} transient ${result.status}, waiting ${cooldownMs}ms before next`);
-        await new Promise(r => setTimeout(r, cooldownMs));
+        await retryDelay(cooldownMs, { signal });
       }
 
       // Fallback to next model
@@ -629,6 +630,7 @@ export async function handleComboChat({
       if (!lastStatus) lastStatus = result.status;
       log.warn("COMBO", `Model ${modelStr} failed, trying next`, { status: result.status });
     } catch (error) {
+      if (signal?.aborted) return clientClosedResponse(log, modelStr);
       // Catch unexpected exceptions to ensure fallback continues
       if (comboStrategy === "smart" && sessionId && modelStr === activeStickyModel) {
         clearStickyComboSession(comboName, sessionId);
@@ -884,8 +886,11 @@ export async function handleFusionChat({ body, models, handleSingleModel, log, c
 
   const t0 = Date.now();
   // Each panel call gets the client's signal (it aborts the upstream call on disconnect).
-  const calls = panel.map((m) => withTimeout(handleSingleModel(panelBody, m, true, signal), cfg.panelHardTimeoutMs));
+  const collection = new AbortController();
+  const retrySignal = AbortSignal.any([signal, collection.signal].filter(Boolean));
+  const calls = panel.map((m) => withTimeout(handleSingleModel(panelBody, m, true, signal, retrySignal), cfg.panelHardTimeoutMs));
   const settled = await collectPanel(calls, { ...cfg, minPanel, signal });
+  collection.abort();
   log.info("FUSION", `fan-out collected in ${Date.now() - t0}ms`);
 
   // Client gone: release every panel answer (arrived or still in flight) and skip the

@@ -32,6 +32,7 @@ import { sseChunk } from "../utils/sse.js";
 import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 import { errorIn } from "../utils/errorInReply.js";
 import { redactReplyErrors } from "../utils/redactReply.js";
+import { retryDelay } from "../utils/retryDelay.js";
 import { FETCH_CONNECT_TIMEOUT_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
 import {
   QODER_CHAT_SIG_PATH,
@@ -211,29 +212,6 @@ function stableChatRecordId(model, messages, tools, maxTokens) {
   }
   h.update(`\0mt=${maxTokens}`);
   return h.digest("hex").slice(0, 16);
-}
-
-/**
- * Sleep that aborts with the caller's signal, so a client hanging up during a
- * long queue wait releases the request instead of holding it for the budget.
- */
-function sleep(ms, signal) {
-  if (!(ms > 0)) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener?.("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal?.addEventListener?.("abort", onAbort, { once: true });
-  });
 }
 
 function jsonIn(inner) {
@@ -650,7 +628,7 @@ export class QoderExecutor extends BaseExecutor {
   //   - body encoded with QoderEncodeBody before signing
   //   - COSY headers built from the *encoded* body bytes
   //   - response stream re-wrapped from {statusCodeValue, body} to OpenAI SSE
-  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async execute({ model, body, stream, credentials, signal, retrySignal, log, proxyOptions = null }) {
     // PAT (pt-...) → exchange for short-lived job token + resolve userId so
     // downstream COSY signing + catalog fetch work. Device tokens (dt-...) and
     // job tokens (jt-...) skip this and are used directly.
@@ -974,7 +952,7 @@ export class QoderExecutor extends BaseExecutor {
         }
       }
 
-      if (delayMs > 0) await sleep(delayMs, signal);
+      if (delayMs > 0) await retryDelay(delayMs, { signal, retrySignal });
     }
   }
 
