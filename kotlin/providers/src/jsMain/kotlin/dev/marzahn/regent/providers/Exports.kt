@@ -194,8 +194,9 @@ public fun cleanJsClaudeMessages(
   request: ClaudeRequest,
   provider: String,
   knownSignatures: Array<String>,
+  reachesAnthropic: Boolean = false,
 ): JsCleanedClaudeRequest {
-  val cleaned = cleanClaudeMessages(jsonObjectOf(request), provider, knownSignatures.toSet())
+  val cleaned = cleanClaudeMessages(jsonObjectOf(request), provider, knownSignatures.toSet(), reachesAnthropic)
   return JsCleanedClaudeRequest(
     request = cleaned.request.toJs().unsafeCast<ClaudeRequest>(),
     unknownSignaturePrefixes = cleaned.unknownSignaturePrefixes.toTypedArray(),

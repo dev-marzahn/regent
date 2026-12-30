@@ -7,7 +7,9 @@ import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthroug
 import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const passedThrough = (body, provider = "anthropic-compatible-demo") =>
-  cleanPassedThroughRequest(body, provider);
+  cleanPassedThroughRequest(body, provider, {
+    providerSpecificData: { baseUrl: "https://gateway.example/v1" },
+  });
 
 const thinking = (text) => ({
   type: "thinking",

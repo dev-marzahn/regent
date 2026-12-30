@@ -242,7 +242,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       }
     }
     // Normalize newer Cowork/CC beta shapes (adaptive thinking, mid-conversation system) the API rejects
-    if (clientTool === "claude") translatedBody = cleanPassedThroughRequest(translatedBody, provider);
+    if (clientTool === "claude") translatedBody = cleanPassedThroughRequest(translatedBody, provider, credentials);
   } else {
     try {
       translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool, apiKeyId);
