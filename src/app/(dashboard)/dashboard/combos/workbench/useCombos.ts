@@ -43,6 +43,7 @@ interface UnsavedSettings {
 export interface StepReadiness {
   state: "ready" | "cooling" | "off" | "combo" | "unknown";
   provider?: string;
+  endpointName?: string;
   prompts?: "encrypted" | "readable";
   accounts: number;
   ready: number;

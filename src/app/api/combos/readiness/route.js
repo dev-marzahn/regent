@@ -15,8 +15,7 @@ function modelsAskedBy(combos, comboStrategies) {
   return [...new Set([...steps, ...judgesAndRouters])];
 }
 
-function promptsAt(provider, nodes) {
-  const node = nodes.find(({ id }) => id === provider);
+function promptsAt(provider, node) {
   if (node) return node.encryptionPublicKey ? "encrypted" : "readable";
   return AI_PROVIDERS[provider] && "readable";
 }
@@ -31,7 +30,9 @@ export async function GET() {
     const entries = await Promise.all(
       modelsAskedBy(combos, comboStrategies).map(async (model) => {
         const readiness = await getStepReadiness(model);
-        return [model, { ...readiness, prompts: promptsAt(readiness.provider, nodes) }];
+        const node = nodes.find(({ id }) => id === readiness.provider);
+        const prompts = promptsAt(readiness.provider, node);
+        return [model, { ...readiness, endpointName: node?.name, prompts }];
       }),
     );
     return NextResponse.json({ steps: Object.fromEntries(entries) });
