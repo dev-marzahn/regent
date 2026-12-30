@@ -279,6 +279,11 @@ public fun claudeCodeJsHeaders(chat: JsClaudeChat, platform: String, arch: Strin
 public fun customAnthropicJsHeaders(chat: JsClaudeChat, reachesAnthropic: Boolean): JsReadonlyMap<String, String> =
   customAnthropicHeaders(claudeChatOf(chat), reachesAnthropic).asJsReadonlyMapView()
 
+@JsExport
+@JsName("clientBetaFlags")
+public fun clientJsBetaFlags(chat: JsClaudeChat): Array<String> =
+  claudeChatOf(chat).clientBetaFlags().toTypedArray()
+
 private fun claudeChatOf(chat: JsClaudeChat): ClaudeChat =
   ClaudeChat(
     model = chat.model,

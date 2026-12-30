@@ -195,14 +195,14 @@ Send the text you signed as the body. The headers accept a reply compressed with
 
 What the library decides per request:
 
-- **Beta flags** (`Anthropic-Beta`): the flags the model, the request and a subscription token need, and every flag the client sent.
+- **Beta flags** (`Anthropic-Beta`): the flags the model, the request and a subscription token need, and every flag the client sent, with one exception: `redact-thinking-2026-02-12` is left out when Claude Code asks for readable thinking (`thinking.display` is `summarized` or `updates`).
 - **Session:** with a subscription token, `x-claude-code-session-id` repeats the session id in the user id.
 - **From Claude Code itself:** its beta flags come first, in its order, and its `x-client-request-id`, `x-claude-code-agent-id` and `x-claude-code-parent-agent-id` are passed on. `isFromClaudeCode` (Kotlin only) recognises such a request by all of these:
   - the header `x-app: cli`;
   - a `User-Agent` with `claude-cli/<x.y.z> (external, <entrypoint>`, where the entrypoint is `cli`, `sdk-cli`, `sdk-ts` or `claude-vscode`;
   - a billing header in the request, or both the flag `claude-code-20250219` and a user id with a session id.
 
-Regent calls two JavaScript exports instead and sets the other headers itself, the one with the key or token included. `claudeCodeHeaders` returns the headers in this list, `Accept`, `Accept-Encoding` and the two for platform and CPU, also for a request with an API key. `customAnthropicHeaders`, for a custom Anthropic provider, returns only `Anthropic-Beta` and, at Anthropic's own address, `Accept` and `Accept-Encoding`.
+Regent calls three JavaScript exports instead and sets the other headers itself, the one with the key or token included. `claudeCodeHeaders` returns the headers in this list, `Accept`, `Accept-Encoding` and the two for platform and CPU, also for a request with an API key. `customAnthropicHeaders`, for a custom Anthropic provider, returns only `Anthropic-Beta` and, at Anthropic's own address, `Accept` and `Accept-Encoding`. `clientBetaFlags`, for the `anthropic` provider (API key), returns no headers but a list of the client's beta flags, in the client's order and with the same exception.
 
 ### CLI version
 
@@ -235,7 +235,7 @@ The library sends nothing and remembers nothing here either. A caller must:
    (cd kotlin && ./gradlew :providers:jvmTest --tests 'dev.marzahn.regent.providers.ClaudeHeadersTest')
    ```
 
-**A beta flag for the `anthropic` provider** (API key): Regent sends the fixed `Anthropic-Beta` in `open-sse/providers/registry/anthropic.js` and the client's own flags, whatever the model. Add the flag there and to `anthropic` in `tests/__baseline__/providers-baseline.json`, then run:
+**A beta flag for the `anthropic` provider** (API key): Regent sends the fixed `Anthropic-Beta` in `open-sse/providers/registry/anthropic.js` and the client's own flags, with the exception under [Headers](#headers), whatever the model. Add the flag there and to `anthropic` in `tests/__baseline__/providers-baseline.json`, then run:
 
 ```bash
 bun run providers:catalog
