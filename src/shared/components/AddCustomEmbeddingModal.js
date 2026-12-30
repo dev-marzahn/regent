@@ -6,7 +6,6 @@ import PropTypes from "prop-types";
 import { Input, Button, Badge } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
 import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
-import { usePublicKey } from "@/shared/hooks/usePublicKey";
 import { saveProviderNode } from "@/shared/utils/saveProviderNode";
 import { useNotificationStore } from "@/store/notificationStore";
 import PublicKeyField from "./PublicKeyField";
@@ -25,14 +24,12 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
   const [submitting, setSubmitting] = useState(false);
   const [checkKey, setCheckKey] = useState("");
   const [checkModelId, setCheckModelId] = useState("");
-  const publicKey = usePublicKey();
+  const { publicKey, check, isChecking, result: checkResult } = useEndpointCheck();
   const { open: openPublicKey } = publicKey;
-  const { check, clear: clearCheck, isChecking, result: checkResult } = useEndpointCheck(publicKey);
 
   useEffect(() => {
     if (!isOpen) return;
     openPublicKey(node?.encryptionPublicKey);
-    clearCheck();
     setCheckKey("");
     setCheckModelId("");
     if (isEdit) {
@@ -44,7 +41,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
     } else {
       setFormData({ name: "", prefix: "", baseUrl: DEFAULT_BASE_URL });
     }
-  }, [isOpen, isEdit, node, openPublicKey, clearCheck]);
+  }, [isOpen, isEdit, node, openPublicKey]);
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;

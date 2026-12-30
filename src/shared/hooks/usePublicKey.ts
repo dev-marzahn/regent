@@ -19,12 +19,10 @@ const PROBLEM_TEXT: Record<KeyProblem, string> = {
     "The server's answer wasn't encrypted. Check that Regent's decryption server runs there.",
 };
 
-export type PublicKeySetting = ReturnType<typeof usePublicKey>;
-
 const invalidReport = (key: string): Report | null =>
   key === "" || isPublicKey(key) ? null : { key, problem: "invalid" };
 
-export function usePublicKey() {
+export function usePublicKey(onKeyChange: () => void) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState("");
   const [key, setKey] = useState("");
@@ -33,12 +31,17 @@ export function usePublicKey() {
   const change = (text: string) => {
     setKey(text.trim());
     setReport(null);
+    onKeyChange();
   };
-  const open = useCallback((savedKey = "") => {
-    setSaved(savedKey);
-    setKey(savedKey);
-    setReport(invalidReport(savedKey));
-  }, []);
+  const open = useCallback(
+    (savedKey = "") => {
+      setSaved(savedKey);
+      setKey(savedKey);
+      setReport(invalidReport(savedKey));
+      onKeyChange();
+    },
+    [onKeyChange],
+  );
   const refuse = () => {
     const invalid = invalidReport(key);
     setReport(invalid);

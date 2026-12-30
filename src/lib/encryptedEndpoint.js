@@ -1,9 +1,13 @@
 import { getExecutor } from "open-sse/executors/index.js";
 import { getEmbeddingAdapter } from "open-sse/handlers/embeddingProviders/index.js";
+import { errorStatusMessage, ignoreFailure } from "open-sse/utils/customAnthropicKeyCheck.js";
 import { isKeyRefusal, isServerError } from "open-sse/utils/replyStatus.js";
 import { isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
-import { isCustomEmbeddingProvider } from "@/shared/constants/providers";
+import {
+  isAnthropicCompatibleProvider,
+  isCustomEmbeddingProvider,
+} from "@/shared/constants/providers";
 import {
   isPublicKey,
   SealedTransportError,
@@ -33,8 +37,11 @@ function requestTarget(provider, credentials) {
   return { url, headers: executor.buildHeaders(credentials, false, url) };
 }
 
-async function decryptionFailure(reply) {
-  const body = await reply.json().catch(() => null);
+async function decryptionFailure(reply, reportFailure) {
+  const body = await reply.json().catch((error) => {
+    reportFailure(error);
+    return null;
+  });
   if (body?.error?.code === "request_not_decryptable") {
     return {
       error: "The server couldn't decrypt the request: the public key belongs to another server",
@@ -46,10 +53,9 @@ async function decryptionFailure(reply) {
   };
 }
 
-async function unencryptedRefusal(reply) {
-  if (isKeyRefusal(reply.status)) return { error: "API key unauthorized" };
-  if (isServerError(reply.status)) return { error: "Server error - try again later" };
-  return decryptionFailure(reply);
+function hostErrorMessage(provider, status, url, credentials) {
+  if (isAnthropicCompatibleProvider(provider)) return errorStatusMessage(status, url, credentials);
+  return isKeyRefusal(status) ? "API key unauthorized" : "Server error - try again later";
 }
 
 async function sendSealed(send, credentials, url, options) {
@@ -62,18 +68,23 @@ async function sendSealed(send, credentials, url, options) {
   return { reply, wasEncrypted: reply !== received };
 }
 
-export function sendDecryptably(send, credentials) {
+export function sendDecryptably(send, credentials, reportFailure = ignoreFailure) {
   return async (url, options) => {
     const { reply, wasEncrypted } = await sendSealed(send, credentials, url, options);
     const isFromService = wasEncrypted || !isSealedEndpoint(credentials);
     if (isFromService || isKeyRefusal(reply.status) || isServerError(reply.status)) {
       return { reply, isFromService };
     }
-    throw new SealedTransportError((await decryptionFailure(reply)).error);
+    throw new SealedTransportError((await decryptionFailure(reply, reportFailure)).error);
   };
 }
 
-export async function decryptionRefusal(provider, credentials, send) {
+export async function decryptionRefusal(
+  provider,
+  credentials,
+  send,
+  reportFailure = ignoreFailure,
+) {
   const { url, headers } = requestTarget(provider, credentials);
   try {
     const { reply, wasEncrypted } = await sendSealed(send, credentials, url, {
@@ -81,14 +92,19 @@ export async function decryptionRefusal(provider, credentials, send) {
       headers,
       body: "{}",
     });
-    if (!wasEncrypted) return unencryptedRefusal(reply);
-    await reply.body?.cancel();
-    return null;
-  } catch (error) {
-    if (error instanceof UnencryptedReplyError) {
-      return { error: error.message, keyProblem: "unencrypted" };
+    if (wasEncrypted) {
+      await reply.body?.cancel();
+      return null;
     }
-    if (error instanceof SealedTransportError) return { error: error.message };
-    throw error;
+    const { status } = reply;
+    return isKeyRefusal(status) || isServerError(status)
+      ? { error: hostErrorMessage(provider, status, url, credentials) }
+      : await decryptionFailure(reply, reportFailure);
+  } catch (error) {
+    if (!(error instanceof SealedTransportError)) throw error;
+    reportFailure(error);
+    return error instanceof UnencryptedReplyError
+      ? { error: error.message, keyProblem: "unencrypted" }
+      : { error: error.message };
   }
 }

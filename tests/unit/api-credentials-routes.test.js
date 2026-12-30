@@ -266,6 +266,7 @@ describe("/api/provider-nodes/validate (SSRF)", () => {
     const fetchSpy = vi.fn(async (url) => {
       if (String(url).endsWith("/embeddings")) return Response.json({ data: [{ embedding: [0, 1, 2] }] });
       if (String(url).endsWith("/models")) return new Response("", { status: 404 });
+      if (String(url).endsWith("/messages")) return Response.json({ type: "message", content: [] });
       return Response.json({});
     });
     vi.stubGlobal("fetch", fetchSpy);
@@ -276,7 +277,7 @@ describe("/api/provider-nodes/validate (SSRF)", () => {
     expect(noModel.valid).toBe(false);
 
     const anth = await (await POST(json("POST", { baseUrl: "https://8.8.8.8/v1/messages", apiKey: "k", type: "anthropic-compatible", modelId: "m" }))).json();
-    expect(anth).toEqual({ valid: true, method: "chat" });
+    expect(anth).toEqual({ valid: true });
 
     const emb = await (await POST(json("POST", { baseUrl: "https://8.8.8.8/v1", apiKey: "k", type: "custom-embedding", modelId: "e" }))).json();
     expect(emb).toEqual({ valid: true, method: "embeddings", dimensions: 3 });

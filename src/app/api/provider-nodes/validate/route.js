@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import { assertPublicUrlResolved, fetchPublic } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 import { hasDashboardSession } from "@/lib/auth/dashboardSession";
+import { checkAnthropicEndpoint } from "@/lib/anthropicEndpointCheck";
 import { decryptionRefusal, publicKeyRefusal } from "@/lib/encryptedEndpoint";
 import { nodeBaseUrl } from "@/lib/nodeBaseUrl";
+import { endpointCheckLog, excerptWithoutTypedKey } from "@/lib/typedEndpointSecrets";
 import { ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers";
-import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
+import { isBlockedUrlError } from "@/shared/utils/blockedUrl.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
+
+const TIME_LIMIT_MS = 10000;
 
 function unsavedProviderId(type) {
   if (type === "anthropic-compatible") return `${ANTHROPIC_COMPATIBLE_PREFIX}unsaved`;
@@ -16,7 +20,7 @@ function unsavedProviderId(type) {
 
 // Fetch with timeout wrapper. `guard` is the SSRF policy for this caller: null (local
 // host, fetch anything) or the options fetchPublic re-checks on every redirect hop.
-const fetchWithTimeout = (url, options, guard, timeout = 10000) => {
+const fetchWithTimeout = (url, options, guard, timeout = TIME_LIMIT_MS) => {
   return Promise.race([
     guard ? fetchPublic(url, options, guard) : fetch(url, options),
     new Promise((_, reject) =>
@@ -33,10 +37,6 @@ async function ssrfGuardFor(request) {
   if (isLocalRequest(request)) return null;
   return { allowPrivateNetwork: await hasDashboardSession(request) };
 }
-
-// fetchPublic's refusals. An unresolvable name is reported as the DNS failure it is.
-const isBlockedUrlError = (error) =>
-  error?.message?.startsWith("Blocked URL") && !error.message.includes("does not resolve");
 
 // Validate URL format
 const isValidUrl = (url) => {
@@ -79,8 +79,11 @@ const getChatErrorMessage = (status) => {
 
 // POST /api/provider-nodes/validate - Validate API key against base URL
 export async function POST(request) {
+  const body = await request.json().catch(() => null);
+  if (!body) return NextResponse.json({ error: "The request body must be JSON" }, { status: 400 });
+  const log = endpointCheckLog(body);
+  const reportFailure = (error) => log(getErrorMessage(error), error);
   try {
-    const body = await request.json();
     const { baseUrl, apiKey, type, apiType, modelId, encryptionPublicKey } = body;
 
     if (!baseUrl || !apiKey) {
@@ -109,8 +112,12 @@ export async function POST(request) {
       apiKey,
       providerSpecificData: { apiType, baseUrl: nodeBaseUrl(type, baseUrl), encryptionPublicKey },
     };
+    const provider = unsavedProviderId(type);
+    if (type === "anthropic-compatible") {
+      return NextResponse.json(await checkAnthropicEndpoint({ provider, credentials, model: modelId?.trim(), guard, timeLimitMs: TIME_LIMIT_MS, reportFailure }));
+    }
     if (encryptionPublicKey) {
-      const refusal = await decryptionRefusal(unsavedProviderId(type), credentials, (url, options) => fetchWithTimeout(url, options, guard));
+      const refusal = await decryptionRefusal(provider, credentials, (url, options) => fetchWithTimeout(url, options, guard), reportFailure);
       if (refusal) return NextResponse.json({ valid: false, ...refusal });
     }
     const postWithTimeout = sealedFetch(fetchWithTimeout, credentials);
@@ -137,64 +144,15 @@ export async function POST(request) {
       if (embedRes.status === 401 || embedRes.status === 403) {
         return NextResponse.json({ valid: false, error: "API key unauthorized" });
       }
-      const errBody = await embedRes.text().catch(() => "");
+      const errBody = await embedRes.text().catch((error) => {
+        reportFailure(error);
+        return "";
+      });
       return NextResponse.json({
         valid: false,
-        error: `Embeddings request failed (${embedRes.status})${errBody ? `: ${errBody.slice(0, 200)}` : ""}`,
+        error: `Embeddings request failed (${embedRes.status})${errBody ? `: ${excerptWithoutTypedKey(errBody, body)}` : ""}`,
         method: "embeddings"
       });
-    }
-
-    // Anthropic Compatible Validation
-    if (type === "anthropic-compatible") {
-      let normalizedBase = baseUrl.trim().replace(/\/$/, "");
-      if (normalizedBase.endsWith("/messages")) {
-        normalizedBase = normalizedBase.slice(0, -9);
-      }
-
-      const keyHeaders = customAnthropicCheckHeaders(unsavedProviderId(type), credentials);
-      const modelsUrl = `${normalizedBase}/models`;
-      const res = await fetchWithTimeout(modelsUrl, {
-        method: "GET",
-        headers: {
-          "anthropic-version": "2023-06-01",
-          ...keyHeaders,
-        }
-      }, guard);
-
-      if (res.ok) return NextResponse.json({ valid: true });
-
-      // Auth errors - no point trying chat fallback
-      if (res.status === 401 || res.status === 403) {
-        return NextResponse.json({ valid: false, error: "API key unauthorized" });
-      }
-
-      // Fallback: try chat/completions if modelId provided
-      if (modelId) {
-        const chatRes = await postWithTimeout(`${normalizedBase}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "anthropic-version": "2023-06-01",
-            ...keyHeaders,
-          },
-          body: JSON.stringify({
-            model: modelId,
-            messages: [{ role: "user", content: "ping" }],
-            max_tokens: 1
-          })
-        }, guard);
-        if (chatRes.ok) {
-          return NextResponse.json({ valid: true, method: "chat" });
-        }
-        return NextResponse.json({
-          valid: false,
-          error: getChatErrorMessage(chatRes.status),
-          method: "chat"
-        });
-      }
-
-      return NextResponse.json({ valid: false, error: getModelsErrorMessage(res.status) });
     }
 
     // OpenAI Compatible Validation (Default)
@@ -240,16 +198,7 @@ export async function POST(request) {
     if (isBlockedUrlError(error)) {
       return NextResponse.json({ valid: false, error: "URL not allowed" }, { status: 400 });
     }
-    const errorMessage = getErrorMessage(error);
-    console.error("Error validating provider node:", {
-      message: error.message,
-      cause: error.cause,
-      code: error.cause?.code,
-      userMessage: errorMessage
-    });
-    return NextResponse.json({ 
-      valid: false,
-      error: errorMessage 
-    }, { status: 500 });
+    reportFailure(error);
+    return NextResponse.json({ valid: false, error: getErrorMessage(error) }, { status: 500 });
   }
 }

@@ -6,9 +6,9 @@ import PropTypes from "prop-types";
 import { Button, Badge, Input, Select } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
 import { Switch } from "@/ui/Switch";
+import { KeyCheckResult } from "@/shared/components/KeyCheckResult";
 import PublicKeyField from "@/shared/components/PublicKeyField";
 import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
-import { usePublicKey } from "@/shared/hooks/usePublicKey";
 import { STARTUP_WAIT_HINT, effectiveStartupWait, startupWaitOptions } from "@/shared/utils/startupWait";
 
 export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose, isAnthropic }) {
@@ -23,13 +23,11 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   const [saving, setSaving] = useState(false);
   const [checkKey, setCheckKey] = useState("");
   const [checkModelId, setCheckModelId] = useState("");
-  const publicKey = usePublicKey();
+  const { publicKey, check, clear: clearCheck, isChecking, result: checkResult } = useEndpointCheck();
   const { open: openPublicKey } = publicKey;
-  const { check, clear: clearCheck, isChecking, result: checkResult } = useEndpointCheck(publicKey);
 
   useEffect(() => {
     if (isOpen && node) {
-      clearCheck();
       openPublicKey(node.encryptionPublicKey);
       setFormData({
         name: node.name || "",
@@ -40,7 +38,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         startupWaitSeconds: effectiveStartupWait(node.startupWaitSeconds),
       });
     }
-  }, [isOpen, node, isAnthropic, openPublicKey, clearCheck]);
+  }, [isOpen, node, isAnthropic, openPublicKey]);
 
   const apiTypeOptions = [
     { value: "chat", label: "Chat Completions" },
@@ -78,6 +76,10 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
       apiType: isAnthropic ? undefined : formData.apiType,
       modelId: checkModelId.trim() || undefined,
     });
+
+  const forgetAnthropicCheck = () => {
+    if (isAnthropic) clearCheck();
+  };
 
   if (!node) return null;
 
@@ -124,7 +126,10 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         <Input
           label="Base URL"
           value={formData.baseUrl}
-          onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
+          onChange={(e) => {
+            setFormData({ ...formData, baseUrl: e.target.value });
+            forgetAnthropicCheck();
+          }}
           placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
           hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? "Anthropic" : "OpenAI"}-compatible API.`}
         />
@@ -141,7 +146,10 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             label="API Key (for Check)"
             type="password"
             value={checkKey}
-            onChange={(e) => setCheckKey(e.target.value)}
+            onChange={(e) => {
+              setCheckKey(e.target.value);
+              forgetAnthropicCheck();
+            }}
             className="flex-1"
           />
           <div className="pt-5.5 md:pt-5">
@@ -150,14 +158,24 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             </Button>
           </div>
         </div>
+        {isAnthropic && (
+          <KeyCheckResult
+            provider={node.id}
+            keyCheck={checkResult?.keyProblem ? { valid: false } : checkResult}
+          />
+        )}
         <Input
           label="Model ID (optional)"
           value={checkModelId}
           onChange={(e) => setCheckModelId(e.target.value)}
           placeholder="e.g. my-model-id"
-          hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
+          hint={
+            isAnthropic
+              ? "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model."
+              : "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
+          }
         />
-        {checkResult && (
+        {!isAnthropic && checkResult && (
           <Badge variant={checkResult.valid ? "success" : "error"}>
             {checkResult.valid ? "Valid" : "Invalid"}
           </Badge>
