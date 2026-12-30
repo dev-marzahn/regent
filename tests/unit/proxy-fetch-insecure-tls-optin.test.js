@@ -56,16 +56,43 @@ describe("proxyFetch insecure-TLS fallback is opt-in", () => {
     expect(hints()).toBe(2);
   });
 
-  it("bounds the hint's host memory and tolerates unparsable URLs", () => {
+  it("bounds the hint's host memory", () => {
     const warn = vi.fn();
-    const hint = createTlsFailureHint({ warn, mask: (s) => s.replace(/key=[^&]+/, "key=[REDACTED]") });
-    const err = certError();
-    expect(hint("not a url", err)).toBe(true);
-    expect(hint("https://h.test/?key=sk-1", err)).toBe(true);
-    expect(warn.mock.calls[1][0]).toMatch(/key=\[REDACTED\]/);
-    expect(warn.mock.calls[1][0]).toMatch(/SELF_SIGNED_CERT_IN_CHAIN/);
-    for (let i = 0; i < 100; i++) hint(`https://h${i}.example/`, err);
+    const hint = createTlsFailureHint({ warn });
+    for (let i = 0; i < 100; i++) hint(`https://h${i}.example`, certError());
     expect(warn).toHaveBeenCalledTimes(64);
+  });
+
+  const ADDRESS_WITH_SECRETS = "https://user:pa55@gw.example:8443/k9f3a7c1d5e8/v1/messages?token=q7w8#frag";
+  const UNPARSEABLE_ADDRESS = "gw.example/k9f3a7c1d5e8/v1/messages";
+
+  it.each([
+    [ADDRESS_WITH_SECRETS, "https://gw.example:8443"],
+    [UNPARSEABLE_ADDRESS, "unparseable-url"],
+  ])("names only the scheme, host and port of %s in the fail-closed hint", async (url, named) => {
+    const { proxyAwareFetch } = await load();
+    await expect(proxyAwareFetch(url, OPTS)).rejects.toThrow("fetch failed");
+    expect(console.warn.mock.calls).toEqual([
+      [
+        `[ProxyFetch] TLS cert verification failed (SELF_SIGNED_CERT_IN_CHAIN): ${named}. ` +
+          "Behind a TLS-inspecting proxy, add its CA with NODE_EXTRA_CA_CERTS in the server's own " +
+          "environment (or, at your own risk, set REGENT_ALLOW_INSECURE_TLS=1).",
+      ],
+    ]);
+  });
+
+  it.each([
+    [ADDRESS_WITH_SECRETS, "https://gw.example:8443"],
+    [UNPARSEABLE_ADDRESS, "unparseable-url"],
+  ])("names only the scheme, host and port of %s before the insecure retry", async (url, named) => {
+    process.env.REGENT_ALLOW_INSECURE_TLS = "1";
+    const { proxyAwareFetch } = await load();
+    const res = await proxyAwareFetch(url, OPTS);
+    expect(await res.text()).toBe("ok");
+    expect(fetchMock.mock.calls.map(([sentTo]) => sentTo)).toEqual([url, url]);
+    expect(console.warn.mock.calls).toEqual([
+      [`[ProxyFetch] TLS cert verification failed (SELF_SIGNED_CERT_IN_CHAIN), retrying with insecure TLS: ${named}`],
+    ]);
   });
 
   it("retries with an insecure dispatcher only when REGENT_ALLOW_INSECURE_TLS is set", async () => {

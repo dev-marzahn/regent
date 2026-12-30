@@ -578,7 +578,7 @@ const TAKE_TEXT = ["Claude Code", "OpenAI Codex", "Cursor", "Kiro", "DeepSeek", 
 const TAKE_AN_OBJECT = ["Gemini", "Gemini CLI", "Vertex"];
 const eachGets = (names, payloads) => Object.fromEntries(names.map((name) => [name, payloads]));
 
-describe("a malformed tool result goes out to every provider as before", () => {
+describe("what each provider gets for a malformed tool result", () => {
   it.each([
     {
       flaw: "no response",
@@ -611,7 +611,8 @@ describe("a malformed tool result goes out to every provider as before", () => {
       flaw: "no output",
       client: responsesResult({}),
       expected: {
-        ...eachGets(["Claude Code", "OpenAI Codex", "DeepSeek", "Groq"], [undefined]),
+        "Claude Code": ["The tool failed and returned no text."],
+        ...eachGets(["OpenAI Codex", "DeepSeek", "Groq"], [undefined]),
         ...eachGets(["Cursor", "Kiro"], [""]),
         ...eachGets([...TAKE_AN_OBJECT, "Antigravity"], [{ result: {} }]),
         "Claude on Antigravity": [{}],
@@ -637,6 +638,55 @@ describe("a malformed tool result goes out to every provider as before", () => {
     const sent = PROVIDERS.map(({ name }, index) => [name, toolPayloads(sentBodies[index])]);
     expect(Object.fromEntries(sent)).toStrictEqual(expected);
   });
+});
+
+describe.each([
+  {
+    credential: "a subscription token",
+    account: { authType: "oauth", accessToken: "sk-ant-oat01-fake", apiKey: null },
+  },
+  {
+    credential: "an API key",
+    account: { authType: "apikey", accessToken: null, apiKey: "sk-ant-api03-fake" },
+  },
+])("Claude reached with $credential", ({ account }) => {
+  let original;
+
+  beforeAll(async () => {
+    [original] = await database.db.getProviderConnections({ provider: "claude" });
+    await database.db.updateProviderConnection(original.id, account);
+  });
+
+  afterAll(() => database.db.updateProviderConnection(original.id, original));
+
+  async function resultsReachingClaude({ client, mark }) {
+    await database.db.updateSettings({ rtkEnabled: true });
+    await send({ client, model: "cc/claude-opus-4-7", calls: [PASSED, { ...FAILED, mark }] });
+    const [chat, ...others] = sentBodies.filter(Boolean);
+    expect(others).toEqual([]);
+    return toolResultsInJson(chat);
+  }
+
+  it.each([{ status: "error" }, { is_error: true }])(
+    "is told which result a Responses client marked with %o, and only that one stays whole",
+    async (mark) => {
+      const [passed, failed] = await resultsReachingClaude({ client: responsesClient, mark });
+
+      expect(failed).toMatchObject({ is_error: true, content: FAILED.output });
+      expect(passed.is_error).toBe(false);
+      expectShrunk(passed.content);
+    },
+  );
+
+  it.each([{ isError: true }, { error: "exit code 101" }])(
+    "is told which result an Antigravity client marked with %o",
+    async (mark) => {
+      const [passed, failed] = await resultsReachingClaude({ client: antigravityClient, mark });
+
+      expect(failed).toMatchObject({ is_error: true, content: JSON.stringify(FAILED.output) });
+      expect(passed.is_error).toBe(false);
+    },
+  );
 });
 
 it.each([{ is_error: "true" }, { is_error: 1 }])(

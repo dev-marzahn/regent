@@ -2,7 +2,6 @@ import { prepareTranslatedClaudeRequest } from "@regent/providers";
 import { DEFAULT_MAX_TOKENS } from "../config/runtimeConfig.js";
 import { isAnthropicCompatible } from "../providers/anthropicCompatible.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
-import { keepFailuresOf } from "../rtk/failedToolResult.js";
 import { keptClaudeThinkingIn, knownClaudeSignaturesIn } from "../services/claudeThinkingStore.js";
 import { applyCloaking } from "./claudeCodeRequest.js";
 import { warnOfUnknownSignature } from "./claudeSignature.js";
@@ -30,7 +29,6 @@ export function prepareTranslatedRequest(body, provider, sender = {}) {
       : new Map(),
   );
   for (const prefix of unknownSignaturePrefixes) warnOfUnknownSignature(prefix, provider, model);
-  keepFailuresOf(messages, request.messages);
 
   const sessionId = () =>
     sender.sessionId ||

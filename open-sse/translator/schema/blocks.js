@@ -25,6 +25,7 @@ export const CLAUDE_BLOCK = {
   TOOL_USE: "tool_use",
   TOOL_RESULT: "tool_result",
   TOOL_REFERENCE: "tool_reference",
+  SEARCH_RESULT: "search_result",
   CONTAINER_UPLOAD: "container_upload",
   THINKING: "thinking",
   REDACTED_THINKING: "redacted_thinking",

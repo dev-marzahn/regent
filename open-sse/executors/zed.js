@@ -16,7 +16,7 @@
 
 import { BaseExecutor } from "./base.js";
 import { FORMATS } from "../translator/formats.js";
-import { applyCacheLifetime, withoutNoneWhenNoTools } from "../translator/formats/claude.js";
+import { applyCacheLifetime, fixToolUseOrdering, withoutNoneWhenNoTools } from "../translator/formats/claude.js";
 import { initState } from "../translator/index.js";
 import { openaiToClaudeRequest } from "../translator/request/openai-to-claude.js";
 import { openaiToGeminiRequest } from "../translator/request/openai-to-gemini.js";
@@ -68,6 +68,7 @@ function normalizeZedProvider(value, model) {
 function buildProviderRequest(provider, model, body, stream, credentials, asksForOneHour) {
   if (provider === ZED_PROVIDER.anthropic) {
     const claudeRequest = openaiToClaudeRequest(model, withCustomToolsAsChatFunctions(body), true);
+    claudeRequest.messages = fixToolUseOrdering(claudeRequest.messages);
     applyCacheLifetime(claudeRequest, asksForOneHour);
     return withoutNoneWhenNoTools(claudeRequest);
   }

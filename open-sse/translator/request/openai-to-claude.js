@@ -4,12 +4,12 @@ import { FORMATS } from "../formats.js";
 import { CLAUDE_SYSTEM_PROMPT } from "../../config/appConstants.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { safeParseJSON } from "../concerns/json.js";
-import { parseDataUri } from "../concerns/image.js";
-import { fileTextPart } from "../concerns/file.js";
+import { claudeBlockFromAttachment, claudeToolResultContent } from "../concerns/claudeAttachments.js";
 import { extractTextContent } from "../formats/gemini.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
-import { withFailureOf } from "../../rtk/failedToolResult.js";
+import { withTextOnlyFailures } from "../concerns/failedClaudeResults.js";
+import { hasFailed } from "../../rtk/failedToolResult.js";
 
 // Empty prefix matches real Claude Code behavior (no tool name prefix).
 // Previously "proxy_" was used but this is a detectable fingerprint difference.
@@ -17,6 +17,11 @@ const CLAUDE_OAUTH_TOOL_PREFIX = "";
 
 // Convert OpenAI request to Claude format
 export function openaiToClaudeRequest(model, body, stream) {
+  const request = claudeRequestFrom(model, body, stream);
+  return { ...request, messages: withTextOnlyFailures(request.messages) };
+}
+
+function claudeRequestFrom(model, body, stream) {
   // Tool name mapping for Claude OAuth (capitalizedName → originalName)
   const toolNameMap = new Map();
   // Cap max_tokens at the model's real output ceiling (e.g. Opus 4.8 = 128000),
@@ -203,53 +208,16 @@ Respond ONLY with the JSON object, no other text.`);
   return result;
 }
 
-// A tool message may carry an OpenAI content array (text + image_url parts).
-// Claude tool_result content accepts image blocks, but not OpenAI image_url parts.
-// Strings are passed through untouched.
-function convertToolResultContent(content) {
-  if (!Array.isArray(content)) return content;
-
-  const parts = [];
-  for (const part of content) {
-    if (part.type === OPENAI_BLOCK.TEXT && part.text) {
-      parts.push({ type: CLAUDE_BLOCK.TEXT, text: part.text });
-    } else if (part.type === OPENAI_BLOCK.IMAGE_URL && part.image_url && part.image_url.url) {
-      const url = part.image_url.url;
-      const parsed = parseDataUri(url);
-      if (parsed) {
-        parts.push({
-          type: CLAUDE_BLOCK.IMAGE,
-          source: { type: "base64", media_type: parsed.mimeType, data: parsed.base64 }
-        });
-      } else if (url.startsWith("http://") || url.startsWith("https://")) {
-        parts.push({ type: CLAUDE_BLOCK.IMAGE, source: { type: "url", url } });
-      }
-    } else if (part.type === CLAUDE_BLOCK.IMAGE && part.source) {
-      parts.push({ type: CLAUDE_BLOCK.IMAGE, source: part.source });
-    }
-  }
-
-  // Nothing convertible: keep the original payload rather than sending an empty result.
-  return parts.length > 0 ? parts : content;
-}
-
 // Zed's Anthropic wire types (and other strict serde parsers) require `is_error`
 // as a non-optional bool on every tool_result. Anthropic's public API treats it
 // as optional (default false), so always emitting is safe for all Claude targets.
-function resolveToolResultIsError(source) {
-  if (!source || typeof source !== "object") return false;
-  if (source.is_error === true) return true;
-  if (source.status === "error") return true;
-  return false;
-}
-
 function buildToolResultBlock(toolUseId, content, source) {
-  return withFailureOf(source, {
+  return {
     type: CLAUDE_BLOCK.TOOL_RESULT,
     tool_use_id: toolUseId,
-    content,
-    is_error: resolveToolResultIsError(source),
-  });
+    content: claudeToolResultContent(content),
+    is_error: hasFailed(source),
+  };
 }
 
 // Get content blocks from single message
@@ -257,7 +225,7 @@ function getContentBlocksFromMessage(msg, toolNameMap = new Map()) {
   const blocks = [];
 
   if (msg.role === ROLE.TOOL) {
-    blocks.push(buildToolResultBlock(msg.tool_call_id, convertToolResultContent(msg.content), msg));
+    blocks.push(buildToolResultBlock(msg.tool_call_id, msg.content, msg));
   } else if (msg.role === ROLE.USER) {
     if (typeof msg.content === "string") {
       if (msg.content) {
@@ -269,36 +237,9 @@ function getContentBlocksFromMessage(msg, toolNameMap = new Map()) {
           blocks.push({ type: CLAUDE_BLOCK.TEXT, text: part.text });
         } else if (part.type === CLAUDE_BLOCK.TOOL_RESULT) {
           blocks.push(buildToolResultBlock(part.tool_use_id, part.content, part));
-        } else if (part.type === OPENAI_BLOCK.IMAGE_URL) {
-          const url = part.image_url.url;
-          const parsed = parseDataUri(url);
-          if (parsed) {
-            blocks.push({
-              type: CLAUDE_BLOCK.IMAGE,
-              source: { type: "base64", media_type: parsed.mimeType, data: parsed.base64 }
-            });
-          } else if (url.startsWith("http://") || url.startsWith("https://")) {
-            blocks.push({
-              type: CLAUDE_BLOCK.IMAGE,
-              source: { type: "url", url }
-            });
-          }
-        } else if (part.type === OPENAI_BLOCK.IMAGE && part.source) {
-          blocks.push({ type: CLAUDE_BLOCK.IMAGE, source: part.source });
-        } else if (part.type === OPENAI_BLOCK.FILE && part.file) {
-          // OpenAI file block -> Claude document (PDF only; Claude rejects other
-          // mimes), text files inlined as a text block.
-          const fileData = part.file.file_data;
-          const parsed = parseDataUri(fileData);
-          if (parsed && parsed.mimeType === "application/pdf") {
-            blocks.push({
-              type: CLAUDE_BLOCK.DOCUMENT,
-              source: { type: "base64", media_type: parsed.mimeType, data: parsed.base64 }
-            });
-          } else {
-            const text = fileTextPart(part);
-            if (text) blocks.push({ type: CLAUDE_BLOCK.TEXT, text });
-          }
+        } else {
+          const block = claudeBlockFromAttachment(part);
+          if (block) blocks.push(block);
         }
       }
     }
@@ -387,7 +328,7 @@ function convertOpenAIToolChoice(choice) {
 
 // OpenAI -> Claude format for Antigravity (without system prompt modifications)
 function openaiToClaudeRequestForAntigravity(model, body, stream) {
-  const result = openaiToClaudeRequest(model, body, stream);
+  const result = claudeRequestFrom(model, body, stream);
 
   // Remove Claude Code system prompt, keep only user's system messages
   if (result.system && Array.isArray(result.system)) {
