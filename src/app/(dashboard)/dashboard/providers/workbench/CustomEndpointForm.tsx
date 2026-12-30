@@ -6,10 +6,13 @@ import {
   ANTHROPIC_COMPATIBLE_PREFIX,
   OPENAI_COMPATIBLE_PREFIX,
 } from "@/shared/constants/providers";
+import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
+import { PUBLIC_KEY_HINT, PUBLIC_KEY_LABEL, usePublicKey } from "@/shared/hooks/usePublicKey";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
+import type { ProviderNode } from "@/shared/utils/providerNode";
+import { saveProviderNode } from "@/shared/utils/saveProviderNode";
 import { STARTUP_WAIT_HINT, startupWaitOptions } from "@/shared/utils/startupWait";
 import { useNotificationStore } from "@/store/notificationStore";
-import type { ProviderNode } from "../model";
 
 export type Flavor = "openai" | "anthropic";
 
@@ -67,55 +70,45 @@ export function CustomEndpointForm({
   const [apiType, setApiType] = useState<"chat" | "responses">("chat");
   const [startupWaitSeconds, setStartupWaitSeconds] = useState(0);
   const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState<null | "test" | "create">(null);
-  const [check, setCheck] = useState<null | { valid: boolean; error?: string }>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const publicKey = usePublicKey();
+  const { check, isChecking, result: checkResult } = useEndpointCheck(publicKey);
+  const isBusy = isCreating || isChecking;
 
   const effectivePrefix = prefixTouched ? prefix : slug(name);
   const type = isOpenAI ? "openai-compatible" : "anthropic-compatible";
   const canSubmit = name.trim() && effectivePrefix && baseUrl.trim();
 
-  const test = async () => {
-    setBusy("test");
-    setCheck(null);
-    try {
-      const res = await fetch("/api/provider-nodes/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: baseUrl.trim(), apiKey, type }),
-      });
-      setCheck((await res.json()) as { valid: boolean; error?: string });
-    } catch {
-      setCheck({ valid: false, error: "Network error" });
-    } finally {
-      setBusy(null);
-    }
-  };
+  const test = () =>
+    check({
+      type,
+      baseUrl: baseUrl.trim(),
+      apiKey,
+      apiType: isOpenAI ? apiType : undefined,
+    });
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
-    setBusy("create");
+    if (!canSubmit || publicKey.refuse()) return;
+    setIsCreating(true);
     try {
-      const res = await fetch("/api/provider-nodes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          prefix: effectivePrefix,
-          baseUrl: baseUrl.trim(),
-          type,
-          startupWaitSeconds,
-          ...(isOpenAI ? { apiType } : {}),
-        }),
+      const saved = await saveProviderNode({
+        name: name.trim(),
+        prefix: effectivePrefix,
+        baseUrl: baseUrl.trim(),
+        type,
+        startupWaitSeconds,
+        encryptionPublicKey: publicKey.key,
+        ...(isOpenAI ? { apiType } : {}),
       });
-      const data = (await res.json()) as { node?: ProviderNode; error?: string };
-      if (!res.ok || !data.node) throw new Error(data.error || "Could not create endpoint");
+      if ("keyProblem" in saved) return publicKey.showProblem(saved.keyProblem);
+      if ("error" in saved) return notify.error(saved.error);
       if (apiKey.trim()) {
         const keyRes = await fetch("/api/providers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            provider: data.node.id,
+            provider: saved.node.id,
             authType: "apikey",
             name: "Default",
             apiKey: apiKey.trim(),
@@ -126,12 +119,12 @@ export function CustomEndpointForm({
             "Endpoint created, but the API key couldn't be saved — add it from the endpoint's page",
           );
       }
-      notify.success(`${data.node.name} created`);
-      onCreated(data.node);
+      notify.success(`${saved.node.name} created`);
+      onCreated(saved.node);
     } catch (err) {
       notify.error((err as Error).message);
     } finally {
-      setBusy(null);
+      setIsCreating(false);
     }
   };
 
@@ -214,7 +207,11 @@ export function CustomEndpointForm({
         <Field
           label="API key"
           hint="Optional. You can add more keys after creating the endpoint."
-          error={check && !check.valid ? check.error || "Endpoint check failed" : undefined}
+          error={
+            checkResult && !checkResult.valid && !checkResult.keyProblem
+              ? checkResult.error || "Endpoint check failed"
+              : undefined
+          }
         >
           <Input
             type="password"
@@ -224,7 +221,10 @@ export function CustomEndpointForm({
             placeholder="sk-…"
           />
         </Field>
-        {check?.valid && (
+        <Field label={PUBLIC_KEY_LABEL} hint={PUBLIC_KEY_HINT} error={publicKey.error}>
+          <Input mono {...publicKey.inputProps} />
+        </Field>
+        {checkResult?.valid && (
           <p className="text-xs text-success-text">Endpoint responded — looks good.</p>
         )}
         <div className="flex gap-2 pt-2">
@@ -232,15 +232,15 @@ export function CustomEndpointForm({
             type="submit"
             variant="primary"
             icon="add"
-            loading={busy === "create"}
-            disabled={!canSubmit || !!busy}
+            loading={isCreating}
+            disabled={!canSubmit || isBusy}
           >
             Create endpoint
           </Button>
           <Button
             icon="play_arrow"
-            loading={busy === "test"}
-            disabled={!baseUrl.trim() || !!busy}
+            loading={isChecking}
+            disabled={!baseUrl.trim() || isBusy}
             onClick={test}
           >
             Test first

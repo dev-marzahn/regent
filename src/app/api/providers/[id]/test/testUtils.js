@@ -592,7 +592,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
       const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
-      if (refusal) return { valid: false, error: refusal };
+      if (refusal) return { valid: false, error: refusal.error };
       const res = await fetchWithConnectionProxy(`${modelsBase.replace(/\/$/, "")}/models`, {
         headers: { "Authorization": `Bearer ${connection.apiKey}` },
       }, effectiveProxy);
@@ -607,7 +607,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
       const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
-      if (refusal) return { valid: false, error: refusal };
+      if (refusal) return { valid: false, error: refusal.error };
       modelsBase = modelsBase.replace(/\/$/, "");
       if (modelsBase.endsWith("/messages")) modelsBase = modelsBase.slice(0, -9);
       const messagesUrl = `${modelsBase}/v1/messages`;

@@ -46,7 +46,7 @@ export default function Input({
             "min-h-(--control-s) w-full rounded-lg border border-border-strong bg-container-high px-3 text-body-large text-text outline-none transition-colors dark:border-border",
             "placeholder:text-text-subtle focus:border-accent focus:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
             icon && "ps-9",
-            error && "border-danger focus:border-danger",
+            error && "border-danger focus:border-danger dark:border-danger",
             inputClassName,
           )}
           {...props}

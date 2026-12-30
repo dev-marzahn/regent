@@ -119,7 +119,7 @@ export async function POST(request) {
       const nodeCredentials = { apiKey, providerSpecificData: node };
       if (node?.encryptionPublicKey) {
         const refusal = await decryptionRefusal(provider, nodeCredentials, fetch);
-        if (refusal) return NextResponse.json({ valid: false, error: refusal });
+        if (refusal) return NextResponse.json({ valid: false, error: refusal.error });
       }
       const postToNode = sealedFetch(fetch, nodeCredentials);
 

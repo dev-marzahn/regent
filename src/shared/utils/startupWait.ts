@@ -6,11 +6,12 @@ const isWholeNumber = (value: unknown): value is number => Number.isInteger(valu
 const isAccepted = (value: unknown): value is number =>
   isWholeNumber(value) && value >= 0 && value <= LONGEST_SECONDS;
 
-export function startupWaitRefusal(nodeType: string, seconds: unknown): string | null {
+export function startupWaitRefusal(nodeType: string, seconds: unknown): { error: string } | null {
   if (seconds === undefined) return null;
-  if (nodeType === "custom-embedding") return "Custom embedding providers have no startup wait";
+  if (nodeType === "custom-embedding")
+    return { error: "Custom embedding providers have no startup wait" };
   if (isAccepted(seconds)) return null;
-  return `startupWaitSeconds must be a whole number from 0 to ${LONGEST_SECONDS}`;
+  return { error: `startupWaitSeconds must be a whole number from 0 to ${LONGEST_SECONDS}` };
 }
 
 export function effectiveStartupWait(stored: unknown): number {
