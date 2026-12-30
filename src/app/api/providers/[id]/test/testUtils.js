@@ -13,14 +13,11 @@ import { GOOGLE_AI_PLAN_USER_AGENT } from "open-sse/providers/registry/google-ai
 import { probeBedrockCredentials } from "open-sse/executors/bedrock.js";
 import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
-import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { checkCustomAnthropicKey, KEY_NOT_CHECKED_PROXY_FAILED, sendOnlyIfValid } from "open-sse/utils/customAnthropicKeyCheck.js";
-import { failSafeRedactor, logWithoutSecrets, runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
+import { failSafeRedactor, runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { decryptionRefusal, sendDecryptably } from "@/lib/encryptedEndpoint";
 import { errorToSave, isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
-import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
-import { AWS_REGION_PATTERN } from "open-sse/config/awsConstants.js";
 import { GROK_CLI_PAGER_USER_AGENT, GROK_CLI_VERSION } from "open-sse/config/grokCli.js";
 import {
   NOUS_CHAT_COMPLETIONS_URL,
@@ -34,19 +31,18 @@ import {
   shouldRefreshCredentials,
 } from "open-sse/services/oauthCredentialManager.js";
 import {
-  GEMINI_CONFIG,
   ANTIGRAVITY_CONFIG,
-  KIRO_CONFIG,
-  CLAUDE_CONFIG,
-  CLINE_CONFIG,
   KILOCODE_CONFIG,
   KIMCHI_CONFIG,
   OPENCODE_CONSOLE_CONFIG,
 } from "@/lib/oauth/constants/oauth";
 import { buildClineHeaders } from "@/shared/utils/clineAuth";
+import { updateProviderCredentials } from "@/sse/services/tokenRefresh.js";
+import { exchangeJobToken, isQoderPat } from "open-sse/services/qoderModels.js";
+import { qoderRegionOf } from "open-sse/shared/qoder/constants.js";
 
 // OAuth provider test endpoints
-const OAUTH_TEST_CONFIG = {
+export const OAUTH_TEST_CONFIG = {
   claude: { checkExpiry: true, refreshable: true },
   codex: {
     url: "https://chatgpt.com/backend-api/codex/responses",
@@ -303,250 +299,58 @@ async function probeCloudCodeAssistAccess(connection, accessToken, effectiveProx
   };
 }
 
-async function refreshOAuthToken(connection) {
-  const provider = connection.provider;
-  const refreshToken = connection.refreshToken;
-  if (!refreshToken) return null;
-
-  try {
-    if (provider === "gemini-cli" || provider === "antigravity") {
-      const config = provider === "gemini-cli" ? GEMINI_CONFIG : ANTIGRAVITY_CONFIG;
-      const response = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: config.clientId,
-          client_secret: config.clientSecret,
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        }),
-      });
-      if (!response.ok) return null;
-      const data = await response.json();
-      return { accessToken: data.access_token, expiresIn: data.expires_in, refreshToken: data.refresh_token || refreshToken };
-    }
-
-    if (
-      provider === "codex" ||
-      provider === "google-ai-plan" ||
-      provider === "grok-cli" ||
-      provider === "xai" ||
-      provider === "nous" ||
-      provider === "opencode-go" ||
-      provider === "opencode-zen"
-    ) {
-      return await refreshProviderCredentials(provider, connection, console);
-    }
-
-    if (provider === "claude") {
-      // proxyAwareFetch, not bare fetch: the curved dispatcher is required to
-      // survive the DPI that RSTs Node's default ClientHello.
-      const response = await proxyAwareFetch(CLAUDE_CONFIG.tokenUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-          client_id: CLAUDE_CONFIG.clientId,
-        }),
-      });
-      if (!response.ok) return null;
-      const data = await response.json();
-      return { accessToken: data.access_token, expiresIn: data.expires_in, refreshToken: data.refresh_token || refreshToken };
-    }
-
-    if (provider === "kiro") {
-      const psd = connection.providerSpecificData || {};
-      const clientId = psd.clientId || connection.clientId;
-      const clientSecret = psd.clientSecret || connection.clientSecret;
-      const region = psd.region || connection.region;
-      if (clientId && clientSecret) {
-        // The stored region becomes the OIDC host; only a well-formed region is spliced in.
-        const oidcRegion = typeof region === "string" && AWS_REGION_PATTERN.test(region) ? region : "us-east-1";
-        const endpoint = `https://oidc.${oidcRegion}.amazonaws.com/token`;
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clientId, clientSecret, refreshToken, grantType: "refresh_token" }),
-        });
-        if (!response.ok) return null;
-        const data = await response.json();
-        return { accessToken: data.accessToken, expiresIn: data.expiresIn || 3600, refreshToken: data.refreshToken || refreshToken };
-      }
-      const response = await fetch(KIRO_CONFIG.socialRefreshUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...buildKiroIdentityHeaders({ ...connection, connectionId: connection.id }) },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!response.ok) return null;
-      const data = await response.json();
-      return { accessToken: data.accessToken, expiresIn: data.expiresIn || 3600, refreshToken: data.refreshToken || refreshToken };
-    }
-
-    if (provider === "cline") {
-      const response = await fetch(CLINE_CONFIG.refreshUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          refreshToken,
-          grantType: "refresh_token",
-          clientType: "extension",
-        }),
-      });
-      if (!response.ok) return null;
-      const payload = await response.json();
-      const data = payload?.data || payload;
-      const expiresIn = data?.expiresAt
-        ? Math.max(1, Math.floor((new Date(data.expiresAt).getTime() - Date.now()) / 1000))
-        : 3600;
-      return {
-        accessToken: data?.accessToken,
-        expiresIn,
-        refreshToken: data?.refreshToken || refreshToken,
-      };
-    }
-
-    return null;
-  } catch (err) {
-    logWithoutSecrets(console, connection, PROVIDERS[provider]).error(`Error refreshing ${provider} token:`, err.message);
-    return null;
-  }
-}
-
-function isTokenExpired(connection) {
-  return shouldRefreshCredentials(connection.provider, connection);
-}
-
-async function testOAuthConnection(connection, effectiveProxy, secrets) {
-  const refreshTokens = async () => {
-    const tokens = await refreshOAuthToken(connection);
-    secrets.push(tokens);
-    return tokens;
-  };
-  const config = OAUTH_TEST_CONFIG[connection.provider];
-  if (!config) return { valid: false, error: UNSUPPORTED_TEST_ERROR, refreshed: false };
-  if (!connection.accessToken) return { valid: false, error: "No access token", refreshed: false };
-
-  // Cursor uses protobuf API - can only verify token exists, not test endpoint
-  if (config.tokenExists) {
-    return { valid: true, error: null, refreshed: false, newTokens: null };
-  }
-
-  let accessToken = config.useApiKey ? (connection.apiKey || connection.accessToken) : connection.accessToken;
-  let refreshed = false;
-  let newTokens = null;
-
-  const tokenExpired = isTokenExpired(connection);
-  if (config.refreshable && tokenExpired && connection.refreshToken) {
-    const tokens = await refreshTokens();
-    if (tokens) {
-      accessToken = config.useApiKey ? (tokens.apiKey || tokens.accessToken) : tokens.accessToken;
-      refreshed = true;
-      newTokens = tokens;
-    } else {
-      return { valid: false, error: "Token expired and refresh failed", refreshed: false };
-    }
-  }
-
-  if (config.checkExpiry) {
-    if (refreshed) return { valid: true, error: null, refreshed, newTokens };
-    if (tokenExpired) return { valid: false, error: "Token expired", refreshed: false };
-    return { valid: true, error: null, refreshed: false, newTokens: null };
-  }
-
+async function probeSignIn(connection, config, accessToken, effectiveProxy) {
   if (connection.provider === "gemini-cli" || connection.provider === "antigravity") {
-    const initial = await probeCloudCodeAssistAccess(connection, accessToken, effectiveProxy);
-    if (initial.valid) return { valid: true, error: null, refreshed, newTokens };
-
-    if (initial.status === 401 && config.refreshable && !refreshed && connection.refreshToken) {
-      const tokens = await refreshTokens();
-      if (tokens?.accessToken) {
-        const retry = await probeCloudCodeAssistAccess(connection, tokens.accessToken, effectiveProxy);
-        if (retry.valid) return { valid: true, error: null, refreshed: true, newTokens: tokens };
-        return { valid: false, error: retry.error, refreshed: true, newTokens: tokens };
-      }
-      return { valid: false, error: "Token invalid or revoked", refreshed: false };
-    }
-
-    return { valid: false, error: initial.error, refreshed };
+    return probeCloudCodeAssistAccess(connection, accessToken, effectiveProxy);
   }
 
   if (connection.provider === "cline") {
-    const tryProbe = async (token) => {
-      const res = await probeClineAccessToken(token);
-      if (res.ok) return { valid: true, error: null, refreshed, newTokens };
-      if (res.status === 401) return { valid: false, error: "Token invalid or revoked", refreshed };
-      if (res.status === 403) return { valid: false, error: "Access denied", refreshed };
-      return { valid: false, error: `API returned ${res.status}`, refreshed };
-    };
-
-    const initial = await tryProbe(accessToken);
-    if (initial.valid || initial.error !== "Token invalid or revoked" || !connection.refreshToken) {
-      return initial;
-    }
-
-    const tokens = await refreshTokens();
-    if (!tokens?.accessToken) {
-      return { valid: false, error: "Token invalid or revoked", refreshed: false };
-    }
-
-    refreshed = true;
-    newTokens = tokens;
-    accessToken = tokens.accessToken;
-    return await tryProbe(accessToken);
+    const res = await probeClineAccessToken(accessToken);
+    return { ...classifyOAuthProbeResult(res, config), status: res.status };
   }
 
+  const url = config.buildUrl ? config.buildUrl(accessToken) : config.url;
+  const headers = config.noAuth
+    ? { ...config.extraHeaders }
+    : { [config.authHeader]: `${config.authPrefix}${accessToken}`, ...config.extraHeaders };
+  const res = await fetchWithConnectionProxy(url, { method: config.method, headers, body: config.body }, effectiveProxy);
+  const bodyText = !res.ok ? await res.text().catch(() => "") : "";
+  return { ...classifyOAuthProbeResult(res, config, bodyText), status: res.status };
+}
+
+async function testOAuthConnection(connection, effectiveProxy, refreshTokens) {
+  const config = OAUTH_TEST_CONFIG[connection.provider];
+  if (!config) return { valid: false, error: UNSUPPORTED_TEST_ERROR };
+  if (!connection.accessToken) return { valid: false, error: "No access token" };
+
+  // Cursor uses protobuf API - can only verify token exists, not test endpoint
+  if (config.tokenExists) {
+    return { valid: true, error: null };
+  }
+
+  const probe = (tokens) => probeSignIn(
+    connection, config, (config.useApiKey && tokens.apiKey) || tokens.accessToken, effectiveProxy
+  );
+  const canRefresh = Boolean(config.refreshable && connection.refreshToken);
+
   try {
-    const testUrl = config.buildUrl ? config.buildUrl(accessToken) : config.url;
-    const headers = config.noAuth
-      ? { ...config.extraHeaders }
-      : { [config.authHeader]: `${config.authPrefix}${accessToken}`, ...config.extraHeaders };
-    const fetchOpts = { method: config.method, headers };
-    if (config.body) fetchOpts.body = config.body;
-    const res = await fetchWithConnectionProxy(testUrl, fetchOpts, effectiveProxy);
-    const bodyText = !res.ok ? await res.text().catch(() => "") : "";
-
-    const classified = classifyOAuthProbeResult(res, config, bodyText);
-    if (classified.valid) {
-      return {
-        valid: true,
-        // soft success surfaces warning text without marking connection error
-        error: classified.soft ? classified.error : null,
-        warning: classified.soft ? classified.error : null,
-        refreshed,
-        newTokens,
-      };
-    }
-
-    if (res.status === 401 && config.refreshable && !refreshed && connection.refreshToken) {
-      const tokens = await refreshTokens();
-      if (tokens) {
-        const retryToken = config.useApiKey ? (tokens.apiKey || tokens.accessToken) : tokens.accessToken;
-        const retryUrl = config.buildUrl ? config.buildUrl(retryToken) : testUrl;
-        const retryHeaders = config.noAuth
-          ? { ...config.extraHeaders }
-          : { [config.authHeader]: `${config.authPrefix}${retryToken}`, ...config.extraHeaders };
-        const retryOpts = { method: config.method, headers: retryHeaders };
-        if (config.body) retryOpts.body = config.body;
-        const retryRes = await fetchWithConnectionProxy(retryUrl, retryOpts, effectiveProxy);
-        const retryBody = !retryRes.ok ? await retryRes.text().catch(() => "") : "";
-        const retryClassified = classifyOAuthProbeResult(retryRes, config, retryBody);
-        if (retryClassified.valid) {
-          return {
-            valid: true,
-            error: retryClassified.soft ? retryClassified.error : null,
-            warning: retryClassified.soft ? retryClassified.error : null,
-            refreshed: true,
-            newTokens: tokens,
-          };
-        }
+    if (shouldRefreshCredentials(connection.provider, connection)) {
+      if (canRefresh) {
+        const tokens = await refreshTokens();
+        if (!tokens) return { valid: false, error: "Token expired and refresh failed" };
+        return config.checkExpiry ? { valid: true, error: null } : await probe(tokens);
       }
-      return { valid: false, error: "Token invalid or revoked", refreshed: false };
+      if (config.checkExpiry) return { valid: false, error: "Token expired" };
     }
+    if (config.checkExpiry) return { valid: true, error: null };
 
-    return { valid: false, error: classified.error, refreshed };
+    const result = await probe(connection);
+    if (result.status !== 401 || !canRefresh) return result;
+
+    const tokens = await refreshTokens();
+    return tokens ? await probe(tokens) : { valid: false, error: "Token invalid or revoked" };
   } catch (err) {
-    return { valid: false, error: err.message, refreshed };
+    return { valid: false, error: err.message };
   }
 }
 
@@ -939,27 +743,11 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
       }
       case "qoder":
       case "qoder-cn": {
-        // PAT (pt-...) exchange → job token. A successful exchange proves the PAT.
-        const exchangeUrl = provider === "qoder-cn"
-          ? "https://openapi.qoder.com.cn/api/v1/jobToken/exchange"
-          : "https://openapi.qoder.sh/api/v1/jobToken/exchange";
-        const raw = connection.apiKey || "";
-        const pat = raw.startsWith("pt-") ? raw : `pt-${raw}`;
-        const exRes = await fetchWithConnectionProxy(
-          exchangeUrl,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-              "Cosy-Version": "1.0.1",
-              "Cosy-ClientType": "5",
-            },
-            body: JSON.stringify({ personal_token: pat }),
-          },
-          effectiveProxy,
-        );
-        return { valid: exRes.ok, error: exRes.ok ? null : "Invalid Personal Access Token" };
+        if (!isQoderPat(connection.apiKey)) {
+          return { valid: false, error: "Invalid Personal Access Token: it must start with pt-" };
+        }
+        await exchangeJobToken(connection.apiKey, null, AbortSignal.timeout(15000), qoderRegionOf(connection.provider));
+        return { valid: true, error: null };
       }
 case "llm7": {
         const baseUrl = connection.providerSpecificData?.baseUrl || "https://api.llm7.io/v1";
@@ -1036,6 +824,15 @@ export async function testSingleConnection(id) {
 
   const start = Date.now();
   const secrets = [connection];
+  let refreshed = false;
+  const refreshAndSaveTokens = async () => {
+    const tokens = await refreshProviderCredentials(connection.provider, { ...connection, connectionId: id }, console);
+    secrets.push(tokens);
+    if (!tokens?.accessToken) return null;
+    refreshed = await updateProviderCredentials(id, tokens);
+    if (!refreshed) throw new Error("The sign-in was refreshed but could not be saved");
+    return tokens;
+  };
 
   // Everything the test sends (probe, token refresh) uses the connection's
   // proxy with the same strict semantics as its upstream calls.
@@ -1044,7 +841,7 @@ export async function testSingleConnection(id) {
   const result = await runWithoutLeakingSecrets(null, secrets, () =>
     runWithProxyOptions(proxyOptions, () => usesKey
       ? testApiKeyConnection(connection, effectiveProxy)
-      : testOAuthConnection(connection, effectiveProxy, secrets)));
+      : testOAuthConnection(connection, effectiveProxy, refreshAndSaveTokens)));
 
   const latencyMs = Date.now() - start;
 
@@ -1059,7 +856,7 @@ export async function testSingleConnection(id) {
   // Soft success (e.g. Grok CLI 402 spending-limit): credentials are good, account is
   // out of credits. Keep testStatus active; surface the message as lastError so the
   // dashboard can show a warning without marking the connection broken.
-  const softWarning = result.valid && (result.warning || result.error);
+  const softWarning = result.valid && result.error;
   const errorShown = result.valid ? softWarning : result.error;
   const updateData = {
     testStatus: result.valid ? "active" : "error",
@@ -1071,27 +868,7 @@ export async function testSingleConnection(id) {
       : new Date().toISOString(),
   };
 
-  if (result.refreshed && result.newTokens) {
-    if (result.newTokens.accessToken) updateData.accessToken = result.newTokens.accessToken;
-    if (result.newTokens.refreshToken) updateData.refreshToken = result.newTokens.refreshToken;
-    if (result.newTokens.apiKey) updateData.apiKey = result.newTokens.apiKey;
-    if (result.newTokens.idToken) updateData.idToken = result.newTokens.idToken;
-    if (result.newTokens.lastRefreshAt) updateData.lastRefreshAt = result.newTokens.lastRefreshAt;
-    if (result.newTokens.expiresIn) updateData.expiresIn = result.newTokens.expiresIn;
-    if (result.newTokens.expiresIn) {
-      updateData.expiresAt = new Date(Date.now() + result.newTokens.expiresIn * 1000).toISOString();
-    } else if (result.newTokens.expiresAt) {
-      updateData.expiresAt = result.newTokens.expiresAt;
-    }
-    if (result.newTokens.providerSpecificData) {
-      updateData.providerSpecificData = {
-        ...(connection.providerSpecificData || {}),
-        ...result.newTokens.providerSpecificData,
-      };
-    }
-  }
-
   await updateProviderConnection(id, updateData);
 
-  return { valid: result.valid, error: result.error, refreshed: !!result.refreshed, latencyMs, testedAt: new Date().toISOString() };
+  return { valid: result.valid, error: result.error, refreshed, latencyMs, testedAt: new Date().toISOString() };
 }

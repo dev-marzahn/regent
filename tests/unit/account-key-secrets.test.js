@@ -166,7 +166,13 @@ describe("the connection test", () => {
 
     expect(error).toContain("account_blocked");
     expect(error).not.toContain("invented-");
-    expect(saved.updates).toEqual([expect.objectContaining({ lastError: error })]);
+    expect(saved.updates).toEqual([
+      expect.objectContaining({
+        accessToken: ISSUED_ACCESS_TOKEN,
+        refreshToken: ISSUED_REFRESH_TOKEN,
+      }),
+      expect.objectContaining({ lastError: error }),
+    ]);
   });
 
   it.each(["cline", "gemini-cli"])("%s: hides a sign-in that can't be sent", async (provider) => {
@@ -174,7 +180,7 @@ describe("the connection test", () => {
 
     const answers = [await testOf(provider), await testOfAll()];
 
-    expect(logText()).toContain("invalid header value");
+    expect(answers[0].error).toContain("invalid header value");
     expect(everythingShown(answers)).not.toContain("invented-");
   });
 });
