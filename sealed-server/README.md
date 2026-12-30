@@ -63,7 +63,22 @@ HOST=0.0.0.0 node server.js
 
 ## Set the public key in Regent
 
-Give the server an HTTPS address, because the API key travels in a header, outside the encrypted body. Then sign in to Regent:
+Give the server an HTTPS address, because the API key travels in a header, outside the encrypted body. Then use the dashboard or the API.
+
+### In the dashboard
+
+1. Open **Providers** and, with the list toggle on **In use**, click **Add OpenAI-compatible endpoint** or **Add Anthropic-compatible endpoint**.
+2. Enter a **Name** and a **Model prefix**. **Base URL** is the server's HTTPS address with `/v1` at the end, **API key** is the local server's API key, and **Public key** is the key `generate-key.js` printed.
+3. Click **Test first**. Regent sends a test request encrypted with the key. If the server can't decrypt it, the error shows under **Public key**.
+4. Click **Create endpoint**. The endpoint's page shows the tag **Encrypted**.
+
+For an embedding model, open **Media Providers**, then **Embeddings**, and click **Add custom embedding**. Enter a **Name**, a **Prefix** and the **Public key**, and replace the prefilled **Base URL**, which is OpenAI's, with the server's HTTPS address with `/v1` at the end. **Check** sends a test request to that address and needs the local server's API key and a model ID. It doesn't save that API key: add it on the endpoint's page after you click **Create**.
+
+To add or change the key of an existing endpoint, click **Edit** on its page (**Edit endpoint** for a custom embedding), fill in **Public key** and click **Save**. To turn the encryption off, click **Remove** beside the key, then **Save without encryption**.
+
+### With the API
+
+Sign in to Regent:
 
 ```bash
 REGENT=http://localhost:20128

@@ -35,7 +35,7 @@ export async function PUT(request, { params }) {
     }
 
     const refusal = startupWaitRefusal(node.type, startupWaitSeconds) ?? publicKeyRefusal(encryptionPublicKey);
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+    if (refusal) return NextResponse.json(refusal, { status: 400 });
 
     const updates = {
       name: name.trim(),

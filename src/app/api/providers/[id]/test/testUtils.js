@@ -14,6 +14,7 @@ import { probeBedrockCredentials } from "open-sse/executors/bedrock.js";
 import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
+import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
 import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { decryptionRefusal } from "@/lib/encryptedEndpoint";
 import { errorToSave, isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
@@ -591,7 +592,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
       const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
-      if (refusal) return { valid: false, error: refusal };
+      if (refusal) return { valid: false, error: refusal.error };
       const res = await fetchWithConnectionProxy(`${modelsBase.replace(/\/$/, "")}/models`, {
         headers: { "Authorization": `Bearer ${connection.apiKey}` },
       }, effectiveProxy);
@@ -606,7 +607,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
       const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
-      if (refusal) return { valid: false, error: refusal };
+      if (refusal) return { valid: false, error: refusal.error };
       modelsBase = modelsBase.replace(/\/$/, "");
       if (modelsBase.endsWith("/messages")) modelsBase = modelsBase.slice(0, -9);
       const messagesUrl = `${modelsBase}/v1/messages`;
@@ -614,10 +615,9 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
       const res = await sealedFetch(fetchWithConnectionProxy, connection)(messagesUrl, {
         method: "POST",
         headers: {
-          "x-api-key": connection.apiKey,
           "anthropic-version": "2023-06-01",
           "content-type": "application/json",
-          "Authorization": `Bearer ${connection.apiKey}`,
+          ...customAnthropicCheckHeaders(connection.provider, connection),
         },
         body: JSON.stringify({
           model,

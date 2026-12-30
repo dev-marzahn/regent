@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ProviderNode } from "@/shared/utils/providerNode";
 import { useNotificationStore } from "@/store/notificationStore";
 import { followStream } from "@/ui";
-import { buildProviders, type Connection, type ProviderNode } from "./model";
+import { buildProviders, type Connection } from "./model";
 
 type Notify = {
   success: (m: string) => void;
