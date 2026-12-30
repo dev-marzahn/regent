@@ -13,6 +13,9 @@ private const val JAVASCRIPT_WHITESPACE =
 internal val JAVASCRIPT_FALSY: Set<JsonElement?> =
   setOf(null, JsonNull, JsonPrimitive(""), JsonPrimitive(false), JsonPrimitive(0))
 
+internal fun JsonElement?.isTruthy(): Boolean =
+  this is JsonObject || this is JsonArray || this !in JAVASCRIPT_FALSY
+
 internal fun String.trimLikeJavaScript(): String = trim { it in JAVASCRIPT_WHITESPACE }
 
 internal fun JsonElement?.toJavaScriptText(): String =

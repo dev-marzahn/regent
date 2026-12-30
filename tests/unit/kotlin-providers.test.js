@@ -2,10 +2,12 @@ import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   claudeAccountIdIn,
+  claudeCliVersionIn,
+  claudeCodeHeaders,
   claudeProfileRequest,
-  claudeSessionIdIn,
   cleanClaudeMessages,
   cleanClaudeParameters,
+  customAnthropicHeaders,
   hasClaudeBillingHeader,
   markClaudeCache,
   prepareTranslatedClaudeRequest,
@@ -486,6 +488,74 @@ describe("a reply on its way back to the client", () => {
   });
 });
 
+describe("the headers of a request to Claude", () => {
+  const CLAUDE_CODE_CLIENT = {
+    "user-agent": "claude-cli/2.1.300 (external, cli)",
+    "x-app": "cli",
+    "anthropic-beta": "claude-code-20250219",
+    "x-client-request-id": "request-1",
+  };
+  const headersFor = (request, clientHeaders = CLAUDE_CODE_CLIENT) => {
+    const chat = { model: "claude-haiku-4-5", request, clientHeaders, hasSubscriptionToken: true };
+    return Object.fromEntries(claudeCodeHeaders(chat, "linux", "x64"));
+  };
+  const requestFrom = (user_id) => ({ metadata: { user_id } });
+  const plain = headersFor({});
+
+  it.each([
+    ["no body", null],
+    ["a null message, block and tool", { messages: [null, { content: [null] }], tools: [null] }],
+    ["messages, tools and metadata that are text", { messages: "a", tools: "b", metadata: "c" }],
+    ["a user id that isn't valid JSON", requestFrom('{"session_id":')],
+    ["a user id that isn't text", requestFrom({ session_id: "s" })],
+    ["a session id that is blank", requestFrom('{"session_id":" "}')],
+  ])("are the usual ones for %s", (_, request) => {
+    expect(headersFor(request)).toEqual(plain);
+  });
+
+  it("can be read whatever the request holds", async () => {
+    const fields = ["messages", "tools", "system", "thinking", "metadata", "output_config"];
+    const field = fc.constantFrom(...fields);
+    await fc.assert(
+      fc.property(fc.dictionary(field, fc.jsonValue()), fc.jsonValue(), (request, headers) => {
+        expect(headersFor(request, headers)).toMatchObject({ Accept: "application/json" });
+      }),
+    );
+  });
+
+  it("leave out a client's header that isn't text", () => {
+    const request = requestFrom('{"session_id":"s1"}');
+    const sent = headersFor(request, { ...CLAUDE_CODE_CLIENT, "x-client-request-id": 5 });
+
+    expect(headersFor(request)["x-client-request-id"]).toBe("request-1");
+    expect(sent).not.toHaveProperty("x-client-request-id");
+    expect(headersFor(request, { ...CLAUDE_CODE_CLIENT, "user-agent": 5 })).toEqual({
+      ...plain,
+      "x-claude-code-session-id": "s1",
+    });
+  });
+
+  it("find the client's own headers in upper or lower case", () => {
+    const shouted = Object.fromEntries(
+      Object.entries(CLAUDE_CODE_CLIENT).map(([name, value]) => [name.toUpperCase(), value]),
+    );
+    const request = requestFrom("claude:s1");
+
+    expect(headersFor(request, shouted)).toEqual(headersFor(request));
+  });
+
+  it("don't ask for a feature whose field is undefined, since it isn't sent", () => {
+    expect(headersFor({ messages: [{ role: "user", output_config: undefined }] })).toEqual(plain);
+  });
+
+  it("can be read from tool results nested 2,000 deep", () => {
+    let content = "hi";
+    for (let depth = 0; depth < 2_000; depth++) content = [{ type: "tool_result", content }];
+
+    expect(headersFor({ messages: [{ role: "user", content }] })).toEqual(plain);
+  });
+});
+
 describe("a token in the library's input", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -587,7 +657,16 @@ describe("a token in the library's input", () => {
             expect(tokensIn(unknownSignaturePrefixes)).toBe(0);
             expect(tokensIn(prepared)).toBeLessThanOrEqual(tokensIn(request));
           }),
-          ({ metadata }) => claudeSessionIdIn(metadata?.user_id),
+          (request) => {
+            const chat = { model: "m", request, clientHeaders: null, hasSubscriptionToken: false };
+            for (const headers of [
+              claudeCodeHeaders(chat, "linux", "x64"),
+              customAnthropicHeaders(chat, true),
+            ]) {
+              expect(tokensIn([...headers])).toBe(0);
+            }
+          },
+          (release) => claudeCliVersionIn(release, "2.1.337"),
           claudeAccountIdIn,
           (request) => withClaudeIdentity(request, ACCESS_TOKEN, null, "session-1"),
           (request) => withMissingClaudeUserId(request, ACCESS_TOKEN, "session-1", "random"),

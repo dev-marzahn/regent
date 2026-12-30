@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 private const val BILLING_FIELD = "x-anthropic-billing-header"
 private const val BILLING_PREFIX = "$BILLING_FIELD:"
-internal val FIELDS_FOR_BILLING_TEXT: Set<String> = setOf("system", BILLING_FIELD)
+private val FIELDS_FOR_BILLING_TEXT = setOf("system", BILLING_FIELD)
 
 private const val BUILD_HASH_SALT = "59cf53e54c78"
 private const val BUILD_HASH_LENGTH = 3

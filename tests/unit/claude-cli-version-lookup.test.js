@@ -1,63 +1,116 @@
-// claudeCliVersion: a valid npm answer above the floor becomes the live version
-// and is cached for the TTL; failed lookups back off; header arrays are rewritten.
-import { describe, it, expect, vi, beforeAll, afterAll } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { CLAUDE_CLI_VERSION } from "../../open-sse/providers/shared.js";
 
-const saved = process.env.CLAUDE_CLI_VERSION;
-delete process.env.CLAUDE_CLI_VERSION;
-const mod = await import("../../open-sse/utils/claudeCliVersion.js");
-const { applyClaudeCliVersion, ensureClaudeCliVersion, getClaudeCliVersion, setClaudeCliFallback } = mod;
+const published = (version) => vi.fn(async () => Response.json({ version }));
 
-afterAll(() => {
-  if (saved === undefined) delete process.env.CLAUDE_CLI_VERSION;
-  else process.env.CLAUDE_CLI_VERSION = saved;
-  vi.useRealTimers();
-});
+async function freshRelease(pin) {
+  vi.stubEnv("CLAUDE_CLI_VERSION", pin);
+  vi.resetModules();
+  return import("../../open-sse/utils/claudeCliRelease.js");
+}
 
-const ok = (version) => async () => new Response(JSON.stringify({ version }), { status: 200 });
+describe("the Claude Code version Regent sends", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-01T00:00:00Z") }));
 
-describe("claudeCliVersion lookup", () => {
-  beforeAll(() => vi.useFakeTimers({ toFake: ["Date"] }));
-
-  it("backs off after a failed lookup and keeps the floor", async () => {
-    vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
-    const before = getClaudeCliVersion();
-    const failing = vi.fn(async () => new Response("nope", { status: 503 }));
-    expect(await ensureClaudeCliVersion(failing)).toBe(before);
-    expect(failing).toHaveBeenCalledTimes(1);
-
-    // Inside the 10-minute retry window no new request goes out.
-    const next = vi.fn(ok("999.0.0"));
-    vi.setSystemTime(new Date("2026-11-01T00:05:00Z"));
-    expect(await ensureClaudeCliVersion(next)).toBe(before);
-    expect(next).not.toHaveBeenCalled();
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
-  it("adopts a newer registry version, then serves it from cache within the TTL", async () => {
-    vi.setSystemTime(new Date("2026-11-01T00:11:00Z"));
-    const fetchImpl = vi.fn(ok("999.1.2"));
-    expect(await ensureClaudeCliVersion(fetchImpl)).toBe("999.1.2");
-    const [, init] = fetchImpl.mock.calls[0];
-    expect(init.headers).toEqual({ Accept: "application/json" });
-    expect(init.signal).toBeInstanceOf(AbortSignal);
+  it("stays the bundled one for 10 minutes after a failed lookup", async () => {
+    const { getClaudeCliVersion, refreshClaudeCliVersion } = await freshRelease();
+    const tooEarly = published("999.0.0");
 
-    vi.setSystemTime(new Date("2026-11-01T05:00:00Z"));
-    const again = vi.fn(ok("999.9.9"));
-    expect(await ensureClaudeCliVersion(again)).toBe("999.1.2");
-    expect(again).not.toHaveBeenCalled();
+    await refreshClaudeCliVersion(async () => new Response("nope", { status: 503 }));
+    vi.setSystemTime(new Date("2026-11-01T00:09:59Z"));
+    await refreshClaudeCliVersion(tooEarly);
+
+    expect(tooEarly).not.toHaveBeenCalled();
+    expect(getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
+
+    vi.setSystemTime(new Date("2026-11-01T00:10:00Z"));
+    await refreshClaudeCliVersion(published("999.0.0"));
+    expect(getClaudeCliVersion()).toBe("999.0.0");
   });
 
-  it("a raised fallback above the live version wins; invalid fallbacks are ignored", () => {
-    setClaudeCliFallback("not-a-version");
+  it("is looked up once for parallel requests and again after 6 hours", async () => {
+    const { getClaudeCliVersion, refreshClaudeCliVersion } = await freshRelease();
+    const send = published("999.1.2");
+
+    await Promise.all([refreshClaudeCliVersion(send), refreshClaudeCliVersion(send)]);
+    vi.setSystemTime(new Date("2026-11-01T05:59:59Z"));
+    await refreshClaudeCliVersion(send);
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
+      { method: "GET", headers: { Accept: "application/json" }, signal: expect.any(AbortSignal) },
+    );
     expect(getClaudeCliVersion()).toBe("999.1.2");
-    setClaudeCliFallback("1000.0.0");
-    expect(getClaudeCliVersion()).toBe("1000.0.0");
+
+    vi.setSystemTime(new Date("2026-11-01T06:00:00Z"));
+    await refreshClaudeCliVersion(async () => Promise.reject(new Error("offline")));
+    expect(getClaudeCliVersion()).toBe("999.1.2");
   });
 
-  it("rewrites header arrays and passes null headers through", () => {
-    expect(applyClaudeCliVersion(null)).toBeNull();
-    expect(applyClaudeCliVersion([["user-agent", "claude-cli/1.2.3 (external)"], ["x-n", 5]])).toEqual([
-      ["user-agent", "claude-cli/1000.0.0 (external)"],
+  it("gives up a lookup after 3 seconds", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    const { getClaudeCliVersion, refreshClaudeCliVersion } = await freshRelease();
+
+    await refreshClaudeCliVersion(async (_url, { signal }) => signal.throwIfAborted());
+
+    expect(timeout).toHaveBeenCalledWith(3000);
+    expect(getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
+  });
+
+  it.each(["1.0.0", "99.0.0; evil=1", null])(
+    "is never older than the bundled one or malformed: npm answers %j",
+    async (version) => {
+      const { getClaudeCliVersion, refreshClaudeCliVersion } = await freshRelease();
+
+      await refreshClaudeCliVersion(published(version));
+
+      expect(getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
+    },
+  );
+
+  it.each(["2.1.300", "0.9.1"])("is the pinned %s, without a lookup", async (pin) => {
+    const release = await freshRelease(pin);
+    const send = published("999.0.0");
+
+    await release.refreshClaudeCliVersion(send);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(release.withCurrentClaudeCliVersion({ "User-Agent": "claude-cli/2.1.337 (x)" })).toEqual(
+      { "User-Agent": `claude-cli/${pin} (x)` },
+    );
+  });
+
+  it("is looked up when the pin is no plain version", async () => {
+    const { getClaudeCliVersion, refreshClaudeCliVersion } = await freshRelease("latest");
+
+    await refreshClaudeCliVersion(published("999.0.0"));
+
+    expect(getClaudeCliVersion()).toBe("999.0.0");
+  });
+
+  it("replaces the one in every form of headers and keeps values that aren't text", async () => {
+    const { withCurrentClaudeCliVersion } = await freshRelease("99.1.234");
+    const headers = [
+      ["user-agent", "claude-cli/1.2.3 (external)"],
       ["x-n", 5],
-    ]);
+    ];
+    const rewritten = [
+      ["user-agent", "claude-cli/99.1.234 (external)"],
+      ["x-n", 5],
+    ];
+
+    expect(withCurrentClaudeCliVersion(headers)).toEqual(rewritten);
+    expect(withCurrentClaudeCliVersion(Object.fromEntries(headers))).toEqual(
+      Object.fromEntries(rewritten),
+    );
+    expect(withCurrentClaudeCliVersion(new Headers(headers)).get("user-agent")).toBe(
+      "claude-cli/99.1.234 (external)",
+    );
   });
 });
