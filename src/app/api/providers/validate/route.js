@@ -15,6 +15,7 @@ import {
   isNousApiKeyAccepted,
 } from "open-sse/services/nous.js";
 import { decryptionRefusal } from "@/lib/encryptedEndpoint";
+import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
@@ -183,10 +184,9 @@ export async function POST(request) {
         const res = await postToNode(messagesUrl, {
           method: "POST",
           headers: {
-            "x-api-key": apiKey,
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
-            "Authorization": `Bearer ${apiKey}`,
+            ...customAnthropicCheckHeaders(provider, nodeCredentials),
           },
           body: JSON.stringify({
             model,

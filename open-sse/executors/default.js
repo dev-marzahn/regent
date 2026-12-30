@@ -10,8 +10,9 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
-import { claudeSessionIdIn, isClaudeSubscriptionToken } from "@regent/providers";
+import { claudeSessionIdIn } from "@regent/providers";
 import { ensureClaudeAccountId } from "../utils/claudeAccountId.js";
+import { sendsKeyOnlyAsBearer } from "../utils/customAnthropicKey.js";
 import { finalizeClaudeRequest, isClaudeOAuthToken, isOfficialAnthropicBase, needsClaudeIdentity, reachesAnthropicItself } from "../utils/claudeCodeRequest.js";
 import { applyClaudeRequestHeaders } from "../utils/claudeRequestHeaders.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
@@ -268,8 +269,8 @@ export class DefaultExecutor extends BaseExecutor {
   // Fallback descriptor for providers without an explicit entry in AUTH_DESCRIPTORS.
   resolveAuthDescriptor(credentials) {
     if (this.provider?.startsWith?.("anthropic-compatible-")) {
-      const subscriptionTokenAsKey = isClaudeSubscriptionToken(credentials.apiKey) && reachesAnthropicItself(this.provider, credentials);
-      return { apiKey: subscriptionTokenAsKey ? BEARER : XAPIKEY, oauth: BEARER, anthropicVersion: true };
+      const apiKey = sendsKeyOnlyAsBearer(this.provider, credentials) ? BEARER : XAPIKEY;
+      return { apiKey, oauth: BEARER, anthropicVersion: true };
     }
     if (this.config?.format === "claude") {
       return { ...XAPIKEY, anthropicVersion: true };
@@ -310,12 +311,7 @@ export class DefaultExecutor extends BaseExecutor {
     // Strip first-party Claude Code identity headers for non-Anthropic anthropic-compatible upstreams
     if (this.provider?.startsWith?.("anthropic-compatible-")) {
       if (!reachesAnthropicItself(this.provider, credentials)) {
-        // Some third-party Anthropic-compatible gateways require Bearer auth in
-        // addition to x-api-key. Send both (x-api-key already set above) so
-        // gateways that read either header succeed.
-        if (credentials.apiKey && !headers["Authorization"]) {
-          headers["Authorization"] = `Bearer ${credentials.apiKey}`;
-        }
+        if (credentials.apiKey) headers["Authorization"] = `Bearer ${credentials.apiKey}`;
         delete headers["anthropic-dangerous-direct-browser-access"];
         delete headers["Anthropic-Dangerous-Direct-Browser-Access"];
         delete headers["x-app"];
