@@ -35,11 +35,12 @@ public fun cleanClaudeMessages(
   request: JsonObject,
   provider: String,
   knownSignatures: Set<String>,
+  reachesAnthropic: Boolean = false,
 ): CleanedClaudeRequest {
   val fitted = request.withThinkingItsModelTakes()
   val received = request["messages"] as? JsonArray ?: return CleanedClaudeRequest(fitted, emptySet())
   val isClaudes = { block: JsonObject -> block.isSignedByClaude(knownSignatures) }
-  val keepsEmptyThinking = provider in PROVIDERS_TAKING_EMPTY_THINKING
+  val keepsEmptyThinking = reachesAnthropic || provider in PROVIDERS_TAKING_EMPTY_THINKING
   val isThinkingOn = fitted["thinking"].typeOrNull() == "enabled"
 
   val listed = received.mapObjects { it.withContentInList() }
@@ -48,10 +49,8 @@ public fun cleanClaudeMessages(
     (if (keepsSystemMessages) listed else listed.withFoldedSystemMessages()).withoutForeignServerTools()
   val cleaned =
     ownTurns
-      .mapObjects { if (it.isReply()) it.withClaudesThinking(isThinkingOn, isClaudes) else it }
-      .mapObjects { turn ->
-        turn.withBlocksWhere { !it.isBlankText() && (!it.isBlankThinking() || (keepsEmptyThinking && isClaudes(it))) }
-      }
+      .mapObjects { it.withoutBlankOrForeignBlocks(keepsEmptyThinking, isClaudes) }
+      .mapObjects { if (isThinkingOn && it.isReply()) it.withThinkingBeforeTools() else it }
       .filterNot { it.isEmptyMessage() }
   return CleanedClaudeRequest(
     request = fitted.with("messages", JsonArray(cleaned + userTurnMissingFrom(cleaned, received))),
@@ -149,10 +148,18 @@ private fun JsonObject.isServerToolResult(): Boolean = SERVER_TOOL_RESULT.matche
 
 private fun JsonElement?.isFromAnthropic(): Boolean = ANTHROPIC_SERVER_TOOL_ID.matches(toJavaScriptText())
 
-private fun JsonObject.withClaudesThinking(isThinkingOn: Boolean, isClaudes: (JsonObject) -> Boolean): JsonObject {
-  val kept = withBlocksWhere { !it.isThinking() || isClaudes(it) }
-  return if (isThinkingOn) kept.withThinkingBeforeTools() else kept
-}
+private fun JsonObject.withoutBlankOrForeignBlocks(
+  keepsEmptyThinking: Boolean,
+  isClaudes: (JsonObject) -> Boolean,
+): JsonObject =
+  withBlocksWhere { block ->
+    when {
+      block.isBlankText() -> false
+      block.isBlankThinking() -> keepsEmptyThinking && isClaudes(block)
+      block.isThinking() -> !isReply() || isClaudes(block)
+      else -> true
+    }
+  }
 
 internal fun JsonObject.withThinkingBeforeTools(): JsonObject {
   val blocks = listedBlocks()

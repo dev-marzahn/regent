@@ -43,6 +43,7 @@ const CLAUDE_CODE = {
 };
 const OTHER_CLIENT = { provider: "claude", headers: {} };
 const CUSTOM_PROVIDER = { provider: "anthropic-compatible-lab", headers: {} };
+const CLAUDE_CODE_TO_CUSTOM_PROVIDER = { ...CLAUDE_CODE, provider: CUSTOM_PROVIDER.provider };
 const ROUTES = [
   ["Claude Code to claude", CLAUDE_CODE],
   ["another Claude client to claude", OTHER_CLIENT],
@@ -88,7 +89,7 @@ const send = (route, assistantContent, replyContent) =>
   sendSplit(route, [assistantContent], replyContent);
 
 async function sendSplit(
-  { provider, headers },
+  { provider, headers, baseUrl = "https://claude.example/v1" },
   assistantMessages,
   replyContent = [{ type: "text", text: "It is noon." }],
 ) {
@@ -100,7 +101,7 @@ async function sendSplit(
     credentials: {
       apiKey: "sk-ant-api03-fake",
       connectionId: CONNECTION,
-      providerSpecificData: { baseUrl: "https://claude.example/v1" },
+      providerSpecificData: { baseUrl },
     },
     clientRawRequest: { endpoint: "/v1/messages", body, headers },
     connectionId: CONNECTION,
@@ -114,12 +115,25 @@ async function sendSplit(
   return upstream.map(({ cache_control: _marker, ...block }) => block);
 }
 
-describe("redacted_thinking in a follow-up", () => {
-  beforeEach(() => {
-    clearClaudeThinkingStore();
-    fetchMock.mockReset();
+beforeEach(() => {
+  clearClaudeThinkingStore();
+  fetchMock.mockReset();
+});
+
+describe("signed thinking without text from Claude Code to a custom Anthropic provider", () => {
+  const turn = [{ ...signed, thinking: "" }, toolUse];
+
+  it("stays as it came at Anthropic's own address", async () => {
+    const route = { ...CLAUDE_CODE_TO_CUSTOM_PROVIDER, baseUrl: "https://api.anthropic.com/v1" };
+    expect(await send(route, turn)).toEqual(turn);
   });
 
+  it("gives way to the placeholder at another address", async () => {
+    expect(await send(CLAUDE_CODE_TO_CUSTOM_PROVIDER, turn)).toEqual([placeholder, toolUse]);
+  });
+});
+
+describe("redacted_thinking in a follow-up", () => {
   it.each(ROUTES)("reaches the provider in its place: %s", async (_name, route) => {
     const rest = [redacted(CLAUDE_DATA), redacted(MORE_CLAUDE_DATA), toolUse];
     const [first, ...others] = await send(route, [signed, ...rest]);

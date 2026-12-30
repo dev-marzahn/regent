@@ -54,6 +54,7 @@ const GOLDEN_DIR = join(
   import.meta.dirname,
   "../../kotlin/providers/src/commonTest/golden/claude-code",
 );
+const ANOTHER_ADDRESS = "https://gateway.example/v1";
 const LONGER_THAN_ANY_CACHE_MS = 24 * 60 * 60 * 1000;
 let fixtureTime = Date.now();
 
@@ -144,7 +145,10 @@ const MESSAGE_STEPS = {
   passthrough(input) {
     const body = JSON.parse(input.body);
     recallEarlierReply(input, body.model);
-    const cleaned = cleanPassedThroughRequest(body, input.provider);
+    const { provider, baseUrl = ANOTHER_ADDRESS } = input;
+    const cleaned = cleanPassedThroughRequest(body, provider, {
+      providerSpecificData: { baseUrl },
+    });
     return JSON.stringify(markClaudeCache(cleaned, asksForOneHourOnMessages(body)));
   },
   translated(input) {

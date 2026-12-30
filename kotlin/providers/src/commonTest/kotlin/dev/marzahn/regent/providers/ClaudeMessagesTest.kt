@@ -13,6 +13,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+private const val ANTHROPIC = "https://api.anthropic.com/v1"
+
 class ClaudeMessagesTest {
   @Test
   fun aPassedThroughRequestIsCleanedAndMarkedAsItsFixtureSays() =
@@ -61,8 +63,14 @@ class ClaudeMessagesTest {
 
   private fun passedThrough(input: JsonObject): JsonObject {
     val request = input.body()
-    val cleaned = cleanClaudeMessages(request, input.required("provider"), signaturesSeenIn(input)).request
-    return markClaudeCache(cleaned, asksForOneHourClaudeCache(request))
+    val cleaned =
+      cleanClaudeMessages(
+        request,
+        input.required("provider"),
+        signaturesSeenIn(input),
+        reachesAnthropic = input.text("baseUrl") == ANTHROPIC,
+      )
+    return markClaudeCache(cleaned.request, asksForOneHourClaudeCache(request))
   }
 
   private fun signaturesSeenIn(input: JsonObject): Set<String> {
