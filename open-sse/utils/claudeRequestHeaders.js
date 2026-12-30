@@ -1,8 +1,8 @@
 import { mapStainlessArch, mapStainlessOs } from "../providers/shared.js";
 import { selectClaudeBeta } from "./claudeBeta.js";
 import { detectClaudeCodeRequest } from "./claudeCodeDetection.js";
+import { isClaudeOAuthToken, isOfficialAnthropicBase } from "./claudeCodeRequest.js";
 import { headerValue, setHeader } from "./claudeHeaders.js";
-import { isClaudeOAuthToken, isOfficialAnthropicBase } from "./claudeIdentity.js";
 
 const CLAUDE_REQUEST_HEADER_NAMES = [
   "x-client-request-id",

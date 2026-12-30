@@ -1,7 +1,6 @@
 package dev.marzahn.regent.providers
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -13,8 +12,7 @@ private const val CLIENT_TOOL_SUFFIX = "_ide"
 
 private const val MISSING_NAME = "undefined"
 
-private val CLIENT_TOOL_TYPES =
-  setOf(null, JsonNull, JsonPrimitive(""), JsonPrimitive(false), JsonPrimitive(0), JsonPrimitive("custom"))
+private val CLIENT_TOOL_TYPES = JAVASCRIPT_FALSY + JsonPrimitive("custom")
 
 private val CLAUDE_CODE_TOOLS =
   listOf(
