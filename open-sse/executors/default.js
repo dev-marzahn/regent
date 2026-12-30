@@ -10,11 +10,10 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
-import { claudeSessionIdIn } from "@regent/providers";
 import { ensureClaudeAccountId } from "../utils/claudeAccountId.js";
+import { claudeHeadersFor } from "../utils/claudeCodeHeaders.js";
 import { sendsKeyOnlyAsBearer } from "../utils/customAnthropicKey.js";
-import { finalizeClaudeRequest, isClaudeOAuthToken, isOfficialAnthropicBase, needsClaudeIdentity, reachesAnthropicItself } from "../utils/claudeCodeRequest.js";
-import { applyClaudeRequestHeaders } from "../utils/claudeRequestHeaders.js";
+import { finalizeClaudeRequest, isOfficialAnthropicBase, needsClaudeIdentity, reachesAnthropicItself } from "../utils/claudeCodeRequest.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
 import { anchorOpenAICache, matchesModelPrefix } from "../translator/formats/openai.js";
 import { wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode.js";
@@ -299,13 +298,7 @@ export class DefaultExecutor extends BaseExecutor {
     if (this.provider === "anthropic" && clientBeta) {
       headers["Anthropic-Beta"] = mergeAnthropicBeta(headers["Anthropic-Beta"], clientBeta);
     } else {
-      applyClaudeRequestHeaders(headers, this.provider, model, body, credentials);
-    }
-
-    // Claude OAuth: align x-claude-code-session-id with metadata.user_id.session_id if missing
-    if (this.provider === "claude" && !headers["x-claude-code-session-id"] && isClaudeOAuthToken(credentials)) {
-      const sid = claudeSessionIdIn(body?.metadata?.user_id);
-      if (sid) headers["x-claude-code-session-id"] = sid;
+      Object.assign(headers, claudeHeadersFor(this.provider, model, body, credentials));
     }
 
     // Strip first-party Claude Code identity headers for non-Anthropic anthropic-compatible upstreams

@@ -3,10 +3,11 @@ package dev.marzahn.regent.providers
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 private const val BILLING_FIELD = "x-anthropic-billing-header"
 private const val BILLING_PREFIX = "$BILLING_FIELD:"
-internal val FIELDS_FOR_BILLING_TEXT: Set<String> = setOf("system", BILLING_FIELD)
+private val FIELDS_FOR_BILLING_TEXT = setOf("system", BILLING_FIELD)
 
 private const val BUILD_HASH_SALT = "59cf53e54c78"
 private const val BUILD_HASH_LENGTH = 3
@@ -25,12 +26,18 @@ public fun hasClaudeBillingHeader(request: JsonObject): Boolean =
   FIELDS_FOR_BILLING_TEXT.any { request[it].isBillingText() } ||
     (request["system"] as? JsonArray).orEmpty().any { it.isBillingBlock() }
 
-public fun withoutClaudeBillingHeader(request: JsonObject): JsonObject =
-  JsonObject(
-    request.withoutBillingBlocks().filterNot { (field, value) ->
-      field in FIELDS_FOR_BILLING_TEXT && value.isBillingText()
-    }
-  )
+public fun withoutClaudeBillingHeader(request: JsonObject): JsonObject {
+  val unbilled = request.without(BILLING_FIELD)
+  val system = unbilled["system"] ?: return unbilled
+  val instructions = if (system is JsonArray) instructionsInBlocks(system) else instructionsInText(system)
+  return if (instructions == null) unbilled.without("system") else unbilled.with("system", instructions)
+}
+
+public fun withoutClaudeBillingLines(text: String): String {
+  val instructions = text.afterBillingLines()
+  val heldOnlyBilling = instructions != text && instructions.trimLikeJavaScript().isEmpty()
+  return if (heldOnlyBilling) "" else instructions
+}
 
 public fun withClaudeBillingHeader(request: JsonObject, cliVersion: String, entrypoint: String): JsonObject =
   if (hasClaudeBillingHeader(request)) request
@@ -42,15 +49,26 @@ public fun signClaudeRequest(request: JsonObject, cliVersion: String, entrypoint
   return withoutBilling.withBillingBlock(cliVersion, entrypoint, signature = signatureOf(unsigned))
 }
 
-private fun JsonObject.withoutBillingBlocks(): JsonObject {
-  val blocks = this["system"] as? JsonArray ?: return this
-  val kept = blocks.filterNot { it.isBillingBlock() }
-  return when {
-    kept.size == blocks.size -> this
-    kept.isEmpty() -> JsonObject(this - "system")
-    else -> with("system", JsonArray(kept))
+private fun instructionsInBlocks(blocks: JsonArray): JsonArray? =
+  blocks.mapNotNull(::instructionsInBlock).ifEmpty { null }?.let(::JsonArray)
+
+private fun instructionsInBlock(block: JsonElement): JsonElement? {
+  if (block !is JsonObject) return block
+  val text = block["text"] ?: return block
+  return instructionsInText(text)?.let { block.with("text", it) }
+}
+
+private fun instructionsInText(text: JsonElement): JsonElement? {
+  val sent = text.stringOrNull() ?: return text
+  return when (val instructions = withoutClaudeBillingLines(sent)) {
+    sent -> text
+    "" -> null
+    else -> JsonPrimitive(instructions)
   }
 }
+
+private tailrec fun String.afterBillingLines(): String =
+  if (startsWith(BILLING_PREFIX, ignoreCase = true)) substringAfter('\n', "").afterBillingLines() else this
 
 private fun JsonObject.withBillingBlock(cliVersion: String, entrypoint: String, signature: String): JsonObject {
   val buildHash = buildHashOf(firstUserText(), cliVersion)

@@ -44,7 +44,7 @@ function withoutLeadingInstructions(messages) {
 
 const isForOneHour = (marker) => marker?.ttl === "1h";
 
-export function hasOneHourMarker(value) {
+function hasOneHourMarker(value) {
   return markedBlocks(value).some((block) => isForOneHour(block.cache_control));
 }
 

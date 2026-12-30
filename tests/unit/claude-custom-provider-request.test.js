@@ -12,7 +12,7 @@ import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../../open-sse/providers/shared.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
-import { getClaudeCliVersion } from "../../open-sse/utils/claudeCliVersion.js";
+import { getClaudeCliVersion } from "../../open-sse/utils/claudeCliRelease.js";
 
 const PROVIDER = "anthropic-compatible-lab";
 const MODEL = "claude-sonnet-4-5";
@@ -184,6 +184,39 @@ describe("a request to a custom Anthropic provider", () => {
       }
     });
   });
+
+  it.each([
+    ["a blank text", " \n", undefined],
+    [
+      "a blank block beside instructions",
+      [textBlock(" \n"), textBlock(INSTRUCTIONS)],
+      [textBlock(INSTRUCTIONS)],
+    ],
+  ])("carries no blank system text to another address: %s", async (_, system, sent) => {
+    const request = fromClaudeClient(system);
+    const body = await bodySent({
+      prepare: passedThrough,
+      request,
+      key: PLAIN_KEY,
+      baseUrl: GATEWAY,
+    });
+
+    expect(JSON.parse(body).system).toEqual(sent);
+  });
+
+  it.each([[5], [null], [{}], [[null]], [[5]], [[{ type: "text" }]], [[{ text: 5 }]]])(
+    "goes out with its messages when its system is %j",
+    async (system) => {
+      for (const [key, baseUrl] of [
+        [PLAIN_KEY, GATEWAY],
+        [SUBSCRIPTION_KEY, ANTHROPIC],
+      ]) {
+        const request = fromClaudeClient(system);
+        const body = await bodySent({ prepare: passedThrough, request, key, baseUrl });
+        expect(JSON.parse(body).messages, baseUrl).toEqual(messages);
+      }
+    },
+  );
 
   describe("and the account behind its token", () => {
     const ACCOUNT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

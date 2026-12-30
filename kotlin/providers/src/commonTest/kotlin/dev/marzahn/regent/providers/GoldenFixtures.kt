@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -35,6 +36,13 @@ internal fun JsonObject.text(field: String): String? = this[field]?.jsonPrimitiv
 internal fun JsonObject.required(field: String): String = getValue(field).jsonPrimitive.content
 
 internal fun JsonObject.body(): JsonObject = parsed(getValue("body"))
+
+internal fun JsonElement.headerPairs(): List<Pair<String, String>> =
+  jsonArray.map { header -> header.jsonArray.map { it.jsonPrimitive.content }.let { (name, value) -> name to value } }
+
+internal fun ClaudeHttpRequest.headerPairs(): List<Pair<String, String>> = buildList {
+  forEachHeader { name, value -> add(name to value) }
+}
 
 internal fun cleaned(input: JsonObject): JsonObject {
   val capabilities = input.getValue("capabilities").jsonObject

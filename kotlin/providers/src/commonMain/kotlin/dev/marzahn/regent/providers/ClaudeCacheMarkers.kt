@@ -17,10 +17,15 @@ internal val ONE_HOUR_MARKER: JsonObject = FIVE_MINUTE_MARKER.with("ttl", JsonPr
 
 public fun asksForOneHourClaudeCache(request: JsonObject): Boolean {
   val messages = (request["messages"] as? JsonArray).orEmpty().dropWhile { it.roleOrNull() in INSTRUCTION_ROLES }
-  return request.isMarkedForOneHour() || messages.any { it.countBlocks { block -> block.isMarkedForOneHour() } > 0 }
+  return request.isMarkedForOneHour() || messages.any { it.holdsOneHourMarker() }
 }
 
-internal fun JsonElement?.isCacheMarked(): Boolean = (this as? JsonObject)?.get(MARKER) !in JAVASCRIPT_FALSY
+internal fun JsonObject.hasOneHourCacheMarker(): Boolean =
+  listOf("system", "tools", "messages").any { this[it].holdsOneHourMarker() }
+
+private fun JsonElement?.holdsOneHourMarker(): Boolean = countBlocks { it.isMarkedForOneHour() } > 0
+
+internal fun JsonElement?.isCacheMarked(): Boolean = (this as? JsonObject)?.get(MARKER).isTruthy()
 
 internal fun JsonObject.withCacheMarker(marker: JsonObject): JsonObject = with(MARKER, marker)
 

@@ -15,9 +15,6 @@ const ENV_KEYS = [
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 for (const k of ENV_KEYS) delete process.env[k];
 
-const { applyClaudeCliVersion, getClaudeCliVersion } = await import(
-  "../../open-sse/utils/claudeCliVersion.js"
-);
 const { CLAUDE_CLI_VERSION } = await import("../../open-sse/providers/shared.js");
 const { proxyAwareFetch } = await import("../../open-sse/utils/proxyFetch.js");
 
@@ -49,7 +46,7 @@ afterAll(async () => {
   await new Promise((resolve) => proxyServer.close(resolve));
 });
 
-describe("claudeCliVersion", () => {
+describe("a request that names a Claude Code version", () => {
   it("sends the npm lookup through the request's connection proxy", async () => {
     await expect(
       proxyAwareFetch(
@@ -68,30 +65,28 @@ describe("claudeCliVersion", () => {
     });
   });
 
-  it("rewrites claude-cli/x.y.z in header objects and Headers to at least the bundled floor", () => {
-    const v = getClaudeCliVersion();
-    expect(v).toBe(CLAUDE_CLI_VERSION);
-    expect(
-      applyClaudeCliVersion({ "User-Agent": "claude-cli/1.0.0 (external, cli)", Other: "x" }),
-    ).toEqual({ "User-Agent": `claude-cli/${v} (external, cli)`, Other: "x" });
-    const h = applyClaudeCliVersion(
-      new Headers({ "user-agent": "claude-cli/2.0.0 (external, sdk-cli)" }),
-    );
-    expect(h.get("user-agent")).toBe(`claude-cli/${v} (external, sdk-cli)`);
-  });
-
-  it("ignores a registry answer that is not a plain x.y.z version", async () => {
+  it("sends any provider's request without waiting for npm, and the next one with its answer", async () => {
     vi.resetModules();
-    const isolated = await import("../../open-sse/utils/claudeCliVersion.js");
-    await import("../../open-sse/providers/shared.js");
-    const fetchImpl = vi.fn(
-      async () => new Response(JSON.stringify({ version: "99.0.0; evil=1" }), { status: 200 }),
+    const fresh = await import("../../open-sse/utils/proxyFetch.js");
+    const lookup = Promise.withResolvers();
+    const relay = http.createServer((req, res) => {
+      if (req.headers["x-relay-target"] === "https://registry.npmjs.org") lookup.resolve(res);
+      else res.end(req.headers["user-agent"]);
+    });
+    await listen(relay);
+    const vercelRelayUrl = `http://127.0.0.1:${relay.address().port}`;
+    const userAgentSent = async () => {
+      const headers = { "User-Agent": "claude-cli/1.0.0 (external, sdk-cli)" };
+      const url = "https://provider.example/v1/messages";
+      return (await fresh.proxyAwareFetch(url, { headers }, { vercelRelayUrl })).text();
+    };
+
+    expect(await userAgentSent()).toBe(`claude-cli/${CLAUDE_CLI_VERSION} (external, sdk-cli)`);
+
+    (await lookup.promise).end(JSON.stringify({ version: "999.0.0" }));
+    await vi.waitFor(async () =>
+      expect(await userAgentSent()).toBe("claude-cli/999.0.0 (external, sdk-cli)"),
     );
-    await isolated.ensureClaudeCliVersion(fetchImpl);
-    expect(fetchImpl).toHaveBeenCalledWith(
-      "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
-      expect.any(Object),
-    );
-    expect(isolated.getClaudeCliVersion()).toBe(CLAUDE_CLI_VERSION);
+    await new Promise((resolve) => relay.close(resolve));
   });
 });

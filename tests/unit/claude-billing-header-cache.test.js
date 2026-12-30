@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { claudeToOpenAIRequest } from "../../open-sse/translator/request/claude-to-openai.js";
 import { openaiToClaudeRequest } from "../../open-sse/translator/request/openai-to-claude.js";
 import { applyCloaking } from "../../open-sse/utils/claudeCodeRequest.js";
 
@@ -8,6 +9,9 @@ const convert = (content, extra = {}) => openaiToClaudeRequest("claude-opus-4-8"
   messages: [{ role: "system", content }, { role: "user", content: "Hello" }],
   ...extra,
 }, false);
+const systemSentToOpenAI = (system, opts) => claudeToOpenAIRequest("m", {
+  system, messages: [{ role: "user", content: "Hello" }],
+}, false, null, opts).messages.find(({ role }) => role === "system")?.content;
 
 describe("OpenAI to Claude billing header cache stability (#5739)", () => {
   it.each([
@@ -64,6 +68,28 @@ describe("OpenAI to Claude billing header cache stability (#5739)", () => {
     const extra = { response_format: { type: "json_object" } };
     expect(convert(header, extra).system).toEqual(convert(undefined, extra).system);
     expect(convert(header, extra).system[1].text).toContain("Respond ONLY with a JSON object");
+  });
+
+  it.each([
+    ["several billing lines in a row", `${header}\n${header}\n${instructions}`, instructions],
+    ["a billing line before blank lines only", `${header}\n\n \n`, undefined],
+  ])("cuts %s, in both directions", (_, text, expected) => {
+    expect(convert(text).system[1]?.text).toBe(expected);
+    for (const system of [text, [{ type: "text", text }]]) {
+      expect(systemSentToOpenAI(system)).toBe(expected);
+    }
+  });
+
+  it.each([[5], [[null]], [[5]], [[{ type: "text" }]], [[{ text: 5 }]]])(
+    "converts a request whose system is %j without a system message", (system) => {
+      expect(systemSentToOpenAI(system)).toBeUndefined();
+      expect(systemSentToOpenAI(system, { preserveCacheControl: true })).toBeUndefined();
+    }
+  );
+
+  it("keeps cached instructions beside a system block that is null", () => {
+    const cached = { type: "text", text: instructions, cache_control: { type: "ephemeral" } };
+    expect(systemSentToOpenAI([null, cached], { preserveCacheControl: true })).toEqual([cached]);
   });
 
   it("keeps the proxy OAuth billing header as the only billing system block", () => {

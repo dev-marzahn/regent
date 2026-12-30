@@ -16,6 +16,8 @@ import {
   buildOpenDesignSpecificData,
   usesOpenDesignControlKeyForm,
 } from "./OpenDesignControlKeyField";
+import { KeyCheckResult } from "./KeyCheckResult";
+import { useKeyCheck } from "@/shared/hooks/useKeyCheck";
 import {
   PROVIDER_ROUTING_FIELD,
   PROVIDER_ROUTING_LIST_KEYS,
@@ -77,8 +79,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const [region, setRegion] = useState("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
-  const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null);
+  const { keyCheck, validating, checkKey, forgetKeyCheck } = useKeyCheck(formData.apiKey);
   const [saving, setSaving] = useState(false);
   const [tls, setTls] = useState({ enabled: false, browser: "chrome", os: "macos" });
   const [routing, setRouting] = useState(EMPTY_ROUTING);
@@ -123,9 +124,9 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         setRegion(savedRegion);
       }
       setTestResult(null);
-      setValidationResult(null);
+      forgetKeyCheck();
     }
-  }, [connection, isOpen]);
+  }, [connection, isOpen, forgetKeyCheck]);
 
   const isOAuth = connection?.authType === "oauth";
   const isAzure = connection?.provider === "azure";
@@ -173,30 +174,18 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
     }
   };
 
+  const buildKeyCheckRequest = () => ({
+    provider: connection.provider,
+    apiKey: formData.apiKey,
+    ...(isAzure ? { providerSpecificData: azureData } : {}),
+    ...(isCloudflareAi ? { providerSpecificData: cloudflareData } : {}),
+    ...(usesAwsCredentialForm ? { providerSpecificData: buildAwsSpecificData() } : {}),
+    ...(providerRegions ? { providerSpecificData: buildRegionSpecificData() } : {}),
+  });
+
   const handleValidate = async () => {
     if (!connection?.provider || !formData.apiKey) return;
-    setValidating(true);
-    setValidationResult(null);
-    try {
-      const res = await fetch("/api/providers/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: connection.provider,
-          apiKey: formData.apiKey,
-          ...(isAzure ? { providerSpecificData: azureData } : {}),
-          ...(isCloudflareAi ? { providerSpecificData: cloudflareData } : {}),
-          ...(usesAwsCredentialForm ? { providerSpecificData: buildAwsSpecificData() } : {}),
-          ...(providerRegions ? { providerSpecificData: buildRegionSpecificData() } : {}),
-        }),
-      });
-      const data = await res.json();
-      setValidationResult(data.valid ? "success" : "failed");
-    } catch {
-      setValidationResult("failed");
-    } finally {
-      setValidating(false);
-    }
+    await checkKey(buildKeyCheckRequest());
   };
 
   const handleSubmit = async () => {
@@ -209,33 +198,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       };
       if (!isOAuth && formData.apiKey) {
         updates.apiKey = formData.apiKey;
-        let isValid = validationResult === "success";
-        if (!isValid) {
-          try {
-            setValidating(true);
-            setValidationResult(null);
-            const res = await fetch("/api/providers/validate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                provider: connection.provider,
-                apiKey: formData.apiKey,
-                ...(isAzure ? { providerSpecificData: azureData } : {}),
-                ...(isCloudflareAi ? { providerSpecificData: cloudflareData } : {}),
-                ...(usesAwsCredentialForm ? { providerSpecificData: buildAwsSpecificData() } : {}),
-                ...(providerRegions ? { providerSpecificData: buildRegionSpecificData() } : {}),
-              }),
-            });
-            const data = await res.json();
-            isValid = !!data.valid;
-            setValidationResult(isValid ? "success" : "failed");
-          } catch {
-            setValidationResult("failed");
-          } finally {
-            setValidating(false);
-          }
-        }
-        if (isValid) {
+        if (keyCheck?.valid || (await checkKey(buildKeyCheckRequest()))) {
           updates.testStatus = "active";
           updates.lastError = null;
           updates.lastErrorAt = null;
@@ -315,11 +278,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
                 </Button>
               </div>
             </div>
-            {validationResult && (
-              <Badge variant={validationResult === "success" ? "success" : "error"}>
-                {validationResult === "success" ? "Valid" : "Invalid"}
-              </Badge>
-            )}
+            <KeyCheckResult provider={connection.provider} keyCheck={keyCheck} />
           </>
         )}
 

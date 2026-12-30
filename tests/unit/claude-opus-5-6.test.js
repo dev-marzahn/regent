@@ -13,7 +13,7 @@ const { getProviderModels } = await import("../../open-sse/config/providerModels
 const { getCapabilitiesForModel } = await import("../../open-sse/providers/capabilities.js");
 const { getPricingForModel } = await import("../../open-sse/providers/pricing.js");
 const { getThinkingLevels } = await import("../../open-sse/providers/thinkingLevels.js");
-const { selectClaudeBeta } = await import("../../open-sse/utils/claudeBeta.js");
+const { claudeHeadersFor } = await import("../../open-sse/utils/claudeCodeHeaders.js");
 const { translateRequest } = await import("../../open-sse/translator/index.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
@@ -87,8 +87,10 @@ describe("Claude Opus 5.6", () => {
       getThinkingLevels("claude", "claude-opus-5-5"),
     );
 
-    const beta56 = selectClaudeBeta("claude-opus-5-6", {}, { firstParty: true }).split(",");
-    const beta55 = selectClaudeBeta("claude-opus-5-5", {}, { firstParty: true }).split(",");
+    const betaOf = (model) =>
+      claudeHeadersFor("claude", model, {}, null)["Anthropic-Beta"].split(",");
+    const beta56 = betaOf("claude-opus-5-6");
+    const beta55 = betaOf("claude-opus-5-5");
     expect(beta56).toEqual(beta55);
     expect(beta56).toContain("per-turn-control-2026-07-01");
     expect(beta56).toContain("effort-2025-11-24");

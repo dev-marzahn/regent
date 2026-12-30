@@ -13,7 +13,7 @@ import { maskString } from "./maskSecrets.cjs";
 import { createTlsFailureHint } from "./tlsFailureHint.js";
 import { wreqFetch, redactUserinfo } from "./tlsImpersonation.js";
 import { getScopedProxyOptions, PROXY_UNAVAILABLE } from "./proxyScope.js";
-import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
+import { refreshClaudeCliVersion, withCurrentClaudeCliVersion } from "./claudeCliRelease.js";
 
 const CLAUDE_UA_PROBE = /claude-cli\/\d/;
 function hasClaudeCliHeader(headers) {
@@ -589,8 +589,8 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
     const lookupProxyOptions = proxyOptions
       ? { ...proxyOptions, tlsImpersonation: null, forceFreshSocket: false, onProxyUnavailable: undefined }
       : null;
-    void ensureClaudeCliVersion((lookupUrl, lookupOptions) => proxyAwareFetch(lookupUrl, lookupOptions, lookupProxyOptions));
-    options = { ...options, headers: applyClaudeCliVersion(options.headers) };
+    void refreshClaudeCliVersion((lookupUrl, lookupOptions) => proxyAwareFetch(lookupUrl, lookupOptions, lookupProxyOptions));
+    options = { ...options, headers: withCurrentClaudeCliVersion(options.headers) };
   }
   const targetUrl = typeof url === "string" ? url : url.toString();
 
