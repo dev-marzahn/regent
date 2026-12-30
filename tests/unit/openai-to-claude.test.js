@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from "vite-plus/test";
+import { translateRequest } from "../../open-sse/translator/index.js";
 import { openaiToClaudeRequest } from "../../open-sse/translator/request/openai-to-claude.js";
 import { openaiToClaudeResponse } from "../../open-sse/translator/response/openai-to-claude.js";
 
@@ -237,6 +238,176 @@ describe("openaiToClaudeRequest", () => {
         status: "error",
       }));
       expect(results[0].is_error).toBe(true);
+    });
+
+    it.each([[undefined], [null], [""], [" \n"], [[]], [[{ type: "text", text: "" }]]])(
+      "gives a failed result with content %j the text Anthropic requires",
+      (content) => {
+        const failed = { role: "tool", tool_call_id: "call_1", content, is_error: true };
+
+        expect(toolResultsOf(toolHistory(failed))).toEqual([{
+          type: "tool_result",
+          tool_use_id: "call_1",
+          content: "The tool failed and returned no text.",
+          is_error: true,
+        }]);
+      },
+    );
+
+    const text = { type: "text", text: "click failed" };
+    const pdf = "JVBERi0xLjQK";
+    const zipLine = "UEsDBBQAAAAIAHJ4".repeat(4);
+    const label = { type: "text", text: "[Attached to tool result call_1]" };
+    const attachments = [
+      {
+        kind: "an inline image",
+        part: { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+        block: { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+      },
+      {
+        kind: "a linked image",
+        part: { type: "image_url", image_url: { url: "https://example.com/screen.png" } },
+        block: { type: "image", source: { type: "url", url: "https://example.com/screen.png" } },
+      },
+      {
+        kind: "a PDF",
+        part: { type: "file", file: { filename: "a.pdf", file_data: `data:application/pdf;base64,${pdf}` } },
+        block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } },
+      },
+    ];
+    const clients = [
+      {
+        route: "tool message",
+        failedWith: (content) => ({ role: "tool", tool_call_id: "call_1", content, is_error: true }),
+      },
+      {
+        route: "tool_result block",
+        failedWith: (content) => ({
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "call_1", content, is_error: true }],
+        }),
+      },
+    ];
+    const turnAfterCall = (message) =>
+      openaiToClaudeRequest("claude-sonnet-4.5", toolHistory(message), true).messages.at(-1).content;
+
+    describe.each(clients)("in a failed $route", ({ failedWith }) => {
+      it.each(attachments)("sends $kind behind the result", ({ part, block }) => {
+        const result = { type: "tool_result", tool_use_id: "call_1", is_error: true };
+
+        expect(turnAfterCall(failedWith([text, part]))).toEqual([
+          { ...result, content: [text] },
+          label,
+          block,
+        ]);
+        expect(turnAfterCall(failedWith([part]))).toEqual([
+          { ...result, content: [{ type: "text", text: "(attached below)" }] },
+          label,
+          block,
+        ]);
+      });
+
+      it("inlines a text file", () => {
+        const file_data = `data:text/plain;base64,${btoa("exit code 101")}`;
+        const [result, ...others] = turnAfterCall(failedWith([{ type: "file", file: { file_data } }]));
+
+        expect(result.content).toEqual([{ type: "text", text: "<file>\nexit code 101\n</file>" }]);
+        expect(others).toEqual([]);
+      });
+
+      it.each([
+        { type: "file", file: { filename: "a.zip", file_data: "data:application/zip;base64,UEsDBA==" } },
+        { type: "resource", name: "a.zip", blob: "UEsDBA==" },
+        { type: "resource", resource: { uri: "file:///a.zip", blob: `${zipLine}\r\n`.repeat(4) } },
+        { type: "archive", name: "a.zip", image_data: zipLine.repeat(4) },
+        { type: "archive", name: "a.zip", content: `${zipLine}\n`.repeat(4) },
+      ])("names what Claude can't read without its base64 (%o)", (part) => {
+        const [result, ...others] = turnAfterCall(failedWith([part]));
+
+        expect(result.content).toHaveLength(1);
+        expect(result.content[0].text).toContain("a.zip");
+        expect(result.content[0].text).not.toContain("UEsDB");
+        expect(others).toEqual([]);
+      });
+    });
+
+    it("labels the images of failed and successful results alike, behind the last result", () => {
+      const [{ part, block }] = attachments;
+      const call = (id) => ({ id, type: "function", function: { name: "click", arguments: "{}" } });
+      const messages = [
+        { role: "user", content: "click both" },
+        { role: "assistant", content: null, tool_calls: [call("call_1"), call("call_2")] },
+        { role: "tool", tool_call_id: "call_1", content: [text, part], is_error: true },
+        { role: "tool", tool_call_id: "call_2", content: [text, part] },
+      ];
+      const sent = translateRequest("openai", "claude", "deepseek-chat", { messages }, true, null, "deepseek");
+
+      expect(sent.messages.at(-1).content).toMatchObject([
+        { type: "tool_result", tool_use_id: "call_1", content: [text], is_error: true },
+        { type: "tool_result", tool_use_id: "call_2", content: [text], is_error: false },
+        label,
+        block,
+        { type: "text", text: "[Attached to tool result call_2]" },
+        block,
+      ]);
+    });
+
+    it.each([
+      { type: "log", path: "/build/output".repeat(20) },
+      { type: "log", path: "/Users/Build7/output".repeat(20) },
+      { type: "log", data: "exit code 101" },
+      { type: "log", data: "TIMEDOUT" },
+      { type: "log", data: "ENOENT\nretrying" },
+      { type: "log", data: "ENOENT\nRetry2\n".repeat(20) },
+      { type: "text", text: { value: "denied" } },
+      { type: "input_text", text: ["denied"] },
+      { type: "output_text", text: null, reason: "denied" },
+    ])("keeps the paths, words and malformed text of a failed result's part (%o)", (part) => {
+      const failed = { role: "tool", tool_call_id: "call_1", content: [part], is_error: true };
+
+      expect(toolResultsOf(toolHistory(failed))[0].content).toEqual([
+        { type: "text", text: JSON.stringify(part) },
+      ]);
+    });
+
+    describe.each([
+      ["claude", "claude-sonnet-4.5"],
+      ["deepseek", "deepseek-chat"],
+    ])("in a successful result for %s", (provider, model) => {
+      const sentContent = (content) => {
+        const body = toolHistory({ role: "tool", tool_call_id: "call_1", content });
+        const { messages } = translateRequest("openai", "claude", model, body, true, null, provider);
+        return messages.at(-1).content[0].content;
+      };
+      const resource = { type: "resource", resource: { uri: "file:///a.txt", text: "hi" } };
+
+      it.each([
+        ["an unknown part", resource, JSON.stringify(resource)],
+        ["a Responses text part", { type: "input_text", text: "hi" }, "hi"],
+        ["a bare string", "hi", "hi"],
+        [
+          "an unknown part with base64",
+          { type: "resource", blob: "UEsDBA==" },
+          '{"type":"resource","blob":"[base64 left out]"}',
+        ],
+      ])("sends %s as text", (_kind, part, sentText) => {
+        expect(sentContent([text, part])).toMatchObject([text, { type: "text", text: sentText }]);
+      });
+
+      it("keeps the block types only Claude has", () => {
+        const found = { type: "search_result", source: "a.md", title: "A", content: [{ type: "text", text: "hi" }] };
+
+        expect(sentContent([text, found])).toMatchObject([text, found]);
+      });
+    });
+
+    it("writes the other blocks of a failed result out as text", () => {
+      const reference = { type: "tool_reference", tool_name: "lookup" };
+      const failed = { type: "tool_result", tool_use_id: "call_1", is_error: true, content: [null, reference] };
+
+      expect(toolResultsOf({ messages: [{ role: "user", content: [failed] }] })).toEqual([
+        { ...failed, content: [{ type: "text", text: JSON.stringify(reference) }] },
+      ]);
     });
   });
 });

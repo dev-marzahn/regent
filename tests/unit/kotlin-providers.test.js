@@ -21,7 +21,7 @@ import {
   withoutClaudeBillingHeader,
   withoutClaudeBillingLines,
 } from "@regent/providers";
-import { hasFailed, withFailureOf } from "../../open-sse/rtk/failedToolResult.js";
+import { hasFailed } from "../../open-sse/rtk/failedToolResult.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
@@ -431,7 +431,7 @@ describe.each(["claude", "anthropic-compatible-demo"])(
     ])(
       "tells whether a tool result failed (%j) beside a dropped one with its id (%j)",
       (failed, droppedFailed) => {
-        const resultThat = (fails) => withFailureOf({ is_error: fails }, result);
+        const resultThat = (fails) => ({ ...result, is_error: fails });
         const messages = [
           user(hi),
           reply(call, resultThat(droppedFailed)),
