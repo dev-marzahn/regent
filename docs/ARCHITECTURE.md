@@ -37,9 +37,36 @@ An account failure can send the same model to another account. A step failure ca
 
 `src/sse/services/auth.js` applies provider reset times in preference to backoff. A lock normally covers one model on one account. GitHub monthly limits and Claude subscription windows can lock the whole account. With no active account the gateway can return 404; with all accounts cooling down it can return 503 with `Retry-After`.
 
-In sequential fallback, a request-scoped error advances to the next step without waiting. For 502, 503 or 504 the combo waits only for a cooldown of 1–5,000 ms. A 30-second cooldown therefore causes no wait. If all steps fail, the first request-scoped gateway error takes precedence over the combined failure.
+In sequential fallback, a request-scoped error advances to the next step without waiting. When a step has failed with 502, 503 or 504, after its [retries](#retries-and-the-startup-wait), the combo waits only for a cooldown of 1–5,000 ms. A 30-second cooldown therefore causes no wait. If all steps fail, the first request-scoped gateway error takes precedence over the combined failure.
 
 A combo in sequential fallback also tries its next model when a reply with status 200 holds only an error, for whole and streamed replies. It watches a stream for at most `EMPTY_PEEK_DEADLINE_MS` (15 seconds by default), so an error that arrives later doesn't make it try the next model. If no model answers, the client gets the last model's reply if that is a stream with status 200, and otherwise the first JSON reply with status 200, if there is one. Some clients get JSON [although they asked for a stream](../open-sse/AGENTS.md#whole-replies).
+
+### Retries and the startup wait
+
+Before Regent tries another account or combo step, it can send the request to the same account again. The defaults are in `DEFAULT_RETRY_CONFIG` (`open-sse/config/runtimeConfig.js`): three retries 3 seconds apart after a 502 or a network error, three 2 seconds apart after a 503, and two 3 seconds apart after a 504. A provider's registry entry can change them, and some executors have retries of their own.
+
+A custom OpenAI-compatible or Anthropic-compatible endpoint can have a **Startup wait** (`startupWaitSeconds`, up to 600), for a server that answers 503 while it starts. It covers chat requests in every client format, not embeddings or media. `open-sse/executors/startupWait.js` applies it:
+
+- **Retries:** the wait replaces the usual retries of a 503. It starts at the first 503. Regent pauses 5 seconds between tries, and less near the end, down to 2 seconds. Every try sends the whole request again, and none starts after the wait is over. A 502, a 504 or a network error keeps its usual retries.
+- **When the wait is over:** the last 503 counts as a failure of the account, which goes on cooldown for that model, normally for 30 seconds. A request for a single model gets a 503 with the server's message if no other key answers. During the cooldown, further requests for the model get a 503 at once, without a wait, if the endpoint has no other key.
+- **Several keys:** the endpoint's keys share one wait per request. If the first key gets only 503s until the wait is over, each remaining key gets one try, without retries of a 503.
+- **Combos:** the next step starts only after the wait is over, and each step has a wait of its own. **Ask all** runs its members in parallel and by default drops a member after 90 seconds, or 8 seconds after two others have answered. That ends the member's wait too. The request that writes the final answer, to the judge or [to a single member](#combo-strategies), has a full wait of its own, without these two limits.
+- **Cancelling:** when the client disconnects, the pause between two tries ends at once and Regent sends no further try, to this account, another one or the next combo step. That also holds for the usual retries. A try already sent isn't cancelled, with one exception: the parallel requests of an **Ask all** combo to members that are models, not combos. The request that writes its final answer isn't part of the exception.
+
+#### How long clients and proxies wait
+
+During a startup wait the client gets nothing, not even response headers. That way Regent can still return a 503 or move on to the next combo step. The client and every proxy in front of Regent must therefore allow a silent connection for the whole wait, plus the time the model needs to begin its answer, or to finish it if the client didn't ask for a stream. If the client gives up earlier, the wait ends, and a request it sends again starts a new one.
+
+| Client or proxy | Default limit | To change it |
+|---|---|---|
+| nginx | [60 seconds](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) | `proxy_read_timeout` |
+| Cloudflare, tunnels to a public hostname included | [125 seconds](https://developers.cloudflare.com/fundamentals/reference/connection-limits/), then status 524 | Enterprise zones only |
+| Caddy | [none](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) | |
+| Claude Code | [5 to 6 minutes](https://code.claude.com/docs/en/network-config#streaming-idle-watchdogs) | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (v2.1.328 or later), and `API_TIMEOUT_MS` for 10 minutes or more |
+| Codex | [5 minutes](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs) | `stream_idle_timeout_ms` of the provider in `config.toml` |
+| `fetch` in Node.js | [5 minutes](https://github.com/nodejs/undici/blob/main/docs/docs/api/Client.md) | `headersTimeout` of an undici dispatcher |
+| OpenAI and Anthropic SDKs for Python | 10 minutes ([OpenAI](https://github.com/openai/openai-python/blob/main/src/openai/_constants.py), [Anthropic](https://github.com/anthropics/anthropic-sdk-python/blob/main/src/anthropic/_constants.py)) | `timeout` |
+| OpenAI and Anthropic SDKs for TypeScript | 10 minutes ([OpenAI](https://github.com/openai/openai-node/blob/master/src/client.ts), [Anthropic](https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/client.ts)), but on Node.js the 5 minutes of `fetch` come first | `timeout`, and on Node.js the limit of `fetch` too |
 
 ### Combo strategies
 
