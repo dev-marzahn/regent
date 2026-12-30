@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement as h, startTransition, use, useState } from "react";
+import { act, createElement as h, startTransition, use, useInsertionEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import {
@@ -102,17 +102,22 @@ function RoutedLikeNext({ page, firstParams }) {
     };
     return { push: replace, replace };
   });
+  const search = use(params);
+  useInsertionEffect(
+    () => window.happyDOM.setURL(`http://localhost:3000/dashboard?${search}`),
+    [search],
+  );
   const provided = [
     [AppRouterContext, router],
     [PathnameContext, "/dashboard"],
-    [SearchParamsContext, use(params)],
+    [SearchParamsContext, search],
   ];
   return provided.reduce(
     (children, [context, value]) => h(context.Provider, { value }, children),
     h(
       FrameSlotsProvider,
       null,
-      h("div", { "data-address": use(params) }, h(page.component, page.props)),
+      h("div", { "data-address": search }, h(page.component, page.props)),
     ),
   );
 }

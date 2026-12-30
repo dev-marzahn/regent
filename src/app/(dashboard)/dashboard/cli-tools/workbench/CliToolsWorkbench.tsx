@@ -75,7 +75,7 @@ function stateOf(t: Tool, s: Status | undefined): State {
 export function CliToolsWorkbench() {
   const params = useSearchParams();
   const router = useRouter();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo } = useWorkbenchHistory(DETAIL_PARAMS);
   const sel = params.get("tool");
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
