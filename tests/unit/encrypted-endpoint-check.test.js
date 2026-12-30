@@ -123,16 +123,23 @@ const PATHS = [
   ["custom-embedding", undefined, "/v1/embeddings"],
 ];
 
+const answerWithMessage = answerJson(200, { type: "message", role: "assistant", content: [] });
+
 describe.each([
-  ["before it is saved", beforeSaving],
-  ["once it is saved", whenSaved],
-])("the check of an encrypted endpoint %s", (_when, check) => {
+  ["before it is saved", beforeSaving, []],
+  ["once it is saved", whenSaved, ["anthropic-compatible"]],
+])("the check of an encrypted endpoint %s", (_when, check, typesAskedForAReply) => {
   it.each(PATHS)("passes for %s (%s) with the server's own key", async (type, apiType, url) => {
+    endpoint.answerAsModel = answerWithMessage;
+
     const result = await check({ type, apiType, encryptionPublicKey: endpoint.publicKey });
 
     expect(result.valid).toBe(true);
-    expect(endpoint.seenByModel[0]).toMatchObject({ method: "POST", url });
-    expect(endpoint.seenByModel[0].body.toString()).toBe("{}");
+    const [{ body, ...request }] = endpoint.seenByModel;
+    expect(request).toMatchObject({ method: "POST", url });
+    const asksForAReply = JSON.parse(body).max_tokens === 1;
+    expect(asksForAReply).toBe(typesAskedForAReply.includes(type));
+    if (!asksForAReply) expect(body.toString()).toBe("{}");
   });
 
   it.each(PATHS)("fails for %s (%s) with another server's key", async (type, apiType) => {
@@ -221,6 +228,8 @@ describe("the connection test of an account on an encrypted endpoint", () => {
   const CHAT_PATHS = PATHS.filter(([type]) => type !== "custom-embedding");
 
   it.each(CHAT_PATHS)("passes for %s (%s) with the server's own key", async (type, apiType) => {
+    endpoint.answerAsModel = answerWithMessage;
+
     const result = await testAccount({ type, apiType, encryptionPublicKey: endpoint.publicKey });
 
     expect(result).toMatchObject({ valid: true, error: null });
