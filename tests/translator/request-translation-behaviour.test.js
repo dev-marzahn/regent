@@ -393,7 +393,7 @@ describe("Claude and OpenAI bridge preservation", () => {
       null,
       "openai",
     );
-    expect(outImageOnly.messages.find((m) => m.role === "tool").content).toBe("");
+    expect(outImageOnly.messages.find((m) => m.role === "tool").content).toBe("(attached below)");
     expect(
       outImageOnly.messages.some(
         (m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url"),

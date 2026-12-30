@@ -6,7 +6,7 @@ const translate = (src, tgt, body, provider = null) =>
   translateRequest(src, tgt, "m", body, true, null, provider);
 
 describe("known translation bugs (Claude to OpenAI bridge)", () => {
-  it.fails("preserves Claude image blocks with source.type=url instead of dropping them", () => {
+  it("preserves Claude image blocks with source.type=url instead of dropping them", () => {
     const out = translate(FORMATS.CLAUDE, FORMATS.OPENAI, {
       messages: [
         {
@@ -159,7 +159,7 @@ describe("known translation bugs (Gemini, Cursor, Responses and Kiro)", () => {
     expect(asst?.tool_calls?.length ?? 0).toBeGreaterThan(0);
   });
 
-  it.fails("does not pass a bare Responses input_image file_id as a raw image_url", () => {
+  it("does not pass a bare Responses input_image file_id as a raw image_url", () => {
     const out = translate(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, {
       input: [
         { type: "message", role: "user", content: [{ type: "input_image", file_id: "file-abc" }] },
@@ -170,26 +170,5 @@ describe("known translation bugs (Gemini, Cursor, Responses and Kiro)", () => {
       ? userMsg.content.find((c) => c.type === "image_url")
       : null;
     expect(img?.image_url?.url === "file-abc").toBe(false);
-  });
-
-  it.fails("preserves remote image URLs as images instead of flattening to text on OpenAI to Kiro", () => {
-    const out = translate(
-      FORMATS.OPENAI,
-      FORMATS.KIRO,
-      {
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "see" },
-              { type: "image_url", image_url: { url: "https://x.com/p.png" } },
-            ],
-          },
-        ],
-      },
-      "kiro",
-    );
-    const content = out.conversationState?.currentMessage?.userInputMessage?.content || "";
-    expect(content).not.toContain("[Image:");
   });
 });

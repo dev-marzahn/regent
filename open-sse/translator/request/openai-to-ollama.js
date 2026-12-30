@@ -1,7 +1,8 @@
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
-import { parseDataUri } from "../concerns/image.js";
+import { textsAndInlineImages } from "../concerns/attachmentParts.js";
 import { safeParseJSON } from "../concerns/json.js";
+import { withAttachmentsBehindResults } from "../concerns/toolResultAttachments.js";
 import { ROLE, OPENAI_BLOCK } from "../schema/index.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
@@ -69,25 +70,22 @@ function normalizeMessages(messages) {
   const result = [];
   const calledToolNames = new Map();
 
-  for (const msg of messages) {
+  for (const msg of withAttachmentsBehindResults(messages)) {
     // Handle tool result messages (OpenAI format -> Ollama format)
     if (msg.role === ROLE.TOOL) {
-      const toolResult = normalizeContent(msg.content);
-      if (!toolResult) continue;
-
       const toolName = calledToolNames.get(msg.tool_call_id) || msg.name || "unknown_tool";
 
       result.push(withFailureOf(msg, {
         role: ROLE.TOOL,
         tool_name: toolName,
-        content: toolResult
+        content: textAndImagesIn(msg.content).text
       }));
       continue;
     }
 
     // Handle assistant messages with tool_calls
     if (msg.role === ROLE.ASSISTANT && msg.tool_calls) {
-      const content = normalizeContent(msg.content) || "";
+      const content = textAndImagesIn(msg.content).text;
       for (const { id, function: called } of msg.tool_calls) {
         if (id && called?.name) calledToolNames.set(id, called.name);
       }
@@ -114,11 +112,9 @@ function normalizeMessages(messages) {
 
     // Normal messages
     const role = msg.role;
-    const content = normalizeContent(msg.content);
-    const images = extractImagesFromContent(msg.content);
+    const { text: content, images } = textAndImagesIn(msg.content);
 
-    // Skip empty messages (except assistant)
-    if (!content && role !== ROLE.ASSISTANT) continue;
+    if (!content && images.length === 0 && role !== ROLE.ASSISTANT) continue;
 
     const out = {
       role: role,
@@ -135,51 +131,10 @@ function normalizeMessages(messages) {
   return result;
 }
 
-/**
- * Normalize content to string
- * Ollama only accepts string content
- */
-function normalizeContent(content) {
-  if (typeof content === "string") {
-    return content;
-  }
-
-  if (Array.isArray(content)) {
-    // Extract text from content array
-    const textParts = content
-      .filter(block => block && block.type === OPENAI_BLOCK.TEXT && block.text)
-      .map(block => block.text);
-
-    return textParts.join("\n") || "";
-  }
-
-  return "";
-}
-
-/**
- * Extract base64 images from OpenAI multimodal content blocks.
- * OpenAI image block format:
- *   { type: "image_url", image_url: { url: "data:image/png;base64,..." } }
- * Ollama expects raw base64 strings in message.images[].
- */
-function extractImagesFromContent(content) {
-  if (!Array.isArray(content)) return [];
-
-  const images = [];
-
-  for (const block of content) {
-    if (!block || block.type !== OPENAI_BLOCK.IMAGE_URL) continue;
-
-    const url = typeof block.image_url === "string" ? block.image_url : block.image_url?.url;
-    if (typeof url !== "string" || !url) continue;
-
-    const parsed = parseDataUri(url);
-    if (!parsed) continue;
-
-    images.push(parsed.base64);
-  }
-
-  return images;
+function textAndImagesIn(content) {
+  if (!Array.isArray(content)) return { text: typeof content === "string" ? content : "", images: [] };
+  const { texts, images } = textsAndInlineImages(content);
+  return { text: texts.join("\n"), images: images.map(({ base64 }) => base64) };
 }
 
 // Register translator

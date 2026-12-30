@@ -613,11 +613,10 @@ describe("what each provider gets for a malformed tool result", () => {
       expected: {
         "Claude Code": ["The tool failed and returned no text."],
         ...eachGets(["OpenAI Codex", "DeepSeek", "Groq"], [undefined]),
-        ...eachGets(["Cursor", "Kiro"], [""]),
+        ...eachGets(["Cursor", "Kiro", "Ollama Cloud"], [""]),
         ...eachGets([...TAKE_AN_OBJECT, "Antigravity"], [{ result: {} }]),
         "Claude on Antigravity": [{}],
         "Google AI plan": ['""'],
-        "Ollama Cloud": [],
       },
     },
     {

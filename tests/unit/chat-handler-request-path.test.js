@@ -319,6 +319,39 @@ describe("combo expansion", () => {
     expect(handleChatCore.mock.calls.map((c) => c[0].body.model)).toEqual(["openai/a", "anthropic/b"]);
   });
 
+  describe("for an image in a Responses client's tool output", () => {
+    const user = { type: "message", role: "user", content: [{ type: "input_text", text: "Look" }] };
+    const call = { type: "function_call", call_id: "call_1", name: "look", arguments: "{}" };
+    const screenshot = {
+      type: "function_call_output",
+      call_id: "call_1",
+      output: [{ type: "input_image", image_url: "data:image/png;base64,iVBORw0KGgo=" }],
+    };
+    const answer = { type: "message", role: "assistant", content: [{ type: "output_text", text: "Seen" }] };
+
+    async function stepsTried(model, input) {
+      getComboModels.mockImplementation(async (m) => (m === "mycombo" ? ["openai/a", "openai/gpt-4o"] : null));
+      augmentModelsWithCapacityAdapter.mockImplementation((models, required) => (required.has("vision") ? [...models, "openai/adapter"] : models));
+      handleChatCore.mockImplementation(async () => createErrorResult(503, "down"));
+      markAccountUnavailable.mockResolvedValue({ shouldFallback: false });
+      await handleChat(req({ model, input }, { path: "/v1/responses" }));
+      augmentModelsWithCapacityAdapter.mockImplementation((models) => models);
+      return handleChatCore.mock.calls.map(([{ modelInfo }]) => modelInfo.model);
+    }
+
+    it("tries a step with vision first in the current turn, without the adapter's fallback models", async () => {
+      expect(await stepsTried("mycombo", [user, call, screenshot])).toEqual(["gpt-4o", "a"]);
+    });
+
+    it("keeps the order if the image is from an earlier turn", async () => {
+      expect(await stepsTried("mycombo", [user, call, screenshot, answer, user])).toEqual(["a", "gpt-4o"]);
+    });
+
+    it("doesn't send a single model's request to the adapter's fallback models", async () => {
+      expect(await stepsTried("openai/a", [user, call, screenshot])).toEqual(["a"]);
+    });
+  });
+
   it("accepts the explicit combo/ prefix", async () => {
     getComboModels.mockImplementation(async (m) => (m === "mycombo" ? ["openai/a"] : null));
     const res = await handleChat(req(chatBody("combo/mycombo")));

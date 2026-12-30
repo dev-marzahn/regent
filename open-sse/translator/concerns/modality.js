@@ -2,7 +2,7 @@
 // Driven by getCapabilitiesForModel: vision/audioInput/pdf. Replaces removed
 // media with a short text placeholder so messages never become empty.
 import { FORMATS } from "../formats.js";
-import { RESPONSES_ITEM } from "../schema/index.js";
+import { CLAUDE_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
 
 // Placeholder text inserted where a media block was removed.
 // Current turn: explain the active model can't read what the user just sent.
@@ -59,8 +59,12 @@ function filterBlocks(blocks, capOf, caps, removed, isLast) {
 }
 
 // OpenAI / OpenAI-compatible chat messages[].content[].
-function stripOpenAI(body, caps) {
+function stripOpenAI(body, caps, targetFormat) {
   if (!Array.isArray(body.messages)) return;
+  const capForBlock =
+    targetFormat === FORMATS.CLAUDE
+      ? (block) => capForOpenAIBlock(block) ?? capForClaudeBlock(block)
+      : capForOpenAIBlock;
   const last = body.messages.length - 1;
   body.messages.forEach((msg, i) => {
     if (caps.vision === false) {
@@ -78,18 +82,24 @@ function stripOpenAI(body, caps) {
     }
     if (!Array.isArray(msg.content)) return;
     const removed = new Set();
-    msg.content = filterBlocks(msg.content, capForOpenAIBlock, caps, removed, i === last);
+    msg.content = filterBlocks(msg.content, capForBlock, caps, removed, i === last);
   });
 }
 
 // Claude messages[].content[].
-function stripClaude(body, caps) {
+function stripClaude(body, caps, targetFormat) {
   if (!Array.isArray(body.messages)) return;
   const last = body.messages.length - 1;
+  const readable = (blocks, isLast) => filterBlocks(blocks, capForClaudeBlock, caps, new Set(), isLast);
   body.messages.forEach((msg, i) => {
     if (!Array.isArray(msg.content)) return;
-    const removed = new Set();
-    msg.content = filterBlocks(msg.content, capForClaudeBlock, caps, removed, i === last);
+    msg.content = readable(msg.content, i === last);
+    if (targetFormat === FORMATS.CLAUDE) return;
+    msg.content = msg.content.map((block) =>
+      block?.type === CLAUDE_BLOCK.TOOL_RESULT && Array.isArray(block.content)
+        ? { ...block, content: readable(block.content, i === last) }
+        : block,
+    );
   });
 }
 
@@ -160,10 +170,10 @@ export function stripUnsupportedModalities(body, sourceFormat, caps, targetForma
     case FORMATS.KIRO:
     case FORMATS.CURSOR:
     case FORMATS.COMMANDCODE:
-      stripOpenAI(body, caps);
+      stripOpenAI(body, caps, targetFormat);
       break;
     case FORMATS.CLAUDE:
-      stripClaude(body, caps);
+      stripClaude(body, caps, targetFormat);
       break;
     case FORMATS.OPENAI_RESPONSES:
     case FORMATS.OPENAI_RESPONSE:
@@ -179,7 +189,7 @@ export function stripUnsupportedModalities(body, sourceFormat, caps, targetForma
       stripGeminiParts(body?.request?.contents, caps);
       break;
     default:
-      stripOpenAI(body, caps);
+      stripOpenAI(body, caps, targetFormat);
   }
   return true;
 }

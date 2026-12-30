@@ -20,7 +20,7 @@ export function parseDataUri(url) {
   return { mimeType, base64: m[2] };
 }
 
-export const isWebAddress = (url) => typeof url === "string" && /^https?:\/\//.test(url);
+export const isWebAddress = (url) => typeof url === "string" && /^https?:\/\//i.test(url);
 
 import { lookup } from "node:dns/promises";
 import { Agent } from "undici";

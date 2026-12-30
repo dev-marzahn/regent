@@ -31,13 +31,15 @@ import {
   buildKiroAdditionalModelRequestFieldsForModel,
   usesKiroNativeGptEffort,
 } from "../../config/kiroConstants.js";
-import { DEFAULT_IMAGE_MIME } from "../schema/index.js";
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
+import { isAttachment, textsAndInlineImages } from "../concerns/attachmentParts.js";
+import { jsonWithoutBase64 } from "../concerns/partText.js";
 import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import {
   canonicalizeKiroConversation,
   normalizeKiroToolSpecs,
   kiroEmptyUserContent,
+  kiroImageFrom,
 } from "../concerns/kiroConversation.js";
 
 // Placeholder signatures other providers inject; Kiro would 400 on them, so never replay them.
@@ -98,34 +100,25 @@ function convertClaudeMessagesToKiro(messages, model) {
         pendingUserContent.push(msg.content);
       } else if (Array.isArray(msg.content)) {
         for (const block of msg.content) {
-          if (block.type === CLAUDE_BLOCK.TEXT) {
+          if (block?.type === CLAUDE_BLOCK.TEXT) {
             pendingUserContent.push(block.text);
-          } else if (block.type === CLAUDE_BLOCK.IMAGE && block.source?.type === "base64") {
-            const mediaType = block.source.media_type || DEFAULT_IMAGE_MIME;
-            const format = mediaType.split("/")[1] || mediaType;
-            pendingImages.push({ format, source: { bytes: block.source.data } });
-          } else if (block.type === CLAUDE_BLOCK.TOOL_RESULT) {
+          } else if (isAttachment(block)) {
+            const { texts, images } = textsAndInlineImages([block]);
+            pendingUserContent.push(...texts);
+            pendingImages.push(...images.map(kiroImageFrom));
+          } else if (block?.type === CLAUDE_BLOCK.TOOL_RESULT) {
             let resultContent = "";
             if (typeof block.content === "string") {
               resultContent = block.content;
             } else if (Array.isArray(block.content)) {
               // Images a tool returned (screenshots) ride along as user images;
               // Kiro tool results are text-only.
-              let hasImage = false;
-              for (const c of block.content) {
-                if (c?.type === CLAUDE_BLOCK.IMAGE && c.source?.type === "base64") {
-                  hasImage = true;
-                  const imageType = c.source.media_type || DEFAULT_IMAGE_MIME;
-                  pendingImages.push({ format: imageType.split("/")[1] || imageType, source: { bytes: c.source.data } });
-                }
-              }
+              const { texts, images } = textsAndInlineImages(block.content);
+              pendingImages.push(...images.map(kiroImageFrom));
               resultContent =
-                block.content
-                  .filter((c) => c.type === CLAUDE_BLOCK.TEXT)
-                  .map((c) => c.text)
-                  .join("\n") || (hasImage ? "(image attached)" : JSON.stringify(block.content));
+                texts.join("\n") || (images.length > 0 ? "(image attached)" : jsonWithoutBase64(block.content));
             } else if (block.content) {
-              resultContent = JSON.stringify(block.content);
+              resultContent = jsonWithoutBase64(block.content);
             }
             pendingToolResults.push({
               toolUseId: block.tool_use_id,

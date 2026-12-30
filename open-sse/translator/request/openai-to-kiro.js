@@ -18,14 +18,13 @@ import {
   buildKiroAdditionalModelRequestFieldsForModel,
   usesKiroNativeGptEffort
 } from "../../config/kiroConstants.js";
-import { parseDataUri } from "../concerns/image.js";
-import { fileTextPart } from "../concerns/file.js";
-import { DEFAULT_IMAGE_MIME } from "../schema/index.js";
+import { textsAndInlineImages } from "../concerns/attachmentParts.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import {
   canonicalizeKiroConversation,
   normalizeKiroToolSpecs,
   kiroEmptyUserContent,
+  kiroImageFrom,
 } from "../concerns/kiroConversation.js";
 import { hasFailed } from "../../rtk/failedToolResult.js";
 
@@ -54,6 +53,12 @@ function convertMessages(messages, model) {
   let pendingToolResults = [];
   let pendingImages = [];
   let currentRole = null;
+
+  const takeTextFrom = (parts) => {
+    const { texts, images } = textsAndInlineImages(parts);
+    pendingImages.push(...images.map(kiroImageFrom));
+    return texts.join("\n");
+  };
 
   const flushPending = () => {
     if (currentRole === "user") {
@@ -116,41 +121,14 @@ function convertMessages(messages, model) {
       if (typeof msg.content === "string") {
         content = msg.content;
       } else if (Array.isArray(msg.content)) {
-        const textParts = [];
-        for (const c of msg.content) {
-          if (c.type === OPENAI_BLOCK.TEXT || c.text) {
-            textParts.push(c.text || "");
-          } else if (c.type === OPENAI_BLOCK.IMAGE_URL) {
-            // OpenAI format: image_url.url with data URI
-            const url = c.image_url?.url || "";
-            const parsed = parseDataUri(url);
-            if (parsed) {
-              const format = parsed.mimeType.split("/")[1] || parsed.mimeType;
-              pendingImages.push({ format, source: { bytes: parsed.base64 } });
-            } else if (url.startsWith("http://") || url.startsWith("https://")) {
-              // Kiro only supports base64 — fallback to URL text
-              textParts.push(`[Image: ${url}]`);
-            }
-          } else if (c.type === CLAUDE_BLOCK.IMAGE) {
-            // Claude format: source.type = "base64", source.media_type, source.data
-            if (c.source?.type === "base64" && c.source?.data) {
-              const mediaType = c.source.media_type || DEFAULT_IMAGE_MIME;
-              const format = mediaType.split("/")[1] || mediaType;
-              pendingImages.push({ format, source: { bytes: c.source.data } });
-            }
-          } else if (c.type === OPENAI_BLOCK.FILE) {
-            const text = fileTextPart(c);
-            if (text) textParts.push(text);
-          }
-        }
-        content = textParts.join("\n");
+        content = takeTextFrom(msg.content);
 
         // Check for tool_result blocks
-        const toolResultBlocks = msg.content.filter(c => c.type === CLAUDE_BLOCK.TOOL_RESULT);
+        const toolResultBlocks = msg.content.filter(c => c?.type === CLAUDE_BLOCK.TOOL_RESULT);
         if (toolResultBlocks.length > 0) {
           toolResultBlocks.forEach(block => {
             const text = Array.isArray(block.content)
-              ? block.content.map(c => c.text || "").join("\n")
+              ? takeTextFrom(block.content)
               : (typeof block.content === "string" ? block.content : "");
 
             pendingToolResults.push({
