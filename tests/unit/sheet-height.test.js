@@ -45,6 +45,7 @@ beforeEach(() => {
   moves = [];
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  vi.stubGlobal("CSSTransition", class extends FakeMotion {});
   vi.stubGlobal("matchMedia", (query) => ({
     matches: query.includes("reduced-motion") ? layout.reducedMotion : !layout.sheet,
   }));

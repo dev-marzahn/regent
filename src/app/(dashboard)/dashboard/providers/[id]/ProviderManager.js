@@ -28,6 +28,7 @@ import { saveProviderNode } from "@/shared/utils/saveProviderNode";
 import { canAddModelsOn, disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
 import { addNewModels, updateQoderModels, useModelImport } from "./modelImport";
 import { ADD_FAILED, saveCustomModel } from "./saveCustomModel";
+import { saveConnection } from "./saveConnection";
 import { listSpeechModels, speechModelAlias } from "./speechModels";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
@@ -78,10 +79,9 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const [addConnectionError, setAddConnectionError] = useState("");
   const [showBulkImportCodex, setShowBulkImportCodex] = useState(false);
   const [showBulkImportGrokCli, setShowBulkImportGrokCli] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
+  const [accountEdit, setAccountEdit] = useState(null);
   const [editedNode, setEditedNode] = useState(null);
   const [showBulkProxyModal, setShowBulkProxyModal] = useState(false);
-  const [selectedConnection, setSelectedConnection] = useState(null);
   const [modelAliases, setModelAliases] = useState({});
   const [loadedCustomModels, setLoadedCustomModels] = useState(null);
   const customModels = loadedCustomModels ?? [];
@@ -789,19 +789,11 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   };
 
   const handleUpdateConnection = async (formData) => {
-    try {
-      const res = await fetch(`/api/providers/${selectedConnection.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      if (res.ok) {
-        await fetchConnections();
-        setShowEditModal(false);
-      }
-    } catch (error) {
-      console.log("Error updating connection:", error);
-    }
+    const error = await saveConnection(accountEdit.connection.id, formData);
+    if (error) return error;
+    await fetchConnections();
+    setAccountEdit((current) => (current === accountEdit ? null : current));
+    return null;
   };
 
   const handleUpdateConnectionStatus = async (id, isActive) => {
@@ -990,10 +982,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
                   console.log("Error updating proxy:", error);
                 }
               }}
-              onEdit={() => {
-                setSelectedConnection(conn);
-                setShowEditModal(true);
-              }}
+              onEdit={() => setAccountEdit({ connection: conn })}
               onDelete={() => handleDelete(conn.id)}
               oneByOneStatus={oneByOneResults[conn.id] || null}
             />
@@ -1619,13 +1608,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           setShowAddApiKeyModal(false);
         }}
       />
-      <EditConnectionModal
-        isOpen={showEditModal}
-        connection={selectedConnection}
-        proxyPools={proxyPools}
-        onSave={handleUpdateConnection}
-        onClose={() => setShowEditModal(false)}
-      />
+      {accountEdit && (
+        <EditConnectionModal
+          connection={accountEdit.connection}
+          proxyPools={proxyPools}
+          onSave={handleUpdateConnection}
+          onClose={() => setAccountEdit(null)}
+        />
+      )}
       {isCompatible && (
         <EditCompatibleNodeModal
           isOpen={!!editedNode}

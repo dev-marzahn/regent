@@ -1,7 +1,6 @@
 import { useEffect, type RefObject } from "react";
+import { whenReaderActs } from "@/ui";
 import { arrivedByTraversal } from "@/ui/frame/historyTraversal";
-
-const READER_INPUT = ["wheel", "pointerdown", "keydown"] as const;
 
 function isScrolledTo(section: HTMLElement, scroller: HTMLElement) {
   const before = scroller.scrollTop;
@@ -31,8 +30,7 @@ function holdUntilReaderActs(section: HTMLElement, scroller: HTMLElement, sectio
   growth.observe(sections);
   const { signal } = listeners;
   scroller.addEventListener("scroll", releaseIfReaderScrolled, { signal });
-  for (const input of READER_INPUT)
-    window.addEventListener(input, release, { signal, capture: true, passive: true });
+  whenReaderActs(release, signal);
   return release;
 }
 
