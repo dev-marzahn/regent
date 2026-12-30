@@ -1,0 +1,16 @@
+{
+  "name": "regent-sealed-server",
+  "private": true,
+  "description": "Decrypts requests from Regent and forwards them to a local OpenAI-compatible server",
+  "type": "module",
+  "scripts": {
+    "generate-key": "node generate-key.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "hpke": "1.1.10"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
