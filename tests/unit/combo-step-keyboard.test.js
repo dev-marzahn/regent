@@ -11,7 +11,7 @@ vi.mock("next/navigation", async () => {
   const { useState } = await import("react");
   const replace = (url) => nav.show(new URL(url, "http://localhost").search);
   return {
-    useRouter: () => ({ replace }),
+    useRouter: () => ({ push: replace, replace }),
     useSearchParams: () => {
       const [search, setSearch] = useState(nav.search);
       nav.show = (next) => {

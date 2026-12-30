@@ -26,6 +26,7 @@ import {
   WorkbenchList,
   WorkbenchOverviewRow,
   useListKeyboard,
+  useWorkbenchHistory,
 } from "@/ui";
 import { LoadFailed } from "../../LoadFailed";
 import { KIND_LABEL, cooldownsOf, versionOf, type ProviderEntry } from "../model";
@@ -35,6 +36,7 @@ import { ProviderDetail } from "./ProviderDetail";
 import { CustomEndpointForm, TEMPLATES } from "./CustomEndpointForm";
 import { isLive, totalsOf } from "./totals";
 
+const DETAIL_PARAMS = ["p", "view"];
 type Scope = "live" | "all";
 
 export function ProvidersWorkbench() {
@@ -53,11 +55,17 @@ export function ProvidersWorkbench() {
 
 function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
   const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const pathname = usePathname();
   const params = useSearchParams();
-  const sel = params.get("p");
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const inAddress = params.get("p");
+  const sel = inAddress && deletedIds.includes(inAddress) ? null : inAddress;
+  const providers = useMemo(
+    () => api.providers.filter(({ id }) => !deletedIds.includes(id)),
+    [api.providers, deletedIds],
+  );
   const {
-    providers,
     loading,
     dataVersion,
     live: streamUp,
@@ -82,17 +90,19 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
     },
     [params, pathname],
   );
-  const select = useCallback(
-    (id: string | null) => router.replace(hrefFor(id), { scroll: false }),
-    [hrefFor, router],
-  );
+  const select = (id: string | null) => goTo(hrefFor(id));
+  const leaveDeleted = (id: string) => {
+    setDeletedIds((ids) => [...ids, id]);
+    select(null);
+    void refresh();
+  };
 
   // Mobile only: the overview as its own screen (desktop shows it with nothing selected)
   const overview = !sel && params.get("view") === "overview";
   const openOverview = () => {
     const next = new URLSearchParams(params.toString());
     next.set("view", "overview");
-    router.replace(`${pathname}?${next}`, { scroll: false });
+    goTo(`${pathname}?${next}`);
   };
   const showAllProviders = () => {
     setQ("");
@@ -295,6 +305,7 @@ function Workbench({ api }: { api: ReturnType<typeof useProviders> }) {
               onSetActive={setConnectionActive}
               onClearCooldown={clearCooldown}
               liveVersion={dataVersion}
+              onDeleted={() => leaveDeleted(current.id)}
             />
           ) : !totals ? null : (
             <ProviderOverview

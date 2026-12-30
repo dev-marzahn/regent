@@ -128,8 +128,10 @@ export function ProviderOverview({
                 <LinkedPanel
                   key={p.id}
                   href={hrefFor(p.id)}
-                  replace
-                  scroll={false}
+                  onNavigate={(navigation) => {
+                    navigation.preventDefault();
+                    onSelect(p.id);
+                  }}
                   prefetch={false}
                   className={cn("p-4", p.status === "paused" && "opacity-55")}
                 >

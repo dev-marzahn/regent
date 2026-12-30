@@ -14,6 +14,7 @@ export function ProviderDetail({
   onSetActive,
   onClearCooldown,
   liveVersion,
+  onDeleted,
 }: {
   p: ProviderEntry;
   testing: string | null;
@@ -21,6 +22,7 @@ export function ProviderDetail({
   onSetActive: (ids: string[], active: boolean) => void;
   onClearCooldown: (provider: string, model: string) => Promise<void>;
   liveVersion: number;
+  onDeleted: () => void;
 }) {
   const connected = p.stats.total > 0 || p.noAuth;
   const routing = !p.stats.allDisabled;
@@ -104,7 +106,12 @@ export function ProviderDetail({
 
       {/* Accounts, overrides and models — the full management surface, inline */}
       <div className="mt-10">
-        <ProviderManager providerId={p.id} embedded liveVersion={liveVersion} />
+        <ProviderManager
+          providerId={p.id}
+          embedded
+          liveVersion={liveVersion}
+          onDeleted={onDeleted}
+        />
       </div>
     </div>
   );
