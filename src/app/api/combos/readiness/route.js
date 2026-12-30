@@ -1,16 +1,39 @@
 import { NextResponse } from "next/server";
-import { getCombos } from "@/lib/localDb";
+import { getCombos, getProviderNodes, getSettings } from "@/lib/db/index.js";
+import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { getStepReadiness } from "@/sse/services/stepReadiness.js";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/combos/readiness -> { steps: { [step]: { state, provider, accounts, ready, until } } }
-// Cheap: reads connection rows only, no upstream calls.
+function modelsAskedBy(combos, comboStrategies) {
+  const steps = combos.flatMap(({ models }) => models ?? []);
+  const judgesAndRouters = Object.values(comboStrategies ?? {})
+    .flatMap((settings) => [settings?.judgeModel, settings?.routerModel])
+    .filter((model) => typeof model === "string")
+    .map((model) => model.trim())
+    .filter(Boolean);
+  return [...new Set([...steps, ...judgesAndRouters])];
+}
+
+function promptsAt(provider, nodes) {
+  const node = nodes.find(({ id }) => id === provider);
+  if (node) return node.encryptionPublicKey ? "encrypted" : "readable";
+  return AI_PROVIDERS[provider] && "readable";
+}
+
 export async function GET() {
   try {
-    const combos = await getCombos();
-    const steps = [...new Set(combos.flatMap((c) => c.models || []))];
-    const entries = await Promise.all(steps.map(async (s) => [s, await getStepReadiness(s)]));
+    const [combos, nodes, { comboStrategies }] = await Promise.all([
+      getCombos(),
+      getProviderNodes(),
+      getSettings(),
+    ]);
+    const entries = await Promise.all(
+      modelsAskedBy(combos, comboStrategies).map(async (model) => {
+        const readiness = await getStepReadiness(model);
+        return [model, { ...readiness, prompts: promptsAt(readiness.provider, nodes) }];
+      }),
+    );
     return NextResponse.json({ steps: Object.fromEntries(entries) });
   } catch (error) {
     console.log("Error reading combo readiness:", error);

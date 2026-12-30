@@ -157,6 +157,25 @@ function useFreshScroll(
   }, [contentRef, bodyRef]);
 }
 
+type ContentNotSaved = "encrypted-endpoint" | "encrypted-combo";
+
+const CONTENT_NOT_SAVED: Record<ContentNotSaved, string> = {
+  "encrypted-endpoint":
+    "This request went to an encrypted endpoint, so Regent didn't save the prompt, the reply or any error text.",
+  "encrypted-combo":
+    "This request's route contains an encrypted endpoint, so Regent didn't save the prompt, the reply or any error text.",
+};
+
+function whyContentIsMissing(item: FeedItem, detail: Raw | null, error: string | null) {
+  if (detail) {
+    const reason: ContentNotSaved | undefined = detail.contentNotSaved;
+    return reason && CONTENT_NOT_SAVED[reason];
+  }
+  if (!item.logged)
+    return "Request and response bodies aren't captured while request logging is off.";
+  return error ?? "Loading request…";
+}
+
 function RequestContent({
   item,
   bodyRef,
@@ -192,7 +211,7 @@ function RequestContent({
     };
   }, [item.id, item.logged]);
 
-  const failed = isFailed(item.status);
+  const missing = whyContentIsMissing(item, detail, error);
   const stats = [
     { label: "Input", value: fmtCompact(item.inTokens) },
     { label: "Cached", value: item.cachedTokens ? fmtCompact(item.cachedTokens) : "—" },
@@ -213,7 +232,19 @@ function RequestContent({
 
       <RouteTrace key={item.traceId ?? item.id} traceId={item.traceId} />
 
-      {failed && detail?.response?.error && (
+      {detail && !missing ? (
+        <SavedContent detail={detail} failed={isFailed(item.status)} />
+      ) : (
+        <p className="text-body-medium text-text-muted">{missing}</p>
+      )}
+    </div>
+  );
+}
+
+function SavedContent({ detail, failed }: { detail: Raw; failed: boolean }) {
+  return (
+    <>
+      {failed && detail.response?.error && (
         <div className="wrap-anywhere rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-body-medium text-danger-text">
           <Tag tone="danger" mono>
             {detail.response.status ?? "ERR"}
@@ -222,29 +253,20 @@ function RequestContent({
           {detail.response.error}
         </div>
       )}
-
-      {!detail ? (
-        <p className="text-body-medium text-text-muted">
-          {item.logged
-            ? (error ?? "Loading request…")
-            : "Request and response bodies aren't captured while request logging is off."}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {detail.response?.thinking && <Thinking text={detail.response.thinking} />}
-          <RegentHeaders headers={detail.request?.regentHeaders} />
-          {SECTIONS.map((s, i) => (
-            <Section
-              key={s.key}
-              title={s.title}
-              hint={s.hint}
-              value={s.key === "request" ? withoutRegentHeaders(detail.request) : detail[s.key]}
-              defaultOpen={i === 0 || i === 3}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+      <div className="space-y-2">
+        {detail.response?.thinking && <Thinking text={detail.response.thinking} />}
+        <RegentHeaders headers={detail.request?.regentHeaders} />
+        {SECTIONS.map((s, i) => (
+          <Section
+            key={s.key}
+            title={s.title}
+            hint={s.hint}
+            value={s.key === "request" ? withoutRegentHeaders(detail.request) : detail[s.key]}
+            defaultOpen={i === 0 || i === 3}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 
