@@ -28,8 +28,7 @@ const request = {
 };
 
 const accountUuidSent = (credentials) =>
-  JSON.parse(finalizeClaudeRequest(request, "claude", "claude", credentials).metadata.user_id)
-    .account_uuid;
+  JSON.parse(finalizeClaudeRequest(request, "claude", credentials).metadata.user_id).account_uuid;
 
 describe("Claude account identity across reconnects", () => {
   beforeEach(() => {
@@ -120,7 +119,7 @@ describe("Claude account lookup", () => {
     ["answers with no valid account id", async () => profileOf("not-an-id")],
   ])("changes nothing when it %s, and is repeated after 5 minutes", async (failure, answer) => {
     const credentials = credentialsFor(`conn-${failure}`, "token");
-    const withoutLookup = finalizeClaudeRequest(request, "claude", "claude", credentials);
+    const withoutLookup = finalizeClaudeRequest(request, "claude", credentials);
     fetchMock.mockImplementation(answer);
 
     await ensureClaudeAccountId(credentials);
