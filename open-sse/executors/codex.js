@@ -18,6 +18,7 @@ import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/s
 import { readResponsesJsonChunk, ResponsesJsonIdleTimeoutError } from "../utils/responsesJsonIdleTimeout.js";
 import { errorResponse } from "../utils/error.js";
 import { redactorFor } from "../utils/maskSecrets.cjs";
+import { retryDelay } from "../utils/retryDelay.js";
 
 // SSE error patterns inside 200-OK bodies. Some retry same account first; capacity rotates accounts.
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
@@ -404,7 +405,7 @@ export class CodexExecutor extends BaseExecutor {
       attempt++;
       args.log?.debug?.("RETRY", `CODEX | SSE "${peek.matched}" retry ${attempt}/${attempts} after ${delayMs / 1000}s`);
       dbg("CODEX", `SSE overloaded "${peek.matched}" → retry ${attempt}/${attempts} in ${delayMs}ms`);
-      await new Promise(r => setTimeout(r, delayMs));
+      await retryDelay(delayMs, args);
     }
   }
 

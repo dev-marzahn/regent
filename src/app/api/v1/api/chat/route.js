@@ -37,6 +37,7 @@ export async function POST(request) {
         method: "POST",
         headers: request.headers,
         body: JSON.stringify({ ...body, stream: true }),
+        signal: request.signal,
       });
     }
   } catch {}

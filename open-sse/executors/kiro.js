@@ -5,6 +5,7 @@ import {
   transformCreateResponseStreamToSSE
 } from "../utils/kiroCreateResponse.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { retryDelay } from "../utils/retryDelay.js";
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import {
@@ -437,6 +438,7 @@ export class KiroExecutor extends BaseExecutor {
           }
           args.log?.warn?.("KIRO", `CreateResponse fallback answered ${fallbackResult?.response?.status ?? "nothing"}; keeping the original 429`);
         } catch (err) {
+          if (err?.name === "AbortError") throw err;
           args.log?.error?.("KIRO", `CreateResponse fallback failed: ${err && err.message || err}`);
         }
       }
@@ -491,19 +493,18 @@ export class KiroExecutor extends BaseExecutor {
 
       // Kiro upstream enforces a strict 1-concurrent-request window. If rapid sequential
       // or parallel requests hit /v1/responses, retry once after 1500ms backoff to absorb it.
-      if (response.status === 429 && !signal?.aborted) {
+      if (response.status === 429) {
         log?.warn?.("KIRO", "CreateResponse received 429, waiting 1500ms before retry...");
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        if (!signal?.aborted) {
-          response = await proxyAwareFetch(url, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(crBody),
-            signal
-          }, proxyOptions);
-        }
+        await retryDelay(1500, args);
+        response = await proxyAwareFetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(crBody),
+          signal
+        }, proxyOptions);
       }
     } catch (err) {
+      if (err?.name === "AbortError") throw err;
       log?.error?.("KIRO", `CreateResponse network failure: ${err && err.message || err}`);
       return null;
     }

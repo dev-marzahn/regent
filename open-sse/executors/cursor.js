@@ -25,6 +25,7 @@ import { chatChunkSse, sseChunk } from "../utils/sse.js";
 import { FORMATS } from "../translator/formats.js";
 import { ROLE, OPENAI_BLOCK } from "../translator/schema/index.js";
 import { proxyAwareFetch, resolveConnectionProxyUrl } from "../utils/proxyFetch.js";
+import { retryDelay } from "../utils/retryDelay.js";
 import { connectTlsThroughHttpProxy } from "../utils/httpProxyTunnel.js";
 import { proxyOptionsFromCredentials, refreshProxyOptions } from "../utils/proxyScope.js";
 import zlib from "zlib";
@@ -653,7 +654,7 @@ export class CursorExecutor extends BaseExecutor {
     };
   }
 
-  async executeAgent({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async executeAgent({ model, body, stream, credentials, signal, retrySignal, log, proxyOptions = null }) {
     const agentEndpoint = PROVIDER_OAUTH.cursor?.agentEndpoint;
     if (!agentEndpoint) throw new Error("Cursor AgentService endpoint is not configured");
 
@@ -909,6 +910,7 @@ export class CursorExecutor extends BaseExecutor {
           attempt++;
           log?.info?.("CURSOR", `empty_turn on ${originalMessages.length}-message session; retry ${attempt}/${CURSOR_EMPTY_TURN_MAX_RETRIES} with tail-only frame`);
           workingMessages = tailOnlyCursorMessages(originalMessages);
+          await retryDelay(CURSOR_EMPTY_TURN_RETRY_DELAY_MS, { signal, retrySignal });
           session = await openAgentSession(workingMessages);
           const retryHeaders = await session.responseHeaders;
           const retryStatus = Number(retryHeaders[":status"] || 0);
@@ -916,7 +918,6 @@ export class CursorExecutor extends BaseExecutor {
             wrapped(turnError);
             return result;
           }
-          await new Promise((resolve) => setTimeout(resolve, CURSOR_EMPTY_TURN_RETRY_DELAY_MS));
           continue;
         }
         if (turnError) wrapped(turnError);
@@ -1045,7 +1046,7 @@ export class CursorExecutor extends BaseExecutor {
     };
   }
 
-  async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+  async execute({ model, body, stream, credentials, signal, retrySignal, log, proxyOptions = null }) {
     if (isEncryptedCursorSecret(credentials?.accessToken)) {
       return this.sessionFailure(
         body,
@@ -1058,8 +1059,9 @@ export class CursorExecutor extends BaseExecutor {
     }
     if (isAgentCapableRequest(body)) {
       try {
-        return await this.executeAgent({ model, body, stream, credentials, signal, log, proxyOptions });
+        return await this.executeAgent({ model, body, stream, credentials, signal, retrySignal, log, proxyOptions });
       } catch (error) {
+        if (error.name === "AbortError") throw error;
         return {
           response: new Response(JSON.stringify({
             error: { message: error.message, type: "connection_error", code: "" },

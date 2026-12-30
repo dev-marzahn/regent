@@ -17,6 +17,7 @@ import {
   coerceResponsesOutput,
 } from "../translator/formats/responsesApi.js";
 import { REASONING_SUMMARY, applyDefaultReasoningSummary } from "../translator/schema/index.js";
+import { retryDelay } from "../utils/retryDelay.js";
 
 // OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
 // the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
@@ -54,15 +55,6 @@ async function classifyRejection(response) {
   } catch {
     return "session";
   }
-}
-
-function sleep(ms, signal) {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve();
-    const onAbort = () => { clearTimeout(timer); resolve(); };
-    const timer = setTimeout(() => { signal?.removeEventListener?.("abort", onAbort); resolve(); }, ms);
-    signal?.addEventListener?.("abort", onAbort, { once: true });
-  });
 }
 
 function hasValidOpencodeVersion(ua) {
@@ -469,9 +461,7 @@ export class OpenCodeExecutor extends BaseExecutor {
       result.response.body?.cancel?.().catch?.(() => {});
       args.log?.debug?.("RETRY", `OpenCode free lane overloaded, retry ${attempt}/${OPENCODE_OVERLOAD_ATTEMPTS - 1}`);
       const backoff = Math.min(OPENCODE_OVERLOAD_BASE_MS * attempt, OPENCODE_OVERLOAD_MAX_MS);
-      await sleep(backoff + Math.random() * 250, args.signal);
-      // Aborted mid-backoff: surface it the way a disconnect during the fetch does.
-      if (args.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      await retryDelay(backoff + Math.random() * 250, args);
     }
   }
 
