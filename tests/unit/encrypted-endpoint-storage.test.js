@@ -563,6 +563,7 @@ describe("the vision, PDF, audio and video fallbacks", () => {
   });
 
   afterEach(contentKept);
+  afterEach(() => vi.useRealTimers());
 
   describe.each(MEDIA)("for a chat with %s", (_kind, block, fallbacks, fallback) => {
     const content = [PHOTO[0], block];
@@ -589,6 +590,7 @@ describe("the vision, PDF, audio and video fallbacks", () => {
     ["answers", () => succeeds(CHAT, false)],
     ["refuses", refuses],
   ])("change nothing for the client when the encrypted endpoint %s", async (_how, answer) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const fallbackReply = { stream: CHAT.stream.replaceAll(REPLY, "the fallback's reply") };
     providerFetch.mockImplementation(async (url) =>
       isDefaultFallback(url) ? succeeds(fallbackReply, true) : answer(),
