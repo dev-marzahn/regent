@@ -24,6 +24,7 @@ import {
   classifyOAuthRefreshError,
 } from "./tokenRefresh/providers.js";
 import { runWithProxyOptions, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
+import { retryDelay } from "../utils/retryDelay.js";
 import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";
 import { logWithoutSecrets, runWithoutLeakingSecrets } from "../utils/logWithoutSecrets.js";
 
@@ -283,12 +284,12 @@ export async function getAllAccessTokens(userInfo, log) {
   return results;
 }
 
-export async function refreshWithRetry(refreshFn, maxRetries = 3, log = null) {
+export async function refreshWithRetry(refreshFn, maxRetries = 3, log = null, signals = {}) {
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     if (attempt > 0) {
       const delay = attempt * 1000;
       log?.debug?.("TOKEN_REFRESH", `Retry ${attempt}/${maxRetries} after ${delay}ms`);
-      await new Promise(r => setTimeout(r, delay));
+      await retryDelay(delay, signals);
     }
 
     try {

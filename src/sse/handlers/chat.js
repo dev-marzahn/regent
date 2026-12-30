@@ -15,6 +15,7 @@ import { isStepReady } from "../services/stepReadiness.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
 import { normalizeSmartConfig, scopeSessionToKey } from "open-sse/services/systemoneRouter.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { StartupWait } from "open-sse/executors/startupWait.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
 import { getTransform as getPxpipeTransform, getUnavailableReason as getPxpipeUnavailableReason } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
@@ -201,14 +202,7 @@ async function handleChatTraced(request, clientRawRequest) {
         body,
         signal: request?.signal,
         models: comboModels,
-        handleSingleModel: (b, m, isPanel, signal) => {
-          let cleanRawReq = clientRawRequest;
-          if (isPanel && clientRawRequest) {
-            const { tools, tool_choice, ...cleanBody } = clientRawRequest.body || {};
-            cleanRawReq = { ...clientRawRequest, body: cleanBody };
-          }
-          return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, undefined, signal, apiKeyId);
-        },
+        handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
         log,
         comboName: modelStr,
         judgeModel: comboStrategies[modelStr]?.judgeModel,
@@ -224,7 +218,7 @@ async function handleChatTraced(request, clientRawRequest) {
       signal: request?.signal,
       models: augmentedModels,
       handleSingleModel: withCapacityAdapterStripping(
-        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, undefined, null, apiKeyId),
+        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
         adapterAdded
       ),
       log,
@@ -249,7 +243,7 @@ async function handleChatTraced(request, clientRawRequest) {
       signal: request?.signal,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
-        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, undefined, null, apiKeyId),
+        (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal: request.signal }),
         adapterAdded
       ),
       log,
@@ -258,13 +252,22 @@ async function handleChatTraced(request, clientRawRequest) {
     });
   }
 
-  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null, null, apiKeyId);
+  const requestedModel = contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null;
+  return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel, apiKeyId, retrySignal: request.signal });
 }
 
-/**
- * Handle single model chat request
- */
-async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, requestedModel = null, clientSignal = null, apiKeyId = null) {
+function fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal }) {
+  const { tools, tool_choice, ...bodyWithoutTools } = clientRawRequest.body || {};
+  const panelRawRequest = { ...clientRawRequest, body: bodyWithoutTools };
+  return (body, modelStr, isPanel, clientSignal, panelRetrySignal) =>
+    handleSingleModelChat(body, modelStr, isPanel ? panelRawRequest : clientRawRequest, request, apiKey, {
+      clientSignal,
+      apiKeyId,
+      retrySignal: panelRetrySignal ?? retrySignal,
+    });
+}
+
+async function handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel = null, clientSignal = null, apiKeyId, retrySignal }) {
   const modelInfo = await getModelInfo(modelStr);
 
   // If provider is null, this might be a combo name - check and handle
@@ -288,16 +291,9 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         log.info("CHAT", `Combo "${modelStr}" with ${comboModels.length} models (strategy: fusion)`);
         return handleFusionChat({
           body,
-          signal: request?.signal,
+          signal: retrySignal,
           models: comboModels,
-          handleSingleModel: (b, m, isPanel, signal) => {
-            let cleanRawReq = clientRawRequest;
-            if (isPanel && clientRawRequest) {
-              const { tools, tool_choice, ...cleanBody } = clientRawRequest.body || {};
-              cleanRawReq = { ...clientRawRequest, body: cleanBody };
-            }
-            return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, undefined, signal, apiKeyId);
-          },
+          handleSingleModel: fusionCallHandler(clientRawRequest, request, apiKey, { apiKeyId, retrySignal }),
           log,
           comboName: modelStr,
           judgeModel: comboStrategies[modelStr]?.judgeModel,
@@ -309,10 +305,10 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       log.info("CHAT", `Combo "${modelStr}" with ${augmentedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
       return handleComboChat({
         body,
-        signal: request?.signal,
+        signal: retrySignal,
         models: augmentedModels,
         handleSingleModel: withCapacityAdapterStripping(
-          (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, undefined, null, apiKeyId),
+          (b, m) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { apiKeyId, retrySignal }),
           adapterAdded
         ),
         log,
@@ -339,6 +335,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   // Opaque digest only; used by the "cache-affinity" account strategy.
   const affinityKey = deriveAffinityKey(body, request?.headers);
   let lastFailure = null;
+  const startupWait = new StartupWait();
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model, affinityKey });
@@ -375,6 +372,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         updateProviderCredentials(credentials.connectionId, { projectId: pid }).catch(() => { });
       }
     }
+    if (retrySignal?.aborted) return errorResponse(HTTP_STATUS.CLIENT_CLOSED_REQUEST, "Request aborted");
 
     // Use shared chatCore
     const chatSettings = await getSettings();
@@ -417,6 +415,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       // Per-provider user overrides (custom headers / connect timeout) from settings
       providerOverrides: (chatSettings.providerOverrides || {})[provider] || null,
       clientSignal,
+      retrySignal,
+      startupWait,
       // Detect source format by endpoint + body
       sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
       onCredentialsRefreshed: async (newCreds) => {
@@ -461,7 +461,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       : (await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model, resetsAtMs)).shouldFallback;
 
     endAttempt(traceAttempt, { status: result.status ?? result.response?.status, error: result.error, fallback: shouldFallback ? "account" : null });
-    if (shouldFallback) {
+    if (shouldFallback && !retrySignal?.aborted) {
       log.warn("FALLBACK", `⇄ ACC:${credentials.connectionName} UNAVAILABLE (${result.status}) → NEXT ACCOUNT`);
       excludeConnectionIds.add(credentials.connectionId);
       lastFailure = {

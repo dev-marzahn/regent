@@ -49,6 +49,10 @@ Open <http://localhost:20128/dashboard>, enter the `INITIAL_PASSWORD` you set ab
 2. **Built-in provider:** click **Connect another provider** (or switch the list toggle to **All**), select a provider such as **OpenAI** or **Anthropic**, click **Add API key** (or **Sign in to connect** for an OAuth account), paste your credential, and save.
 3. **Custom or local upstream:** with the list toggle on **In use**, click **Add OpenAI-compatible endpoint** (or **Add Anthropic-compatible endpoint**), enter a **Name**, **Model prefix**, **Base URL** (for example `http://host.docker.internal:11434/v1`), and **API key**, then click **Create endpoint**.
 
+   If the server sleeps when idle and answers 503 while it starts, as a [Modal Server](https://modal.com/docs/guide/servers) with no running container does, set **Startup wait** to more time than it needs to start. Regent then retries a chat request until the server is up or the time is over. The default is **Off**, which leaves only the [usual retries](docs/ARCHITECTURE.md#retries-and-the-startup-wait). To change it later, click **Edit** on the endpoint's page.
+
+   The client gets nothing until the server is up. The client and any proxy in front of Regent must allow a silent connection that long: check [their default limits](docs/ARCHITECTURE.md#how-long-clients-and-proxies-wait).
+
 ### 4. Create an API key
 
 1. Open **Endpoint & Key** in the sidebar.

@@ -56,6 +56,7 @@ import {
 import { enforceKeyAccess } from "../../src/sse/services/keyAccess.js";
 import { updateProviderCredentials } from "../../src/sse/services/tokenRefresh.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../../src/sse/services/antigravityQuota.js";
+import { getProjectIdForConnection } from "open-sse/services/projectId.js";
 import { createErrorResult } from "open-sse/utils/error.js";
 import { handleChat } from "../../src/sse/handlers/chat.js";
 
@@ -221,6 +222,19 @@ describe("single model dispatch", () => {
     accounts([acct("ag1", { accessToken: "at" })]);
     await handleChat(req(chatBody("antigravity/gemini-x")));
     expect(handleChatCore.mock.calls[0][0].credentials.projectId).toBe("proj-1");
+    expect(updateProviderCredentials).toHaveBeenCalledWith("ag1", { projectId: "proj-1" });
+  });
+
+  it("sends nothing for a client that left during the projectId lookup, and keeps the projectId", async () => {
+    accounts([acct("ag1", { accessToken: "at" })]);
+    const client = new AbortController();
+    getProjectIdForConnection.mockImplementationOnce(async () => {
+      client.abort();
+      return "proj-1";
+    });
+    const response = await handleChat(new Request(req(chatBody("antigravity/gemini-x")), { signal: client.signal }));
+    expect(response.status).toBe(499);
+    expect(handleChatCore).not.toHaveBeenCalled();
     expect(updateProviderCredentials).toHaveBeenCalledWith("ag1", { projectId: "proj-1" });
   });
 });

@@ -3,6 +3,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { buildCommandCodeHeaders } from "../shared/commandCodeHeaders.js";
 import { commandCodeToOpenAIResponse } from "../translator/response/commandcode-to-openai.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
+import { retryDelay } from "../utils/retryDelay.js";
 
 /**
  * CommandCodeExecutor — talks to https://api.commandcode.ai/alpha/generate
@@ -50,7 +51,7 @@ export class CommandCodeExecutor extends BaseExecutor {
         const isRetryableStatus = wrappedResponse.status === 502 || wrappedResponse.status === 503 || wrappedResponse.status === 504;
         if (isRetryableStatus) {
           opts.log?.debug?.("RETRY", `CommandCode upstream returned status ${wrappedResponse.status}, retrying ${attempt + 1}/${maxRetries}...`);
-          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+          await retryDelay(1000 * (attempt + 1), opts);
           continue;
         }
       }

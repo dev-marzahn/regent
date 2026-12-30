@@ -44,6 +44,7 @@ import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection,
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
 import { withBodyActivity } from "../utils/bodyActivity.js";
 import { errorToSave } from "../utils/sealedEndpoint.js";
+import { throwIfAborted } from "../utils/retryDelay.js";
 import {
   acceptsOpenRouterFields,
   carryClientProviderRouting,
@@ -78,7 +79,7 @@ export function stripContinuityFields(body) {
   return body;
 }
 
-export async function handleChatCore({ traceAttempt = null, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, apiKeyId = null, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, customPromptPairs, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeUnavailableReason, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, clientSignal = null }) {
+export async function handleChatCore({ traceAttempt = null, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, apiKeyId = null, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, customPromptPairs, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeUnavailableReason, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, clientSignal = null, retrySignal, startupWait }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // The client request as sent, for the Usage detail. Same-format translation
@@ -457,8 +458,38 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // exception: it is decoded by the executor into OpenAI-compatible output.
   let providerResponseFormat = targetFormat;
   recordRenamedToolNames(translatedBody, toolNameMap);
-  try {
-    const result = await executor.execute({
+  const recordFailedAttempt = (status, message) => {
+    appendRequestLog({ model, provider, connectionId, status: `FAILED ${status}` }).catch(() => { });
+    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
+      provider, model, connectionId,
+      latency: { ttft: 0, total: Date.now() - requestStartTime },
+      tokens: { prompt_tokens: 0, completion_tokens: 0 },
+      request: extractRequestConfig(clientBody, stream, clientRawRequest?.regentHeaders),
+      providerRequest: finalBody || translatedBody || null,
+      response: { error: message, status, thinking: null },
+      pxpipe: pxpipeSummary,
+      status: "error"
+    })).catch(() => { });
+  };
+  const endFailedSend = (error) => {
+    redactError(error, redact);
+    const aborted = error.name === "AbortError";
+    const status = aborted ? HTTP_STATUS.CLIENT_CLOSED_REQUEST : HTTP_STATUS.BAD_GATEWAY;
+    recordFailedAttempt(status, error.message || String(error));
+    pending?.finish(true);
+    if (aborted) {
+      streamController.handleError(error);
+      return createErrorResult(status, "Request aborted");
+    }
+    const errMsg = formatProviderError(error, provider, model, status);
+    if (log?.errorLine) {
+      log.errorLine(reqTag, "✗", `ERROR ${status} · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errorToSave(credentials, `${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`)}`);
+    }
+    return createErrorResult(status, errMsg);
+  };
+  const sendUpstream = () => {
+    throwIfAborted(retrySignal);
+    return executor.execute({
       model,
       body: translatedBody,
       stream,
@@ -470,10 +501,15 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       asksForOneHour,
       restoredThinking,
       signal: streamController.signal,
+      retrySignal,
+      startupWait,
       log,
       proxyOptions,
       providerOverrides,
     });
+  };
+  try {
+    const result = await sendUpstream();
     providerResponse = result.response;
     providerUrl = result.url;
     providerHeaders = result.headers;
@@ -481,29 +517,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     providerResponseFormat = result.responseFormat || targetFormat;
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
-    redactError(error, redact);
-    pending?.finish(true);
-    appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
-    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
-      provider, model, connectionId,
-      latency: { ttft: 0, total: Date.now() - requestStartTime },
-      tokens: { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(clientBody, stream, clientRawRequest?.regentHeaders),
-      providerRequest: translatedBody || null,
-      response: { error: error.message || String(error), status: error.name === "AbortError" ? 499 : 502, thinking: null },
-      pxpipe: pxpipeSummary,
-      status: "error"
-    })).catch(() => { });
-
-    if (error.name === "AbortError") {
-      streamController.handleError(error);
-      return createErrorResult(499, "Request aborted");
-    }
-    const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
-    if (log?.errorLine) {
-      log.errorLine(reqTag, "✗", `ERROR 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errorToSave(credentials, `${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`)}`);
-    }
-    return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
+    return endFailedSend(error);
   }
 
   // Handle 401/403 - try token refresh (skip for noAuth providers)
@@ -521,7 +535,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
           credentials.refreshToken = result.refreshToken;
         }
         return result;
-      }, 3, log);
+      }, 3, log, { retrySignal });
       if (newCredentials?.accessToken || newCredentials?.copilotToken) {
         if (log?.line) log.line(reqTag, "🔑", `TOKEN REFRESHED · ${provider}/${model}`);
         Object.assign(credentials, newCredentials);
@@ -529,32 +543,21 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
           try { await onCredentialsRefreshed(newCredentials); } catch (e) { log?.warn?.("TOKEN", `onCredentialsRefreshed failed: ${e.message}`); }
         }
         try {
-          const retryResult = await executor.execute({
-            model,
-            body: translatedBody,
-            stream,
-            clientRequestedStreaming,
-            credentials,
-            providerSessionId: sessionSeed,
-            clientTool,
-            apiKeyId,
-            asksForOneHour,
-            restoredThinking,
-            signal: streamController.signal,
-            log,
-            proxyOptions,
-            providerOverrides,
-          });
+          const retryResult = await sendUpstream();
           if (retryResult.response.ok) {
             providerResponse = retryResult.response;
             providerUrl = retryResult.url;
             providerResponseFormat = retryResult.responseFormat || targetFormat;
           }
-        } catch { log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`); }
+        } catch (error) {
+          if (error.name === "AbortError") throw error;
+          log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`);
+        }
       } else {
         log?.warn?.("TOKEN", `${provider.toUpperCase()} | refresh failed`);
       }
     } catch (e) {
+      if (e.name === "AbortError") return endFailedSend(e);
       log?.warn?.("TOKEN", `${provider.toUpperCase()} | refresh threw: ${e.message}`);
     }
   }
@@ -567,19 +570,13 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     delete translatedBody.stream_options;
     log?.warn?.("STREAM", `${provider}/${model} rejected stream_options; retrying without it (remembered for this node)`);
     try {
-      const retry = await executor.execute({
-        model, body: translatedBody, stream, credentials, providerSessionId: sessionSeed, clientTool, apiKeyId, restoredThinking,
-        signal: streamController.signal, log, proxyOptions, providerOverrides,
-      });
+      const retry = await sendUpstream();
       providerResponse = retry.response;
       providerUrl = retry.url;
       finalBody = retry.transformedBody;
       providerResponseFormat = retry.responseFormat || targetFormat;
     } catch (error) {
-      redactError(error, redact);
-      pending?.finish(true);
-      if (error.name === "AbortError") { streamController.handleError(error); return createErrorResult(499, "Request aborted"); }
-      return createErrorResult(HTTP_STATUS.BAD_GATEWAY, formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY));
+      return endFailedSend(error);
     }
   }
 
@@ -597,17 +594,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     pending?.finish(true);
     const { statusCode, message: reportedMessage, resetsAtMs } = await failure;
     const message = redact(reportedMessage);
-    appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
-    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
-      provider, model, connectionId,
-      latency: { ttft: 0, total: Date.now() - requestStartTime },
-      tokens: { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(clientBody, stream, clientRawRequest?.regentHeaders),
-      providerRequest: finalBody || translatedBody || null,
-      response: { error: message, status: statusCode, thinking: null },
-      pxpipe: pxpipeSummary,
-      status: "error"
-    })).catch(() => { });
+    recordFailedAttempt(statusCode, message);
 
     const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
     if (log?.errorLine) {
