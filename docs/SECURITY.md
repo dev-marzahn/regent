@@ -23,7 +23,7 @@ Provider credentials and server secrets stored in SQLite are encrypted with **AE
 
 ## Encrypted custom endpoints
 
-A custom endpoint can have a public key. Regent then encrypts the body of every chat and embeddings request just before sending it, and only a [decryption server](../sealed-server/README.md) with the private key can read it. That server encrypts the replies, streamed ones piece by piece.
+A custom endpoint can have a [public key](../sealed-server/README.md#set-the-public-key-in-regent). Regent then encrypts the body of every chat and embeddings request just before sending it, and only a [decryption server](../sealed-server/README.md) with the private key can read it. That server encrypts the replies, streamed ones piece by piece.
 
 - **Scheme:** HPKE (RFC 9180) with X25519, HKDF-SHA256 and AES-256-GCM, through the npm package [`hpke`](https://www.npmjs.com/package/hpke). Each request has a fresh key, and the key of its reply is derived from it. A changed, reordered, missing or cut-off piece of a reply is an error.
 - **Keys:** you make the pair on your server. Regent stores only the public key, unencrypted.
