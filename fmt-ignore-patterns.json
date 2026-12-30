@@ -489,6 +489,7 @@
   "!/tests/unit/cursor-catalog-tunnel.test.js",
   "!/tests/unit/custom-provider-icon.test.js",
   "!/tests/unit/claude-account-identity.test.js",
+  "!/tests/unit/claude-custom-provider-request.test.js",
   "!/tests/unit/claude-reply-tool-names.test.js",
   "!/tests/unit/chat-custom-tools.test.js",
   "!/tests/unit/chat-custom-tool-history.test.js",

@@ -9,8 +9,10 @@ import {
   withMissingClaudeUserId,
   withoutClaudeBillingHeader,
 } from "@regent/providers";
+import { isAnthropicCompatible } from "../providers/anthropicCompatible.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { CLAUDE_CODE_ENTRYPOINT } from "../providers/shared.js";
+import { stripAnthropicBillingHeader } from "../translator/concerns/message.js";
 import { claudeAccountIdOf } from "./claudeAccountId.js";
 import { getClaudeCliVersion } from "./claudeCliVersion.js";
 import { resolveSessionId } from "./sessionManager.js";
@@ -34,10 +36,7 @@ export function isOfficialAnthropicBase(baseUrl) {
   }
 }
 
-const isAnthropicCompatible = (provider) =>
-  Boolean(provider?.startsWith?.("anthropic-compatible-"));
-
-function reachesAnthropicItself(provider, credentials) {
+export function reachesAnthropicItself(provider, credentials) {
   if (provider === "claude") return true;
   if (!isAnthropicCompatible(provider)) return false;
   return isOfficialAnthropicBase(
@@ -45,12 +44,8 @@ function reachesAnthropicItself(provider, credentials) {
   );
 }
 
-export function needsClaudeIdentity(provider, configFormat, credentials) {
-  return (
-    configFormat === "claude" &&
-    isClaudeOAuthToken(credentials) &&
-    reachesAnthropicItself(provider, credentials)
-  );
+export function needsClaudeIdentity(provider, credentials) {
+  return isClaudeOAuthToken(credentials) && reachesAnthropicItself(provider, credentials);
 }
 
 function withIdentityOf(credentials, body) {
@@ -63,17 +58,50 @@ function withIdentityOf(credentials, body) {
   );
 }
 
-export function finalizeClaudeRequest(body, provider, configFormat, credentials) {
-  if (!body || typeof body !== "object" || configFormat !== "claude") return body;
-  if (!reachesAnthropicItself(provider, credentials)) {
-    return isAnthropicCompatible(provider) ? withoutClaudeBillingHeader(body) : body;
-  }
+const withCleanParameters = (body, provider) =>
+  cleanClaudeParameters(body, getCapabilitiesForModel(provider, body.model));
 
-  const cleaned = cleanClaudeParameters(body, getCapabilitiesForModel(provider, body.model));
-  if (!isClaudeOAuthToken(credentials)) return cleaned;
-
-  const identified = withIdentityOf(credentials, withoutClaudeBillingHeader(cleaned));
+function signedAsClaudeCode(body, provider, credentials) {
+  const unbilled = withoutClaudeBillingHeader(withCleanParameters(body, provider));
+  const identified = withIdentityOf(credentials, unbilled);
   return signClaudeRequest(identified, getClaudeCliVersion(), CLAUDE_CODE_ENTRYPOINT);
+}
+
+function instructionsIn(text) {
+  let billed = text;
+  let instructions = stripAnthropicBillingHeader(billed);
+  while (instructions !== billed) {
+    billed = instructions;
+    instructions = stripAnthropicBillingHeader(billed);
+  }
+  return instructions.trim() && instructions;
+}
+
+function withoutBillingLine(body) {
+  const { system } = body;
+  const instructions = Array.isArray(system)
+    ? system
+        .map((block) => (block?.text ? { ...block, text: instructionsIn(block.text) } : block))
+        .filter((block) => block?.text !== "")
+    : instructionsIn(system);
+  return {
+    ...body,
+    system: instructions.length ? instructions : undefined,
+    "x-anthropic-billing-header": undefined,
+  };
+}
+
+export function finalizeClaudeRequest(body, provider, credentials) {
+  if (!body || typeof body !== "object") return body;
+  const signs = isClaudeOAuthToken(credentials);
+  if (provider === "claude") {
+    return signs
+      ? signedAsClaudeCode(body, provider, credentials)
+      : withCleanParameters(body, provider);
+  }
+  if (!isAnthropicCompatible(provider)) return body;
+  if (!reachesAnthropicItself(provider, credentials)) return withoutBillingLine(body);
+  return signs ? signedAsClaudeCode(withoutBillingLine(body), provider, credentials) : body;
 }
 
 export function applyCloaking(body, token, sessionId) {

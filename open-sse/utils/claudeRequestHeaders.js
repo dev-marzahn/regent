@@ -1,7 +1,7 @@
 import { mapStainlessArch, mapStainlessOs } from "../providers/shared.js";
 import { selectClaudeBeta } from "./claudeBeta.js";
 import { detectClaudeCodeRequest } from "./claudeCodeDetection.js";
-import { isClaudeOAuthToken, isOfficialAnthropicBase } from "./claudeCodeRequest.js";
+import { isClaudeOAuthToken, reachesAnthropicItself } from "./claudeCodeRequest.js";
 import { headerValue, setHeader } from "./claudeHeaders.js";
 
 const CLAUDE_REQUEST_HEADER_NAMES = [
@@ -30,9 +30,7 @@ export function applyClaudeRequestHeaders(headers, provider, model, body, creden
   )
     return;
 
-  const baseUrl =
-    credentials?.runtimeTransport?.baseUrl || credentials?.providerSpecificData?.baseUrl || "";
-  if (provider === "claude" || isOfficialAnthropicBase(baseUrl)) {
+  if (reachesAnthropicItself(provider, credentials)) {
     headers["Accept"] = "application/json";
     headers["Accept-Encoding"] = "gzip, deflate, br, zstd";
   }

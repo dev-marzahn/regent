@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
-import { hasClaudeBillingHeader, withClaudeBillingHeader } from "@regent/providers";
+import { withClaudeBillingHeader } from "@regent/providers";
 import { detectClaudeCodeRequest } from "../../open-sse/utils/claudeCodeDetection.js";
 import { selectClaudeBeta } from "../../open-sse/utils/claudeBeta.js";
 import { applyClaudeRequestHeaders } from "../../open-sse/utils/claudeRequestHeaders.js";
 import { isUnifiedRateLimitRejection, parseClaudeResetMs, classifyClaudeError } from "../../open-sse/utils/claudeErrors.js";
-import { finalizeClaudeRequest, isOfficialAnthropicBase, needsClaudeIdentity } from "../../open-sse/utils/claudeCodeRequest.js";
+import { finalizeClaudeRequest, isOfficialAnthropicBase } from "../../open-sse/utils/claudeCodeRequest.js";
 
 describe("Claude Code fingerprint and request shaping", () => {
   it("identifies official Anthropic hosts and rejects third-party relays", () => {
@@ -14,7 +14,7 @@ describe("Claude Code fingerprint and request shaping", () => {
   });
 
   it("sanitizes incompatible sampling and forced tool_choice parameters", () => {
-    const sentWithApiKey = (body) => finalizeClaudeRequest(body, "claude", "claude", { apiKey: "sk-ant-api03-key" });
+    const sentWithApiKey = (body) => finalizeClaudeRequest(body, "claude", { apiKey: "sk-ant-api03-key" });
     const opusForced = sentWithApiKey({
       model: "claude-opus-5-5",
       top_k: 40,
@@ -37,27 +37,17 @@ describe("Claude Code fingerprint and request shaping", () => {
     expect(sonnetForced.output_config).toBeUndefined();
   });
 
-  it("finalizes OAuth requests with identity and billing header, and strips billing for third-party relays", () => {
+  it("finalizes OAuth requests with identity and billing header", () => {
     const oauthCreds = {
       accessToken: "sk-ant-oat01-test-token",
       connectionId: "conn-1",
       providerSpecificData: { accountUuid: "11111111-1111-4111-8111-111111111111" },
     };
-    expect(needsClaudeIdentity("claude", "claude", oauthCreds)).toBe(true);
-    expect(needsClaudeIdentity("claude", "claude", { apiKey: "sk-ant-api03-key" })).toBe(false);
-    expect(
-      needsClaudeIdentity("anthropic-compatible-custom", "claude", {
-        ...oauthCreds,
-        providerSpecificData: { baseUrl: "https://relay.example.com/v1/messages" },
-      }),
-    ).toBe(false);
-
     const finalized = finalizeClaudeRequest(
       {
         model: "claude-opus-5-5",
         messages: [{ role: "user", content: "Hello Claude Code world!" }],
       },
-      "claude",
       "claude",
       oauthCreds,
     );
@@ -68,14 +58,6 @@ describe("Claude Code fingerprint and request shaping", () => {
       account_uuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
-
-    const thirdParty = finalizeClaudeRequest(
-      finalized,
-      "anthropic-compatible-custom",
-      "claude",
-      { providerSpecificData: { baseUrl: "https://relay.example.com/v1/messages" } },
-    );
-    expect(hasClaudeBillingHeader(thirdParty)).toBe(false);
   });
 
   it("applies Claude request headers and selects model-appropriate beta flags", () => {
