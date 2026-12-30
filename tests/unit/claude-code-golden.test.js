@@ -37,24 +37,18 @@ import {
   applyClaudeCliVersion,
   ensureClaudeCliVersion,
 } from "../../open-sse/utils/claudeCliVersion.js";
-import {
-  applyCloaking,
-  finalizeClaudeRequest,
-  sanitizeClaudeRequestParams,
-} from "../../open-sse/utils/claudeCloaking.js";
-import {
-  ensureClaudeAccountIdentity,
-  ensureClaudeIdentityPrompt,
-  rebuildClaudeUserId,
-} from "../../open-sse/utils/claudeIdentity.js";
+import { ensureClaudeAccountId } from "../../open-sse/utils/claudeAccountId.js";
+import { applyCloaking, finalizeClaudeRequest } from "../../open-sse/utils/claudeCodeRequest.js";
 import { resolveSessionId } from "../../open-sse/utils/sessionManager.js";
 import { exchangeTokens, getProvider } from "@/lib/oauth/providers/index.js";
 import { generateCodeChallenge } from "@/lib/oauth/utils/pkce.js";
 import {
+  cleanClaudeParameters,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
   signClaudeRequest,
+  withClaudeIdentity,
 } from "@regent/providers";
 
 const GOLDEN_DIR = join(
@@ -93,7 +87,7 @@ async function signedInCredentials(input, body) {
   ).toBe(sessionId);
   if (accountUuid) {
     send.mockResolvedValueOnce(Response.json({ account: { uuid: accountUuid } }));
-    await ensureClaudeAccountIdentity(credentials);
+    await ensureClaudeAccountId(credentials);
   }
   return credentials;
 }
@@ -124,10 +118,10 @@ const SIGNATURE_STEPS = {
 };
 
 const IDENTITY_STEPS = {
-  async identify(input) {
-    const body = JSON.parse(input.body);
-    const credentials = await signedInCredentials(input, body);
-    return JSON.stringify(rebuildClaudeUserId(ensureClaudeIdentityPrompt(body), credentials));
+  identify({ body, connectionId, accountUuid, sessionId }) {
+    return JSON.stringify(
+      withClaudeIdentity(JSON.parse(body), connectionId, accountUuid, sessionId),
+    );
   },
   async cloak({ body, accessToken, sessionId, cliVersion }) {
     await adoptCliVersion(cliVersion);
@@ -171,7 +165,7 @@ const MESSAGE_STEPS = {
   parameters(input) {
     const body = JSON.parse(input.body);
     expectModelCapabilities(input, body);
-    return JSON.stringify(sanitizeClaudeRequestParams(body, input.provider));
+    return JSON.stringify(cleanClaudeParameters(body, input.capabilities));
   },
 };
 
@@ -196,7 +190,7 @@ const PARTS = {
     await adoptCliVersion(cliVersion);
     send.mockResolvedValueOnce(Response.json({}));
     const providerSpecificData = { reconnectEpoch: fixtureTime };
-    await ensureClaudeAccountIdentity({ accessToken, connectionId, providerSpecificData });
+    await ensureClaudeAccountId({ accessToken, connectionId, providerSpecificData });
     return sentRequest();
   },
   async headers(input) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { applyCloaking } from "../../open-sse/utils/claudeCloaking.js";
+import { applyCloaking } from "../../open-sse/utils/claudeCodeRequest.js";
 
 it("advertises a Claude Code version accepted by Fable 5.1", () => {
   const body = applyCloaking({ messages: [] }, "sk-ant-oat-test", "session-id");

@@ -1,12 +1,18 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
+  claudeAccountIdIn,
+  claudeProfileRequest,
+  claudeSessionIdIn,
+  cleanClaudeParameters,
   hasClaudeBillingHeader,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
   signClaudeRequest,
   withClaudeBillingHeader,
+  withClaudeIdentity,
+  withMissingClaudeUserId,
   withoutClaudeBillingHeader,
 } from "@regent/providers";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -210,6 +216,50 @@ describe("a request signed for Claude Code", () => {
   });
 });
 
+describe("a request given Claude Code's identity", () => {
+  const USER_ID = /^\{"device_id":"[0-9a-f]{64}","account_uuid":"[0-9a-f-]{36}","session_id":"/;
+  const identified = (request) => withClaudeIdentity(request, "connection-1", null, "session-1");
+  const completed = (request) => withMissingClaudeUserId(request, ACCESS_TOKEN, "s", "random");
+
+  it.each([["text"], [["a", "b"]], [5], [null]])(
+    "loses metadata that is no object, but keeps its messages: %j",
+    (metadata) => {
+      const messages = [{ role: "user", content: "hi" }];
+
+      for (const sent of [identified({ metadata, messages }), completed({ metadata, messages })]) {
+        expect(sent.messages).toEqual(messages);
+        expect(sent.metadata).toEqual({ user_id: expect.stringMatching(USER_ID) });
+      }
+    },
+  );
+
+  it("keeps its messages and other fields, whatever they hold", async () => {
+    await fc.assert(
+      fc.property(fc.jsonValue(), fc.jsonValue(), (messages, thinking) => {
+        const {
+          system: _system,
+          metadata: _metadata,
+          ...rest
+        } = identified({ messages, thinking });
+
+        expect(JSON.stringify(rest)).toBe(JSON.stringify({ messages, thinking }));
+      }),
+    );
+  });
+
+  it("gets a random session when the client's is empty", () => {
+    const sent = withMissingClaudeUserId({}, ACCESS_TOKEN, "claude: ", "random-session");
+
+    expect(JSON.parse(sent.metadata.user_id).session_id).toBe("random-session");
+  });
+
+  it("is the same request when its parameters need no cleaning", () => {
+    const request = { model: "m", messages: [], top_p: 0.99, thinking: { type: "adaptive" } };
+
+    expect(cleanClaudeParameters(request, {})).toBe(request);
+  });
+});
+
 describe("a reply on its way back to the client", () => {
   it.each([null, undefined, "text", 5, {}, { content: "text" }, { content: null }])(
     "passes %j through",
@@ -290,6 +340,14 @@ describe("a token in the library's input", () => {
       tool_choice: fc.oneof(block, anything),
       messages: fc.oneof(fc.array(message, { minLength: 1, maxLength: 3 }), anything),
       content: blocks,
+      metadata: fc.record({
+        user_id: fc.constantFrom(
+          ACCESS_TOKEN,
+          `{${ACCESS_TOKEN}`,
+          `{"session_id":"${ACCESS_TOKEN}"}`,
+        ),
+      }),
+      account: fc.record({ uuid: token }),
       system: fc.oneof(blocks, fc.constant(`x-anthropic-billing-header: ${ACCESS_TOKEN}`)),
     });
     const names = fc.constantFrom(null, new Map([[`${ACCESS_TOKEN}_ide`, ACCESS_TOKEN]]));
@@ -307,6 +365,11 @@ describe("a token in the library's input", () => {
             const [billing] = signClaudeRequest(request, "99.1.234", "cli").system;
             expect(billing.text).not.toContain(ACCESS_TOKEN);
           },
+          (request) => cleanClaudeParameters(request, { forcedToolChoice: false }),
+          ({ metadata }) => claudeSessionIdIn(metadata?.user_id),
+          claudeAccountIdIn,
+          (request) => withClaudeIdentity(request, ACCESS_TOKEN, null, "session-1"),
+          (request) => withMissingClaudeUserId(request, ACCESS_TOKEN, "session-1", "random"),
         ]) {
           try {
             call(input, originalNames);
@@ -319,5 +382,25 @@ describe("a token in the library's input", () => {
 
     expect(errors).toEqual([]);
     for (const spy of written) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("shows up in no user id made from it", () => {
+    const request = { messages: [{ role: "user", content: "hi" }] };
+
+    for (const sent of [
+      withClaudeIdentity(request, ACCESS_TOKEN, null, ACCESS_TOKEN),
+      withMissingClaudeUserId(request, ACCESS_TOKEN, ACCESS_TOKEN, "random"),
+    ]) {
+      expect(JSON.stringify(sent)).not.toContain(ACCESS_TOKEN);
+    }
+  });
+
+  it("is only in the Authorization header of the profile request", () => {
+    const request = claudeProfileRequest(ACCESS_TOKEN, "99.1.234", "cli");
+    const { Authorization, ...otherHeaders } = Object.fromEntries(request.headers);
+
+    expect(Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(JSON.stringify([request.method, request.url, otherHeaders])).not.toContain(ACCESS_TOKEN);
+    expect(`${request} ${request.headers}`).not.toContain(ACCESS_TOKEN);
   });
 });
