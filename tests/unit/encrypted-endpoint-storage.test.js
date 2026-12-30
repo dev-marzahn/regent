@@ -17,20 +17,27 @@ import {
   errorToSave,
   requestDetailToSave,
 } from "../../open-sse/utils/sealedEndpoint.js";
+import { generateKeyPair, openRequest, SEALED_REQUEST_TYPE } from "../../sealed-server/protocol.js";
 import { settleUnderFakeClock } from "./helpers/fakeClock.js";
 
 const providerFetch = vi.fn();
 vi.mock("../../open-sse/utils/proxyFetch.js", async (importActual) => ({
   ...(await importActual()),
-  proxyAwareFetch: (...args) => providerFetch(...args),
+  proxyAwareFetch: (...args) => fetchFromEndpoint(...args),
 }));
+
+async function fetchFromEndpoint(url, options) {
+  if (options.headers["content-type"] !== SEALED_REQUEST_TYPE) return providerFetch(url, options);
+  const { sealResponse } = await openRequest(privateKey, options.body);
+  return sealResponse(await providerFetch(url, options));
+}
 
 const PROMPT = "MARKER-prompt";
 const REPLY = "MARKER-reply";
 const FAILURE = "MARKER-failure";
 const CONTENT = /MARKER-\w+/g;
 const USAGE = { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 };
-const KEY = "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo";
+const { publicKey: KEY, privateKey } = await generateKeyPair();
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "regent-encrypted-endpoint-"));
 const logsFolder = path.join(folder, "request-logs");
@@ -312,7 +319,7 @@ describe.each(UPSTREAMS)("a request to an encrypted %s endpoint", (_format, upst
 
 it("a request the endpoint never answers leaves no content behind", async () => {
   await connect(CHAT.provider, KEY);
-  providerFetch.mockRejectedValue(new Error("connection lost"));
+  providerFetch.mockRejectedValue(new Error(FAILURE));
 
   await settleUnderFakeClock(() => send(`${CHAT.provider}/m`, false));
 
@@ -730,9 +737,9 @@ it("a failed connection test shows its error without keeping it", async () => {
 });
 
 it.each([
-  ["refused", async () => refuses()],
-  ["cut off", async () => failsToDecrypt({ answer: FAILURE }, false)],
-])("a %s request from the translator page prints no content", async (_how, answer) => {
+  ["refused", async () => refuses(), FAILURE],
+  ["cut off", async () => failsToDecrypt({ answer: FAILURE }, false), "changed or cut short"],
+])("a %s request from the translator page prints no content", async (_how, answer, shown) => {
   vi.stubEnv("ENABLE_TRANSLATOR", "true");
   await connect(CHAT.provider, KEY);
   providerFetch.mockImplementation(async () => {
@@ -747,15 +754,21 @@ it.each([
     }),
   );
 
-  expect(await response.text()).toContain(FAILURE);
+  expect(await response.text()).toContain(shown);
   expect(await contentKept()).toEqual(NOTHING);
 });
 
-it("a refused embeddings request leaves no content behind", async () => {
+it.each([
+  ["refused", async () => refuses()],
+  [
+    "unanswered",
+    async () => {
+      throw new Error(FAILURE);
+    },
+  ],
+])("a %s embeddings request leaves no content behind", async (_how, answer) => {
   await connect(CHAT.provider, KEY);
-  vi.stubGlobal("fetch", async () =>
-    Response.json({ error: { message: FAILURE } }, { status: 429 }),
-  );
+  vi.stubGlobal("fetch", answer);
 
   const response = await handleEmbeddings(
     new Request("http://localhost/v1/embeddings", {
@@ -765,8 +778,7 @@ it("a refused embeddings request leaves no content behind", async () => {
   );
 
   expect(await response.text()).toContain(FAILURE);
-  const { database, files } = await contentKept();
-  expect({ database, files }).toEqual({ database: [], files: [] });
+  expect(await contentKept()).toEqual(NOTHING);
 });
 
 describe.each([

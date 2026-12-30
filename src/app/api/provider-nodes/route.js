@@ -3,6 +3,8 @@ import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
 import { startupWaitRefusal } from "@/shared/utils/startupWait";
+import { publicKeyRefusal } from "@/lib/encryptedEndpoint";
+import { nodeBaseUrl } from "@/lib/nodeBaseUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +36,7 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { name, prefix, apiType, baseUrl, type, startupWaitSeconds } = body;
+    const encryptionPublicKey = body.encryptionPublicKey === "" ? undefined : body.encryptionPublicKey;
 
     if (!name?.trim()) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
@@ -46,7 +49,7 @@ export async function POST(request) {
     // Determine type
     const nodeType = type || "openai-compatible";
 
-    const refusal = startupWaitRefusal(nodeType, startupWaitSeconds);
+    const refusal = startupWaitRefusal(nodeType, startupWaitSeconds) ?? publicKeyRefusal(encryptionPublicKey);
     if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
 
     if (nodeType === "openai-compatible") {
@@ -59,45 +62,35 @@ export async function POST(request) {
         type: "openai-compatible",
         prefix: prefix.trim(),
         apiType,
-        baseUrl: (baseUrl || OPENAI_COMPATIBLE_DEFAULTS.baseUrl).trim(),
+        baseUrl: nodeBaseUrl(nodeType, baseUrl || OPENAI_COMPATIBLE_DEFAULTS.baseUrl),
         name: name.trim(),
         startupWaitSeconds,
+        encryptionPublicKey,
       });
       return NextResponse.json({ node }, { status: 201 });
     }
 
     if (nodeType === "custom-embedding") {
-      // Strip trailing slash and /embeddings if user pasted full endpoint
-      let sanitizedBaseUrl = (baseUrl || CUSTOM_EMBEDDING_DEFAULTS.baseUrl).trim().replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/embeddings")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -"/embeddings".length);
-      }
-
       const node = await createProviderNode({
         id: `${CUSTOM_EMBEDDING_PREFIX}${generateId()}`,
         type: "custom-embedding",
         prefix: prefix.trim(),
-        baseUrl: sanitizedBaseUrl,
+        baseUrl: nodeBaseUrl(nodeType, baseUrl || CUSTOM_EMBEDDING_DEFAULTS.baseUrl),
         name: name.trim(),
+        encryptionPublicKey,
       });
       return NextResponse.json({ node }, { status: 201 });
     }
 
     if (nodeType === "anthropic-compatible") {
-      // Sanitize Base URL: remove trailing slash, and remove trailing /messages if user added it
-      // This prevents double-appending /messages at runtime
-      let sanitizedBaseUrl = (baseUrl || ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl).trim().replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/messages")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -9); // remove /messages
-      }
-
       const node = await createProviderNode({
         id: `${ANTHROPIC_COMPATIBLE_PREFIX}${generateId()}`,
         type: "anthropic-compatible",
         prefix: prefix.trim(),
-        baseUrl: sanitizedBaseUrl,
+        baseUrl: nodeBaseUrl(nodeType, baseUrl || ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl),
         name: name.trim(),
         startupWaitSeconds,
+        encryptionPublicKey,
       });
       return NextResponse.json({ node }, { status: 201 });
     }

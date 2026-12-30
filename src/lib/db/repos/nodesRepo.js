@@ -65,6 +65,7 @@ export async function createProviderNode(data) {
     apiType: data.apiType,
     baseUrl: data.baseUrl,
     startupWaitSeconds: data.startupWaitSeconds,
+    encryptionPublicKey: data.encryptionPublicKey,
     createdAt: now,
     updatedAt: now,
   };

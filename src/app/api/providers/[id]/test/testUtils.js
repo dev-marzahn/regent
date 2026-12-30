@@ -15,7 +15,9 @@ import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js"
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
-import { errorToSave } from "open-sse/utils/sealedEndpoint.js";
+import { decryptionRefusal } from "@/lib/encryptedEndpoint";
+import { errorToSave, isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
+import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { AWS_REGION_PATTERN } from "open-sse/config/awsConstants.js";
@@ -570,6 +572,13 @@ async function fetchWithConnectionProxy(url, options = {}, effectiveProxy = null
   });
 }
 
+async function accountDecryptionRefusal(connection, effectiveProxy) {
+  if (!isSealedEndpoint(connection)) return null;
+  return decryptionRefusal(connection.provider, connection, (url, options) =>
+    fetchWithConnectionProxy(url, options, effectiveProxy)
+  );
+}
+
 async function testApiKeyConnection(connection, effectiveProxy = null) {
   if (connection.provider === "desearch") {
     return probeDesearchApiKey(connection.apiKey, (url, options) =>
@@ -581,6 +590,8 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     const modelsBase = connection.providerSpecificData?.baseUrl;
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
+      const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
+      if (refusal) return { valid: false, error: refusal };
       const res = await fetchWithConnectionProxy(`${modelsBase.replace(/\/$/, "")}/models`, {
         headers: { "Authorization": `Bearer ${connection.apiKey}` },
       }, effectiveProxy);
@@ -594,11 +605,13 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
     let modelsBase = connection.providerSpecificData?.baseUrl;
     if (!modelsBase) return { valid: false, error: "Missing base URL" };
     try {
+      const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
+      if (refusal) return { valid: false, error: refusal };
       modelsBase = modelsBase.replace(/\/$/, "");
       if (modelsBase.endsWith("/messages")) modelsBase = modelsBase.slice(0, -9);
       const messagesUrl = `${modelsBase}/v1/messages`;
       const model = connection.defaultModel || "claude-3-haiku-20240307";
-      const res = await fetchWithConnectionProxy(messagesUrl, {
+      const res = await sealedFetch(fetchWithConnectionProxy, connection)(messagesUrl, {
         method: "POST",
         headers: {
           "x-api-key": connection.apiKey,
