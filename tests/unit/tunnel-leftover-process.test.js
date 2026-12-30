@@ -68,10 +68,11 @@ const installedBinary = () => path.join(dataDir.tempDir, "bin", BINARY_NAME);
 const pidFile = () => path.join(dataDir.tempDir, "tunnel", "cloudflared.pid");
 const storePid = ({ pid }) => fs.writeFileSync(pidFile(), String(pid));
 
-function start(binary) {
+async function start(binary) {
   const child = spawn(binary, ["-e", ECHO], { stdio: ["pipe", "pipe", "ignore"] });
   child.stdin.on("error", () => {});
   started.push(child);
+  expect(await survived(child), "the process survived its own start").toBe(true);
   return child;
 }
 
@@ -117,7 +118,7 @@ describe("the server after a crash left a cloudflared process id behind", () => 
   const loadTunnel = () => import("../../src/lib/tunnel/cloudflare/cloudflared.js");
 
   it.each(strangers)("neither trusts nor stops %s that now has the id", async (_, startOne) => {
-    const stranger = startOne();
+    const stranger = await startOne();
     storePid(stranger);
     const { isCloudflaredRunning, killCloudflared } = await loadTunnel();
 
@@ -127,7 +128,7 @@ describe("the server after a crash left a cloudflared process id behind", () => 
   });
 
   it("recognises and stops its own cloudflared", async () => {
-    const tunnel = startLeftoverTunnel();
+    const tunnel = await startLeftoverTunnel();
     storePid(tunnel);
     const { isCloudflaredRunning, killCloudflared } = await loadTunnel();
 
@@ -138,7 +139,7 @@ describe("the server after a crash left a cloudflared process id behind", () => 
   });
 
   it("recognises its own cloudflared after the binary was downloaded again", async () => {
-    const tunnel = startLeftoverTunnel();
+    const tunnel = await startLeftoverTunnel();
     storePid(tunnel);
     downloadBinaryAgain();
     const { isCloudflaredRunning } = await loadTunnel();
@@ -147,7 +148,7 @@ describe("the server after a crash left a cloudflared process id behind", () => 
   });
 
   it("keeps the tunnel on when it isn't allowed to stop its cloudflared", async () => {
-    const tunnel = startLeftoverTunnel();
+    const tunnel = await startLeftoverTunnel();
     storePid(tunnel);
     const { settings, disableTunnel, getTunnelStatus } = await loadManagerWithTunnelOn();
     denyStopping(tunnel);
@@ -160,7 +161,7 @@ describe("the server after a crash left a cloudflared process id behind", () => 
 
 describe("the stored id once the launcher has checked it", () => {
   it("is gone after stopping a cloudflared whose binary was downloaded again", async () => {
-    const tunnel = startLeftoverTunnel();
+    const tunnel = await startLeftoverTunnel();
     storePid(tunnel);
     downloadBinaryAgain();
     cloudflaredProcess.killLeftoverCloudflared(dataDir.tempDir);
@@ -244,13 +245,13 @@ describe("the launcher with a stored cloudflared process id", () => {
   ];
 
   it.each(moments)("leaves another process with that id alone when %s", async (_, runWith) => {
-    const stranger = start(process.execPath);
+    const stranger = await start(process.execPath);
     await runWith(stranger);
     expect(await survived(stranger)).toBe(true);
   });
 
   it.each(moments)("stops a leftover cloudflared when %s", async (_, runWith) => {
-    const tunnel = startLeftoverTunnel();
+    const tunnel = await startLeftoverTunnel();
     await runWith(tunnel);
     expect(await survived(tunnel)).toBe(false);
     expect(fs.existsSync(pidFile())).toBe(false);
@@ -275,7 +276,7 @@ describe.skipIf(process.platform === "win32")("a Linux process whose executable 
   }
 
   it("is stopped when it is the previous Regent, so the next one can start", async () => {
-    const previous = start(process.execPath);
+    const previous = await start(process.execPath);
     hideExecutable(previous, `${process.execPath}\0cli.js\0`);
 
     launcherProcess.stopRecordedInstance({
@@ -351,7 +352,7 @@ describe.skipIf(process.platform === "win32")("the lookup through PowerShell on 
 
   it("keeps the tunnel on until a lookup that was cut off works again", async () => {
     const { settings, disableTunnel, isTunnelManuallyDisabled } = await loadManagerWithTunnelOn();
-    const tunnel = start(windowsBinary());
+    const tunnel = await start(windowsBinary());
     storePid(tunnel);
     Object.defineProperty(process, "platform", { ...platform, value: "win32" });
 
