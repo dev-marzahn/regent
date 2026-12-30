@@ -865,7 +865,7 @@ export function extractTextFromResponse(payload) {
     if (fields.has(FIELD.TOOL_CALL)) {
       const toolCall = extractToolCall(fields.get(FIELD.TOOL_CALL)[0].value);
       if (toolCall) {
-        log("EXTRACT", `Tool call: ${toolCall.function.name}`);
+        log("EXTRACT", `Tool call: ${toolCall.id}`);
         return { text: null, error: null, toolCall, thinking: null };
       }
     }

@@ -467,4 +467,32 @@ describe("tool_call wrapper: parser keeps a name split across frames, drop log i
     expect(line).not.toContain("SECRET_TOOL_VALUE");
     expect(line).not.toContain("SECRET_ARG_VALUE");
   });
+
+  it.each([
+    ["a broken tool call", true, { name: "SECRET_TOOL", input: "SECRET_ARG" }],
+    ["a broken tool call", false, { name: "SECRET_TOOL", input: "SECRET_ARG" }],
+    ["an invalid batch of calls", true, { name: "tool_call", input: { calls: [{ SECRET_KEY: "SECRET_ARG" }] } }],
+    ["an invalid batch of calls", false, { name: "tool_call", input: { calls: [{ SECRET_KEY: "SECRET_ARG" }] } }]
+  ])("prints nothing of %s for a combo with an encrypted endpoint (streamed: %s)", async (_what, stream, toolUse) => {
+    const errors = [];
+    console.error.mockImplementation((...args) => errors.push(args.join(" ")));
+    const frames = [
+      frame("toolUseEvent", { toolUseId: "bad", ...toolUse }),
+      frame("metadataEvent", { stopReason: "tool_use" })
+    ];
+    fetchMock.mockResolvedValueOnce(response(frames)).mockResolvedValueOnce(response(frames));
+
+    const result = await execute(new KiroExecutor(), {
+      stream,
+      credentials: {
+        accessToken: "test-token",
+        providerSpecificData: { kiroToolCallRepair: false },
+        inEncryptedCombo: true
+      }
+    });
+    await result.response.text();
+
+    expect(errors.join("\n")).toContain("dropping unusable tool call bad");
+    expect(errors.join("\n")).not.toContain("SECRET");
+  });
 });

@@ -68,6 +68,7 @@ import {
 const SECRET = "sk-upstream-SECRET-1234567890";
 const OAUTH = "ya29.OAUTH-access-token-abcdefghijklmnop";
 const PROXY = "http://proxyuser:proxypass@10.0.0.1:8080";
+const ACCOUNT = { connectionId: "a1" };
 const SECRETS = [SECRET, OAUTH, "proxypass", "proxyuser", "cookie-value-xyz"];
 
 const req = (body) => new Request("http://localhost/v1/chat/completions", {
@@ -174,7 +175,7 @@ describe("chatCore detail folding", () => {
       request: { messages: [{ role: "user", content: "secret prompt" }], headers: { authorization: `Bearer ${SECRET}` } },
       response: { content: "secret answer" },
     });
-    recordRequestDetail(attempt, detail);
+    recordRequestDetail(attempt, ACCOUNT, detail);
     expect(saveRequestDetail).toHaveBeenCalledWith(expect.objectContaining({ traceId: trace.id }));
     const t = getTrace(trace.id);
     expect(t.attempts[0]).toMatchObject({
@@ -191,7 +192,7 @@ describe("chatCore detail folding", () => {
   it("folds an upstream error with redaction", () => {
     const trace = startTrace({});
     const attempt = beginAttempt({ provider: "openai", model: "m" }, trace);
-    recordRequestDetail(attempt, buildRequestDetail(
+    recordRequestDetail(attempt, ACCOUNT, buildRequestDetail(
       { provider: "openai", model: "m", response: { error: `invalid x-api-key: ${SECRET}`, status: 401 } },
       { status: "error" },
     ));
@@ -202,9 +203,9 @@ describe("chatCore detail folding", () => {
   it("marks a stream as streaming until its completion detail arrives", () => {
     const trace = startTrace({});
     const attempt = beginAttempt({ provider: "p", model: "m" }, trace);
-    recordRequestDetail(attempt, buildRequestDetail({ provider: "p", model: "m", response: { content: "[Streaming in progress...]", type: "streaming" } }));
+    recordRequestDetail(attempt, ACCOUNT, buildRequestDetail({ provider: "p", model: "m", response: { content: "[Streaming in progress...]", type: "streaming" } }));
     expect(getTrace(trace.id).attempts[0].status).toBe("streaming");
-    recordRequestDetail(attempt, buildRequestDetail({ provider: "p", model: "m", tokens: { prompt_tokens: 3, completion_tokens: 2 }, response: { content: "done", type: "streaming" } }));
+    recordRequestDetail(attempt, ACCOUNT, buildRequestDetail({ provider: "p", model: "m", tokens: { prompt_tokens: 3, completion_tokens: 2 }, response: { content: "done", type: "streaming" } }));
     expect(getTrace(trace.id).attempts[0]).toMatchObject({ status: "ok", tokens: { in: 3, out: 2 } });
   });
 
@@ -212,13 +213,13 @@ describe("chatCore detail folding", () => {
     const trace = startTrace({});
     const attempt = beginAttempt({ provider: "claude", model: "m" }, trace);
     const tokens = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 40 };
-    recordRequestDetail(attempt, buildRequestDetail({ provider: "claude", model: "m", tokens }));
+    recordRequestDetail(attempt, ACCOUNT, buildRequestDetail({ provider: "claude", model: "m", tokens }));
     expect(getTrace(trace.id).attempts[0].tokens).toEqual({ in: 140, out: 20, cached: 40 });
   });
 
   it("still saves the detail without a trace", () => {
     const detail = buildRequestDetail({ provider: "p", model: "m" });
-    recordRequestDetail(null, detail);
+    recordRequestDetail(null, ACCOUNT, detail);
     expect(saveRequestDetail).toHaveBeenCalledWith(detail);
     expect(detail.traceId).toBeUndefined();
   });

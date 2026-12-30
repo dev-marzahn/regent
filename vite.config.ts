@@ -111,7 +111,7 @@ export default defineConfig({
     // Off by default; `bun run coverage` or `vp test run --coverage` turns it on (CI does).
     coverage: {
       provider: "v8",
-      include: ["src/**", "open-sse/**", "cli/**"],
+      include: ["src/**", "open-sse/**", "cli/**", "sealed-server/*.js"],
       exclude: ["**/node_modules/**", "**/*.d.ts", "cli/dist/**"],
       reporter: ["text-summary", "json-summary", "lcov"],
       reportsDirectory: "coverage",

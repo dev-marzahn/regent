@@ -3,6 +3,7 @@ import { getProviderConnections, updateProviderConnection } from "@/lib/localDb.
 import { getExecutor } from "open-sse/index.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { proxyOptionsFromConfig, refreshCredentialsWithProxy } from "open-sse/utils/proxyScope.js";
+import { errorToSave } from "open-sse/utils/sealedEndpoint.js";
 
 async function persistRefreshedCredentials(connection, newCredentials) {
   const updateData = {};
@@ -38,6 +39,7 @@ async function persistRefreshedCredentials(connection, newCredentials) {
 export async function POST(request) {
   const disabled = translatorDisabledResponse();
   if (disabled) return disabled;
+  let connection = null;
   try {
     const { provider, model, body } = await request.json();
 
@@ -46,7 +48,7 @@ export async function POST(request) {
     }
 
     const connections = await getProviderConnections({ provider });
-    const connection = connections.find(c => c.isActive !== false);
+    connection = connections.find(c => c.isActive !== false);
     if (!connection) {
       return Response.json({ success: false, error: `No active connection for provider: ${provider}` }, { status: 400 });
     }
@@ -84,7 +86,7 @@ export async function POST(request) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`[Translator] Provider error ${response.status}:`, errorText.slice(0, 500));
+      console.error(`[Translator] Provider error ${response.status}:`, errorToSave(connection, errorText.slice(0, 500)));
       return Response.json({ success: false, error: `Provider error: ${response.status}`, details: errorText }, { status: response.status });
     }
 
@@ -96,7 +98,7 @@ export async function POST(request) {
       }
     });
   } catch (error) {
-    console.error("[Translator] Send error:", error);
+    console.error("[Translator] Send error:", connection ? errorToSave(connection, error) : error);
     return Response.json({ success: false, error: error.message }, { status: 500 });
   }
 }

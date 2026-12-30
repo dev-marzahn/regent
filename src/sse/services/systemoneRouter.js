@@ -43,6 +43,7 @@ export async function resolveSmartChoice({
   log,
   apiKey = null,
   comboName = null,
+  inEncryptedCombo = true,
   timeoutMs = DEFAULT_SYSTEMONE_TIMEOUT_MS,
 }) {
   if (!Array.isArray(models) || models.length <= 1) return null;
@@ -95,7 +96,7 @@ export async function resolveSmartChoice({
       body: systemoneBody,
       modelInfo: { provider, model },
       credentials: refreshedCredentials,
-      log,
+      log: inEncryptedCombo ? null : log,
       onRequestSuccess: async () => {
         await clearAccountError(credentials.connectionId, credentials, model);
       },

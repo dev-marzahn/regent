@@ -6,6 +6,8 @@ import { getEmbeddingAdapter } from "./embeddingProviders/index.js";
 import { runCoreInProxyScope, refreshCredentialsWithProxy, proxyOptionsFromCredentials } from "../utils/proxyScope.js";
 import { PROVIDER_ID_TO_ALIAS, getModelParams } from "../config/providerModels.js";
 import { resolveInputType } from "../config/embeddingParams.js";
+import { sealedFetch } from "../utils/sealedFetch.js";
+import { errorToSave } from "../utils/sealedEndpoint.js";
 
 /**
  * Resolve `input_type` for models that declare it (registry `models[].params`).
@@ -84,9 +86,10 @@ async function handleEmbeddingsCoreInScope({
 
   log?.debug?.("EMBEDDINGS", `${provider.toUpperCase()} | ${model} | input=${Array.isArray(input) ? `array[${input.length}]` : "string"}${inputType ? ` | input_type=${inputType}` : ""}`);
 
+  const sendUpstream = sealedFetch(fetch, credentials);
   let providerResponse;
   try {
-    providerResponse = await fetch(url, {
+    providerResponse = await sendUpstream(url, {
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
@@ -96,7 +99,7 @@ async function handleEmbeddingsCoreInScope({
     });
   } catch (error) {
     const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
-    log?.debug?.("EMBEDDINGS", `Fetch error: ${errMsg}`);
+    log?.debug?.("EMBEDDINGS", `Fetch error: ${errorToSave(credentials, errMsg)}`);
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
   }
 
@@ -121,7 +124,7 @@ async function handleEmbeddingsCoreInScope({
       try {
         const retryHeaders = adapter.buildHeaders(credentials, ctx);
         const retryUrl = adapter.buildUrl(model, credentials, ctx);
-        providerResponse = await fetch(retryUrl, {
+        providerResponse = await sendUpstream(retryUrl, {
           method: "POST",
           headers: retryHeaders,
           body: JSON.stringify(requestBody),
@@ -137,7 +140,7 @@ async function handleEmbeddingsCoreInScope({
   if (!providerResponse.ok) {
     const { statusCode, message } = await parseUpstreamError(providerResponse);
     const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
-    log?.debug?.("EMBEDDINGS", `Provider error: ${errMsg}`);
+    log?.debug?.("EMBEDDINGS", `Provider error: ${errorToSave(credentials, errMsg)}`);
     return createErrorResult(statusCode, errMsg);
   }
 

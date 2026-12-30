@@ -499,7 +499,7 @@ export class CodexExecutor extends BaseExecutor {
         reader.releaseLock();
         return { timeoutError: e };
       }
-      dbg("CODEX", `peek read error: ${e.message}`);
+      dbg("CODEX", `peek read error: ${e.name}`);
     }
 
     if (matched) {

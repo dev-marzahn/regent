@@ -43,6 +43,7 @@ interface UnsavedSettings {
 export interface StepReadiness {
   state: "ready" | "cooling" | "off" | "combo" | "unknown";
   provider?: string;
+  prompts?: "encrypted" | "readable";
   accounts: number;
   ready: number;
   until: string | null;
@@ -146,6 +147,7 @@ export function useCombos() {
         body: JSON.stringify(patch, undefinedAsNull),
       });
       updateStored((current) => withSettings(current, comboId, settings));
+      void loadReadiness();
     } catch (e) {
       notify().error((e as Error).message);
     }
