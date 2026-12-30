@@ -25,6 +25,7 @@ import { handleComboChat, handleFusionChat, detectRequiredCapabilities } from "o
 import { rewriteResponseModel } from "open-sse/services/comboResponseModel.js";
 import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
+import { contentNotSaved, errorToSave } from "open-sse/utils/sealedEndpoint.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import * as log from "../utils/logger.js";
@@ -337,9 +338,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   const excludeConnectionIds = new Set();
   // Opaque digest only; used by the "cache-affinity" account strategy.
   const affinityKey = deriveAffinityKey(body, request?.headers);
-  let lastError = null;
-  let lastStatus = null;
-  let lastHeaders = null;
+  let lastFailure = null;
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model, affinityKey });
@@ -347,19 +346,20 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
-        const errorMsg = lastError || credentials.lastError || "Unavailable";
+        const storedError = credentials.lastError || "Unavailable";
+        const { message = storedError, messageToSave = storedError } = lastFailure ?? {};
         const status = HTTP_STATUS.SERVICE_UNAVAILABLE;
         // Every account is cooling down: record the skip so the trace explains the 503.
-        endAttempt(beginAttempt({ provider, model }), { status, error: errorMsg, reason: "cooldown", skipped: true });
-        log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`);
-        return unavailableResponse(status, `[${provider}/${model}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman, lastHeaders);
+        endAttempt(beginAttempt({ provider, model }), { status, error: messageToSave, reason: "cooldown", skipped: true });
+        log.warn("CHAT", `[${provider}/${model}] ${messageToSave} (${credentials.retryAfterHuman})`);
+        return unavailableResponse(status, `[${provider}/${model}] ${message}`, credentials.retryAfter, credentials.retryAfterHuman, lastFailure?.headers);
       }
       if (excludeConnectionIds.size === 0) {
         log.warn("AUTH", `No active credentials for provider: ${provider}`);
         return errorResponse(HTTP_STATUS.NOT_FOUND, `No active credentials for provider: ${provider}`);
       }
       log.warn("CHAT", "No more accounts available", { provider });
-      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable", lastHeaders);
+      return errorResponse(lastFailure?.status || HTTP_STATUS.SERVICE_UNAVAILABLE, lastFailure?.message || "All accounts unavailable", lastFailure?.headers);
     }
 
     // Account selection shown in the unified "▶" line (acc:...)
@@ -381,7 +381,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     const { active, presets } = chatSettings.customPromptConfig || {};
     const promptPreset = chatSettings.customPromptEnabled && presets?.find(p => p.name === active);
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
-    const traceAttempt = beginAttempt({ provider, model, connectionId: credentials.connectionId, connectionLabel: credentials.connectionName, requestedModel: modelStr });
+    const traceAttempt = beginAttempt({ provider, model, connectionId: credentials.connectionId, connectionLabel: credentials.connectionName, requestedModel: modelStr, contentNotSaved: contentNotSaved(refreshedCredentials) });
     const result = await handleChatCore({
       traceAttempt,
       body: { ...body, model: `${provider}/${model}` },
@@ -464,9 +464,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     if (shouldFallback) {
       log.warn("FALLBACK", `⇄ ACC:${credentials.connectionName} UNAVAILABLE (${result.status}) → NEXT ACCOUNT`);
       excludeConnectionIds.add(credentials.connectionId);
-      lastError = result.error;
-      lastStatus = result.status;
-      lastHeaders = upstreamResponseHeaders(result.response?.headers);
+      lastFailure = {
+        status: result.status,
+        headers: upstreamResponseHeaders(result.response?.headers),
+        message: result.error,
+        messageToSave: errorToSave(refreshedCredentials, result.error),
+      };
       continue;
     }
 

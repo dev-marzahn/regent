@@ -43,6 +43,7 @@ import { knownSecrets, redactError, redactTextDeep } from "../utils/maskSecrets.
 import { requestStreamUsage, clientRequestedStreamUsage, isStreamUsageRejection, rememberStreamUsageRejected } from "../translator/concerns/streamUsage.js";
 import { refreshCredentialsWithProxy } from "../utils/proxyScope.js";
 import { withBodyActivity } from "../utils/bodyActivity.js";
+import { errorToSave } from "../utils/sealedEndpoint.js";
 import {
   acceptsOpenRouterFields,
   carryClientProviderRouting,
@@ -191,7 +192,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   // echo the key back in their error body.
   const requestSecrets = () => knownSecrets(credentials, apiKey);
   const redact = (value) => redactTextDeep(value, requestSecrets());
-  const reqLogger = await createRequestLogger(sourceFormat, targetFormat, model, requestSecrets);
+  const reqLogger = await createRequestLogger(sourceFormat, targetFormat, model, credentials, requestSecrets);
   if (clientRawRequest) reqLogger.logClientRawRequest(clientRawRequest.endpoint, clientRawRequest.body, clientRawRequest.headers);
   reqLogger.logRawRequest(body);
   log?.debug?.("FORMAT", `${sourceFormat} → ${targetFormat} | stream=${stream}`);
@@ -402,7 +403,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
   const streamController = createStreamController({
     onDisconnect,
     onFinish: trackDone,
-    log, provider, model, reqTag
+    log, provider, model, reqTag, credentials
   });
 
   // Callers that fan out non-streaming calls (fusion panels) pass the client's signal so
@@ -483,7 +484,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     redactError(error, redact);
     pending?.finish(true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
-    recordRequestDetail(traceAttempt, buildRequestDetail({
+    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
       provider, model, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
@@ -500,7 +501,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     }
     const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
     if (log?.errorLine) {
-      log.errorLine(reqTag, "✗", `ERROR 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`);
+      log.errorLine(reqTag, "✗", `ERROR 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errorToSave(credentials, `${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`)}`);
     }
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
   }
@@ -597,7 +598,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     const { statusCode, message: reportedMessage, resetsAtMs } = await failure;
     const message = redact(reportedMessage);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
-    recordRequestDetail(traceAttempt, buildRequestDetail({
+    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
       provider, model, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
@@ -611,7 +612,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
     if (log?.errorLine) {
       const urlStr = providerUrl ? `\n    URL: ${redact(providerUrl)}` : "";
-      log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
+      log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errorToSave(credentials, errMsg)}`);
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
@@ -621,7 +622,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   toolNameMap = takeRenamedToolNames(translatedBody);
   customToolNames ??= customToolsSentAsFunctions(translatedBody);
-  const sharedCtx = { traceAttempt, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, redact, pxpipe: pxpipeSummary, reqTag, log };
+  const sharedCtx = { traceAttempt, credentials, provider, model, body, clientBody, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId, clientRawRequest, onRequestSuccess, redact, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
   pending?.touch();
   providerResponse = withBodyActivity(providerResponse, pending?.touch);
@@ -649,7 +650,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
     }
 
     const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx, requestSecrets });
-    return await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials, streamUsage, onTerminal: trackDone });
+    return await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, streamUsage, onTerminal: trackDone });
   } catch (error) {
     pending?.finish(true);
     throw error;

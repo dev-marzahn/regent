@@ -15,6 +15,7 @@ import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js"
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
+import { errorToSave } from "open-sse/utils/sealedEndpoint.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { AWS_REGION_PATTERN } from "open-sse/config/awsConstants.js";
@@ -1060,9 +1061,10 @@ export async function testSingleConnection(id) {
   // out of credits. Keep testStatus active; surface the message as lastError so the
   // dashboard can show a warning without marking the connection broken.
   const softWarning = result.valid && (result.warning || result.error);
+  const errorShown = result.valid ? softWarning : result.error;
   const updateData = {
     testStatus: result.valid ? "active" : "error",
-    lastError: result.valid ? (softWarning || null) : result.error,
+    lastError: errorShown ? errorToSave(connection, errorShown) : null,
     lastErrorAt: result.valid
       ? softWarning
         ? new Date().toISOString()

@@ -29,6 +29,7 @@ function context(raw, sourceFormat, targetFormat, extra = {}) {
     stream: false,
     requestStartTime: Date.now(),
     connectionId: "test-connection",
+    credentials: { connectionId: "test-connection" },
     clientRawRequest: { endpoint: "/v1/messages" },
     trackDone: vi.fn(),
     redact: (value) => value,

@@ -104,6 +104,9 @@ export function redactSecrets(text) {
   return s.length > MAX_ERROR_CHARS ? `${s.slice(0, MAX_ERROR_CHARS)}…` : s;
 }
 
+const errorToKeep = (attempt, error) =>
+  attempt.contentNotSaved ? undefined : redactSecrets(error);
+
 /** Why an attempt failed, in the inspector's vocabulary. */
 export function classifyFailure(status) {
   if (status === 429) return "rate_limit";
@@ -189,7 +192,7 @@ export function traceCombo({ name, strategy, models } = {}, trace = currentTrace
 
 /** Start an attempt on the current trace. Returns a handle (or null). */
 export function beginAttempt(
-  { provider, model, connectionId, connectionLabel, requestedModel } = {},
+  { provider, model, connectionId, connectionLabel, requestedModel, contentNotSaved } = {},
   trace = currentTrace(),
 ) {
   try {
@@ -208,6 +211,7 @@ export function beginAttempt(
       connectionLabel: str(connectionLabel, 120),
       requestedModel: requestedModel && requestedModel !== model ? str(requestedModel) : undefined,
       status: "pending",
+      contentNotSaved,
     };
     trace.attempts.push(attempt);
     return attempt;
@@ -268,7 +272,7 @@ export function traceDetail(attempt, detail) {
     if (failed) {
       attempt.status = "error";
       attempt.statusCode = num(resp.status) ?? attempt.statusCode;
-      attempt.error = redactSecrets(resp.error);
+      attempt.error = errorToKeep(attempt, resp.error);
       attempt.reason = classifyFailure(attempt.statusCode);
     } else {
       // streamingHandler saves a placeholder when the stream opens, then the real detail on completion.
@@ -298,7 +302,7 @@ export function endAttempt(attempt, { status, error, fallback, reason, skipped }
         attempt.status = "error";
         attempt.statusCode = status;
         attempt.reason = reason || attempt.reason || classifyFailure(status);
-        if (error != null && !attempt.error) attempt.error = redactSecrets(error);
+        if (error != null && !attempt.error) attempt.error = errorToKeep(attempt, error);
       } else if (attempt.status === "pending") {
         attempt.status = "ok";
         attempt.statusCode = status;

@@ -15,6 +15,7 @@ import {
 } from "open-sse/services/accountFallback.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
+import { errorToSave } from "open-sse/utils/sealedEndpoint.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache, getAntigravityModelQuota } from "./antigravityQuota.js";
 import { recoverCodexRateLimitLocks, isQuotaClearedForModel } from "./codexQuotaRecovery.js";
@@ -315,7 +316,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 
-  const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
+  const reason = errorToSave(conn, typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error");
   // A Claude subscription window covers every model on the account, so its reset locks them all.
   const accountWide = githubResetAtMs || (resetsAtMs && resolveProviderId(provider) === "claude");
   const lockTarget = accountWide ? null : model;

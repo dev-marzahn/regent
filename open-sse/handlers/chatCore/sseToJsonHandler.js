@@ -21,6 +21,7 @@ import { eventInLine } from "../../utils/eventLine.js";
 import { errorIn } from "../../utils/errorInReply.js";
 import { parseResponsesFailure, upstreamErrorMessage, upstreamErrorStatus } from "../../utils/providerError.js";
 import { RESPONSES_STATUS } from "../../translator/schema/index.js";
+import { errorToSave } from "../../utils/sealedEndpoint.js";
 import { stripAnsweredReasoning } from "./reasoning.js";
 import { redactStreamErrors } from "./replyErrors.js";
 import { chatChunkReader, streamedFormat } from "./unaskedStream.js";
@@ -53,7 +54,7 @@ export function completionFromEvents(events, fallbackModel, upstreamFormat = FOR
     try {
       chunks.push(...toChatChunks(event));
     } catch (err) {
-      console.warn("[ChatCore] Skipped an unreadable stream event:", err.message);
+      console.warn("[ChatCore] Skipped an unreadable stream event:", err.name);
     }
   }
 
@@ -132,7 +133,7 @@ export async function handleForcedSSEToJson(options) {
   return readForcedSSE(options).finally(options.trackDone);
 }
 
-async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, targetFormat, provider, model, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, redact, failAttempt, customToolNames, toolNameMap, appendLog, reqTag, log }) {
+async function readForcedSSE({ traceAttempt, credentials, providerResponse, sourceFormat, targetFormat, provider, model, body, clientBody = body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, apiKeyId = null, clientRawRequest, onRequestSuccess, redact, failAttempt, customToolNames, toolNameMap, appendLog, reqTag, log }) {
 
   const ctx = {
     provider, model, connectionId,
@@ -161,7 +162,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
       const { content: textContent, reasoning_content: reasoningSummary } = completion.choices[0].message;
       const totalLatency = Date.now() - requestStartTime;
 
-      recordRequestDetail(traceAttempt, buildRequestDetail({
+      recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
         ...ctx,
         latency: { ttft: totalLatency, total: totalLatency },
         tokens: { prompt_tokens: canonical.prompt_tokens, completion_tokens: canonical.completion_tokens },
@@ -175,7 +176,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
         : chatReplyForClient(restoreToolNames(completion, toolNameMap), { sourceFormat, customToolNames });
       return { success: true, response: new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
     } catch (err) {
-      console.error("[ChatCore] Responses API SSE→JSON failed:", redact(inspect(err)));
+      console.error("[ChatCore] Responses API SSE→JSON failed:", errorToSave(credentials, redact(inspect(err))));
       if (err instanceof ResponsesJsonIdleTimeoutError) {
         appendLog({ status: `FAILED ${HTTP_STATUS.GATEWAY_TIMEOUT}` });
         return createErrorResult(HTTP_STATUS.GATEWAY_TIMEOUT, err.message);
@@ -205,7 +206,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
     const totalLatency = Date.now() - requestStartTime;
-    recordRequestDetail(traceAttempt, buildRequestDetail({
+    recordRequestDetail(traceAttempt, credentials, buildRequestDetail({
       ...ctx,
       latency: { ttft: totalLatency, total: totalLatency },
       tokens: usage,
@@ -238,7 +239,7 @@ async function readForcedSSE({ traceAttempt, providerResponse, sourceFormat, tar
 
     return { success: true, response: new Response(JSON.stringify(finalBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }) };
   } catch (err) {
-    console.error("[ChatCore] Chat Completions SSE→JSON failed:", redact(inspect(err)));
+    console.error("[ChatCore] Chat Completions SSE→JSON failed:", errorToSave(credentials, redact(inspect(err))));
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Failed to convert streaming response to JSON");
   }
 }
