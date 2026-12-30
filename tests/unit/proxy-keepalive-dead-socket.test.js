@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vite-plus/test";
 
 describe("undici keep-alive dead-socket protection & fresh-socket retry", () => {
   const savedEnv = { ...process.env };
@@ -110,6 +110,30 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock.mock.calls[0][1].dispatcher).toBe(directDispatcher);
     expect(fetchMock.mock.calls[1][1].dispatcher).toBe(freshDispatcher);
     expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: "Bearer nvapi-test" });
+  });
+
+  it.each([
+    ["https://user:pa55@gw.example:8443/k9f3a7c1d5e8/v1/messages?token=q7w8#frag", "https://gw.example:8443"],
+    ["gw.example/k9f3a7c1d5e8/v1/messages", "unparseable-url"],
+  ])("names only the scheme, host and port of %s when it replays on a fresh socket", async (url, named) => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } }))
+      .mockResolvedValueOnce({ status: 200, ok: true });
+    vi.doMock("undici", async () => {
+      const actual = await vi.importActual("undici");
+      return { ...actual, fetch: fetchMock };
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+
+    const { proxyAwareFetch } = await import("../../open-sse/utils/proxyFetch.js");
+    const res = await proxyAwareFetch(url, { method: "POST", body: "{}" });
+
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls.map(([sentTo]) => sentTo)).toEqual([url, url]);
+    expect(log.mock.calls.map(([line]) => line.split("[DBG:FETCH] ")[1])).toEqual([
+      `stale keep-alive socket (UND_ERR_SOCKET), retrying on fresh socket: ${named}`,
+    ]);
   });
 
   it("does not replay on the fresh socket when the caller aborted or the body is a locked stream", async () => {
