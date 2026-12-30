@@ -268,24 +268,9 @@ describe("The chat messages made from a Responses client's tool outputs", () => 
       'one\n{"type":"chart","points":[1,2]}\nnull\n7',
     ],
     [
-      "an image only its provider can open",
-      [{ type: "input_image", file_id: "file-1" }],
-      '{"type":"input_image","file_id":"file-1"}',
-    ],
-    [
-      "a linked file",
-      [{ type: "input_file", file_url: "https://example.com/a.pdf" }],
-      '{"type":"input_file","file_url":"https://example.com/a.pdf"}',
-    ],
-    [
       "an inline image that isn't base64",
       [{ type: "input_image", image_url: "data:image/svg+xml,%3Csvg%3E" }],
-      '{"type":"input_image","image_url":"data:image/svg+xml,%3Csvg%3E"}',
-    ],
-    [
-      "an image address in capitals",
-      [{ type: "input_image", image_url: "HTTPS://example.com/a.png" }],
-      '{"type":"input_image","image_url":"HTTPS://example.com/a.png"}',
+      "[Image left out: it can't be passed on to this provider.]",
     ],
   ])("keep %s as text", (_label, output, expected) => {
     const messages = chatMessages(history(output));
@@ -295,7 +280,7 @@ describe("The chat messages made from a Responses client's tool outputs", () => 
   });
 
   it("leave the base64 of an unknown part out", () => {
-    const sent = resultText([{ type: "image", mimeType: "image/png", data: `${PNG}`.repeat(4) }]);
+    const sent = resultText([{ type: "chart", mimeType: "image/png", data: `${PNG}`.repeat(4) }]);
 
     expect(sent).toContain("image/png");
     expect(sent).not.toContain(PNG);

@@ -125,7 +125,7 @@ describe("openaiToKiroRequest", () => {
       expect(currentMsg.userInputMessage.images).toHaveLength(1);
     });
 
-    it("should treat http image URLs as text fallback (Kiro only supports base64)", () => {
+    it("tells the model that a linked image was left out, which Kiro can't load", () => {
       const body = {
         messages: [
           {
@@ -141,9 +141,8 @@ describe("openaiToKiroRequest", () => {
       const result = openaiToKiroRequest("claude-sonnet-4.6", body, true, {});
 
       const currentMsg = result.conversationState.currentMessage;
-      // HTTP URLs are not supported by Kiro — converted to text placeholder
       expect(currentMsg.userInputMessage.images).toBeUndefined();
-      expect(currentMsg.userInputMessage.content).toContain("[Image: https://example.com/photo.jpg]");
+      expect(currentMsg.userInputMessage.content).toContain("[Image left out:");
     });
   });
 

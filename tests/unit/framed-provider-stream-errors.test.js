@@ -109,7 +109,7 @@ const answersOverHttp = (...parts) => {
 };
 
 const openCursorStream = vi.spyOn(CursorExecutor.prototype, "openAgentHttp2Stream");
-const askCursorAboutImage = vi.spyOn(CursorExecutor.prototype, "makeHttp2Request");
+const askCursorChatService = vi.spyOn(CursorExecutor.prototype, "makeHttp2Request");
 const refreshCursorToken = vi.spyOn(CursorExecutor.prototype, "refreshCredentials");
 
 const answersOverHttp2 = (...frames) => {
@@ -211,7 +211,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (...args) => providerFetch(...args));
   providerFetch.mockReset().mockRejectedValue(new Error("the test faked no answer"));
   openCursorStream.mockReset().mockRejectedValue(new Error("the test faked no answer"));
-  askCursorAboutImage.mockReset().mockRejectedValue(new Error("the test faked no answer"));
+  askCursorChatService.mockReset().mockRejectedValue(new Error("the test faked no answer"));
   refreshCursorToken.mockReset().mockResolvedValue(null);
   recorded.mockClear();
 });
@@ -448,24 +448,18 @@ it("Google AI Ultra's cut-off tool call before an error isn't completed", async 
   expect(reply).not.toContain("close_gate");
 });
 
-describe("Cursor's error frame in a reply about an image", () => {
-  const image = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } };
-  const askAboutImage = (model, stream) =>
-    handleChat(
-      post("/v1/chat/completions", {
-        model,
-        stream,
-        messages: [{ role: "user", content: [image] }],
-      }),
-    );
+describe("Cursor's error frame in a reply from its older chat service", () => {
+  const messagesWithoutText = [{ role: "user", content: [{ type: "text", text: "" }] }];
+  const askChatService = (model, stream) =>
+    handleChat(post("/v1/chat/completions", { model, stream, messages: messagesWithoutText }));
   const cursorAnswers = (...frames) =>
-    askCursorAboutImage.mockResolvedValueOnce({ status: 200, body: Buffer.concat(frames) });
+    askCursorChatService.mockResolvedValueOnce({ status: 200, body: Buffer.concat(frames) });
   const errorFrame = () => connectFrame(Buffer.from(json({ error: { message: "busy" } })));
 
   it("follows the text in a stream", async () => {
     cursorAnswers(cursorImageReplyText(ANSWER), errorFrame());
 
-    const reply = await (await askAboutImage("cursor/claude-4.5-sonnet", true)).text();
+    const reply = await (await askChatService("cursor/claude-4.5-sonnet", true)).text();
 
     expectOnlyError(reply, "busy");
     expect(reply.indexOf("busy")).toBeGreaterThan(reply.indexOf(ANSWER));
@@ -474,7 +468,7 @@ describe("Cursor's error frame in a reply about an image", () => {
   it("fails a whole reply", async () => {
     cursorAnswers(cursorImageReplyText(ANSWER), errorFrame());
 
-    const response = await askAboutImage("cursor/claude-4.5-haiku", false);
+    const response = await askChatService("cursor/claude-4.5-haiku", false);
 
     expect(response.ok).toBe(false);
     expect((await response.json()).error.message).toContain("busy");

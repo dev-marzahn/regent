@@ -19,6 +19,12 @@ export const KIRO_EMPTY_USER_PLACEHOLDER = "continue";
 export function kiroEmptyUserContent(hasToolResults) {
   return hasToolResults ? KIRO_TOOL_RESULTS_PLACEHOLDER : KIRO_EMPTY_USER_PLACEHOLDER;
 }
+
+export const kiroImageFrom = ({ mimeType, base64 }) => ({
+  format: mimeType.split("/")[1] || mimeType,
+  source: { bytes: base64 },
+});
+
 const TOOL_NAME_PATTERN = /[^a-zA-Z0-9_-]/g;
 
 function clone(value) {

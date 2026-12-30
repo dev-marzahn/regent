@@ -4,7 +4,8 @@ import { FORMATS } from "../formats.js";
 import { CLAUDE_SYSTEM_PROMPT } from "../../config/appConstants.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { safeParseJSON } from "../concerns/json.js";
-import { claudeBlockFromAttachment, claudeToolResultContent } from "../concerns/claudeAttachments.js";
+import { isAttachment } from "../concerns/attachmentParts.js";
+import { claudeBlocksFromAttachment, claudeToolResultContent } from "../concerns/claudeAttachments.js";
 import { extractTextContent } from "../formats/gemini.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
@@ -233,13 +234,12 @@ function getContentBlocksFromMessage(msg, toolNameMap = new Map()) {
       }
     } else if (Array.isArray(msg.content)) {
       for (const part of msg.content) {
-        if (part.type === OPENAI_BLOCK.TEXT && part.text) {
+        if (part?.type === OPENAI_BLOCK.TEXT && part.text) {
           blocks.push({ type: CLAUDE_BLOCK.TEXT, text: part.text });
-        } else if (part.type === CLAUDE_BLOCK.TOOL_RESULT) {
+        } else if (part?.type === CLAUDE_BLOCK.TOOL_RESULT) {
           blocks.push(buildToolResultBlock(part.tool_use_id, part.content, part));
-        } else {
-          const block = claudeBlockFromAttachment(part);
-          if (block) blocks.push(block);
+        } else if (isAttachment(part)) {
+          blocks.push(...claudeBlocksFromAttachment(part));
         }
       }
     }

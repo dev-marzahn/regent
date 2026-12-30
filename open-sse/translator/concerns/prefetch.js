@@ -2,7 +2,9 @@
 // formats whose upstream providers cannot fetch remote URLs themselves
 // (they require inline base64). Runs on the source-format body.
 import { FORMATS } from "../formats.js";
-import { fetchImageAsBase64, parseDataUri } from "./image.js";
+import { CLAUDE_BLOCK } from "../schema/index.js";
+import { chatText, imageAddress, isImagePart, leftOutNote } from "./attachmentParts.js";
+import { fetchImageAsBase64, isWebAddress } from "./image.js";
 
 // Targets that require inline base64 images (cannot accept remote URLs).
 const TARGETS_NEED_BASE64 = new Set([
@@ -11,65 +13,77 @@ const TARGETS_NEED_BASE64 = new Set([
   FORMATS.COMMANDCODE,
 ]);
 
-function isRemoteUrl(url) {
-  return typeof url === "string" && (url.startsWith("http://") || url.startsWith("https://"));
+const MAX_DOWNLOADS_AT_ONCE = 6;
+
+function limitedTo(maxAtOnce, run) {
+  const waiting = [];
+  let free = maxAtOnce;
+
+  return async (...args) => {
+    if (free > 0) free--;
+    else await new Promise((start) => waiting.push(start));
+    try {
+      return await run(...args);
+    } finally {
+      const startNext = waiting.shift();
+      if (startNext) startNext();
+      else free++;
+    }
+  };
 }
 
-// Collect {get,set} accessors for every remote image URL in a source body.
-function collectImageRefs(body, sourceFormat) {
-  const refs = [];
-  const pushOpenAI = (messages) => {
-    for (const msg of messages || []) {
-      if (!Array.isArray(msg.content)) continue;
-      for (const block of msg.content) {
-        if (block?.type === "image_url") {
-          const url = typeof block.image_url === "string" ? block.image_url : block.image_url?.url;
-          if (isRemoteUrl(url)) refs.push({ get: () => url, set: (v) => {
-            if (typeof block.image_url === "string") block.image_url = v; else block.image_url.url = v;
-          } });
-        }
-      }
-    }
-  };
-  const pushGemini = (contents) => {
-    for (const c of contents || []) {
-      for (const p of c.parts || []) {
-        const uri = p?.fileData?.fileUri;
-        if (isRemoteUrl(uri)) refs.push({ get: () => uri, part: p });
-      }
-    }
-  };
+const base64In =(dataUri) => dataUri.slice(dataUri.indexOf(",") + 1);
 
-  switch (sourceFormat) {
-    case FORMATS.OPENAI:
-    case FORMATS.OLLAMA:
-    case FORMATS.KIRO:
-    case FORMATS.CURSOR:
-    case FORMATS.COMMANDCODE:
-      pushOpenAI(body.messages);
-      break;
-    case FORMATS.CLAUDE:
-      for (const msg of body.messages || []) {
-        if (!Array.isArray(msg.content)) continue;
-        for (const block of msg.content) {
-          if (block?.type === "image" && block.source?.type === "url" && isRemoteUrl(block.source.url)) {
-            refs.push({ get: () => block.source.url, claudeBlock: block });
-          }
-        }
-      }
-      break;
-    case FORMATS.GEMINI:
-    case FORMATS.GEMINI_CLI:
-    case FORMATS.VERTEX:
-      pushGemini(body.contents);
-      break;
-    case FORMATS.ANTIGRAVITY:
-      pushGemini(body?.request?.contents);
-      break;
-    default:
-      pushOpenAI(body.messages);
+function withInlineData(part, { url, mimeType }) {
+  if (part.source) {
+    return { ...part, source: { type: "base64", media_type: mimeType, data: base64In(url) } };
   }
-  return refs;
+  const isString = typeof part.image_url === "string";
+  return { ...part, image_url: isString ? url : { ...part.image_url, url } };
+}
+
+async function withInlineImage(part, load) {
+  if (part?.type === CLAUDE_BLOCK.TOOL_RESULT && Array.isArray(part.content)) {
+    return { ...part, content: await withInlineImages(part.content, load) };
+  }
+  const address = isImagePart(part) ? imageAddress(part) : null;
+  if (!isWebAddress(address)) return part;
+  const image = await load(address);
+  return image ? withInlineData(part, image) : chatText(leftOutNote(part));
+}
+
+const withInlineImages = (parts, load) =>
+  Promise.all(parts.map((part) => withInlineImage(part, load)));
+
+async function withInlineTurn(turn, load) {
+  const copy = { ...turn };
+  for (const field of ["content", "output"]) {
+    if (Array.isArray(copy[field])) copy[field] = await withInlineImages(copy[field], load);
+  }
+  return copy;
+}
+
+async function withInlineGeminiFile(part, load) {
+  const uri = part?.fileData?.fileUri;
+  const image = isWebAddress(uri) ? await load(uri) : null;
+  if (!image) return part;
+  const { fileData: _link, ...rest } = part;
+  return { ...rest, inlineData: { mimeType: image.mimeType, data: base64In(image.url) } };
+}
+
+async function withInlineGeminiFiles(request, load) {
+  if (!Array.isArray(request?.contents)) return request;
+  const contents = await Promise.all(
+    request.contents.map(async (content) =>
+      Array.isArray(content?.parts)
+        ? {
+            ...content,
+            parts: await Promise.all(content.parts.map((part) => withInlineGeminiFile(part, load))),
+          }
+        : content,
+    ),
+  );
+  return { ...request, contents };
 }
 
 /**
@@ -79,19 +93,31 @@ function collectImageRefs(body, sourceFormat) {
  */
 export async function prefetchRemoteImages(body, sourceFormat, targetFormat, options = {}) {
   if (!body || !TARGETS_NEED_BASE64.has(targetFormat)) return 0;
-  const refs = collectImageRefs(body, sourceFormat);
-  if (!refs.length) return 0;
 
   let converted = 0;
-  for (const ref of refs) {
-    const url = ref.get();
-    if (parseDataUri(url)) continue; // already inline
-    const fetched = await fetchImageAsBase64(url, options);
-    if (!fetched) continue;
-    if (ref.set) ref.set(fetched.url);
-    else if (ref.part) { delete ref.part.fileData; ref.part.inlineData = { mimeType: fetched.mimeType, data: fetched.url.split(",")[1] }; }
-    else if (ref.claudeBlock) ref.claudeBlock.source = { type: "base64", media_type: fetched.mimeType, data: fetched.url.split(",")[1] };
-    converted++;
+  const fetches = new Map();
+  const download = limitedTo(MAX_DOWNLOADS_AT_ONCE, fetchImageAsBase64);
+  const load = async (url) => {
+    if (!fetches.has(url)) fetches.set(url, download(url, options));
+    const image = await fetches.get(url);
+    if (image) converted++;
+    return image;
+  };
+
+  switch (sourceFormat) {
+    case FORMATS.GEMINI:
+    case FORMATS.GEMINI_CLI:
+    case FORMATS.VERTEX:
+      Object.assign(body, await withInlineGeminiFiles(body, load));
+      break;
+    case FORMATS.ANTIGRAVITY:
+      body.request = await withInlineGeminiFiles(body.request, load);
+      break;
+    default:
+      for (const field of ["messages", "input"]) {
+        if (!Array.isArray(body[field])) continue;
+        body[field] = await Promise.all(body[field].map((turn) => withInlineTurn(turn, load)));
+      }
   }
   return converted;
 }

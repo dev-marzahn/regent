@@ -1,14 +1,16 @@
 import { CLAUDE_BLOCK, OPENAI_BLOCK, ROLE } from "../schema/index.js";
+import {
+  chatPartsFrom,
+  imageAddress,
+  isAttachment,
+  isBlankText,
+  leftOutNote,
+} from "./attachmentParts.js";
 import { fileTextPart } from "./file.js";
-import { nonempty } from "./geminiValues.js";
-import { isWebAddress, parseDataUri } from "./image.js";
+import { parseDataUri } from "./image.js";
 import { ATTACHED_BELOW, isTextPart, jsonWithoutBase64, withoutBase64 } from "./partText.js";
 
-const BLOCKS_KEPT_AS_SENT = new Set([
-  CLAUDE_BLOCK.DOCUMENT,
-  CLAUDE_BLOCK.SEARCH_RESULT,
-  CLAUDE_BLOCK.TOOL_REFERENCE,
-]);
+const BLOCKS_KEPT_AS_SENT = new Set([CLAUDE_BLOCK.SEARCH_RESULT, CLAUDE_BLOCK.TOOL_REFERENCE]);
 
 export const textBlock = (text) => ({ type: CLAUDE_BLOCK.TEXT, text });
 
@@ -22,8 +24,7 @@ const inlineSource = ({ mimeType, base64 }) => ({
 
 function blockFromImageUrl(url) {
   const inline = parseDataUri(url);
-  if (inline) return imageBlock(inlineSource(inline));
-  return isWebAddress(url) ? imageBlock({ type: "url", url }) : null;
+  return imageBlock(inline ? inlineSource(inline) : { type: "url", url });
 }
 
 function blockFromFile(part) {
@@ -31,34 +32,35 @@ function blockFromFile(part) {
   if (inline?.mimeType === "application/pdf") {
     return { type: CLAUDE_BLOCK.DOCUMENT, source: inlineSource(inline) };
   }
-  const text = fileTextPart(part);
-  return text ? textBlock(text) : null;
+  return textBlock(fileTextPart(part) ?? leftOutNote(part));
 }
 
-export function claudeBlockFromAttachment(part) {
-  if (part.type === OPENAI_BLOCK.IMAGE_URL) return blockFromImageUrl(part.image_url?.url);
-  if (part.type === OPENAI_BLOCK.IMAGE && part.source) return imageBlock(part.source);
-  if (part.type === OPENAI_BLOCK.FILE) return blockFromFile(part);
-  return null;
+function blockFromChatPart(part) {
+  if (part.type === OPENAI_BLOCK.IMAGE_URL) return blockFromImageUrl(imageAddress(part));
+  return part.type === OPENAI_BLOCK.FILE ? blockFromFile(part) : textBlock(part.text);
+}
+
+export function claudeBlocksFromAttachment(part) {
+  if (part.type === CLAUDE_BLOCK.IMAGE && part.source) return [imageBlock(part.source)];
+  if (part.type === CLAUDE_BLOCK.DOCUMENT && part.source) return [part];
+  return chatPartsFrom(part).map(blockFromChatPart);
 }
 
 export const jsonTextBlock = (part) => textBlock(jsonWithoutBase64(part));
 
-function blockFromResultPart(part) {
+function blocksFromResultPart(part) {
   if (typeof part === "string") return textBlock(withoutBase64("", part));
   if (BLOCKS_KEPT_AS_SENT.has(part.type)) return part;
   if (isTextPart(part)) return textBlock(part.text);
-  return claudeBlockFromAttachment(part) ?? jsonTextBlock(part);
+  return isAttachment(part) ? claudeBlocksFromAttachment(part) : jsonTextBlock(part);
 }
-
-const isBlankText = ({ type, text }) => type === CLAUDE_BLOCK.TEXT && !nonempty(text);
 
 export function claudeToolResultContent(content) {
   if (typeof content === "string" || content === null || content === undefined) return content;
   return [content]
     .flat()
     .filter((part) => part !== null && part !== undefined)
-    .map(blockFromResultPart)
+    .flatMap(blocksFromResultPart)
     .filter((block) => !isBlankText(block));
 }
 
