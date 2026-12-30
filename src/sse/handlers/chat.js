@@ -14,7 +14,7 @@ import { getModelInfo, getComboModels, stripComboPrefix } from "../services/mode
 import { isStepReady } from "../services/stepReadiness.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
 import { comboStrategyOf } from "../services/comboStrategy.js";
-import { mayCallEncryptedEndpoint } from "../services/encryptedCombo.js";
+import { encryptionRulesFor, withFallbackModels } from "../services/encryptedCombo.js";
 import { normalizeSmartConfig, scopeSessionToKey } from "open-sse/services/systemoneRouter.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { StartupWait } from "open-sse/executors/startupWait.js";
@@ -26,7 +26,7 @@ import { classifyClaudeError } from "open-sse/utils/claudeErrors.js";
 import { upstreamResponseHeaders } from "open-sse/utils/upstreamHeaders.js";
 import { handleComboChat, handleFusionChat, detectRequiredCapabilities } from "open-sse/services/combo.js";
 import { rewriteResponseModel } from "open-sse/services/comboResponseModel.js";
-import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
+import { withCapacityAdapterStripping, getActiveAdapterStrategy } from "open-sse/services/capacityAdapter.js";
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { contentNotSaved, errorToSave } from "open-sse/utils/sealedEndpoint.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -39,7 +39,7 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { pickRegentHeaders } from "open-sse/handlers/chatCore/requestDetail.js";
 import { PIPELINE_HEADER, LEGACY_PIPELINE_HEADER, hasKeyAttachments, selectPipelines } from "@/lib/request-pipelines/config.js";
 import { runPipelines } from "@/lib/request-pipelines/run.js";
-import { getKeyAccessContext, enforceKeyAccess, stripRestrictedKeyFields, filterAdapterModels } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccess, stripRestrictedKeyFields } from "../services/keyAccess.js";
 import { resolveRequestApiKeyId } from "../services/requestKeyId.js";
 import { startTrace, runWithTrace, setRequestedModel, traceCombo, beginAttempt, endAttempt, finishTrace } from "@/lib/requestTrace.js";
 import { enforceBudget } from "@/sse/services/budget.js";
@@ -189,12 +189,12 @@ async function handleChatTraced(request, clientRawRequest) {
   if (!comboModels && modelStr !== rawModelStr) {
     return errorResponse(HTTP_STATUS.NOT_FOUND, `No combo named "${modelStr}"`);
   }
-  const inEncryptedCombo = await mayCallEncryptedEndpoint(modelStr, { settings, requiredCapabilities, keyAccess });
-  const callOptions = { apiKeyId, retrySignal: request.signal, inEncryptedCombo };
+  const { mayFallBackTo, inEncryptedCombo } = await encryptionRulesFor(modelStr, { settings, requiredCapabilities, keyAccess });
+  const callOptions = { apiKeyId, retrySignal: request.signal, mayFallBackTo, inEncryptedCombo };
   if (comboModels) {
     const comboStrategies = settings.comboStrategies || {};
     const comboStrategy = comboStrategyOf(settings, modelStr);
-    const augmentedModels = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings), comboModels);
+    const augmentedModels = await withFallbackModels(comboModels, { settings, requiredCapabilities, keyAccess, mayFallBackTo });
     const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
 
     traceCombo({ name: modelStr, strategy: comboStrategy, models: comboStrategy === "fusion" ? comboModels : augmentedModels });
@@ -235,7 +235,7 @@ async function handleChatTraced(request, clientRawRequest) {
 
   // Single model request — may still switch to a capacity-adapter model if the
   // target lacks a capability the request needs (e.g. no vision, request has an image).
-  const soloAugmented = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings), [modelStr]);
+  const soloAugmented = await withFallbackModels([modelStr], { settings, requiredCapabilities, keyAccess, mayFallBackTo });
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     traceCombo({ name: modelStr, strategy: "capacity-adapter", models: soloAugmented });
@@ -270,7 +270,7 @@ function fusionCallHandler(clientRawRequest, request, apiKey, callOptions) {
 }
 
 async function handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, { requestedModel = null, clientSignal = null, ...callOptions }) {
-  const { apiKeyId, retrySignal, inEncryptedCombo } = callOptions;
+  const { apiKeyId, retrySignal, mayFallBackTo, inEncryptedCombo } = callOptions;
   const modelInfo = await getModelInfo(modelStr);
 
   // If provider is null, this might be a combo name - check and handle
@@ -281,10 +281,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest, request, 
       const comboStrategies = chatSettings.comboStrategies || {};
       const comboStrategy = comboStrategyOf(chatSettings, modelStr);
       const requiredCapabilities = detectRequiredCapabilities(body);
-      // Nested combo (a combo member that is itself a combo): the access decision
-      // was made on the outer target; only drop adapter models the key may not call.
       const keyAccess = await getKeyAccessContext(request);
-      const augmentedModels = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings), comboModels);
+      const augmentedModels = await withFallbackModels(comboModels, { settings: chatSettings, requiredCapabilities, keyAccess, mayFallBackTo });
       const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
 
       traceCombo({ name: modelStr, strategy: comboStrategy, models: comboStrategy === "fusion" ? comboModels : augmentedModels });

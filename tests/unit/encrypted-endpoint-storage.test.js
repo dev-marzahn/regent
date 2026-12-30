@@ -45,7 +45,7 @@ const printed = [];
 let db,
   handleChat,
   handleEmbeddings,
-  mayCallEncryptedEndpoint,
+  encryptionRulesFor,
   requestTrace,
   adapter,
   flushRequestDetails,
@@ -65,7 +65,7 @@ beforeAll(async () => {
   ({ flushRequestDetails } = await import("@/lib/db/repos/requestDetailsRepo.js"));
   requestTrace = await import("@/lib/requestTrace.js");
   ({ handleChat } = await import("../../src/sse/handlers/chat.js"));
-  ({ mayCallEncryptedEndpoint } = await import("../../src/sse/services/encryptedCombo.js"));
+  ({ encryptionRulesFor } = await import("../../src/sse/services/encryptedCombo.js"));
   ({ testSingleConnection } = await import("../../src/app/api/providers/[id]/test/testUtils.js"));
   ({ POST: sendFromTranslator } = await import("../../src/app/api/translator/send/route.js"));
   ({ handleEmbeddings } = await import("../../src/sse/handlers/embeddings.js"));
@@ -377,6 +377,7 @@ const ENCRYPTED = `${CHAT.provider}/m`;
 const OTHER_ENCRYPTED = `${CHAT.provider}/n`;
 const NO_KEY = `${RESPONSES.provider}/m`;
 const NO_KEY_VISION = `${RESPONSES.provider}/gpt-4o`;
+const ENCRYPTED_VISION = `${CHAT.provider}/gpt-4o`;
 const ROUTER = "ollama/clef-flash";
 const PHOTO = [
   { type: "text", text: PROMPT },
@@ -425,16 +426,16 @@ const MIXED_REQUESTS = [
     },
   ],
   [
-    "goes to a vision fallback with no key",
+    "goes to an endpoint with no key whose vision fallback is encrypted",
     async (streamed, noKey) => {
-      await db.updateSettings({ capacityAdapter: visionFallback(NO_KEY_VISION) });
+      await db.updateSettings({ capacityAdapter: visionFallback(ENCRYPTED_VISION) });
       answerFrom(isRateLimited, noKey);
-      return send(ENCRYPTED, streamed, PHOTO);
+      return send(NO_KEY, streamed, PHOTO);
     },
   ],
 ];
 
-describe.each(MIXED_REQUESTS)("a request for an encrypted endpoint that %s", (_what, request) => {
+describe.each(MIXED_REQUESTS)("a request that may be encrypted and %s", (_what, request) => {
   beforeEach(async () => {
     await connect(CHAT.provider, KEY);
     await connect(RESPONSES.provider);
@@ -520,6 +521,154 @@ describe('a "Smart" combo of encrypted endpoints whose router has no key', () =>
   });
 });
 
+const file = (type, data) => ({ type: "file", file: { file_data: `data:${type};base64,${data}` } });
+const DEFAULT_FALLBACK = "the default fallback";
+const BY_DEFAULT = {};
+const PDF_FALLBACK = { pdf: { enabled: true, models: [`${CLAUDE.provider}/claude-opus-5.5`] } };
+const MEDIA = [
+  ["an image", PHOTO[1], BY_DEFAULT, DEFAULT_FALLBACK],
+  [
+    "audio",
+    { type: "input_audio", input_audio: { data: "UklGRg==", format: "wav" } },
+    BY_DEFAULT,
+    DEFAULT_FALLBACK,
+  ],
+  ["a video", file("video/mp4", "AAAA"), BY_DEFAULT, DEFAULT_FALLBACK],
+  ["a PDF", file("application/pdf", "JVBERg=="), PDF_FALLBACK, CLAUDE.provider],
+];
+
+describe("the vision, PDF, audio and video fallbacks", () => {
+  const isDefaultFallback = (url) => new URL(url).hostname === "opencode.ai";
+  const called = () =>
+    providerFetch.mock.calls.map(([url, { headers, body }]) => {
+      if (isDefaultFallback(url)) return DEFAULT_FALLBACK;
+      if (headers["content-type"] === SEALED_REQUEST_TYPE) return "encrypted";
+      return String(url).endsWith("/messages") ? CLAUDE.provider : JSON.parse(body).model;
+    });
+  const useFallbacks = (fallbacks) => db.updateSettings({ capacityAdapter: fallbacks });
+  const answerInItsFormat = async (url) => {
+    const { pathname } = new URL(url);
+    if (isDefaultFallback(url)) return succeeds(CHAT, true);
+    if (pathname.endsWith("/responses")) return succeeds(RESPONSES, false);
+    return succeeds(pathname.endsWith("/messages") ? CLAUDE : CHAT, false);
+  };
+
+  beforeEach(async () => {
+    await connect(CHAT.provider, KEY);
+    await connect(RESPONSES.provider);
+    await connect(CLAUDE.provider);
+    await db.updateSettings({ capacityAdapter: undefined });
+    providerFetch.mockReset();
+    providerFetch.mockImplementation(answerInItsFormat);
+  });
+
+  afterEach(contentKept);
+
+  describe.each(MEDIA)("for a chat with %s", (_kind, block, fallbacks, fallback) => {
+    const content = [PHOTO[0], block];
+
+    beforeEach(async () => {
+      if (fallbacks !== BY_DEFAULT) await useFallbacks(fallbacks);
+    });
+
+    it("are not used for an encrypted endpoint", async () => {
+      expect((await send(ENCRYPTED, false, content)).text).toContain(REPLY);
+
+      expect(called()).toEqual(["encrypted"]);
+      expect(await contentKept()).toEqual(NOTHING);
+    });
+
+    it("are used for an endpoint with no key", async () => {
+      expect((await send(NO_KEY, false, content)).text).toContain(REPLY);
+
+      expect(called()).toEqual([fallback]);
+    });
+  });
+
+  it.each([
+    ["answers", () => succeeds(CHAT, false)],
+    ["refuses", refuses],
+  ])("change nothing for the client when the encrypted endpoint %s", async (_how, answer) => {
+    const fallbackReply = { stream: CHAT.stream.replaceAll(REPLY, "the fallback's reply") };
+    providerFetch.mockImplementation(async (url) =>
+      isDefaultFallback(url) ? succeeds(fallbackReply, true) : answer(),
+    );
+    const withFallbacks = await send(ENCRYPTED, false, PHOTO);
+    expect(called()).toEqual(["encrypted"]);
+    const off = { enabled: false, models: [] };
+    await useFallbacks({ vision: off, pdf: off, audioInput: off, videoInput: off });
+
+    expect(await send(ENCRYPTED, false, PHOTO)).toEqual(withFallbacks);
+  });
+
+  it.each([
+    ["a step", "fallback-step", [NO_KEY, ENCRYPTED], {}, ["m"]],
+    ["a step beside a combo", "fallback-beside", ["no-key-steps", ENCRYPTED], {}, ["m"]],
+    ["a step of a combo inside it", "fallback-inside", [NO_KEY, "fallback-step"], {}, ["m"]],
+    [
+      'the "Ask all" judge',
+      "fallback-judge",
+      ["no-key-steps", `${RESPONSES.provider}/n`],
+      { fallbackStrategy: "fusion", judgeModel: ENCRYPTED },
+      ["encrypted", "m", "n"],
+    ],
+    [
+      'the "Smart" router',
+      "fallback-router",
+      [NO_KEY, `${RESPONSES.provider}/n`],
+      { fallbackStrategy: "smart", routerModel: ENCRYPTED },
+      ["m"],
+    ],
+  ])(
+    "are not used for a combo with an encrypted endpoint as %s",
+    async (_where, name, steps, strategy, expected) => {
+      await saveCombo("no-key-steps", [NO_KEY]);
+      await saveCombo("fallback-step", [NO_KEY, ENCRYPTED]);
+      await saveCombo(name, steps, strategy);
+
+      expect((await send(name, false, PHOTO)).text).toContain(REPLY);
+
+      expect(called().sort()).toEqual(expected);
+      expect(await contentKept()).toEqual(NOTHING);
+    },
+  );
+
+  it("are used for a combo with no encrypted endpoint", async () => {
+    await saveCombo("no-key-steps", [NO_KEY]);
+
+    expect((await send("no-key-steps", false, PHOTO)).text).toContain(REPLY);
+
+    expect(called()).toEqual([DEFAULT_FALLBACK]);
+  });
+
+  it("still include a model that is itself encrypted", async () => {
+    await connect("openai-compatible-chat-second", KEY);
+    const encryptedFallback = "openai-compatible-chat-second/gpt-4o";
+    await useFallbacks({ vision: { enabled: true, models: [NO_KEY_VISION, encryptedFallback] } });
+
+    expect((await send(ENCRYPTED, false, PHOTO)).text).toContain(REPLY);
+
+    expect(called()).toEqual(["encrypted"]);
+    expect(await contentKept()).toEqual(NOTHING);
+    expect(await savedDetails()).toEqual([
+      expect.objectContaining({ provider: "openai-compatible-chat-second", model: "gpt-4o" }),
+    ]);
+  });
+
+  it("are not used when the encrypted endpoints can't be read", async () => {
+    const read = adapter.all.bind(adapter);
+    vi.spyOn(adapter, "all").mockImplementation((sql, params) => {
+      if (sql.includes("UNION ALL")) throw new Error("database is locked");
+      return read(sql, params);
+    });
+
+    expect((await send(NO_KEY, false, PHOTO)).text).toContain(REPLY);
+
+    expect(called()).toEqual(["m"]);
+    expect(await contentKept()).toEqual(NOTHING);
+  });
+});
+
 it("a built-in provider in an encrypted combo prints none of its error text", async () => {
   await connect(CHAT.provider, KEY);
   await connect("codex");
@@ -566,7 +715,9 @@ it("a combo with no encrypted endpoint is saved in full", async () => {
 
 describe("whether a request may reach an encrypted endpoint", () => {
   const mayReach = (requested, settings = {}, requiredCapabilities = new Set()) =>
-    mayCallEncryptedEndpoint(requested, { settings, requiredCapabilities, keyAccess: null });
+    encryptionRulesFor(requested, { settings, requiredCapabilities, keyAccess: null }).then(
+      ({ inEncryptedCombo }) => inEncryptedCombo,
+    );
 
   beforeEach(async () => {
     await connect(CHAT.provider, KEY);
@@ -626,7 +777,7 @@ describe("whether a request may reach an encrypted endpoint", () => {
   });
 
   it("counts a vision fallback only for a request that needs it", async () => {
-    const settings = { capacityAdapter: visionFallback(`${CHAT.provider}/gpt-4o`) };
+    const settings = { capacityAdapter: visionFallback(ENCRYPTED_VISION) };
 
     expect(await mayReach(NO_KEY, settings, new Set(["vision"]))).toBe(true);
     expect(await mayReach(NO_KEY, settings)).toBe(false);
