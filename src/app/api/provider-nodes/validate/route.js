@@ -5,6 +5,7 @@ import { hasDashboardSession } from "@/lib/auth/dashboardSession";
 import { decryptionRefusal, publicKeyRefusal } from "@/lib/encryptedEndpoint";
 import { nodeBaseUrl } from "@/lib/nodeBaseUrl";
 import { ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers";
+import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 
 function unsavedProviderId(type) {
@@ -151,13 +152,13 @@ export async function POST(request) {
         normalizedBase = normalizedBase.slice(0, -9);
       }
 
+      const keyHeaders = customAnthropicCheckHeaders(unsavedProviderId(type), credentials);
       const modelsUrl = `${normalizedBase}/models`;
       const res = await fetchWithTimeout(modelsUrl, {
         method: "GET",
         headers: {
-          "x-api-key": apiKey,
           "anthropic-version": "2023-06-01",
-          "Authorization": `Bearer ${apiKey}`
+          ...keyHeaders,
         }
       }, guard);
 
@@ -173,10 +174,9 @@ export async function POST(request) {
         const chatRes = await postWithTimeout(`${normalizedBase}/chat/completions`, {
           method: "POST",
           headers: {
-            "Authorization": `Bearer ${apiKey}`,
             "Content-Type": "application/json",
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01"
+            "anthropic-version": "2023-06-01",
+            ...keyHeaders,
           },
           body: JSON.stringify({
             model: modelId,
