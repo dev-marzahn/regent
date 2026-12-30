@@ -1,33 +1,5 @@
-// Locks edge cases flagged in docs 11 §1/§4 that were only covered indirectly.
 import { describe, it, expect } from "vite-plus/test";
-import { normalizeClaudePassthrough } from "../../open-sse/translator/formats/claude.js";
 import { parseDataUri, encodeDataUri } from "../../open-sse/translator/concerns/image.js";
-
-describe("normalizeClaudePassthrough — haiku adaptive thinking (docs 11 §1)", () => {
-  it("downgrades adaptive thinking to enabled+budget for haiku models", () => {
-    const out = normalizeClaudePassthrough({ thinking: { type: "adaptive" } }, "claude-haiku-4-5");
-    expect(out.thinking).toEqual({ type: "enabled", budget_tokens: 10000 });
-  });
-
-  it("keeps adaptive thinking for sonnet/opus", () => {
-    const out = normalizeClaudePassthrough({ thinking: { type: "adaptive" } }, "claude-sonnet-4-6");
-    expect(out.thinking).toEqual({ type: "adaptive" });
-  });
-
-  // Folded into the neighbouring user turn (not hoisted into body.system) to keep the prefix cache stable.
-  it("folds mid-conversation system messages into the neighbouring user turn", () => {
-    const out = normalizeClaudePassthrough({
-      messages: [
-        { role: "user", content: "hi" },
-        { role: "system", content: "be brief" },
-      ],
-    });
-    expect(out.system).toBeUndefined();
-    expect(out.messages).toEqual([
-      { role: "user", content: [{ type: "text", text: "hi" }, { type: "text", text: "be brief" }] },
-    ]);
-  });
-});
 
 describe("parseDataUri / encodeDataUri (docs 11 §4)", () => {
   it("parses a base64 data uri", () => {

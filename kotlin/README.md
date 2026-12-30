@@ -5,7 +5,7 @@ Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Reg
 The library has two parts:
 
 - **[Provider catalog](#provider-catalog):** the address, headers and models of Claude Code and of the providers that chat with only an API key. It is for Kotlin callers: the JavaScript build doesn't export it, and Regent reads its own registry.
-- **[Claude Code requests](#claude-code-requests):** the tool names, parameters, identity and signature of a request sent to Claude with a subscription token, and the lookup of its account id.
+- **[Claude Code requests](#claude-code-requests):** the messages, cache marks, tool names, parameters, identity and signature of a request sent to Claude with a subscription token, and the lookup of its account id.
 
 ## Provider catalog
 
@@ -85,12 +85,49 @@ The table and the list are not complete. For example, Regent also fits thinking 
 
 A Claude Code request is one sent to Claude with a subscription token, which `isClaudeSubscriptionToken` recognises. The library does these steps:
 
+- **[Messages and cache marks](#messages-and-cache-marks).** `cleanClaudeMessages` and `markClaudeCache` for a passed-through request, which Claude Code itself wrote, and `prepareTranslatedClaudeRequest` for a translated one, which comes from any other client.
 - **Tool names.** On a translated request to the `claude` provider, a tool without a `type` or with `type: "custom"` gets the suffix `_ide`, unless it has one of Claude Code's tool names. Anthropic's own tools, which have another `type` such as `bash_20250124`, keep their names. An earlier call, a tool reference in a tool result or a `tool_choice` gets the suffix only if the tool it names did. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
 - **[Parameters](#parameters).** `cleanClaudeParameters` leaves out or changes sampling settings, thinking and a forced tool choice that don't go together.
 - **[Identity prompt and user id](#identity-prompt-and-user-id).** `withClaudeIdentity` adds both. The user id holds the [account id](#account-id), which the caller looks up with a request the library builds.
 - **[Signature](#signature).** `signClaudeRequest` puts Claude Code's billing header first in the system prompt.
 
 Call them in the order of this list, with `withoutClaudeBillingHeader` before `withClaudeIdentity`. The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
+
+### Messages and cache marks
+
+These functions need no subscription token: Regent also calls them for requests with an API key. The `provider` they take is Regent's provider id, `claude` for Claude Code.
+
+**A passed-through request** takes three calls:
+
+1. `asksForOneHourClaudeCache(request)` on the client's request, before any change to it. It says whether the client asks for the 1-hour cache on its messages. Only Kotlin callers have it; Regent has its own copy in JavaScript.
+2. `cleanClaudeMessages(request, provider, knownSignatures)`:
+   - It removes thinking that Claude didn't sign, calls to another provider's server tools with their results, and empty text and messages. For a provider other than `claude` and `anthropic`, it also removes `thinking` blocks without text that Claude did sign.
+   - It keeps `system` messages only for the `claude` provider, on a model that takes them (`MODEL_TAKING_SYSTEM_MESSAGES` in `ClaudeMessages.kt`), in a request with a system prompt, at least one tool and a user message before the first `system` one. Otherwise it turns them into user text.
+   - For Haiku models before version 5, or with no version in their id, it turns `adaptive` thinking into `enabled` and removes `output_config.effort`.
+3. `markClaudeCache(request, asksForOneHour)`, after your own changes to the system prompt, tools and messages: a later change to them can make the cache miss.
+
+**A translated request** takes one call, `prepareTranslatedClaudeRequest(request, provider, limits, memory)`, before the tools are renamed. `limits` is a `ClaudeModelLimits` with three values from `open-sse/providers/capabilities.js`: `maxOutput`, `forcedToolChoice`, and `thinkingOffType`, the `thinking` type to send instead of `disabled`, or `null`. The call fits `max_tokens`, `thinking` and a forced tool choice to the model, sets the cache marks and cleans up the messages:
+
+- **Empty messages:** it removes each message without text, an image, a document, a `container_upload`, a tool call or a tool result, so also one that holds only thinking or server tool blocks. An assistant message at the end stays, and one with `redacted_thinking` that Claude signed keeps its thinking.
+- **Order,** if more than one message is left: in an assistant message, only tool calls and thinking stay after the first tool call. Neighbouring messages of the same role are merged, with tool results first.
+- **For `claude`,** it removes thinking that Claude didn't sign and puts [kept thinking](#kept-thinking) back.
+- **For any other provider,** it removes `redacted_thinking` that Claude didn't sign and `thinking` blocks without text, and gives the remaining `thinking` blocks a placeholder signature. It also removes `custom` tools without a top-level `name` and tools with a `type` other than `custom` or `function`; a tool without a `type` stays.
+
+**Both kinds:** if `thinking` is `enabled`, an assistant message with a tool call but no thinking gets a placeholder block, in a translated request only while the last message is the user's. `cleanClaudeMessages` adds none where the only thinking was a block without text that Claude signed, even if it removes that block. If the clean-up removed the user message at the end, a user message `Continue.` takes its place.
+
+**Cache marks.** The last block of a `system` list and the last tool without `defer_loading: true` get a 1-hour mark. `prepareTranslatedClaudeRequest` first turns a `system` string that isn't blank into a list of one block, so it gets the mark too; `markClaudeCache` leaves a string as it is, without a mark. In the messages, the last assistant message gets a 5-minute mark, and so does the last message if it holds tool results or the client set `cache_control` on the request itself. If no assistant message can take a mark, `markClaudeCache` marks the last message that can.
+
+- **The client's own marks** on message blocks are replaced. `markClaudeCache` keeps them instead if they and the first two make four or more. Marks inside a tool result's content stay, unless the client set `cache_control` on the request. If more than four marks remain, the first ones in the messages are removed.
+- **One hour:** with `asksForOneHour`, `markClaudeCache` gives every mark in the messages one hour. If they have none, as when every `content` is a string, it first marks the last message, turning string content into a text block. `prepareTranslatedClaudeRequest` has no such option; Regent changes these marks [in JavaScript](../open-sse/AGENTS.md#claude-code-requests).
+
+#### Kept thinking
+
+Claude signs its thinking and expects it back with the tool calls it led to, but clients of other formats lose it. The library remembers nothing, so the caller keeps two things from Claude's replies and passes them in:
+
+- **`knownSignatures`:** the `signature` of each `thinking` block and the `data` of each `redacted_thinking` block received from Claude. The library recognises Claude's signatures by their form, and accepts these whatever their form.
+- **`replyByToolUseId`** (translated requests only, in a `ClaudeThinkingMemory` with `knownSignatures`): for the id of each `tool_use` block, the thinking of the whole reply it came in, as one `KeptClaudeThinking` per tool call with the unchanged blocks before that call. The library puts it back only while `thinking` is `enabled` or `adaptive`.
+
+The result has the `request` and `unknownSignaturePrefixes`, the first four characters of each signature it didn't accept, for a log. `prepareTranslatedClaudeRequest` also returns `restoredThinking`, the thinking it put back. If Claude rejects that with HTTP 400, remove those blocks and send the request again, as Regent does.
 
 ### Parameters
 
@@ -142,7 +179,7 @@ The Gradle build has one module, `providers`. Under `providers/src/`:
 
 | Path | Holds |
 |---|---|
-| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
+| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeMessages.kt` cleans up a passed-through request. `ClaudeTranslated.kt` prepares a translated one, with its messages in `ClaudeTranslatedMessages.kt` and kept thinking in `ClaudeKeptThinking.kt`. `ClaudeThinkingSignature.kt` recognises Claude's signatures and holds the placeholder. `ClaudeCache.kt` decides where the cache marks go, `ClaudeCacheMarkers.kt` finds, sets and removes them, and `ClaudeBlocks.kt` has helpers for content blocks. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
 | `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node. In `Json.js.kt`, `toJsonText()` uses `JSON.stringify`, and `parsedJsonObject`, which reads the JSON text in a user id, uses `JSON.parse`. |
 | `jvmMain/` | SHA-256 from the JDK. In `Json.jvm.kt`, `toJsonText()` writes what `JSON.stringify` would, and `parsedJsonObject` parses with `kotlinx.serialization`. |
 | `commonTest/` | The tests and the [golden fixtures](#golden-fixtures). |
@@ -199,7 +236,7 @@ vp test run tests/unit/kotlin-providers.test.js tests/unit/claude-code-golden.te
 | `tools-*` | `ClaudeToolsTest` | Every case. |
 | `signature` | `ClaudeSignatureTest` | Every case. `sign-*`: the signed request. `finalize-*`: the request after parameter clean-up, identity and signature. With an API key, only the clean-up runs; for a third-party gateway, only the billing header is removed. |
 | `identity` | `ClaudeIdentityTest` | Every case. `identify-*`: the identity prompt and the user id. `cloak-*`: the billing header and the user id of a translated request. |
-| `messages` | `ClaudeParametersTest` | Only `parameters-*`: the cleaned parameters. `passthrough-*` and `translated-*` are JavaScript steps and run only in Vitest. |
+| `messages` | `ClaudeMessagesTest`, `ClaudeParametersTest` | Every case. `passthrough-*`: the cleaned messages with their cache marks. `translated-*`: the prepared request and the thinking put back. `parameters-*`: the cleaned parameters, in `ClaudeParametersTest`. |
 | `profile-request` | `ClaudeProfileTest` | Every case. |
 
 The other parts run only in Vitest.

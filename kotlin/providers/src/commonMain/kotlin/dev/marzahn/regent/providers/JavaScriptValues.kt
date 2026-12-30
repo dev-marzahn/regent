@@ -1,7 +1,9 @@
 package dev.marzahn.regent.providers
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 private const val JAVASCRIPT_WHITESPACE =
@@ -12,3 +14,11 @@ internal val JAVASCRIPT_FALSY: Set<JsonElement?> =
   setOf(null, JsonNull, JsonPrimitive(""), JsonPrimitive(false), JsonPrimitive(0))
 
 internal fun String.trimLikeJavaScript(): String = trim { it in JAVASCRIPT_WHITESPACE }
+
+internal fun JsonElement?.toJavaScriptText(): String =
+  when (this) {
+    null, JsonNull -> ""
+    is JsonPrimitive -> content
+    is JsonArray -> joinToString(",") { it.toJavaScriptText() }
+    is JsonObject -> "[object Object]"
+  }

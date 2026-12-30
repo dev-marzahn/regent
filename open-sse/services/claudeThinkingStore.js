@@ -45,7 +45,8 @@ function deleteKey(key) {
 
 function prune(now) {
   for (const [key, entry] of entries) {
-    if (entry.expiresAt <= now) deleteKey(key);
+    if (entry.expiresAt > now) break;
+    deleteKey(key);
   }
   while (entries.size > MAX_ENTRIES || totalChars > MAX_TOTAL_CHARS) {
     const oldest = entries.keys().next().value;
@@ -106,7 +107,7 @@ export function restoreClaudeThinking({ toolUseIds, ...scope }) {
   prune(Date.now());
   for (const id of toolUseIds) {
     const entry = entries.get(entryKey(binding, id));
-    if (entry) return entry.segments.map((s) => ({ toolUseId: s.toolUseId, blocks: s.blocks.map((b) => ({ ...b })) }));
+    if (entry) return entry.segments;
   }
   return null;
 }
@@ -149,6 +150,24 @@ export function isKnownClaudeSignature({ signature, provider, model }) {
   return expiresAt !== undefined && expiresAt > Date.now();
 }
 
+export function knownClaudeSignaturesIn({ messages, provider, model }) {
+  if (!Array.isArray(messages)) return [];
+  return messages
+    .flatMap((message) => message?.content)
+    .map(thinkingSignature)
+    .filter((signature) => isKnownClaudeSignature({ signature, provider, model }));
+}
+
+export function keptClaudeThinkingIn({ messages, ...scope }) {
+  const kept = new Map();
+  if (!Array.isArray(messages)) return kept;
+  for (const block of messages.flatMap((message) => message?.content)) {
+    const reply = block?.type === "tool_use" && restoreClaudeThinking({ toolUseIds: [block.id], ...scope });
+    if (reply) kept.set(block.id, reply);
+  }
+  return kept;
+}
+
 const THINKING_REJECTED_RE = [
   /invalid\s+[`'"]?signature[`'"]?\s+in\s+[`'"]?thinking[`'"]?\s+block/i,
   /thinking[`'"]?\s+or\s+[`'"]?redacted_thinking[`'"]?\s+blocks\s+in\s+the\s+latest\s+assistant\s+message\s+cannot\s+be\s+modified/i,
@@ -158,28 +177,6 @@ function replayFingerprint(block) {
   const replayable = replayableBlock(block);
   if (!replayable) return null;
   return `${replayable.type}${SEPARATOR}${thinkingSignature(replayable)}`;
-}
-
-export function completeClaudeThinking({ content, ...scope }) {
-  const toolUseIds = content.filter((block) => block.type === "tool_use").map((block) => block.id);
-  const segments = (restoreClaudeThinking({ toolUseIds, ...scope }) ?? [])
-    .filter(({ toolUseId, blocks }) => blocks.length && toolUseIds.includes(toolUseId));
-  const stored = new Set(segments.flatMap(({ blocks }) => blocks.map(replayFingerprint)));
-  const sent = new Set(content.map(replayFingerprint));
-  if ([...stored].every((fingerprint) => sent.has(fingerprint))) return { content, restored: [] };
-
-  const blocksByToolUse = new Map(segments.map(({ toolUseId, blocks }) => [toolUseId, blocks]));
-  const completed = [];
-  let stepStart = 0;
-  for (const block of content) {
-    if (stored.has(replayFingerprint(block))) continue;
-    if (block.type === "tool_use") {
-      completed.splice(stepStart, 0, ...(blocksByToolUse.get(block.id) ?? []));
-      stepStart = completed.length + 1;
-    }
-    completed.push(block);
-  }
-  return { content: completed, restored: segments };
 }
 
 export async function buildThinkingRecoveryBody(response, body, restoredTurns) {

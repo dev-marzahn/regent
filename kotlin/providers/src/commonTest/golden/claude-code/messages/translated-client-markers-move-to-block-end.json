@@ -1,0 +1,19 @@
+{
+  "input": {
+    "step": "translated",
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"cache_control\":{\"type\":\"ephemeral\"},\"text\":\"Be brief.\"}],\"tools\":[{\"name\":\"Read\",\"cache_control\":{\"type\":\"ephemeral\"},\"input_schema\":{\"type\":\"object\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"cache_control\":{\"type\":\"ephemeral\"},\"text\":\"List the files\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"cache_control\":{\"type\":\"ephemeral\"},\"text\":\"There are two\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"cache_control\":{\"type\":\"ephemeral\"},\"text\":\"Which is larger?\"}]}]}",
+    "provider": "claude",
+    "capabilities": {
+      "maxOutput": 128000,
+      "thinkingOffType": null,
+      "thinkingCanDisable": false,
+      "forcedToolChoice": false
+    },
+    "connectionId": "connection-1",
+    "earlierReply": null
+  },
+  "expected": {
+    "body": "{\"model\":\"claude-opus-5-5\",\"max_tokens\":1024,\"system\":[{\"type\":\"text\",\"text\":\"Be brief.\",\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"tools\":[{\"name\":\"Read\",\"input_schema\":{\"type\":\"object\"},\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"List the files\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"There are two\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Which is larger?\"}]}]}",
+    "restoredThinking": null
+  }
+}

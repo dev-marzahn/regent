@@ -19,6 +19,7 @@ import {
 } from "../../open-sse/services/claudeThinkingStore.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 
 const MODEL = "claude-sonnet-4-5";
 const CONNECTION = "connection-1";
@@ -162,7 +163,7 @@ describe("redacted_thinking in a follow-up", () => {
         { role: "assistant", content: [redacted(CLAUDE_DATA)] },
         { role: "user", content: "go on" },
       );
-      const { messages } = prepareClaudeRequest(body, provider);
+      const { messages } = prepareTranslatedRequest(body, provider);
       expect(messages[1].content.at(-1)).toEqual({
         ...toolUse,
         cache_control: { type: "ephemeral" },

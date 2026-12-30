@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from "vite-plus/test";
+import { describe, it, expect, beforeEach, onTestFinished, vi } from "vite-plus/test";
 import {
   storeClaudeThinking, restoreClaudeThinking, forgetClaudeThinking, buildThinkingRecoveryBody, clearClaudeThinkingStore, getClaudeThinkingStoreSize,
-  rememberClaudeSignatures, isKnownClaudeSignature,
+  rememberClaudeSignatures, isKnownClaudeSignature, keptClaudeThinkingIn,
 } from "../../open-sse/services/claudeThinkingStore.js";
-import { prepareClaudeRequest, normalizeClaudePassthrough } from "../../open-sse/translator/formats/claude.js";
+import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+import { prepareTranslatedRequest } from "../../open-sse/utils/claudeTranslated.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { ClaudeExecutor } from "../../open-sse/executors/claude.js";
 import { isValidClaudeSignature } from "../../open-sse/utils/claudeSignature.js";
@@ -35,6 +36,26 @@ describe("claudeThinkingStore", () => {
     expect(storeClaudeThinking({ content: turn(), ...BINDING })).toBe(true);
     const segments = restoreClaudeThinking({ toolUseIds: ["toolu_1"], ...BINDING });
     expect(segments).toEqual([{ toolUseId: "toolu_1", blocks: [{ type: "thinking", thinking: "", signature: SIG }] }]);
+  });
+
+  it("gives all calls of a reply the same stored thinking, not a copy each", () => {
+    const content = [...turn(), { type: "tool_use", id: "toolu_2", name: "get_time", input: {} }];
+    storeClaudeThinking({ content, ...BINDING });
+    const kept = keptClaudeThinkingIn({ messages: [{ role: "assistant", content }], ...BINDING });
+    expect([...kept.keys()]).toEqual(["toolu_1", "toolu_2"]);
+    expect(kept.get("toolu_2")).toBe(kept.get("toolu_1"));
+  });
+
+  it("drops a reply after an hour and keeps a younger one", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const minutes = (count) => vi.advanceTimersByTime(count * 60_000);
+    storeClaudeThinking({ content: turn(), ...BINDING });
+    minutes(30);
+    storeClaudeThinking({ content: turn(), ...BINDING, connectionId: "conn-b" });
+    minutes(31);
+    expect(restoreClaudeThinking({ toolUseIds: ["toolu_1"], ...BINDING })).toBeNull();
+    expect(restoreClaudeThinking({ toolUseIds: ["toolu_1"], ...BINDING, connectionId: "conn-b" })).not.toBeNull();
   });
 
   it("matches dated / suffixed model names", () => {
@@ -79,7 +100,7 @@ describe("claudeThinkingStore", () => {
   });
 });
 
-describe("prepareClaudeRequest restores stored thinking (OpenAI client → claude)", () => {
+describe("prepareTranslatedRequest restores stored thinking (OpenAI client → claude)", () => {
   beforeEach(() => clearClaudeThinkingStore());
 
   const request = () => ({
@@ -95,7 +116,7 @@ describe("prepareClaudeRequest restores stored thinking (OpenAI client → claud
 
   it("puts the signed block back before its tool_use and reports what it restored", () => {
     storeClaudeThinking({ content: turn(), ...BINDING });
-    const out = prepareClaudeRequest(request(), "claude", null, "conn-a", null, null, "key-a");
+    const out = prepareTranslatedRequest(request(), "claude", { connectionId: "conn-a", apiKeyId: "key-a" });
     const asst = out.messages.find((m) => m.role === "assistant");
     expect(asst.content.map((b) => b.type)).toEqual(["thinking", "tool_use"]);
     expect(asst.content[0].signature).toBe(SIG);
@@ -104,7 +125,7 @@ describe("prepareClaudeRequest restores stored thinking (OpenAI client → claud
 
   it("leaves the turn alone on another connection", () => {
     storeClaudeThinking({ content: turn(), ...BINDING });
-    const out = prepareClaudeRequest(request(), "claude", null, "conn-b", null, null, "key-a");
+    const out = prepareTranslatedRequest(request(), "claude", { connectionId: "conn-b", apiKeyId: "key-a" });
     const asst = out.messages.find((m) => m.role === "assistant");
     expect(asst.content.some((b) => b.type === "thinking")).toBe(false);
     expect(out._restoredThinking).toBeUndefined();
@@ -112,7 +133,7 @@ describe("prepareClaudeRequest restores stored thinking (OpenAI client → claud
 
   it("leaves the turn alone for another gateway key", () => {
     storeClaudeThinking({ content: turn(), ...BINDING });
-    const out = prepareClaudeRequest(request(), "claude", null, "conn-a", null, null, "key-b");
+    const out = prepareTranslatedRequest(request(), "claude", { connectionId: "conn-a", apiKeyId: "key-b" });
     expect(out.messages.find((m) => m.role === "assistant").content.some((b) => b.type === "thinking")).toBe(false);
   });
 });
@@ -275,26 +296,41 @@ describe("signatures seen from Anthropic are kept whatever their format", () => 
   beforeEach(() => clearClaudeThinkingStore());
 
   const FUTURE_SIG = "Zfuture-format-signature-0123456789";
-  const passthroughBody = () => ({
+  const passthroughBody = (signature = FUTURE_SIG) => ({
     model: "claude-opus-5-5",
     thinking: { type: "adaptive" },
     messages: [
       { role: "user", content: "hi" },
-      { role: "assistant", content: [{ type: "thinking", thinking: "", signature: FUTURE_SIG }, { type: "tool_use", id: "toolu_9", name: "Bash", input: {} }] },
+      { role: "assistant", content: [{ type: "thinking", thinking: "", signature }, { type: "tool_use", id: "toolu_9", name: "Bash", input: {} }] },
       { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_9", content: "ok" }] },
     ],
   });
   const kinds = (body) => body.messages[1].content.map((b) => b.type);
 
+  it("warns once of a passed-through signature it never saw, and never of a known one", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const seen = "Yseen-signature-0123456789";
+    rememberClaudeSignatures({ content: [{ type: "thinking", signature: seen }], provider: "claude", model: "claude-opus-5-5" });
+
+    for (const signature of [seen, SIG, "Xnever-seen-signature", "Xnever-seen-signature"]) {
+      cleanPassedThroughRequest(passthroughBody(signature), "claude");
+    }
+
+    expect(warn.mock.calls).toEqual([
+      ['[THINKING] claude/claude-opus-5-5: dropped thinking with unrecognized signature (prefix "Xnev")'],
+    ]);
+  });
+
   it("drops an unknown-format signature it never saw", () => {
-    expect(kinds(normalizeClaudePassthrough(passthroughBody(), "claude-opus-5-5", "claude"))).toEqual(["tool_use"]);
+    expect(kinds(cleanPassedThroughRequest(passthroughBody(), "claude"))).toEqual(["tool_use"]);
   });
 
   it("keeps it once Anthropic issued it for the same provider + model", () => {
     rememberClaudeSignatures({ content: [{ type: "thinking", signature: FUTURE_SIG }], provider: "claude", model: "claude-opus-5-5-20261101" });
     expect(isKnownClaudeSignature({ signature: FUTURE_SIG, provider: "claude", model: "claude-opus-5-5" })).toBe(true);
-    expect(kinds(normalizeClaudePassthrough(passthroughBody(), "claude-opus-5-5", "claude"))).toEqual(["thinking", "tool_use"]);
-    const prepared = prepareClaudeRequest(passthroughBody(), "claude", null, "conn-a");
+    expect(kinds(cleanPassedThroughRequest(passthroughBody(), "claude"))).toEqual(["thinking", "tool_use"]);
+    const prepared = prepareTranslatedRequest(passthroughBody(), "claude", { connectionId: "conn-a" });
     expect(prepared.messages.find((m) => m.role === "assistant").content[0].signature).toBe(FUTURE_SIG);
   });
 

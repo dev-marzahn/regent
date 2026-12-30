@@ -1,6 +1,6 @@
 import { ROLE } from "../schema/index.js";
 
-export const MAX_MARKERS = 4;
+const MAX_MARKERS = 4;
 const FIELDS_HOLDING_BLOCKS = ["content", "source"];
 
 const unchanged = (block) => block;
@@ -52,11 +52,6 @@ export function asksForOneHourOnMessages(body) {
   if (isForOneHour(body?.cache_control)) return true;
   if (!Array.isArray(body?.messages)) return false;
   return hasOneHourMarker(withoutLeadingInstructions(body.messages));
-}
-
-export function countMarkersOutsideNestedBlocks({ system, tools, messages }) {
-  const contents = Array.isArray(messages) ? messages.map((message) => message?.content) : [];
-  return [system, tools, ...contents].flat().filter((block) => block?.cache_control).length;
 }
 
 export function trimMessageMarkers(body) {
