@@ -3,6 +3,8 @@ package dev.marzahn.regent.providers
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -14,9 +16,16 @@ private const val LARGEST_ARRAY_INDEX = 4294967294L
 private const val DIGITS_FOR_ANY_DOUBLE = 17
 private val NEAREST_FIRST = listOf(RoundingMode.HALF_EVEN, RoundingMode.DOWN, RoundingMode.UP)
 private val POINT_POSITIONS_WITHOUT_EXPONENT = -5..21
-private val LONE_SURROGATE = Regex("\\p{Cs}")
+internal val LONE_SURROGATE: Regex = Regex("\\p{Cs}")
 
 public actual fun JsonObject.toJsonText(): String = buildString { appendJson(this@toJsonText) }
+
+internal actual fun parsedJsonObject(text: String): JsonObject? =
+  try {
+    Json.parseToJsonElement(text) as? JsonObject
+  } catch (_: SerializationException) {
+    null
+  }
 
 private fun StringBuilder.appendJson(json: JsonElement) {
   when (json) {

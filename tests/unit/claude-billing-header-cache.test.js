@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { openaiToClaudeRequest } from "../../open-sse/translator/request/openai-to-claude.js";
-import { applyCloaking } from "../../open-sse/utils/claudeCloaking.js";
+import { applyCloaking } from "../../open-sse/utils/claudeCodeRequest.js";
 
 const header = "x-anthropic-billing-header: cc_version=2.1.322; cc_entrypoint=cli;";
 const instructions = "Follow the project instructions.\nKeep answers concise.";

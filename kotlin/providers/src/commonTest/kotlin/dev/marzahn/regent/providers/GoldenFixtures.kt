@@ -5,8 +5,12 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+
+internal const val ENTRYPOINT = "cli"
 
 internal expect fun readGoldenFiles(part: String): Map<String, String>
 
@@ -25,6 +29,29 @@ internal fun forEachFixture(part: String, check: (input: JsonObject, expected: J
 
 internal fun parsed(text: JsonElement): JsonObject =
   Json.parseToJsonElement(text.jsonPrimitive.content).jsonObject
+
+internal fun JsonObject.text(field: String): String? = this[field]?.jsonPrimitive?.contentOrNull
+
+internal fun JsonObject.required(field: String): String = getValue(field).jsonPrimitive.content
+
+internal fun JsonObject.body(): JsonObject = parsed(getValue("body"))
+
+internal fun cleaned(input: JsonObject): JsonObject {
+  val capabilities = input.getValue("capabilities").jsonObject
+  return cleanClaudeParameters(
+    input.body(),
+    forcedToolChoice = capabilities.getValue("forcedToolChoice").jsonPrimitive.boolean,
+    thinkingCanDisable = capabilities.getValue("thinkingCanDisable").jsonPrimitive.boolean,
+  )
+}
+
+internal fun identified(request: JsonObject, input: JsonObject): JsonObject =
+  withClaudeIdentity(
+    request,
+    connectionSeed = input.required("connectionId"),
+    accountId = input.text("accountUuid"),
+    sessionId = input.required("sessionId"),
+  )
 
 internal fun assertSameJsonText(expected: JsonElement, actual: JsonObject) =
   assertEquals(expected.jsonPrimitive.content, actual.toJsonText())

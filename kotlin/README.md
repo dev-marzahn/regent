@@ -5,7 +5,7 @@ Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Reg
 The library has two parts:
 
 - **[Provider catalog](#provider-catalog):** the address, headers and models of Claude Code and of the providers that chat with only an API key. It is for Kotlin callers: the JavaScript build doesn't export it, and Regent reads its own registry.
-- **[Claude Code requests](#claude-code-requests):** two steps of a request sent to Claude with a subscription token.
+- **[Claude Code requests](#claude-code-requests):** the tool names, parameters, identity and signature of a request sent to Claude with a subscription token, and the lookup of its account id.
 
 ## Provider catalog
 
@@ -83,12 +83,45 @@ The table and the list are not complete. For example, Regent also fits thinking 
 
 ## Claude Code requests
 
-The library does two steps of a Claude Code request, one sent to Claude with a subscription token:
+A Claude Code request is one sent to Claude with a subscription token, which `isClaudeSubscriptionToken` recognises. The library does these steps:
 
 - **Tool names.** On a translated request to the `claude` provider, a tool without a `type` or with `type: "custom"` gets the suffix `_ide`, unless it has one of Claude Code's tool names. Anthropic's own tools, which have another `type` such as `bash_20250124`, keep their names. An earlier call, a tool reference in a tool result or a `tool_choice` gets the suffix only if the tool it names did. If the client sent at least one tool, the Claude Code tools it didn't send are added, marked unavailable. In a streamed reply, or a whole one in Claude's format, the library gives the client its own names back.
-- **Signature.** The library puts Claude Code's [billing header](#signature) first in the system prompt.
+- **[Parameters](#parameters).** `cleanClaudeParameters` leaves out or changes sampling settings, thinking and a forced tool choice that don't go together.
+- **[Identity prompt and user id](#identity-prompt-and-user-id).** `withClaudeIdentity` adds both. The user id holds the [account id](#account-id), which the caller looks up with a request the library builds.
+- **[Signature](#signature).** `signClaudeRequest` puts Claude Code's billing header first in the system prompt.
 
-The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
+Call them in the order of this list, with `withoutClaudeBillingHeader` before `withClaudeIdentity`. The other steps are JavaScript. [Claude Code requests](../open-sse/AGENTS.md#claude-code-requests) lists them and says where Regent calls the library.
+
+### Parameters
+
+`cleanClaudeParameters` takes the request and two facts about the model: `forcedToolChoice`, whether it accepts a forced tool choice, and `thinkingCanDisable`, whether its thinking can be turned off. Regent has both in `open-sse/providers/capabilities.js`.
+
+- **Forced tool choice** (`any` or `tool`): if the model accepts none, it becomes `auto`. If it does and `thinking` is `enabled` or `adaptive`, `thinking` and `output_config.effort` are left out, or, on a model whose thinking can't be turned off, the choice becomes `auto`.
+- **`top_k`** is always left out.
+- **`top_p`** is left out beside a `temperature`, and below 0.95 while `thinking` is `enabled` or `adaptive`.
+
+### Identity prompt and user id
+
+`withClaudeIdentity` takes the request, a `connectionSeed`, the account id or `null`, and the conversation's session id:
+
+- **Identity prompt:** `You are Claude Code, Anthropic's official CLI for Claude.` becomes the first block in `system`, unless the system prompt already contains `You are Claude Code` or `Claude Agent SDK`.
+- **User id:** `metadata.user_id` becomes a JSON text with `device_id`, `account_uuid` and `session_id`. The session id in the client's user id wins over the one passed in if it is a UUID. If neither is, one is derived from the one passed in. The client's `parent_session_id` is kept if it is a UUID.
+- **`connectionSeed`:** the device id is derived from it, and so is the account id if you pass `null`. Pass a value that stays the same for the account, as Regent does with its connection id, not the access token, which changes with every refresh.
+
+`withMissingClaudeUserId` fills in a user id derived from the token, or only replaces a session id that isn't a UUID. Regent calls it on translated requests; a caller of `withClaudeIdentity` doesn't need it.
+
+### Account id
+
+`claudeProfileRequest` takes the access token, the CLI version and the entrypoint and returns the request for the account's profile, or `null` if the token isn't a subscription token. `claudeAccountIdIn` returns the account id from the parsed reply, or `null` if it has no valid one. In Kotlin, read the request's headers with `forEachHeader`: they hold the token, so the class has no property for them.
+
+The library sends nothing and remembers nothing. For the result Regent gets, a caller must:
+
+1. Send the profile request before the account's first chat request, through the same proxy and with a time limit.
+2. Treat a timeout, a network error, an HTTP error and a reply that isn't a JSON object as a lookup without an id.
+3. Keep the id for the account instead of asking before every request, and discard it when the user signs in again.
+4. Send the chat request even if the lookup fails: pass `withClaudeIdentity` the last known id, or `null` if there is none.
+
+[Account profile lookup](../open-sse/AGENTS.md#account-profile-lookup) has Regent's time limit and how often it asks.
 
 ### Signature
 
@@ -109,9 +142,9 @@ The Gradle build has one module, `providers`. Under `providers/src/`:
 
 | Path | Holds |
 |---|---|
-| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeTools.kt` renames the tools. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. |
-| `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node, `toJsonText()` from `JSON.stringify`. |
-| `jvmMain/` | SHA-256 from the JDK, and in `Json.jvm.kt` a `toJsonText()` that writes what `JSON.stringify` would. |
+| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
+| `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node. In `Json.js.kt`, `toJsonText()` uses `JSON.stringify`, and `parsedJsonObject`, which reads the JSON text in a user id, uses `JSON.parse`. |
+| `jvmMain/` | SHA-256 from the JDK. In `Json.jvm.kt`, `toJsonText()` writes what `JSON.stringify` would, and `parsedJsonObject` parses with `kotlinx.serialization`. |
 | `commonTest/` | The tests and the [golden fixtures](#golden-fixtures). |
 | `jvmTest/`, `jsTest/` | How each target reads the fixture files. |
 
@@ -159,13 +192,17 @@ vp test run tests/unit/kotlin-providers.test.js tests/unit/claude-code-golden.te
 
 ## Golden fixtures
 
-`providers/src/commonTest/golden/claude-code/<part>/<case>.json` holds the input and the expected output of one step of a Claude Code request: tool names, signature, identity, messages, headers, sign-in and tokens. `tests/unit/claude-code-golden.test.js` runs every part. The Kotlin tests run what the library implements:
+`providers/src/commonTest/golden/claude-code/<part>/<case>.json` holds the input and the expected output of one step of a Claude Code request: tool names, signature, identity, messages, account profile request, headers, CLI version, sign-in and tokens. `tests/unit/claude-code-golden.test.js` runs every part. The Kotlin tests run what the library implements:
 
 | Part | Kotlin test | What it checks |
 |---|---|---|
 | `tools-*` | `ClaudeToolsTest` | Every case. |
-| `signature` | `ClaudeSignatureTest` | `sign-*`: the signed request. `finalize-*`, which includes JavaScript steps: that signing the expected request again gives the same text, or, for a third-party gateway, that the billing header is removed. `finalize-api-key`, which has no billing header, runs only in Vitest. |
-| `identity` | `ClaudeSignatureTest` | `cloak-*` with a billing header: the system prompt. The user id and the `identify-*` cases run only in Vitest. |
+| `signature` | `ClaudeSignatureTest` | Every case. `sign-*`: the signed request. `finalize-*`: the request after parameter clean-up, identity and signature. With an API key, only the clean-up runs; for a third-party gateway, only the billing header is removed. |
+| `identity` | `ClaudeIdentityTest` | Every case. `identify-*`: the identity prompt and the user id. `cloak-*`: the billing header and the user id of a translated request. |
+| `messages` | `ClaudeParametersTest` | Only `parameters-*`: the cleaned parameters. `passthrough-*` and `translated-*` are JavaScript steps and run only in Vitest. |
+| `profile-request` | `ClaudeProfileTest` | Every case. |
+
+The other parts run only in Vitest.
 
 To add a case to a part:
 

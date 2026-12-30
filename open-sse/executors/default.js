@@ -10,9 +10,10 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
-import { finalizeClaudeRequest } from "../utils/claudeCloaking.js";
+import { claudeSessionIdIn } from "@regent/providers";
+import { ensureClaudeAccountId } from "../utils/claudeAccountId.js";
+import { finalizeClaudeRequest, isClaudeOAuthToken, isOfficialAnthropicBase, needsClaudeIdentity } from "../utils/claudeCodeRequest.js";
 import { applyClaudeRequestHeaders } from "../utils/claudeRequestHeaders.js";
-import { extractClaudeSessionIdFromUserId, isOfficialAnthropicBase, needsClaudeIdentity, ensureClaudeAccountIdentity } from "../utils/claudeIdentity.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
 import { anchorOpenAICache, matchesModelPrefix } from "../translator/formats/openai.js";
 import { wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode.js";
@@ -129,7 +130,7 @@ export class DefaultExecutor extends BaseExecutor {
   // re-sends the same body with the top-level continuationToken until the model finishes.
   async execute(args) {
     if (needsClaudeIdentity(this.provider, this.config.format, args.credentials)) {
-      await ensureClaudeAccountIdentity(args.credentials, args.proxyOptions, args.log);
+      await ensureClaudeAccountId(args.credentials, args.proxyOptions, args.log);
     }
     if (!args.directFetch && this.usesClaudeCodeWire(args)) {
       args = { ...args, directFetch: CLAUDE_TLS_DIRECT_FETCH };
@@ -301,12 +302,9 @@ export class DefaultExecutor extends BaseExecutor {
     }
 
     // Claude OAuth: align x-claude-code-session-id with metadata.user_id.session_id if missing
-    if (this.provider === "claude" && !headers["x-claude-code-session-id"]) {
-      const token = credentials?.accessToken || credentials?.apiKey || "";
-      if (token.includes("sk-ant-oat")) {
-        const sid = extractClaudeSessionIdFromUserId(body?.metadata?.user_id);
-        if (sid) headers["x-claude-code-session-id"] = sid;
-      }
+    if (this.provider === "claude" && !headers["x-claude-code-session-id"] && isClaudeOAuthToken(credentials)) {
+      const sid = claudeSessionIdIn(body?.metadata?.user_id);
+      if (sid) headers["x-claude-code-session-id"] = sid;
     }
 
     // Strip first-party Claude Code identity headers for non-Anthropic anthropic-compatible upstreams

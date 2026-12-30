@@ -13,6 +13,7 @@ public external interface ClaudeRequest {
   public val toolChoice: ClaudeToolChoice?
   public val messages: Array<ClaudeMessage>?
   public val system: Any?
+  public val metadata: Any?
 }
 
 @JsExport
@@ -56,6 +57,20 @@ public external interface ClaudeContentBlock {
 public class RenamedClaudeRequest(
   public val request: ClaudeRequest,
   public val originalNames: JsReadonlyMap<String, String>,
+)
+
+@JsExport
+public external interface ClaudeModelCapabilities {
+  public val forcedToolChoice: Boolean?
+  public val thinkingCanDisable: Boolean?
+}
+
+@JsExport
+@JsName("ClaudeProfileRequest")
+public class JsClaudeProfileRequest(
+  public val method: String,
+  public val url: String,
+  public val headers: JsReadonlyMap<String, String>,
 )
 
 @JsExport
@@ -122,5 +137,64 @@ public fun withJsClaudeBillingHeader(
 @JsName("signClaudeRequest")
 public fun signJsClaudeRequest(request: ClaudeRequest, cliVersion: String, entrypoint: String): ClaudeRequest =
   signClaudeRequest(jsonObjectOf(request), cliVersion, entrypoint).toJs().unsafeCast<ClaudeRequest>()
+
+@JsExport
+@JsName("cleanClaudeParameters")
+public fun cleanJsClaudeParameters(request: ClaudeRequest, capabilities: ClaudeModelCapabilities): ClaudeRequest {
+  val received = jsonObjectOf(request)
+  val cleaned =
+    cleanClaudeParameters(
+      received,
+      forcedToolChoice = capabilities.forcedToolChoice != false,
+      thinkingCanDisable = capabilities.thinkingCanDisable != false,
+    )
+  return if (cleaned === received) request else cleaned.toJs().unsafeCast<ClaudeRequest>()
+}
+
+@JsExport
+@JsName("isClaudeSubscriptionToken")
+public fun isJsClaudeSubscriptionToken(token: String?): Boolean = token != null && isClaudeSubscriptionToken(token)
+
+@JsExport
+@JsName("withClaudeIdentity")
+public fun withJsClaudeIdentity(
+  request: ClaudeRequest,
+  connectionSeed: String,
+  accountId: String?,
+  sessionId: String,
+): ClaudeRequest =
+  withClaudeIdentity(jsonObjectOf(request), connectionSeed, accountId, sessionId).toJs().unsafeCast<ClaudeRequest>()
+
+@JsExport
+@JsName("withMissingClaudeUserId")
+public fun withJsMissingClaudeUserId(
+  request: ClaudeRequest,
+  token: String,
+  sessionId: String?,
+  randomSessionId: String,
+): ClaudeRequest =
+  withMissingClaudeUserId(jsonObjectOf(request), token, sessionId.orEmpty(), randomSessionId)
+    .toJs()
+    .unsafeCast<ClaudeRequest>()
+
+@JsExport
+@JsName("claudeSessionIdIn")
+public fun claudeSessionIdInJs(userId: Any?): String? = (userId as? String)?.let(::claudeSessionIdIn)
+
+@JsExport
+@JsName("claudeProfileRequest")
+public fun claudeJsProfileRequest(
+  accessToken: String?,
+  cliVersion: String,
+  entrypoint: String,
+): JsClaudeProfileRequest? {
+  val request = claudeProfileRequest(accessToken.orEmpty(), cliVersion, entrypoint) ?: return null
+  val headers = buildMap { request.forEachHeader { name, value -> put(name, value) } }
+  return JsClaudeProfileRequest(request.method, request.url, headers.asJsReadonlyMapView())
+}
+
+@JsExport
+@JsName("claudeAccountIdIn")
+public fun claudeAccountIdInJs(profile: Any?): String? = profile?.let { claudeAccountIdIn(jsonObjectOf(it)) }
 
 private fun isNonEmptyList(value: Any?): Boolean = value is Array<*> && value.isNotEmpty()

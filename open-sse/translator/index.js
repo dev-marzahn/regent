@@ -1,4 +1,4 @@
-import { renameClaudeTools } from "@regent/providers";
+import { isClaudeSubscriptionToken, renameClaudeTools } from "@regent/providers";
 import { FORMATS } from "./formats.js";
 import { ensureToolCallIds, fixMissingToolResponses } from "./concerns/toolCall.js";
 import { prepareClaudeRequest, ensureTrailingUserTurn } from "./formats/claude.js";
@@ -171,7 +171,7 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
 
   if (PROVIDERS[provider]?.quirks?.cloakToolsOnOAuth) {
     const apiKey = credentials?.accessToken || credentials?.apiKey || null;
-    if (apiKey?.includes("sk-ant-oat")) {
+    if (isClaudeSubscriptionToken(apiKey)) {
       const { tools, tool_choice, messages } = result;
       const { request, originalNames } = renameClaudeTools({ tools, tool_choice, messages });
       result = { ...result, ...request };
