@@ -150,10 +150,17 @@ const SECRET_VALUE_FIELDS = [
   "copilotToken", "clientSecret", "mimoPassToken", "cookie", "secretAccessKey",
 ];
 
+function formsSentByFetch(secret) {
+  const inHeader = secret.trim();
+  const inUrl = inHeader.replace(/[\t\n\r]/g, "");
+  return [secret, inHeader, inUrl];
+}
+
 function knownSecrets(...sources) {
   const out = new Set();
   const add = (v) => {
-    if (typeof v === "string" && v.length >= 8) out.add(v);
+    if (typeof v !== "string") return;
+    for (const form of formsSentByFetch(v)) if (form.length >= 8) out.add(form);
   };
   const addPartsOfCompoundSecret = (secret) => {
     if (typeof secret === "string") secret.split(/[:=]/).forEach(add);

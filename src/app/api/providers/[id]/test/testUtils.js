@@ -15,7 +15,7 @@ import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js"
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
-import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
+import { failSafeRedactor, logWithoutSecrets, runWithoutLeakingSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { decryptionRefusal } from "@/lib/encryptedEndpoint";
 import { errorToSave, isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
@@ -418,7 +418,12 @@ function isTokenExpired(connection) {
   return shouldRefreshCredentials(connection.provider, connection);
 }
 
-async function testOAuthConnection(connection, effectiveProxy = null) {
+async function testOAuthConnection(connection, effectiveProxy, secrets) {
+  const refreshTokens = async () => {
+    const tokens = await refreshOAuthToken(connection);
+    secrets.push(tokens);
+    return tokens;
+  };
   const config = OAUTH_TEST_CONFIG[connection.provider];
   if (!config) return { valid: false, error: UNSUPPORTED_TEST_ERROR, refreshed: false };
   if (!connection.accessToken) return { valid: false, error: "No access token", refreshed: false };
@@ -434,7 +439,7 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
 
   const tokenExpired = isTokenExpired(connection);
   if (config.refreshable && tokenExpired && connection.refreshToken) {
-    const tokens = await refreshOAuthToken(connection);
+    const tokens = await refreshTokens();
     if (tokens) {
       accessToken = config.useApiKey ? (tokens.apiKey || tokens.accessToken) : tokens.accessToken;
       refreshed = true;
@@ -455,7 +460,7 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
     if (initial.valid) return { valid: true, error: null, refreshed, newTokens };
 
     if (initial.status === 401 && config.refreshable && !refreshed && connection.refreshToken) {
-      const tokens = await refreshOAuthToken(connection);
+      const tokens = await refreshTokens();
       if (tokens?.accessToken) {
         const retry = await probeCloudCodeAssistAccess(connection, tokens.accessToken, effectiveProxy);
         if (retry.valid) return { valid: true, error: null, refreshed: true, newTokens: tokens };
@@ -481,7 +486,7 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
       return initial;
     }
 
-    const tokens = await refreshOAuthToken(connection);
+    const tokens = await refreshTokens();
     if (!tokens?.accessToken) {
       return { valid: false, error: "Token invalid or revoked", refreshed: false };
     }
@@ -515,7 +520,7 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
     }
 
     if (res.status === 401 && config.refreshable && !refreshed && connection.refreshToken) {
-      const tokens = await refreshOAuthToken(connection);
+      const tokens = await refreshTokens();
       if (tokens) {
         const retryToken = config.useApiKey ? (tokens.apiKey || tokens.accessToken) : tokens.accessToken;
         const retryUrl = config.buildUrl ? config.buildUrl(retryToken) : testUrl;
@@ -1051,16 +1056,16 @@ export async function testSingleConnection(id) {
   }
 
   const start = Date.now();
-  let result;
+  const secrets = [connection];
 
   // Everything the test sends (probe, token refresh) uses the connection's
   // proxy with the same strict semantics as its upstream calls.
   const proxyOptions = proxyOptionsFromConfig(effectiveProxy);
-  if (connection.authType === "apikey" || connection.authType === "cookie") {
-    result = await runWithProxyOptions(proxyOptions, () => testApiKeyConnection(connection, effectiveProxy));
-  } else {
-    result = await runWithProxyOptions(proxyOptions, () => testOAuthConnection(connection, effectiveProxy));
-  }
+  const usesKey = connection.authType === "apikey" || connection.authType === "cookie";
+  const result = await runWithoutLeakingSecrets(null, secrets, () =>
+    runWithProxyOptions(proxyOptions, () => usesKey
+      ? testApiKeyConnection(connection, effectiveProxy)
+      : testOAuthConnection(connection, effectiveProxy, secrets)));
 
   const latencyMs = Date.now() - start;
 
@@ -1069,6 +1074,8 @@ export async function testSingleConnection(id) {
   if (!result.valid && result.error === UNSUPPORTED_TEST_ERROR) {
     return { valid: null, unsupported: true, error: result.error, latencyMs, testedAt: new Date().toISOString() };
   }
+
+  result.error = failSafeRedactor(secrets)(result.error);
 
   // Soft success (e.g. Grok CLI 402 spending-limit): credentials are good, account is
   // out of credits. Keep testStatus active; surface the message as lastError so the

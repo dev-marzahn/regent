@@ -556,11 +556,14 @@ function proxyUnavailable(detail, proxyOptions, cause = null) {
   return err;
 }
 
+const throwIfHeadersCannotBeSent = (headers) => void new Headers(headers || {});
+
 // Throws instead of letting the caller fall back to a direct connection when
 // the proxy is strict, or when the request may already have been sent and must
 // not be replayed (directFallback: "connect-only", used by token refresh).
 function refuseDirectFallback(proxyError, options, proxyOptions) {
   if (options?.signal?.aborted) throw proxyError;
+  throwIfHeadersCannotBeSent(options?.headers);
   if (proxyOptions?.strictProxy === true) {
     throw proxyUnavailable(`Proxy required but failed (strictProxy=true): ${proxyError.message}`, proxyOptions, proxyError);
   }

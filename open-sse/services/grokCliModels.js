@@ -6,6 +6,7 @@ import {
   GROK_CLI_VERSION,
 } from "../config/grokCli.js";
 import { refreshProviderCredentials } from "./oauthCredentialManager.js";
+import { excerptWithoutSecrets } from "../utils/logWithoutSecrets.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 
 const MODELS_URL = `${GROK_CLI_BASE_URL}/models`;
@@ -110,10 +111,10 @@ export async function resolveGrokCliModels(credentials, options = {}) {
     }
 
     if (!response.ok) {
-      const detail = await response.text().catch(() => "");
+      const detail = excerptWithoutSecrets(await response.text().catch(() => ""), credentials, accessToken);
       return {
         models: [],
-        warning: `Grok CLI model discovery failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`,
+        warning: `Grok CLI model discovery failed (${response.status})${detail ? `: ${detail}` : ""}`,
       };
     }
 
