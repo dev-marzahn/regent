@@ -4,6 +4,7 @@ import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
 import { adjustMaxTokens } from "./maxTokens.js";
 import { markedBlocks, removeClientCacheMarkers, trimMessageMarkers } from "./claudeCacheMarkers.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
+import { hoistFromToolResults } from "../concerns/claudeAttachments.js";
 import { isToolAnthropicDefines } from "../concerns/toolCall.js";
 import { isValidClaudeSignature, thinkingSignature, warnOfUnknownSignature } from "../../utils/claudeSignature.js";
 import { PROVIDERS } from "../../providers/index.js";
@@ -11,6 +12,7 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { isDeepSeekModel } from "../../providers/models/helpers.js";
 import { DEFAULT_MAX_TOKENS } from "../../config/runtimeConfig.js";
 
+const IMAGES_ONLY = new Set([CLAUDE_BLOCK.IMAGE]);
 const CACHE_CONTROL_5M = { type: "ephemeral" };
 const CACHE_CONTROL_1H = { type: "ephemeral", ttl: "1h" };
 
@@ -255,28 +257,6 @@ export function applyCacheLifetime(body, asksForOneHour) {
 // - Cleanup cache_control
 // - Filter empty messages
 // - Fix tool_use/tool_result ordering
-export function hoistToolResultImages(body) {
-  if (!Array.isArray(body?.messages)) return body;
-  let touched = false;
-  const messages = body.messages.map((msg) => {
-    if (msg?.role !== ROLE.USER || !Array.isArray(msg.content)) return msg;
-    const hoisted = [];
-    const content = msg.content.map((block) => {
-      if (block?.type !== CLAUDE_BLOCK.TOOL_RESULT || !Array.isArray(block.content)) return block;
-      const images = block.content.filter((c) => c?.type === CLAUDE_BLOCK.IMAGE);
-      if (!images.length) return block;
-      const rest = block.content.filter((c) => c?.type !== CLAUDE_BLOCK.IMAGE);
-      hoisted.push({ type: CLAUDE_BLOCK.TEXT, text: `[Image from tool result ${block.tool_use_id}]` }, ...images);
-      return { ...block, content: rest.length ? rest : [{ type: CLAUDE_BLOCK.TEXT, text: "(image attached below)" }] };
-    });
-    if (!hoisted.length) return msg;
-    touched = true;
-    // tool_result blocks must lead a user message; the hoisted image follows them.
-    return { ...msg, content: [...content, ...hoisted] };
-  });
-  return touched ? { ...body, messages } : body;
-}
-
 const hasClaudeToolName = ({ name }) => typeof name === "string";
 
 const isClaudeCustomTool = (tool) => tool.type === "custom" && hasClaudeToolName(tool);
@@ -510,7 +490,9 @@ export function prepareClaudeRequest(body, provider = null) {
   // endpoints (OpenCode Go, Kimi, DeepSeek, GLM, MiniMax) accept image blocks
   // only as user content and silently drop them inside a tool result. Move a
   // tool's screenshot out of the result and into the same user turn.
-  body = hoistToolResultImages(body);
+  if (Array.isArray(body.messages)) {
+    body = { ...body, messages: hoistFromToolResults(body.messages, { types: IMAGES_ONLY }) };
+  }
 
   // A tool loop's final tool results: cached now, so the next step reads them.
   markTail(body, asksForAutomaticCaching);

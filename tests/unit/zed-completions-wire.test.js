@@ -97,6 +97,33 @@ describe("completion payload shaping", () => {
     }
   });
 
+  it("sends Claude every result of a turn before the image of a failed one", async () => {
+    resolveZedModels.mockResolvedValue(catalogFor([["claude-x", { provider: "anthropic" }]]));
+    const captured = {};
+    mockCatalogFetch(captured);
+    const call = (id) => ({ id, type: "function", function: { name: "click", arguments: "{}" } });
+    const screenshot = { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } };
+    const messages = [
+      { role: "user", content: "click both" },
+      { role: "assistant", content: null, tool_calls: [call("call_1"), call("call_2")] },
+      { role: "tool", tool_call_id: "call_1", content: [screenshot], is_error: true },
+      { role: "tool", tool_call_id: "call_2", content: "clicked" },
+      { role: "user", content: "go on" },
+    ];
+
+    await makeExecutor().execute({ model: "claude-x", body: { messages }, stream: false, credentials: {} });
+
+    const sent = captured.body.provider_request.messages;
+    expect(sent.map(({ role }) => role)).toEqual(["user", "assistant", "user"]);
+    expect(sent[2].content.map(({ type, tool_use_id, text }) => tool_use_id ?? text ?? type)).toEqual([
+      "call_1",
+      "call_2",
+      "[Attached to tool result call_1]",
+      "image",
+      "go on",
+    ]);
+  });
+
   it("strips safetySettings on the Zed Gemini path only", async () => {
     resolveZedModels.mockImplementation(async () => catalogFor([
       ["gemini-x", { provider: "google" }],
