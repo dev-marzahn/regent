@@ -30,7 +30,8 @@ export function splitStep(step: string, r?: StepReadiness) {
   const [alias, ...rest] = step.split("/");
   const p = getProviderByAlias(alias) as ProviderInfo;
   const providerId = r?.provider || p?.id || alias;
-  return { providerId, providerName: p?.name || providerId, model: rest.join("/"), isCombo: false };
+  const providerName = r?.endpointName || p?.name || providerId;
+  return { providerId, providerName, model: rest.join("/"), isCombo: false };
 }
 
 export function untilText(iso: string | null, now = Date.now()) {

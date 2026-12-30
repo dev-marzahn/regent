@@ -152,6 +152,28 @@ describe("the combo editor", () => {
     await shows([0], MIXED_STEPS);
   });
 
+  it("names a custom endpoint, also after a rename, and leaves the other steps as they were", async () => {
+    const rename = (name) => db.updateProviderNode("openai-compatible-chat-plain", { name });
+    const secondLines = () =>
+      rows().map((row) => row.querySelector(".font-mono + div").textContent.trim());
+    const showsEndpoint = (name) =>
+      page.settle(() =>
+        expect(secondLines()).toEqual([
+          `${name} · no active account`,
+          "OpenAI · no active account",
+          "Combo · routes through another combo",
+          "removed-endpoint · no active account",
+        ]),
+      );
+    await rename("Office GPU");
+    await open([OPEN, BUILT_IN, "inner", REMOVED], {}, { models: [OPEN] });
+    await showsEndpoint("Office GPU");
+
+    await rename("Lab GPU");
+    await page.render(h(CombosWorkbench, { key: "loaded again" }));
+    await showsEndpoint("Lab GPU");
+  });
+
   it("follows a change of how the combo picks", async () => {
     await open([LOCKED, LOCKED_TOO], { judgeModel: OPEN });
     await shows([0, 1], undefined);
