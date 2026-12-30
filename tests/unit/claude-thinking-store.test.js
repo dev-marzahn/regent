@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from "vite-plus/test";
+import { describe, it, expect, beforeEach, onTestFinished, vi } from "vite-plus/test";
 import {
   storeClaudeThinking, restoreClaudeThinking, forgetClaudeThinking, buildThinkingRecoveryBody, clearClaudeThinkingStore, getClaudeThinkingStoreSize,
   rememberClaudeSignatures, isKnownClaudeSignature,
 } from "../../open-sse/services/claudeThinkingStore.js";
-import { prepareClaudeRequest, normalizeClaudePassthrough } from "../../open-sse/translator/formats/claude.js";
+import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { ClaudeExecutor } from "../../open-sse/executors/claude.js";
 import { isValidClaudeSignature } from "../../open-sse/utils/claudeSignature.js";
@@ -275,25 +276,40 @@ describe("signatures seen from Anthropic are kept whatever their format", () => 
   beforeEach(() => clearClaudeThinkingStore());
 
   const FUTURE_SIG = "Zfuture-format-signature-0123456789";
-  const passthroughBody = () => ({
+  const passthroughBody = (signature = FUTURE_SIG) => ({
     model: "claude-opus-5-5",
     thinking: { type: "adaptive" },
     messages: [
       { role: "user", content: "hi" },
-      { role: "assistant", content: [{ type: "thinking", thinking: "", signature: FUTURE_SIG }, { type: "tool_use", id: "toolu_9", name: "Bash", input: {} }] },
+      { role: "assistant", content: [{ type: "thinking", thinking: "", signature }, { type: "tool_use", id: "toolu_9", name: "Bash", input: {} }] },
       { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_9", content: "ok" }] },
     ],
   });
   const kinds = (body) => body.messages[1].content.map((b) => b.type);
 
+  it("warns once of a passed-through signature it never saw, and never of a known one", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const seen = "Yseen-signature-0123456789";
+    rememberClaudeSignatures({ content: [{ type: "thinking", signature: seen }], provider: "claude", model: "claude-opus-5-5" });
+
+    for (const signature of [seen, SIG, "Xnever-seen-signature", "Xnever-seen-signature"]) {
+      cleanPassedThroughRequest(passthroughBody(signature), "claude");
+    }
+
+    expect(warn.mock.calls).toEqual([
+      ['[THINKING] claude/claude-opus-5-5: dropped thinking with unrecognized signature (prefix "Xnev")'],
+    ]);
+  });
+
   it("drops an unknown-format signature it never saw", () => {
-    expect(kinds(normalizeClaudePassthrough(passthroughBody(), "claude-opus-5-5", "claude"))).toEqual(["tool_use"]);
+    expect(kinds(cleanPassedThroughRequest(passthroughBody(), "claude"))).toEqual(["tool_use"]);
   });
 
   it("keeps it once Anthropic issued it for the same provider + model", () => {
     rememberClaudeSignatures({ content: [{ type: "thinking", signature: FUTURE_SIG }], provider: "claude", model: "claude-opus-5-5-20261101" });
     expect(isKnownClaudeSignature({ signature: FUTURE_SIG, provider: "claude", model: "claude-opus-5-5" })).toBe(true);
-    expect(kinds(normalizeClaudePassthrough(passthroughBody(), "claude-opus-5-5", "claude"))).toEqual(["thinking", "tool_use"]);
+    expect(kinds(cleanPassedThroughRequest(passthroughBody(), "claude"))).toEqual(["thinking", "tool_use"]);
     const prepared = prepareClaudeRequest(passthroughBody(), "claude", null, "conn-a");
     expect(prepared.messages.find((m) => m.role === "assistant").content[0].signature).toBe(FUTURE_SIG);
   });

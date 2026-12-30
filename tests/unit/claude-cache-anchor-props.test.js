@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
-import {
-  anchorClaudeCache,
-  normalizeClaudePassthrough,
-  prepareClaudeRequest,
-} from "../../open-sse/translator/formats/claude.js";
+import { markClaudeCache } from "@regent/providers";
+import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
+import { asksForOneHourOnMessages } from "../../open-sse/translator/formats/claudeCacheMarkers.js";
 import { claudeToOpenAIRequest } from "../../open-sse/translator/request/claude-to-openai.js";
+import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+
+const passedThrough = (body) =>
+  markClaudeCache(cleanPassedThroughRequest(body, "claude"), asksForOneHourOnMessages(body));
 
 const CC = { type: "ephemeral" };
 const text = (t, extra = {}) => ({ type: "text", text: t, ...extra });
@@ -48,10 +50,7 @@ function markersInPromptOrder({ tools, system, messages }) {
 }
 
 describe.each([
-  [
-    "Claude Code",
-    (body) => anchorClaudeCache(normalizeClaudePassthrough({ ...body }, body.model, "claude")),
-  ],
+  ["Claude Code", (body) => markClaudeCache(cleanPassedThroughRequest(body, "claude"), false)],
   ["any other client", (body) => prepareClaudeRequest(body, "claude")],
 ])("top-level cache_control from %s", (_client, prepare) => {
   const toolConversation = (marker = {}) => ({
@@ -136,6 +135,86 @@ describe.each([
   });
 });
 
+describe("a Claude Code conversation sent again with its next turn", () => {
+  const signed = { type: "thinking", thinking: "plan", signature: "EgQBAgME" };
+  const redacted = { type: "redacted_thinking", data: "CAQSBAEC" };
+  const foreign = { type: "thinking", thinking: "elsewhere", signature: "CiQBjz1rX" };
+  const image = {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" },
+  };
+  const call = (id) => ({ type: "tool_use", id, name: "read_file", input: { path: id } });
+  const reply = (...content) => ({ role: "assistant", content });
+  const user = (...content) => ({ role: "user", content });
+  const conversation = [
+    user(text("What is in the picture?"), image),
+    reply(signed, text("Reading."), call("toolu_1")),
+    user(result("toolu_1", [text("a page"), image])),
+    reply(redacted, foreign, call("toolu_2")),
+    user(result("toolu_2")),
+    reply(foreign, text("A fox.")),
+    user(text("Thanks, and this one?"), image),
+  ];
+  const turn = (messageCount, marker) => ({
+    model: "claude-opus-5-5",
+    max_tokens: 1024,
+    thinking: { type: "enabled", budget_tokens: 1024 },
+    system: [text("You are an agent."), text("Be brief.")],
+    tools: [tool("read_file"), tool("run_command", { defer_loading: true })],
+    messages: conversation.slice(0, messageCount).map(({ role, content }, index) => {
+      const isMarked = marker && index === messageCount - 1;
+      const last = { ...content.at(-1), ...(isMarked ? { cache_control: marker } : {}) };
+      return { role, content: [...content.slice(0, -1), last] };
+    }),
+  });
+  const blocksInPromptOrder = ({ tools, system, messages }) => [
+    ...tools,
+    ...system,
+    ...messages.flatMap(({ role, content }) => content.map((block) => ({ role, ...block }))),
+  ];
+  const unmarked = ({ cache_control: _marker, ...block }) => JSON.stringify(block);
+
+  it.each([
+    ["marks nothing", undefined],
+    ["marks its last block", CC],
+    ["asks for the one-hour cache", ONE_HOUR],
+  ])("starts with the prefix cached before when the client %s", (_name, marker) => {
+    const turns = [1, 3, 5, 7].map((count) => passedThrough(turn(count, marker)));
+
+    for (const [index, sent] of turns.slice(0, -1).entries()) {
+      const blocks = blocksInPromptOrder(sent);
+      const cached = blocks.slice(0, blocks.findLastIndex((block) => block.cache_control) + 1);
+      const next = blocksInPromptOrder(turns[index + 1]).slice(0, cached.length);
+
+      expect(next.map(unmarked)).toEqual(cached.map(unmarked));
+      expect(sent.messages.at(-1).content.at(-1).cache_control).toEqual(
+        marker === ONE_HOUR ? ONE_HOUR : CC,
+      );
+    }
+  });
+
+  it("keeps Claude's thinking, tool ids and images, and nothing another provider signed", () => {
+    const { messages } = cleanPassedThroughRequest(turn(7), "claude");
+
+    expect(messages).toEqual(
+      conversation.map(({ role, content }) => ({
+        role,
+        content: content.filter((block) => block !== foreign),
+      })),
+    );
+  });
+
+  it("keeps a marked block's fields in the client's order", () => {
+    const system = [{ type: "text", cache_control: CC, text: "Be brief." }];
+
+    const sent = passedThrough({ ...turn(1), system });
+
+    expect(JSON.stringify(sent.system)).toBe(
+      JSON.stringify([{ type: "text", cache_control: ONE_HOUR, text: "Be brief." }]),
+    );
+  });
+});
+
 describe("Claude cache anchor properties", () => {
   it("never exceeds four markers, preserves 1h head anchors, and never marks deferred tools", async () => {
     const toolSpecArb = fc.array(
@@ -168,7 +247,7 @@ describe("Claude cache anchor properties", () => {
             { role: "user", content: [text("q")] },
           ],
         };
-        const out = anchorClaudeCache(body);
+        const out = markClaudeCache(body, false);
         expect(markerPositions(out).length).toBeLessThanOrEqual(4);
         expect(out.system.at(-1).cache_control?.ttl).toBe("1h");
 
@@ -207,38 +286,37 @@ describe("Claude cache anchor properties", () => {
         expect(markerPositions(prepared).length).toBeLessThanOrEqual(4);
         expect(prepared.messages[0].content[0].cache_control).toBeUndefined();
 
-        const passthrough = structuredClone(body);
-        normalizeClaudePassthrough(passthrough);
-        const anchored = anchorClaudeCache(passthrough);
+        const anchored = passedThrough(body);
         expect(anchored.messages).toHaveLength(3);
         expect(anchored.messages.every((m) => Array.isArray(m.content))).toBe(true);
         expect(markerPositions(anchored).length).toBeLessThanOrEqual(4);
       }),
     );
 
-    const overBudgetSingle = anchorClaudeCache({
-      system: [text("s1", { cache_control: CC }), text("s2", { cache_control: CC })],
-      tools: [tool("t1", { cache_control: CC }), tool("t2", { cache_control: CC })],
-      messages: [
-        { role: "user", content: text("u1", { cache_control: CC }) },
-        { role: "assistant", content: text("a1", { cache_control: CC }) },
-        { role: "user", content: [text("q")] },
-      ],
-    });
+    const overBudgetSingle = markClaudeCache(
+      {
+        system: [text("s1", { cache_control: CC }), text("s2", { cache_control: CC })],
+        tools: [tool("t1", { cache_control: CC }), tool("t2", { cache_control: CC })],
+        messages: [
+          { role: "user", content: text("u1", { cache_control: CC }) },
+          { role: "assistant", content: text("a1", { cache_control: CC }) },
+          { role: "user", content: [text("q")] },
+        ],
+      },
+      false,
+    );
     expect(markerPositions(overBudgetSingle).length).toBeLessThanOrEqual(4);
     expect(overBudgetSingle.system.at(-1).cache_control?.ttl).toBe("1h");
     expect(overBudgetSingle.tools.at(-1).cache_control?.ttl).toBe("1h");
   });
 
   it("keeps bare-object turns and system reminders on claudeToOpenAIRequest and mid-conversation system folds", () => {
-    const passthrough = {
-      messages: [
-        { role: "user", content: text("u1") },
-        { role: "system", content: [text("reminder")] },
-        { role: "user", content: [text("q")] },
-      ],
-    };
-    normalizeClaudePassthrough(passthrough);
+    const messages = [
+      { role: "user", content: text("u1") },
+      { role: "system", content: [text("reminder")] },
+      { role: "user", content: [text("q")] },
+    ];
+    const passthrough = cleanPassedThroughRequest({ messages }, "claude");
     expect(Array.isArray(passthrough.messages[0].content)).toBe(true);
     expect(JSON.stringify(passthrough.messages[0].content)).toContain("u1");
     expect(JSON.stringify(passthrough.messages[0].content)).toContain("reminder");
@@ -289,7 +367,7 @@ describe("Claude cache anchor properties", () => {
     ]);
     expect(prepared.messages[4].content[1].cache_control).toEqual({ type: "ephemeral" });
 
-    const passthrough = anchorClaudeCache(loop());
+    const passthrough = markClaudeCache(loop(), false);
     expect(markerPositions(passthrough)).toEqual([
       "system[0]",
       "tools[1]",

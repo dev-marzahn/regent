@@ -45,7 +45,7 @@ private fun automaticChoiceLike(choice: JsonElement?): JsonObject =
       (choice as? JsonObject).orEmpty().filterKeys { it == "disable_parallel_tool_use" }
   )
 
-private fun JsonObject.withoutEffort(): JsonObject {
+internal fun JsonObject.withoutEffort(): JsonObject {
   val outputConfig = this["output_config"] as? JsonObject ?: return this
   val withoutEffort = outputConfig.without("effort")
   return when {
@@ -54,5 +54,3 @@ private fun JsonObject.withoutEffort(): JsonObject {
     else -> with("output_config", withoutEffort)
   }
 }
-
-private fun JsonElement?.typeOrNull(): String? = (this as? JsonObject)?.get("type").stringOrNull()

@@ -54,3 +54,12 @@ export function isValidClaudeSignature(rawSignature) {
     return false;
   }
 }
+
+const MAX_WARNED_PREFIXES = 100;
+const warnedPrefixes = new Set();
+
+export function warnOfUnknownSignature(prefix, provider, model) {
+  if (!prefix || warnedPrefixes.has(prefix) || warnedPrefixes.size >= MAX_WARNED_PREFIXES) return;
+  warnedPrefixes.add(prefix);
+  console.warn(`[THINKING] ${provider}/${model}: dropped thinking with unrecognized signature (prefix "${prefix}")`);
+}

@@ -3,8 +3,6 @@ package dev.marzahn.regent.providers
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 private const val BILLING_FIELD = "x-anthropic-billing-header"
 private const val BILLING_PREFIX = "$BILLING_FIELD:"
@@ -61,14 +59,7 @@ private fun JsonObject.withBillingBlock(cliVersion: String, entrypoint: String, 
   return with("system", JsonArray(listOf(billing) + systemBlocks()))
 }
 
-internal fun JsonObject.systemBlocks(): List<JsonElement> =
-  (this["system"] as? JsonArray) ?: listOfNotNull(this["system"].stringOrNull()?.let(::textBlock))
-
-internal fun textBlock(text: String): JsonObject =
-  buildJsonObject {
-    put("type", "text")
-    put("text", text)
-  }
+internal fun JsonObject.systemBlocks(): List<JsonElement> = blocksIn(this["system"])
 
 private fun JsonElement?.isBillingText(): Boolean = stringOrNull()?.startsWith(BILLING_PREFIX) == true
 

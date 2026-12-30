@@ -131,8 +131,3 @@ private fun JsonObject.toolName(): String =
   }
 
 private fun JsonObject.text(field: String): String? = (this[field] as? JsonPrimitive)?.contentOrNull
-
-private fun JsonObject.withEach(field: String, change: (JsonObject) -> JsonObject): JsonObject {
-  val items = this[field] as? JsonArray ?: return this
-  return with(field, JsonArray(items.map { if (it is JsonObject) change(it) else it }))
-}

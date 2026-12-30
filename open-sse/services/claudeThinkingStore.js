@@ -149,6 +149,14 @@ export function isKnownClaudeSignature({ signature, provider, model }) {
   return expiresAt !== undefined && expiresAt > Date.now();
 }
 
+export function knownClaudeSignaturesIn({ messages, provider, model }) {
+  if (!Array.isArray(messages)) return [];
+  return messages
+    .flatMap((message) => message?.content)
+    .map(thinkingSignature)
+    .filter((signature) => isKnownClaudeSignature({ signature, provider, model }));
+}
+
 const THINKING_REJECTED_RE = [
   /invalid\s+[`'"]?signature[`'"]?\s+in\s+[`'"]?thinking[`'"]?\s+block/i,
   /thinking[`'"]?\s+or\s+[`'"]?redacted_thinking[`'"]?\s+blocks\s+in\s+the\s+latest\s+assistant\s+message\s+cannot\s+be\s+modified/i,

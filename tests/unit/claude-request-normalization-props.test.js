@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vite-plus/test";
 import * as fc from "fast-check";
-import {
-  normalizeClaudePassthrough,
-  prepareClaudeRequest,
-} from "../../open-sse/translator/formats/claude.js";
+import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../open-sse/config/defaultThinkingSignature.js";
+import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
+
+const passedThrough = (body, provider = "anthropic-compatible-demo") =>
+  cleanPassedThroughRequest(body, provider);
 
 const thinking = (text) => ({
   type: "thinking",
@@ -21,7 +22,7 @@ describe("Claude blank thinking and empty content stripping", () => {
   it("drops whitespace-only thinking and empty text blocks in passthrough while keeping visible siblings", async () => {
     await fc.assert(
       fc.property(whitespaceArb, (blank) => {
-        const withSibling = normalizeClaudePassthrough({
+        const withSibling = passedThrough({
           messages: [
             { role: "user", content: "hi" },
             {
@@ -36,7 +37,7 @@ describe("Claude blank thinking and empty content stripping", () => {
         });
         expect(withSibling.messages[1].content).toEqual([{ type: "text", text: "kept" }]);
 
-        const onlyBlank = normalizeClaudePassthrough({
+        const onlyBlank = passedThrough({
           messages: [
             { role: "user", content: "hi" },
             { role: "assistant", content: [thinking(blank)] },
@@ -87,7 +88,7 @@ describe("Claude blank thinking and empty content stripping", () => {
   );
 
   it("drops assistant turns whose string or single-block content is empty", () => {
-    const emptyString = normalizeClaudePassthrough({
+    const emptyString = passedThrough({
       messages: [
         { role: "user", content: "hello" },
         { role: "assistant", content: "" },
@@ -95,7 +96,7 @@ describe("Claude blank thinking and empty content stripping", () => {
     });
     expect(emptyString.messages).toEqual([{ role: "user", content: "hello" }]);
 
-    const emptyBlock = normalizeClaudePassthrough({
+    const emptyBlock = passedThrough({
       messages: [
         { role: "user", content: [{ type: "text", text: "hi" }] },
         { role: "assistant", content: [{ type: "text", text: "" }] },
@@ -107,7 +108,7 @@ describe("Claude blank thinking and empty content stripping", () => {
 
 describe("Claude foreign server_tool_use and container_upload handling", () => {
   it("drops non-srvtoolu_ server_tool_use blocks and their paired tool_result while keeping valid ones", () => {
-    const out = normalizeClaudePassthrough({
+    const out = passedThrough({
       messages: [
         {
           role: "assistant",
@@ -148,7 +149,7 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
     ]);
     expect(out.messages[1].content).toEqual([{ type: "text", text: "keep me" }]);
 
-    const emptied = normalizeClaudePassthrough({
+    const emptied = passedThrough({
       messages: [
         { role: "user", content: [{ type: "text", text: "hi" }] },
         {
@@ -196,11 +197,7 @@ describe("Claude foreign server_tool_use and container_upload handling", () => {
             ? conversation([...foreignCalls, ...accepted], [foreignResult, nextQuestion])
             : conversation([...foreignCalls, foreignResult, ...accepted], [nextQuestion]);
 
-          const sent = normalizeClaudePassthrough(
-            { messages: structuredClone(messages) },
-            "claude-opus-5-5",
-            provider,
-          );
+          const sent = passedThrough({ model: "claude-opus-5-5", messages }, provider);
           expect(sent.messages).toEqual(conversation(accepted, [nextQuestion]));
         }),
       );
@@ -260,36 +257,30 @@ describe("Claude trailing user turn preservation", () => {
         );
         expect(roles(prep)).toEqual(["user", "assistant", "user"]);
 
-        const pass = normalizeClaudePassthrough(
-          { model: "claude-opus-4-5", messages: structuredClone(messages) },
-          "claude-opus-4-5",
-        );
+        const pass = passedThrough({ model: "claude-opus-4-5", messages });
         expect(roles(pass)).toEqual(["user", "assistant", "user"]);
       }),
     );
   });
 
   it("preserves trailing user turn when its only block was a foreign server_tool_use result, and keeps intentional assistant prefill", () => {
-    const foreignResult = normalizeClaudePassthrough(
-      {
-        model: "claude-opus-4-5",
-        messages: [
-          { role: "user", content: "analyze" },
-          {
-            role: "assistant",
-            content: [
-              { type: "server_tool_use", id: "call_abc", name: "analyze_image", input: {} },
-              { type: "text", text: "done" },
-            ],
-          },
-          {
-            role: "user",
-            content: [{ type: "web_search_tool_result", tool_use_id: "call_abc", content: [] }],
-          },
-        ],
-      },
-      "claude-opus-4-5",
-    );
+    const foreignResult = passedThrough({
+      model: "claude-opus-4-5",
+      messages: [
+        { role: "user", content: "analyze" },
+        {
+          role: "assistant",
+          content: [
+            { type: "server_tool_use", id: "call_abc", name: "analyze_image", input: {} },
+            { type: "text", text: "done" },
+          ],
+        },
+        {
+          role: "user",
+          content: [{ type: "web_search_tool_result", tool_use_id: "call_abc", content: [] }],
+        },
+      ],
+    });
     expect(roles(foreignResult)).toEqual(["user", "assistant", "user"]);
 
     const prefill = {
@@ -304,10 +295,7 @@ describe("Claude trailing user turn preservation", () => {
       "user",
       "assistant",
     ]);
-    expect(roles(normalizeClaudePassthrough(structuredClone(prefill), "claude-opus-4-5"))).toEqual([
-      "user",
-      "assistant",
-    ]);
+    expect(roles(passedThrough(prefill))).toEqual(["user", "assistant"]);
 
     const translated = translateRequest(
       "openai",

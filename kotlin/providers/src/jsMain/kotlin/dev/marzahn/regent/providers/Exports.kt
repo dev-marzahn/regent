@@ -66,6 +66,13 @@ public external interface ClaudeModelCapabilities {
 }
 
 @JsExport
+@JsName("CleanedClaudeRequest")
+public class JsCleanedClaudeRequest(
+  public val request: ClaudeRequest,
+  public val unknownSignaturePrefixes: Array<String>,
+)
+
+@JsExport
 @JsName("ClaudeProfileRequest")
 public class JsClaudeProfileRequest(
   public val method: String,
@@ -150,6 +157,25 @@ public fun cleanJsClaudeParameters(request: ClaudeRequest, capabilities: ClaudeM
     )
   return if (cleaned === received) request else cleaned.toJs().unsafeCast<ClaudeRequest>()
 }
+
+@JsExport
+@JsName("cleanClaudeMessages")
+public fun cleanJsClaudeMessages(
+  request: ClaudeRequest,
+  provider: String,
+  knownSignatures: Array<String>,
+): JsCleanedClaudeRequest {
+  val cleaned = cleanClaudeMessages(jsonObjectOf(request), provider, knownSignatures.toSet())
+  return JsCleanedClaudeRequest(
+    request = cleaned.request.toJs().unsafeCast<ClaudeRequest>(),
+    unknownSignaturePrefixes = cleaned.unknownSignaturePrefixes.toTypedArray(),
+  )
+}
+
+@JsExport
+@JsName("markClaudeCache")
+public fun markJsClaudeCache(request: ClaudeRequest, asksForOneHour: Boolean): ClaudeRequest =
+  markClaudeCache(jsonObjectOf(request), asksForOneHour).toJs().unsafeCast<ClaudeRequest>()
 
 @JsExport
 @JsName("isClaudeSubscriptionToken")

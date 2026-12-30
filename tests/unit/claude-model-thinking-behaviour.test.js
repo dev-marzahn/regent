@@ -1,12 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
-import {
-  normalizeClaudePassthrough,
-  prepareClaudeRequest,
-} from "../../open-sse/translator/formats/claude.js";
+import { prepareClaudeRequest } from "../../open-sse/translator/formats/claude.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { claudeToOpenAIResponse } from "../../open-sse/translator/response/claude-to-openai.js";
+import { cleanPassedThroughRequest } from "../../open-sse/utils/claudePassthrough.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { createResponsesApiTransformStream } from "../../open-sse/transformer/responsesTransformer.js";
 
@@ -42,7 +40,7 @@ describe("prepareClaudeRequest — context_management scoping", () => {
   });
 });
 
-describe("normalizeClaudePassthrough — Haiku adaptive thinking", () => {
+describe("a passed-through request with adaptive thinking", () => {
   it.each([
     ["claude-haiku-5-5", true],
     ["claude-haiku-5.5", true],
@@ -56,13 +54,9 @@ describe("normalizeClaudePassthrough — Haiku adaptive thinking", () => {
     ["claude-3-5-haiku-20241022", false],
     ["claude-3-haiku-20240307", false],
   ])("%s preserves adaptive thinking=%s", (model, keepsAdaptive) => {
-    const out = normalizeClaudePassthrough(
-      {
-        thinking: { type: "adaptive", display: "summarized" },
-        output_config: { effort: "low" },
-      },
-      model,
-    );
+    const thinking = { type: "adaptive", display: "summarized" };
+    const request = { model, thinking, output_config: { effort: "low" } };
+    const out = cleanPassedThroughRequest(request, "claude");
     if (keepsAdaptive) {
       expect(out.thinking).toEqual({ type: "adaptive", display: "summarized" });
       expect(out.output_config).toEqual({ effort: "low" });
@@ -76,8 +70,9 @@ describe("normalizeClaudePassthrough — Haiku adaptive thinking", () => {
     const format = { type: "json_schema", schema: { type: "object" } };
     const clientRequest = { output_config: { effort: "low", format } };
 
-    const haiku = normalizeClaudePassthrough({ ...clientRequest }, "claude-haiku-4-5");
-    const sonnet = normalizeClaudePassthrough({ ...clientRequest }, "claude-sonnet-4-6");
+    const [haiku, sonnet] = ["claude-haiku-4-5", "claude-sonnet-4-6"].map((model) =>
+      cleanPassedThroughRequest({ ...clientRequest, model }, "claude"),
+    );
 
     expect(haiku.output_config).toEqual({ format });
     expect(sonnet.output_config).toEqual({ effort: "low", format });

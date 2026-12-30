@@ -4,8 +4,10 @@ import {
   claudeAccountIdIn,
   claudeProfileRequest,
   claudeSessionIdIn,
+  cleanClaudeMessages,
   cleanClaudeParameters,
   hasClaudeBillingHeader,
+  markClaudeCache,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
@@ -260,6 +262,102 @@ describe("a request given Claude Code's identity", () => {
   });
 });
 
+describe("a request Claude Code sent in Claude's own format", () => {
+  const marker = { type: "ephemeral" };
+  const hourMarker = { type: "ephemeral", ttl: "1h" };
+  const hi = { type: "text", text: "hi" };
+  const markedHi = { ...hi, cache_control: marker };
+  const user = (...content) => ({ role: "user", content });
+  const reply = (...content) => ({ role: "assistant", content });
+  const signedWith = (signature) => ({ type: "thinking", thinking: "plan", signature });
+  const passedThrough = (request, asksForOneHour = false) =>
+    markClaudeCache(cleanClaudeMessages(request, "claude", []).request, asksForOneHour);
+
+  it.each([
+    ["a message that is null", [null, user(hi)], [null, user(markedHi)]],
+    [
+      "a block that is null",
+      [reply(null, hi), user(null, hi)],
+      [reply(null, markedHi), user(null, hi)],
+    ],
+    ["a list among the blocks", [user(hi, [hi])], [user(markedHi, [hi])]],
+    [
+      "a call another provider ran with an object as its id",
+      [
+        reply({ type: "server_tool_use", id: { n: 1 } }, hi),
+        user({ type: "tool_result", tool_use_id: { n: 1 } }, hi),
+      ],
+      [reply(markedHi), user(hi)],
+    ],
+    [
+      "a signature outside ASCII",
+      [reply(signedWith("Eŧx"), hi), user(hi)],
+      [reply(markedHi), user(hi)],
+    ],
+    [
+      "a wrapped signature outside ASCII",
+      [reply(signedWith("RdWn"), hi), user(hi)],
+      [reply(markedHi), user(hi)],
+    ],
+  ])("goes out with %s", (_, messages, sent) => {
+    expect(passedThrough({ messages })).toEqual({ messages: sent });
+  });
+
+  it.each([
+    ["a last tool that is null", { tools: [{ name: "lookup" }, null] }],
+    ["a last tool that is text", { tools: [{ name: "lookup" }, "x"] }],
+    ["a last tool that is a list", { tools: [{ name: "lookup" }, ["x"]] }],
+    ["a last system block that is a list", { system: [hi, ["x"]] }],
+  ])("goes out with %s, which takes none of the room for cache marks", (_, head) => {
+    const messages = [user(markedHi, markedHi, markedHi), reply(hi), user(hi)];
+
+    expect(passedThrough({ ...head, messages })).toEqual({
+      ...head,
+      messages: [user(hi, hi, hi), reply(markedHi), user(hi)],
+    });
+  });
+
+  it("goes out with a null before its last tool", () => {
+    const lookup = { name: "lookup" };
+
+    expect(passedThrough({ tools: [null, lookup], messages: [user(hi)] })).toEqual({
+      tools: [null, { ...lookup, cache_control: hourMarker }],
+      messages: [user(markedHi)],
+    });
+  });
+
+  it("goes out with a last text that is a number", () => {
+    const number = { type: "text", text: 5 };
+
+    expect(passedThrough({ cache_control: hourMarker, messages: [user(number)] }, true)).toEqual({
+      messages: [user({ ...number, cache_control: hourMarker })],
+    });
+  });
+
+  it("is never changed itself, keeps its other fields and never loses the last question", async () => {
+    await fc.assert(
+      fc.property(fc.array(fc.jsonValue()), fc.jsonValue(), (earlier, metadata) => {
+        const request = { messages: [...earlier, user(hi)], metadata };
+        const before = structuredClone(request);
+
+        const sent = passedThrough(request);
+
+        expect(request).toEqual(before);
+        expect(JSON.stringify(sent.metadata)).toBe(JSON.stringify(metadata));
+        expect(sent.messages.at(-1).content).toMatchObject([hi]);
+      }),
+    );
+  });
+
+  it("may hold tool results nested a thousand deep", () => {
+    let content = "hi";
+    for (let depth = 0; depth < 1_000; depth++) content = [{ type: "tool_result", content }];
+    const request = { cache_control: marker, messages: [{ role: "user", content }] };
+
+    expect(passedThrough(request, true).messages).toHaveLength(1);
+  });
+});
+
 describe("a reply on its way back to the client", () => {
   it.each([null, undefined, "text", 5, {}, { content: "text" }, { content: null }])(
     "passes %j through",
@@ -314,9 +412,13 @@ describe("a token in the library's input", () => {
           type: fc.oneof(
             token,
             fc.constantFrom("tool_use", "tool_result", "tool_reference", "tool"),
+            fc.constantFrom("text", "thinking", "redacted_thinking", "server_tool_use"),
           ),
           name: fc.oneof(token, fc.constant(`${ACCESS_TOKEN}_ide`), tie("value")),
           tool_name: fc.oneof(token, tie("value")),
+          text: tie("value"),
+          signature: tie("value"),
+          cache_control: tie("value"),
           content: tie("value"),
         },
         { requiredKeys: [] },
@@ -328,7 +430,11 @@ describe("a token in the library's input", () => {
       type: fc.constant("tool_result"),
       content: fc.array(fc.oneof(reference, block), { minLength: 1, maxLength: 3 }),
     });
-    const message = fc.record({ content: fc.oneof(fc.tuple(toolResult), blocks) });
+    const message = fc.record({
+      role: fc.constantFrom("user", "assistant", "system", undefined),
+      content: fc.oneof(fc.tuple(toolResult), blocks),
+    });
+    const tokensIn = (value) => JSON.stringify(value).split(ACCESS_TOKEN).length - 1;
     const inputs = fc.record({
       type: fc.oneof(fc.constant("content_block_start"), token),
       content_block: fc.oneof(
@@ -366,6 +472,13 @@ describe("a token in the library's input", () => {
             expect(billing.text).not.toContain(ACCESS_TOKEN);
           },
           (request) => cleanClaudeParameters(request, { forcedToolChoice: false }),
+          (request) => {
+            const cleaned = cleanClaudeMessages(request, "claude", [ACCESS_TOKEN]).request;
+            const { unknownSignaturePrefixes } = cleanClaudeMessages(request, "claude", []);
+            expect(tokensIn(unknownSignaturePrefixes)).toBe(0);
+            expect(tokensIn(cleaned)).toBeLessThanOrEqual(tokensIn(request));
+            expect(tokensIn(markClaudeCache(cleaned, true))).toBeLessThanOrEqual(tokensIn(cleaned));
+          },
           ({ metadata }) => claudeSessionIdIn(metadata?.user_id),
           claudeAccountIdIn,
           (request) => withClaudeIdentity(request, ACCESS_TOKEN, null, "session-1"),
