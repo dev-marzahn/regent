@@ -26,7 +26,7 @@ const sizes = {
   lg: "px-2.5 py-1 text-xs",
 };
 
-export default function Badge({ children, variant = "default", size = "md", dot = false, icon, className }) {
+export default function Badge({ children, variant = "default", size = "md", dot = false, icon = null, className }) {
   return (
     <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded font-medium", variants[variant] || variants.default, sizes[size] || sizes.md, className)}>
       {dot && <span className={cn("size-1.5 rounded-full", dots[variant] || dots.default)} />}

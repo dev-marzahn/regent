@@ -582,6 +582,7 @@ describe("the dashboard's own requests to an encrypted endpoint", () => {
   });
 
   it("an account's connection test is encrypted", async () => {
+    endpoint.answerAsModel = answerWith(CLAUDE);
     const { id } = await connectEncrypted(CLAUDE.provider);
 
     expect(await testSingleConnection(id)).toMatchObject({ valid: true });
