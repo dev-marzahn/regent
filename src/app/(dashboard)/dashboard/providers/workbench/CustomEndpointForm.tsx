@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, ProviderLogo, Segmented } from "@/ui";
+import { Button, Field, Input, ProviderLogo, Segmented, Select } from "@/ui";
 import {
   ANTHROPIC_COMPATIBLE_PREFIX,
   OPENAI_COMPATIBLE_PREFIX,
 } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
+import { STARTUP_WAIT_HINT, startupWaitOptions } from "@/shared/utils/startupWait";
 import { useNotificationStore } from "@/store/notificationStore";
 import type { ProviderNode } from "../model";
 
@@ -64,6 +65,7 @@ export function CustomEndpointForm({
   const [prefixTouched, setPrefixTouched] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [apiType, setApiType] = useState<"chat" | "responses">("chat");
+  const [startupWaitSeconds, setStartupWaitSeconds] = useState(0);
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState<null | "test" | "create">(null);
   const [check, setCheck] = useState<null | { valid: boolean; error?: string }>(null);
@@ -102,6 +104,7 @@ export function CustomEndpointForm({
           prefix: effectivePrefix,
           baseUrl: baseUrl.trim(),
           type,
+          startupWaitSeconds,
           ...(isOpenAI ? { apiType } : {}),
         }),
       });
@@ -196,6 +199,18 @@ export function CustomEndpointForm({
             />
           </Field>
         )}
+        <Field label="Startup wait" hint={STARTUP_WAIT_HINT}>
+          <Select
+            value={startupWaitSeconds}
+            onChange={(e) => setStartupWaitSeconds(Number(e.target.value))}
+          >
+            {startupWaitOptions().map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field
           label="API key"
           hint="Optional. You can add more keys after creating the endpoint."

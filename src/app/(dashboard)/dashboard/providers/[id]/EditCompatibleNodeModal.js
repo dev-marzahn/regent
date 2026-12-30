@@ -6,6 +6,7 @@ import PropTypes from "prop-types";
 import { Button, Badge, Input, Select } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
 import { Switch } from "@/ui/Switch";
+import { STARTUP_WAIT_HINT, effectiveStartupWait, startupWaitOptions } from "@/shared/utils/startupWait";
 
 export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose, isAnthropic }) {
   const [formData, setFormData] = useState({
@@ -14,6 +15,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
     apiType: "chat",
     baseUrl: "https://api.openai.com/v1",
     streamUsage: true,
+    startupWaitSeconds: 0,
   });
   const [saving, setSaving] = useState(false);
   const [checkKey, setCheckKey] = useState("");
@@ -22,16 +24,17 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   const [validationResult, setValidationResult] = useState(null);
 
   useEffect(() => {
-    if (node) {
+    if (isOpen && node) {
       setFormData({
         name: node.name || "",
         prefix: node.prefix || "",
         apiType: node.apiType || "chat",
         baseUrl: node.baseUrl || (isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"),
         streamUsage: node.streamUsage !== false,
+        startupWaitSeconds: effectiveStartupWait(node.startupWaitSeconds),
       });
     }
-  }, [node, isAnthropic]);
+  }, [isOpen, node, isAnthropic]);
 
   const apiTypeOptions = [
     { value: "chat", label: "Chat Completions" },
@@ -46,6 +49,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         name: formData.name,
         prefix: formData.prefix,
         baseUrl: formData.baseUrl,
+        startupWaitSeconds: formData.startupWaitSeconds,
       };
       if (!isAnthropic) {
         payload.apiType = formData.apiType;
@@ -128,6 +132,13 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
           hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? "Anthropic" : "OpenAI"}-compatible API.`}
         />
+        <Select
+          label="Startup wait"
+          hint={STARTUP_WAIT_HINT}
+          options={startupWaitOptions(effectiveStartupWait(node.startupWaitSeconds))}
+          value={formData.startupWaitSeconds}
+          onChange={(e) => setFormData({ ...formData, startupWaitSeconds: Number(e.target.value) })}
+        />
         <div className="flex gap-2">
           <Input
             label="API Key (for Check)"
@@ -176,6 +187,7 @@ EditCompatibleNodeModal.propTypes = {
     apiType: PropTypes.string,
     baseUrl: PropTypes.string,
     streamUsage: PropTypes.bool,
+    startupWaitSeconds: PropTypes.any,
   }),
   onSave: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
