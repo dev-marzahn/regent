@@ -798,6 +798,7 @@
   "!/tests/unit/failed-request-drawer.test.js",
   "!/tests/unit/one-responses-failure.test.js",
   "!/tests/unit/refresh-log-secrets.test.js",
+  "!/tests/unit/account-key-secrets.test.js",
   "!/tests/unit/sign-in-secrets.test.js",
   "!/tests/unit/gemini-speech-secrets.test.js",
   "!/tests/unit/whole-reply-images-by-client.test.js",

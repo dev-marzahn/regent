@@ -19,7 +19,7 @@ import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js"
 import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
 import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
 import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
-import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
+import { failSafeRedactor, logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
@@ -135,7 +135,7 @@ const getStaticProviderModels = (providerId) =>
 
 // Generic custom resolver for OAuth providers that need refresh-on-401 + token persist.
 // Receives a `fetchFn(token)` and returns parsed models or throws.
-const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => async (connection) => {
+const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => async (connection, log) => {
   const { accessToken, refreshToken } = connection;
   if (!accessToken) {
     return { error: "No valid token found", status: 401 };
@@ -163,11 +163,11 @@ const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => asyn
     } else {
       const errorText = await response.text();
       warning = `${errorLabel}: ${response.status} ${errorText}`;
-      console.log(`${errorLabel} (falling back to static):`, errorText);
+      log.error(`${errorLabel} (falling back to static):`, errorText);
     }
   } catch (error) {
     warning = `${errorLabel}: ${error.message}`;
-    console.log(`${errorLabel} (falling back to static):`, error.message);
+    log.error(`${errorLabel} (falling back to static):`, error.message);
   }
   return { models: [], warning };
 };
@@ -177,7 +177,7 @@ const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => asyn
 // region's catalog endpoint, and the ids keep the provider prefix.
 function buildQoderModelsResolver(providerId) {
   return {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const credentials = {
         provider: providerId,
         accessToken: connection.accessToken,
@@ -208,7 +208,7 @@ function buildQoderModelsResolver(providerId) {
         warning = "Failed to fetch Qoder models.";
       } catch (error) {
         warning = `Failed to fetch Qoder models: ${error.message}`;
-        console.log("Failed to fetch Qoder models dynamically, falling back to static:", error.message);
+        log.error("Failed to fetch Qoder models dynamically, falling back to static:", error.message);
       }
       return { models: [], warning };
     },
@@ -406,12 +406,12 @@ const PROVIDER_MODELS_CONFIG = {
   agnes: createOpenAIModelsConfig("https://apihub.agnes-ai.com/v1/models"),
   bai: createOpenAIModelsConfig("https://api.b.ai/v1/models"),
   kimchi: {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const result = await resolveKimchiModels({
         accessToken: connection.accessToken,
         apiKey: connection.apiKey,
         providerSpecificData: connection.providerSpecificData || {},
-      }, { forceRefresh: true, log: console });
+      }, { forceRefresh: true, log });
       if (result?.models?.length) {
         return { models: result.models };
       }
@@ -422,11 +422,11 @@ const PROVIDER_MODELS_CONFIG = {
     }
   },
   cursor: {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const result = await resolveCursorModels({
         accessToken: connection.accessToken,
         providerSpecificData: connection.providerSpecificData || {},
-      }, { forceRefresh: true, log: console });
+      }, { forceRefresh: true, log });
       if (result?.models?.length) return { models: result.models };
       return {
         models: getStaticProviderModels("cursor"),
@@ -439,7 +439,7 @@ const PROVIDER_MODELS_CONFIG = {
   // exposed to the browser), return rich metadata, drop disabled entries.
   // Empty/failure yields an explicit warning, never a silent zero list.
   zed: {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       try {
         const result = await resolveZedModels({
           accessToken: connection.accessToken,
@@ -467,7 +467,7 @@ const PROVIDER_MODELS_CONFIG = {
         if (models.length > 0) return { models };
         return { models: [], warning: "Zed returned no live models." };
       } catch (error) {
-        console.log("Failed to fetch Zed models dynamically:", error.message);
+        log.error("Failed to fetch Zed models dynamically:", error.message);
         return { models: [], warning: `Failed to fetch Zed models: ${error.message}` };
       }
     },
@@ -506,7 +506,7 @@ const PROVIDER_MODELS_CONFIG = {
 
   // Custom resolvers (non-OpenAI-shaped APIs / token-refresh flows)
   kiro: {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const credentials = {
         connectionId: connection.id,
         accessToken: connection.accessToken,
@@ -516,7 +516,7 @@ const PROVIDER_MODELS_CONFIG = {
       let warning;
       try {
         const result = await resolveKiroModels(credentials, {
-          log: console,
+          log,
           onCredentialsRefreshed: async (refreshed) => {
             if (refreshed?.accessToken) {
               await updateProviderCredentials(connection.id, {
@@ -545,7 +545,7 @@ const PROVIDER_MODELS_CONFIG = {
         warning = "Kiro returned no models; falling back to static catalog.";
       } catch (error) {
         warning = `Failed to fetch Kiro models: ${error.message}`;
-        console.log("Failed to fetch Kiro models dynamically, falling back to static:", error.message);
+        log.error("Failed to fetch Kiro models dynamically, falling back to static:", error.message);
       }
       return { models: [], warning };
     }
@@ -574,13 +574,13 @@ const PROVIDER_MODELS_CONFIG = {
     })
   },
   "grok-cli": {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const proxy = await resolveConnectionProxyConfig(connection.providerSpecificData || {});
       const result = await resolveGrokCliModels({
         ...connection,
         connectionId: connection.id,
       }, {
-        log: console,
+        log,
         proxyOptions: {
           connectionProxyEnabled: proxy.connectionProxyEnabled === true,
           connectionProxyUrl: proxy.connectionProxyUrl || "",
@@ -593,6 +593,8 @@ const PROVIDER_MODELS_CONFIG = {
             ...refreshed,
             existingProviderSpecificData: connection.providerSpecificData || {},
           });
+          connection.accessToken = refreshed.accessToken;
+          if (refreshed.refreshToken) connection.refreshToken = refreshed.refreshToken;
         },
       });
       if (result.models.length) return result;
@@ -603,7 +605,7 @@ const PROVIDER_MODELS_CONFIG = {
     },
   },
   "ollama-local": {
-    customResolver: async (connection) => {
+    customResolver: async (connection, log) => {
       const url = `${resolveOllamaLocalHost(connection)}/api/tags`;
       const response = await fetch(url, {
         method: "GET",
@@ -611,7 +613,7 @@ const PROVIDER_MODELS_CONFIG = {
       });
       if (!response.ok) {
         const errorText = await response.text();
-        console.log("Error fetching models from ollama-local:", errorText);
+        log.error("Error fetching models from ollama-local:", errorText);
         return { error: `Failed to fetch models: ${response.status}`, status: response.status };
       }
       const data = await response.json();
@@ -635,6 +637,7 @@ export async function GET(request, context) {
 }
 
 async function listConnectionModels(request, { params }) {
+  let log = console;
   try {
     const { id } = await params;
     const connection = await getProviderConnectionById(id);
@@ -642,6 +645,9 @@ async function listConnectionModels(request, { params }) {
     if (!connection) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
+
+    const storedAndRefreshedTokens = [{ ...connection }, connection];
+    log = logWithoutSecrets(console, ...storedAndRefreshedTokens);
 
     if (isOpenAICompatibleProvider(connection.provider)) {
       const baseUrl = connection.providerSpecificData?.baseUrl;
@@ -659,7 +665,7 @@ async function listConnectionModels(request, { params }) {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.log(`Error fetching models from ${connection.provider}:`, errorText);
+        log.error(`Error fetching models from ${connection.provider}:`, errorText);
         return NextResponse.json(
           { error: `Failed to fetch models: ${response.status}` },
           { status: response.status }
@@ -699,7 +705,7 @@ async function listConnectionModels(request, { params }) {
 
       if (!response.ok) {
         const errorText = await response.text();
-        logWithoutSecrets(console, connection).error(`Error fetching models from ${connection.provider}:`, errorText);
+        log.error(`Error fetching models from ${connection.provider}:`, errorText);
         return NextResponse.json(
           { error: `Failed to fetch models: ${response.status}` },
           { status: response.status }
@@ -726,7 +732,7 @@ async function listConnectionModels(request, { params }) {
 
     // Config-driven custom resolver path (OAuth refresh, non-OpenAI shape, etc.)
     if (typeof config.customResolver === "function") {
-      const result = await config.customResolver(connection);
+      const result = await config.customResolver(connection, log);
       if (result.error) {
         return NextResponse.json({ error: result.error }, { status: result.status || 500 });
       }
@@ -734,7 +740,7 @@ async function listConnectionModels(request, { params }) {
         provider: connection.provider,
         connectionId: connection.id,
         models: withModelCapabilities(connection.provider, result.models, config.enrich),
-        ...(result.warning ? { warning: result.warning } : {})
+        ...(result.warning ? { warning: failSafeRedactor(storedAndRefreshedTokens)(result.warning) } : {})
       });
     }
 
@@ -770,7 +776,7 @@ async function listConnectionModels(request, { params }) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.log(`Error fetching models from ${connection.provider}:`, errorText);
+      log.error(`Error fetching models from ${connection.provider}:`, errorText);
       return NextResponse.json(
         { error: `Failed to fetch models: ${response.status}` },
         { status: response.status }
@@ -786,7 +792,7 @@ async function listConnectionModels(request, { params }) {
       models: withModelCapabilities(connection.provider, models)
     });
   } catch (error) {
-    console.log("Error fetching provider models:", error);
+    log.error("Error fetching provider models:", error);
     return NextResponse.json({ error: "Failed to fetch models" }, { status: 500 });
   }
 }

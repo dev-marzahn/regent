@@ -54,6 +54,22 @@ describe("strict pool keeps strictProxy when the pool is unusable (#4333)", () =
   });
 });
 
+describe("a key that can't be sent as a header", () => {
+  it.each([true, false])("is not logged or cut as a proxy failure with strictProxy %s", async (strictProxy) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const key = `${"invented-".repeat(20)}\nkey`;
+    const request = proxyAwareFetch(
+      "https://api.example.com/v1/models",
+      { headers: { Authorization: `Bearer ${key}` } },
+      { connectionProxyEnabled: true, connectionProxyUrl: "http://127.0.0.1:9", strictProxy },
+    );
+
+    await expect(request).rejects.toThrow(key);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
 describe("strictProxy refuses a direct connection (#4333)", () => {
   it("throws when a pool is assigned but no proxy url resolved", async () => {
     await expect(

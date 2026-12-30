@@ -126,6 +126,13 @@ describe("value redaction", () => {
     expect(redactValues("user-id-1234:key-half-5678 and key-half-5678", secrets)).toBe(`${REDACTED} and ${REDACTED}`);
   });
 
+  it("redacts a key stored with white space the way fetch sends it", () => {
+    const secrets = knownSecrets({ apiKey: "\n pasted-key\nsecond-line \r\n" });
+    for (const sent of ["pasted-key\nsecond-line", "pasted-keysecond-line", "pasted-key\\nsecond-line", "pasted-key%0Asecond-line"]) {
+      expect(redactValues(`refused ${sent}.`, secrets)).toBe(`refused ${REDACTED}.`);
+    }
+  });
+
   it("collects the decrypted credentials kept in providerSpecificData and copilot tokens", () => {
     const secrets = knownSecrets({
       copilotToken: "copilot-tok-1234",
