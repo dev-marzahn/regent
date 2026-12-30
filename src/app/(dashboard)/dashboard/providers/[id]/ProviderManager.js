@@ -22,7 +22,9 @@ import ConnectionRow from "./ConnectionRow";
 import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
+import { EncryptionPanel } from "../workbench/Encryption";
 import { kindById } from "../../media-providers/workbench/model";
+import { saveProviderNode } from "@/shared/utils/saveProviderNode";
 import { canAddModelsOn, disabledModelIdsOn, hasModelsSection, whereAddedModelIs } from "./modelPages";
 import { addNewModels, updateQoderModels, useModelImport } from "./modelImport";
 import { ADD_FAILED, saveCustomModel } from "./saveCustomModel";
@@ -77,7 +79,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   const [showBulkImportCodex, setShowBulkImportCodex] = useState(false);
   const [showBulkImportGrokCli, setShowBulkImportGrokCli] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showEditNodeModal, setShowEditNodeModal] = useState(false);
+  const [editedNode, setEditedNode] = useState(null);
   const [showBulkProxyModal, setShowBulkProxyModal] = useState(false);
   const [selectedConnection, setSelectedConnection] = useState(null);
   const [modelAliases, setModelAliases] = useState({});
@@ -380,21 +382,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
   }, [providerId, isCompatible]);
 
   const handleUpdateNode = async (formData) => {
-    try {
-      const res = await fetch(`/api/provider-nodes/${providerId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setProviderNode(data.node);
-        await fetchConnections();
-        setShowEditNodeModal(false);
-      }
-    } catch (error) {
-      console.log("Error updating provider node:", error);
+    const { node, keyProblem, error } = await saveProviderNode(formData, providerId);
+    if (node) {
+      setProviderNode(node);
+      await fetchConnections();
+      setEditedNode(null);
     }
+    if (error) useNotificationStore.getState().error(error);
+    return keyProblem;
   };
 
   const saveProviderStrategy = async (strategy, stickyLimit) => {
@@ -1350,7 +1345,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             </p>
           </div>
           <div className="flex gap-1">
-            <UiButton variant="ghost" icon="edit" onClick={() => setShowEditNodeModal(true)}>Edit</UiButton>
+            <UiButton variant="ghost" icon="edit" onClick={() => setEditedNode(providerNode)}>Edit</UiButton>
             <UiButton
               variant="ghost"
               icon="delete"
@@ -1378,6 +1373,8 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
           </div>
         </section>
       )}
+
+      {providerNode?.encryptionPublicKey && <EncryptionPanel publicKey={providerNode.encryptionPublicKey} />}
 
       {/* Connections */}
       {isFreeNoAuth ? (
@@ -1631,10 +1628,10 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
       />
       {isCompatible && (
         <EditCompatibleNodeModal
-          isOpen={showEditNodeModal}
-          node={providerNode}
+          isOpen={!!editedNode}
+          node={editedNode}
           onSave={handleUpdateNode}
-          onClose={() => setShowEditNodeModal(false)}
+          onClose={() => setEditedNode(null)}
           isAnthropic={isAnthropicCompatible}
         />
       )}

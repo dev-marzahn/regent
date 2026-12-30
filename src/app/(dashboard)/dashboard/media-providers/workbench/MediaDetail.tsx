@@ -15,7 +15,9 @@ import {
 import Link from "next/link";
 import { AddCustomEmbeddingModal } from "@/shared/components";
 import { OAUTH_PROVIDERS } from "@/shared/constants/providers";
+import type { ProviderNode } from "@/shared/utils/providerNode";
 import ProviderManager from "../../providers/[id]/ProviderManager";
+import { EncryptedTag } from "../../providers/workbench/Encryption";
 import { useNotificationStore } from "@/store/notificationStore";
 import { kindById, providerInfo, type MediaEntry, type MediaKind } from "./model";
 import { KindConfig } from "./KindConfig";
@@ -82,7 +84,7 @@ export function MediaDetail({
   const kinds = p.custom ? [] : (info?.serviceKinds ?? []).filter((k) => kindById(k));
   const connected = p.stats.total > 0 || p.noAuth;
   const routing = !p.stats.allDisabled;
-  const [editing, setEditing] = useState(false);
+  const [editedNode, setEditedNode] = useState<ProviderNode>();
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -123,6 +125,7 @@ export function MediaDetail({
                 )}
               </Tag>
             )}
+            <EncryptedTag publicKey={p.custom?.encryptionPublicKey} />
             <span className="truncate font-mono text-text-subtle">{p.id}</span>
           </div>
         </div>
@@ -160,7 +163,7 @@ export function MediaDetail({
           )}
           {p.custom && (
             <>
-              <Button icon="edit" onClick={() => setEditing(true)}>
+              <Button icon="edit" onClick={() => setEditedNode(p.custom)}>
                 Edit endpoint
               </Button>
               <Button
@@ -265,11 +268,11 @@ export function MediaDetail({
       )}
       {p.custom && (
         <AddCustomEmbeddingModal
-          isOpen={editing}
-          node={p.custom}
-          onClose={() => setEditing(false)}
+          isOpen={!!editedNode}
+          node={editedNode}
+          onClose={() => setEditedNode(undefined)}
           onSaved={() => {
-            setEditing(false);
+            setEditedNode(undefined);
             onEdited();
           }}
         />

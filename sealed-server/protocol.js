@@ -1,4 +1,7 @@
 import { AEAD_AES_256_GCM, CipherSuite, KDF_HKDF_SHA256, KEM_DHKEM_X25519_HKDF_SHA256 } from "hpke";
+import { isPublicKey } from "./publicKey.js";
+
+export { isPublicKey };
 
 export const SEALED_REQUEST_TYPE = "application/vnd.regent.sealed-request";
 const SEALED_RESPONSE_TYPE = "application/vnd.regent.sealed-response";
@@ -23,14 +26,10 @@ export class SealedTransportError extends Error {
   name = "SealedTransportError";
 }
 
+export class UnencryptedReplyError extends SealedTransportError {}
+
 const toBase64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const fromBase64url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
-
-export function isPublicKey(text) {
-  if (typeof text !== "string") return false;
-  const bytes = fromBase64url(text);
-  return bytes.length === KEY_BYTES && toBase64url(bytes) === text;
-}
 
 export async function generateKeyPair() {
   const { publicKey, privateKey } = await suite.GenerateKeyPair(true);
@@ -175,7 +174,7 @@ async function openResponse(response, ctx, encapsulatedSecret) {
   if (response.headers.get("content-type") !== SEALED_RESPONSE_TYPE) {
     if (!response.ok) return response;
     await response.body?.cancel();
-    throw new SealedTransportError("The server's reply wasn't encrypted.");
+    throw new UnencryptedReplyError("The server's reply wasn't encrypted.");
   }
 
   const bytes = byteReader(response.body);

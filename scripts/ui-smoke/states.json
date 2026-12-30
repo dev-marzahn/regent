@@ -162,6 +162,34 @@
     "selector": "section:has(#new-compatible-model-input)"
   },
   {
+    "name": "provider-endpoint-remove-key",
+    "route": "/dashboard/providers/openai-compatible-chat-demo",
+    "mocks": [
+      {
+        "url": "**/api/provider-nodes",
+        "json": {
+          "nodes": [
+            {
+              "id": "openai-compatible-chat-demo",
+              "type": "openai-compatible",
+              "name": "Demo Compatible",
+              "prefix": "democ",
+              "apiType": "chat",
+              "baseUrl": "https://llm.example.com/v1",
+              "encryptionPublicKey": "mDsvsWRpQ0rSFbyGYLOEmTHkFFMnFeYkfQJ1tXq0gGk"
+            }
+          ]
+        }
+      }
+    ],
+    "steps": [
+      { "click": "section:has-text('Endpoint') button:has-text('Edit')" },
+      { "click": "[role=dialog] button:has-text('Remove')" },
+      { "waitFor": "[role=dialog] button:has-text('Save without encryption')" }
+    ],
+    "selector": "[role=dialog]"
+  },
+  {
     "name": "provider-add-speech-model",
     "route": "/dashboard/media-providers/tts/openai",
     "steps": [{ "click": "button:has-text('Add model')" }],

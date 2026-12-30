@@ -3,6 +3,7 @@
 import { Button, Eyebrow, ProviderLogo, StatusLabel, Switch, Tag, cn } from "@/ui";
 import { KIND_LABEL, cooldownsOf, type ProviderEntry } from "../model";
 import { Cooldowns } from "./Cooldowns";
+import { EncryptedTag } from "./Encryption";
 import ProviderManager from "../[id]/ProviderManager";
 
 /** Selected provider: status, quick actions, then the full account/model management inline. */
@@ -36,6 +37,7 @@ export function ProviderDetail({
             {p.apiType && (
               <Tag>{p.apiType === "responses" ? "Responses API" : "Chat Completions"}</Tag>
             )}
+            <EncryptedTag publicKey={p.encryptionPublicKey} />
             <span className="truncate font-mono text-text-subtle">{p.id}</span>
           </div>
         </div>

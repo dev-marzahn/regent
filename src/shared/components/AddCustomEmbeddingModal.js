@@ -5,6 +5,11 @@ import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { Input, Button, Badge } from "@/shared/components";
 import { Dialog } from "@/ui/Dialog";
+import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
+import { usePublicKey } from "@/shared/hooks/usePublicKey";
+import { saveProviderNode } from "@/shared/utils/saveProviderNode";
+import { useNotificationStore } from "@/store/notificationStore";
+import PublicKeyField from "./PublicKeyField";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
@@ -20,12 +25,14 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
   const [submitting, setSubmitting] = useState(false);
   const [checkKey, setCheckKey] = useState("");
   const [checkModelId, setCheckModelId] = useState("");
-  const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null);
+  const publicKey = usePublicKey();
+  const { open: openPublicKey } = publicKey;
+  const { check, clear: clearCheck, isChecking, result: checkResult } = useEndpointCheck(publicKey);
 
   useEffect(() => {
     if (!isOpen) return;
-    setValidationResult(null);
+    openPublicKey(node?.encryptionPublicKey);
+    clearCheck();
     setCheckKey("");
     setCheckModelId("");
     if (isEdit) {
@@ -37,63 +44,38 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
     } else {
       setFormData({ name: "", prefix: "", baseUrl: DEFAULT_BASE_URL });
     }
-  }, [isOpen, isEdit, node]);
+  }, [isOpen, isEdit, node, openPublicKey, clearCheck]);
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (publicKey.refuse()) return;
     setSubmitting(true);
-    try {
-      const url = isEdit ? `/api/provider-nodes/${node.id}` : "/api/provider-nodes";
-      const method = isEdit ? "PUT" : "POST";
-      const payload = {
-        name: formData.name,
-        prefix: formData.prefix,
-        baseUrl: formData.baseUrl,
-      };
-      if (!isEdit) payload.type = "custom-embedding";
-
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        if (isEdit) onSaved?.(data.node);
-        else onCreated?.(data.node);
-      }
-    } catch (error) {
-      console.log("Error saving custom embedding node:", error);
-    } finally {
-      setSubmitting(false);
-    }
+    const payload = {
+      name: formData.name,
+      prefix: formData.prefix,
+      baseUrl: formData.baseUrl,
+      encryptionPublicKey: publicKey.key,
+    };
+    if (!isEdit) payload.type = "custom-embedding";
+    const saved = await saveProviderNode(payload, node?.id);
+    setSubmitting(false);
+    if (saved.error) useNotificationStore.getState().error(saved.error);
+    else if (saved.keyProblem) publicKey.showProblem(saved.keyProblem);
+    else if (isEdit) onSaved?.(saved.node);
+    else onCreated?.(saved.node);
   };
 
-  const handleValidate = async () => {
-    setValidating(true);
-    try {
-      const res = await fetch("/api/provider-nodes/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: formData.baseUrl,
-          apiKey: checkKey,
-          type: "custom-embedding",
-          modelId: checkModelId.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      setValidationResult(data);
-    } catch {
-      setValidationResult({ valid: false, error: "Network error" });
-    } finally {
-      setValidating(false);
-    }
-  };
+  const handleValidate = () =>
+    check({
+      type: "custom-embedding",
+      baseUrl: formData.baseUrl,
+      apiKey: checkKey,
+      modelId: checkModelId.trim() || undefined,
+    });
 
   const renderValidationResult = () => {
-    if (!validationResult) return null;
-    const { valid, error, dimensions } = validationResult;
+    if (!checkResult) return null;
+    const { valid, error, keyProblem, dimensions } = checkResult;
     if (valid) {
       return (
         <>
@@ -105,7 +87,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-500">{error}</span>}
+        {error && !keyProblem && <span className="text-sm text-red-500">{error}</span>}
       </div>
     );
   };
@@ -134,6 +116,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
           placeholder="https://api.voyageai.com/v1"
           hint="Most embedding APIs are OpenAI-compatible: Voyage, Cohere, Jina, Mistral, Together..."
         />
+        <PublicKeyField publicKey={publicKey} />
         <Input
           label="API Key (for Check)"
           type="password"
@@ -150,10 +133,10 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
         <div className="flex items-center gap-3">
           <Button
             onClick={handleValidate}
-            disabled={!checkKey || !checkModelId.trim() || validating || !formData.baseUrl.trim()}
+            disabled={!checkKey || !checkModelId.trim() || isChecking || !formData.baseUrl.trim()}
             variant="secondary"
           >
-            {validating ? "Checking..." : "Check"}
+            {isChecking ? "Checking..." : "Check"}
           </Button>
           {renderValidationResult()}
         </div>
@@ -163,7 +146,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
             onClick={handleSubmit}
             disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || submitting}
           >
-            {submitting ? (isEdit ? "Saving..." : "Creating...") : (isEdit ? "Save" : "Create")}
+            {submitting ? (isEdit ? "Saving..." : "Creating...") : publicKey.isRemoved ? "Save without encryption" : (isEdit ? "Save" : "Create")}
           </Button>
         </div>
       </div>
@@ -181,5 +164,6 @@ AddCustomEmbeddingModal.propTypes = {
     name: PropTypes.string,
     prefix: PropTypes.string,
     baseUrl: PropTypes.string,
+    encryptionPublicKey: PropTypes.string,
   }),
 };

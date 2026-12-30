@@ -92,7 +92,7 @@ export async function POST(request) {
     }
 
     const keyRefusal = publicKeyRefusal(encryptionPublicKey);
-    if (keyRefusal) return NextResponse.json({ error: keyRefusal }, { status: 400 });
+    if (keyRefusal) return NextResponse.json(keyRefusal, { status: 400 });
 
     // SSRF guard for remote callers; local host keeps self-hosted nodes (e.g. ollama-local)
     const guard = await ssrfGuardFor(request);
@@ -110,7 +110,7 @@ export async function POST(request) {
     };
     if (encryptionPublicKey) {
       const refusal = await decryptionRefusal(unsavedProviderId(type), credentials, (url, options) => fetchWithTimeout(url, options, guard));
-      if (refusal) return NextResponse.json({ valid: false, error: refusal });
+      if (refusal) return NextResponse.json({ valid: false, ...refusal });
     }
     const postWithTimeout = sealedFetch(fetchWithTimeout, credentials);
 
