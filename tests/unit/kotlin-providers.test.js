@@ -17,6 +17,7 @@ import {
   withClaudeIdentity,
   withMissingClaudeUserId,
   withoutClaudeBillingHeader,
+  withoutClaudeBillingLines,
 } from "@regent/providers";
 import { hasFailed, withFailureOf } from "../../open-sse/rtk/failedToolResult.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -562,6 +563,7 @@ describe("a token in the library's input", () => {
           restoreClaudeToolNameInChunk,
           hasClaudeBillingHeader,
           withoutClaudeBillingHeader,
+          ({ system }) => withoutClaudeBillingLines(system),
           (request) => withClaudeBillingHeader(request, "99.1.234", "cli"),
           (request) => {
             const [billing] = signClaudeRequest(request, "99.1.234", "cli").system;

@@ -146,10 +146,13 @@ public fun hasJsClaudeBillingHeader(request: ClaudeRequest?): Boolean {
 
 @JsExport
 @JsName("withoutClaudeBillingHeader")
-public fun withoutJsClaudeBillingHeader(request: ClaudeRequest): ClaudeRequest {
-  if (!hasJsClaudeBillingHeader(request)) return request
-  return withoutClaudeBillingHeader(jsonObjectOf(request)).toJs().unsafeCast<ClaudeRequest>()
-}
+public fun withoutJsClaudeBillingHeader(request: ClaudeRequest): ClaudeRequest =
+  withoutClaudeBillingHeader(jsonObjectOf(request)).toJs().unsafeCast<ClaudeRequest>()
+
+@JsExport
+@JsName("withoutClaudeBillingLines")
+public fun withoutJsClaudeBillingLines(text: Any?): String =
+  (text as? String)?.let(::withoutClaudeBillingLines).orEmpty()
 
 @JsExport
 @JsName("withClaudeBillingHeader")
