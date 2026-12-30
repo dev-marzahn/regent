@@ -12,7 +12,7 @@ Elizabeth's Proxy (`regent`) serves an OpenAI-compatible gateway and a dashboard
 | `open-sse/handlers/chatCore.js` | One account's request: format detection, translation, executor dispatch, token refresh and stream setup. |
 | `open-sse/executors/*` | `index.js` selects a registered executor even for some OpenAI-compatible providers, such as `bedrock-xai`. Unregistered providers use `default.js`. |
 | `open-sse/translator/*` | A translator registered for the exact format pair takes precedence over conversion through OpenAI. |
-| `kotlin/providers/*` | [Kotlin library](../kotlin/README.md), compiled to JavaScript and imported as `@regent/providers`. For Claude Code requests, it cleans up the messages and parameters, sets the cache marks, adds the identity prompt and the user id, builds the request that looks up the account id, signs the request and renames a client's tools. It restores the names in replies still in Claude's format. [Where it is called](../open-sse/AGENTS.md#claude-code-requests). |
+| `kotlin/providers/*` | [Kotlin library](../kotlin/README.md), compiled to JavaScript and imported as `@regent/providers`. For Claude Code requests, it cleans up the messages and parameters, sets the cache marks, adds the identity prompt and the user id, builds the requests that look up the account id and the CLI version, signs the request, builds its headers and beta flags, and renames a client's tools. It restores the names in replies still in Claude's format. [Where it is called](../open-sse/AGENTS.md#claude-code-requests). |
 | `open-sse/services/accountFallback.js`, `open-sse/config/errorConfig.js` | General error classification and cooldown rules. |
 | `open-sse/services/combo.js` | Combo strategies and step fallback. |
 | `sealed-server/*` | The [decryption server](../sealed-server/README.md) for [encrypted custom endpoints](SECURITY.md#encrypted-custom-endpoints). Regent imports its `protocol.js`, the only file that encrypts and decrypts requests: `open-sse/utils/sealedFetch.js` wraps the upstream `fetch` with it. `open-sse/utils/sealedEndpoint.js` decides what may be saved, and `src/sse/services/encryptedCombo.js` whether a request may reach an encrypted endpoint and which fallback models it may use. |
@@ -165,7 +165,7 @@ See the [security model](SECURITY.md) for dashboard access and outbound URL chec
 | Storage and encryption | `DATA_DIR`, `CREDENTIALS_KEY`, `CREDENTIALS_KEY_PREVIOUS` |
 | Server and hosts | `PORT`, `HOSTNAME`, `NODE_ENV`, `BASE_URL`, `NEXT_PUBLIC_BASE_URL`, `ALLOWED_HOSTS`, `TRUSTED_PROXIES`, `TRUST_PROXY` |
 | Logging | `LOG_LEVEL`, `ENABLE_REQUEST_LOGS`, `REQUEST_LOGS_DIR`, `OBSERVABILITY_ENABLED`, `OBSERVABILITY_MAX_RECORDS`, `OBSERVABILITY_BATCH_SIZE`, `OBSERVABILITY_FLUSH_INTERVAL_MS`, `OBSERVABILITY_MAX_JSON_SIZE` |
-| Outbound | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (and lowercase), `REGENT_TLS_ECDH_CURVE`, `REGENT_ALLOW_INSECURE_TLS` |
+| Outbound | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (and lowercase), `REGENT_TLS_ECDH_CURVE`, `REGENT_ALLOW_INSECURE_TLS`, [`CLAUDE_CLI_VERSION`](SECURITY.md#outbound-connections) |
 | Background jobs | `DISABLE_BACKGROUND_TOKEN_REFRESH`, `MODEL_CATALOG_SYNC=off`, `REGENT_UPDATE_CHECK=false` |
 | Management | `REGENT_MANAGEMENT_KEY` (the `/v0/management` API), `SHUTDOWN_SECRET` (`/api/shutdown` returns 403 in production) |
 
