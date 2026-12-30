@@ -22,6 +22,7 @@ import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
 import { createOpencodeFreeModelsResolver } from "open-sse/services/opencodeModels.js";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
 import { runWithProxyOptions, proxyOptionsFromConfig } from "open-sse/utils/proxyScope.js";
 import {
   capabilitiesFromServiceKind,
@@ -249,9 +250,8 @@ async function fetchCompatibleModelIds(connection) {
     } else if (url.endsWith("/messages")) {
       url = `${url.slice(0, -9)}/models`;
     }
-    headers["x-api-key"] = connection.apiKey;
     headers["anthropic-version"] = "2023-06-01";
-    headers.Authorization = `Bearer ${connection.apiKey}`;
+    Object.assign(headers, customAnthropicCheckHeaders(connection.provider, connection));
   } else {
     return [];
   }
@@ -267,7 +267,10 @@ async function fetchCompatibleModelIds(connection) {
     });
     clearTimeout(timeoutId);
 
-    if (!response.ok) return [];
+    if (!response.ok) {
+      console.warn(`${connection.provider} refused its model list with status ${response.status}`);
+      return [];
+    }
 
     const data = await response.json();
     const rawModels = parseOpenAIStyleModels(data);
