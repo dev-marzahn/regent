@@ -2,7 +2,7 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
-import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 
 const PPLX_SSE_ENDPOINT = PROVIDERS["perplexity-web"].baseUrl;
 const PPLX_API_VERSION = "2.18";
@@ -217,7 +217,7 @@ async function* extractContent(eventStream, signal) {
 
   for await (const event of readPplxSseEvents(eventStream, signal)) {
     if (event.error_code || event.error_message) {
-      yield { error: event.error_message || `Perplexity error: ${event.error_code}`, done: true };
+      yield { error: event.error_message || `Perplexity error: ${event.error_code}`, code: event.error_code, done: true };
       return;
     }
     if (event.backend_uuid) backendUuid = event.backend_uuid;
@@ -308,11 +308,9 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
         for await (const chunk of extractContent(eventStream, signal)) {
           if (chunk.backendUuid) respBackendUuid = chunk.backendUuid;
           if (chunk.error) {
-            controller.enqueue(encoder.encode(sseChunk({
-              id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-              choices: [{ index: 0, delta: { content: `[Error: ${redact(chunk.error)}]` }, finish_reason: null, logprobs: null }],
-            })));
-            break;
+            controller.enqueue(encoder.encode(sseChunk({ error: redact({ message: chunk.error, code: chunk.code }) })));
+            controller.close();
+            return;
           }
           if (chunk.thinking) {
             controller.enqueue(encoder.encode(sseChunk({
@@ -343,14 +341,10 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
 
         sessionStore(history, currentMsg, cleanResponse(fullAnswer), respBackendUuid);
       } catch (err) {
-        controller.enqueue(encoder.encode(sseChunk({
-          id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-          choices: [{ index: 0, delta: { content: `[Stream error: ${redact(err.message || String(err))}]` }, finish_reason: "stop", logprobs: null }],
-        })));
-        controller.enqueue(encoder.encode(SSE_DONE));
-      } finally {
-        controller.close();
+        if (signal?.aborted) throw redactError(err, redact);
+        controller.enqueue(encoder.encode(sseChunk({ error: { message: redact(err.message || String(err)) } })));
       }
+      controller.close();
     },
   });
 }

@@ -288,6 +288,68 @@ describe("QoderExecutor SSE streaming and usage coalescing", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["after a line", (events) => events],
+    ["before a line's newline", (events) => events.trimEnd()],
+    ["inside a line", (events) => `${events}data: {"statusCodeValue":200,"bo`],
+  ])("keeps every part of the answer when the connection breaks %s", async (_position, cut) => {
+    const answers = ["The ", "gâtes ", "open."];
+    const events = answers
+      .map((content) => okEnvelope(JSON.stringify({ choices: [{ delta: { content } }] })))
+      .join("");
+    const bytes = new TextEncoder().encode(cut(events));
+    const insideTheAccent = bytes.indexOf(0xc3) + 1;
+    const reads = [bytes.slice(0, insideTheAccent), bytes.slice(insideTheAccent)];
+    const body = new ReadableStream({
+      pull(controller) {
+        const read = reads.shift();
+        if (read) controller.enqueue(read);
+        else controller.error(new Error("connection reset"));
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(body));
+
+    const { response } = await new QoderExecutor().execute({
+      model: "auto",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      stream: true,
+      credentials,
+    });
+
+    const chunks = parseForwardedChunks(await response.text());
+    expect(chunks.slice(0, -1).map((chunk) => chunk.choices[0].delta.content)).toEqual(answers);
+    expect(chunks.at(-1)).toEqual({ error: { message: "connection reset" } });
+  });
+
+  it.each([
+    ["ends", (controller) => controller.close()],
+    ["breaks", (controller) => controller.error(new Error("connection reset"))],
+  ])(
+    "reports one error when the connection %s after a malformed last line",
+    async (_ending, end) => {
+      const answer = JSON.stringify({ choices: [{ delta: { content: "The gates" } }] });
+      const reads = [okEnvelope(answer), "data: null"];
+      const body = new ReadableStream({
+        pull(controller) {
+          const read = reads.shift();
+          if (read) controller.enqueue(new TextEncoder().encode(read));
+          else end(controller);
+        },
+      });
+      fetchMock.mockResolvedValueOnce(new Response(body));
+
+      const { response } = await new QoderExecutor().execute({
+        model: "auto",
+        body: { messages: [{ role: "user", content: "hello" }] },
+        stream: true,
+        credentials,
+      });
+
+      const chunks = parseForwardedChunks(await response.text());
+      expect(chunks).toEqual([JSON.parse(answer), { error: { message: expect.any(String) } }]);
+    },
+  );
+
   it("coalesces empty finish-in-delta + usage-only chunks and maps input_tokens aliases", async () => {
     const content = JSON.stringify({
       id: "chatcmpl-qoder-1",

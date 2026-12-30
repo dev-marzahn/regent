@@ -9,10 +9,21 @@ import { AWS_REGION_PATTERN } from "../config/awsConstants.js";
 import { KIRO_RUNTIME_REGIONS } from "../config/kiroConstants.js";
 import { FORMATS } from "../translator/formats.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
+import { parseResponsesFailure } from "./providerError.js";
+import { reportedError } from "./responsesFailure.js";
+import { isResponsesFailure } from "./responsesStreamHelpers.js";
+import { sseChunk as sseEvent } from "./sse.js";
+import { SSE_DONE } from "./sseConstants.js";
 import { buildStreamErrorBytes } from "./streamHelpers.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+function chatErrorFrom(event) {
+  const error = reportedError(event.type, event);
+  const { statusCode: status, message } = parseResponsesFailure(error);
+  return sseEvent({ error: { ...error, message, status } });
+}
 
 export const KIRO_RESPONSES_DEFAULT_HOST = "https://runtime.us-east-1.kiro.dev/v1/responses";
 export const KIRO_IDE_ACP_USER_AGENT = "KiroIDE-1.4.154-KiroIDE/acp-client";
@@ -334,12 +345,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
 
           controller.enqueue(sseChunk({}, finishReason, usage));
         }
-
-        // 8. Stream errors
-        else if (type === "error" || type === "response.failed") {
-          const err = type === "error" ? event.error : event.response?.error;
-          throw new Error(`CreateResponse stream failed: ${JSON.stringify(err ?? {})}`);
-        }
       };
 
       try {
@@ -360,6 +365,12 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
               parsed = JSON.parse(dataStr);
             } catch {
               continue;
+            }
+            if (isResponsesFailure(parsed?.type, parsed)) {
+              controller.enqueue(encoder.encode(chatErrorFrom(parsed) + SSE_DONE));
+              controller.close();
+              await reader.cancel();
+              return;
             }
             processEvent(parsed);
           }

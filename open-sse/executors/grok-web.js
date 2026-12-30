@@ -3,7 +3,7 @@ import { ACCEPT_ENCODING } from "../utils/zstdCompat.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
-import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 
 const GROK_CHAT_API = PROVIDERS["grok-web"].baseUrl;
 const GROK_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
@@ -107,7 +107,7 @@ async function* extractContent(eventStream, isThinkingModel, signal) {
   let responseId = "";
   for await (const event of readGrokNdjsonEvents(eventStream, signal)) {
     if (event.error) {
-      yield { error: event.error.message || `Grok error: ${event.error.code}`, done: true };
+      yield { error: event.error.message || `Grok error: ${event.error.code}`, code: event.error.code, done: true };
       return;
     }
     const resp = event.result?.response;
@@ -151,11 +151,9 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
           if (chunk.fingerprint) fp = chunk.fingerprint;
 
           if (chunk.error) {
-            controller.enqueue(encoder.encode(sseChunk({
-              id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: fp || null,
-              choices: [{ index: 0, delta: { content: `[Error: ${redact(chunk.error)}]` }, finish_reason: null, logprobs: null }],
-            })));
-            break;
+            controller.enqueue(encoder.encode(sseChunk({ error: redact({ message: chunk.error, code: chunk.code }) })));
+            controller.close();
+            return;
           }
           if (chunk.thinking) {
             controller.enqueue(encoder.encode(sseChunk({
@@ -179,14 +177,10 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
         })));
         controller.enqueue(encoder.encode(SSE_DONE));
       } catch (err) {
-        controller.enqueue(encoder.encode(sseChunk({
-          id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-          choices: [{ index: 0, delta: { content: `[Stream error: ${redact(err.message || String(err))}]` }, finish_reason: "stop", logprobs: null }],
-        })));
-        controller.enqueue(encoder.encode(SSE_DONE));
-      } finally {
-        controller.close();
+        if (signal?.aborted) throw redactError(err, redact);
+        controller.enqueue(encoder.encode(sseChunk({ error: { message: redact(err.message || String(err)) } })));
       }
+      controller.close();
     },
   });
 }

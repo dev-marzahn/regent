@@ -147,11 +147,11 @@ describe("GrokWebExecutor NDJSON parsing", () => {
     expect(datas.at(-1).choices[0].finish_reason).toBe("stop");
   });
 
-  it("stream: error event becomes an inline [Error: …] chunk then terminates cleanly", async () => {
+  it("stream: an error event without a message ends the stream with its code", async () => {
     fetchQueue.push(ndjson([JSON.stringify({ error: { code: 3 } }) + "\n"]));
     const text = await (await new GrokWebExecutor().execute({ model: "grok-4", body: user("q"), stream: true, credentials: {} })).response.text();
-    expect(text).toContain("[Error: Grok error: 3]");
-    expect(text).toContain("[DONE]");
+    expect(text).toMatch(/data: \{"error":\{"message":"Grok error: 3","code":3\}\}\n\n$/);
+    expect(text).not.toContain('"finish_reason":"stop"');
   });
 
   it("stream: thinking models surface isThinking tokens as reasoning_content", async () => {

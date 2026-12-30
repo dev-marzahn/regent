@@ -11,9 +11,6 @@
  *   {"type":"tool-call","toolCallId","toolName","input"}
  *   {"type":"finish-step","finishReason","usage": {...}, ...}
  *   {"type":"finish",...}
- *
- * Each upstream "event" arrives as one JSON object per line — we receive it as a string chunk
- * already split per line by the upstream SSE/JSON-line reader in 9router.
  */
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
@@ -49,30 +46,15 @@ function makeChunk(state, delta, finishReason = null) {
 
 const mapFinishReason = (reason) => toOpenAIFinish(reason, "commandcode");
 
-export function commandCodeToOpenAIResponse(chunk, state) {
-  if (!chunk) return null;
+export function commandCodeToOpenAIResponse(event, state) {
+  if (!event) return null;
 
   // Already-OpenAI chunk: pass through
-  if (chunk && typeof chunk === "object" && chunk.object === "chat.completion.chunk") {
-    return chunk;
+  if (event.object === "chat.completion.chunk") {
+    return event;
   }
 
-  // Parse string lines coming out of upstream
-  let event = chunk;
-  if (typeof chunk === "string") {
-    const line = chunk.trim();
-    if (!line) return null;
-    // Tolerate raw "data: {...}" framing if the upstream wrapper inserts it
-    const json = line.startsWith("data:") ? line.slice(5).trim() : line;
-    if (!json || json === "[DONE]") return null;
-    try {
-      event = JSON.parse(json);
-    } catch {
-      return null;
-    }
-  }
-
-  if (!event || typeof event !== "object" || !event.type) return null;
+  if (!event.type) return null;
 
   ensureState(state, event.model);
   const out = [];
@@ -163,13 +145,6 @@ export function commandCodeToOpenAIResponse(chunk, state) {
       if (usage) finalChunk.usage = usage;
       out.push(finalChunk);
       break;
-    }
-    case "error": {
-      const errVal = event.error ?? event.message ?? "unknown";
-      const errStr = typeof errVal === "string" ? errVal : JSON.stringify(errVal);
-      // Mid-stream error: throw rather than emitting as fake content with finish_reason: "stop"
-      // This ensures the downstream stream handler marks the stream as errored/aborted.
-      throw new Error(`[CommandCode error: ${errStr}]`);
     }
     // Silently ignore: start, start-step, reasoning-start, reasoning-end, text-start, text-end,
     // provider-metadata, message-metadata, etc. They carry no client-visible content.

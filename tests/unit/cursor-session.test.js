@@ -73,7 +73,7 @@ describe("cursor session", () => {
       },
     });
     const error = cursorConnectTrailerError(Buffer.from(body));
-    expect(error.auth).toBe(true);
+    expect(error.status).toBe(401);
     expect(error.message).toContain("ERROR_NOT_LOGGED_IN");
     expect(error.message).toContain("try logging out and back in");
   });

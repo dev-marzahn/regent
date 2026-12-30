@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { withOneResponsesFailure } from "../../open-sse/handlers/chatCore/oneResponsesFailure.js";
+import { withOneResponsesFailure } from "../../open-sse/utils/oneResponsesFailure.js";
 
 const ERROR_EVENT = 'event: error\ndata: {"type":"error","message":"busy"}\n\n';
 const ANSWER = [

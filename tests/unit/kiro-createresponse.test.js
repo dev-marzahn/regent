@@ -251,7 +251,7 @@ describe("Kiro CreateResponse (/v1/responses) adapter", () => {
 
     expect(failResult).toContain("partial");
     expect(failResult).toMatch(/data: \{"error":\{[^\n]*boom/);
-    expect(failResult).toContain('"finish_reason":"error"');
+    expect(failResult).not.toMatch(/"finish_reason":"/);
     expect(failResult.trimEnd().endsWith("data: [DONE]")).toBe(true);
   });
 });

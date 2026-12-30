@@ -8,7 +8,7 @@ import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamH
 import { buildStreamErrorBytes } from "../../utils/streamHelpers.js";
 import { redactValuesDeep } from "../../utils/maskSecrets.cjs";
 import { buildRequestDetail, recordRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
-import { withOneResponsesFailure } from "./oneResponsesFailure.js";
+import { withOneResponsesFailure } from "../../utils/oneResponsesFailure.js";
 import { streamErrorRedactor, withRedactedFailure } from "./replyErrors.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";

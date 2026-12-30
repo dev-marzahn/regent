@@ -368,22 +368,26 @@ function readCursorFrame(buffer, offset, frameNum, tag) {
   return { status: "ok", payload, offset: newOffset };
 }
 
-function createErrorResponse(jsonError) {
+function reportedError(jsonError) {
   const errorMsg = jsonError?.error?.details?.[0]?.debug?.details?.title
     || jsonError?.error?.details?.[0]?.debug?.details?.detail
     || jsonError?.error?.message
     || "API Error";
-  
+
   const isRateLimit = jsonError?.error?.code === "resource_exhausted";
-  
-  return new Response(JSON.stringify({
-    error: {
-      message: errorMsg,
-      type: isRateLimit ? "rate_limit_error" : "api_error",
-      code: jsonError?.error?.details?.[0]?.debug?.error || "unknown"
-    }
-  }), {
+
+  return {
+    message: errorMsg,
+    type: isRateLimit ? "rate_limit_error" : "api_error",
+    code: jsonError?.error?.details?.[0]?.debug?.error || "unknown",
     status: isRateLimit ? HTTP_STATUS.RATE_LIMITED : HTTP_STATUS.BAD_REQUEST,
+  };
+}
+
+function createErrorResponse(jsonError) {
+  const { status, ...error } = reportedError(jsonError);
+  return new Response(JSON.stringify({ error }), {
+    status,
     headers: { "Content-Type": "application/json" }
   });
 }
@@ -752,10 +756,13 @@ export class CursorExecutor extends BaseExecutor {
 
     const consume = async (onEvent) => {
       const finishTurn = () => {
-        flushThinkingFallback(onEvent);
         finished = true;
+        if (protocolError) {
+          onEvent({ type: "error", value: protocolError.message, status: protocolError.status });
+          return;
+        }
+        flushThinkingFallback(onEvent);
         if (emittedText) onEvent({ type: "done" });
-        else if (protocolError) onEvent({ type: "error", value: protocolError.message, auth: protocolError.auth });
         else onEvent({ type: "error", value: "Cursor AgentService returned an empty turn" });
       };
       try {
@@ -898,7 +905,7 @@ export class CursorExecutor extends BaseExecutor {
           if (event.type === "error") turnError = event;
           else wrapped(event);
         });
-        if (turnError && !turnError.auth && shouldRetryEmptyTurn(originalMessages.length) && !outputStarted && attempt < CURSOR_EMPTY_TURN_MAX_RETRIES && !requestController.signal.aborted) {
+        if (turnError && turnError.status !== HTTP_STATUS.UNAUTHORIZED && shouldRetryEmptyTurn(originalMessages.length) && !outputStarted && attempt < CURSOR_EMPTY_TURN_MAX_RETRIES && !requestController.signal.aborted) {
           attempt++;
           log?.info?.("CURSOR", `empty_turn on ${originalMessages.length}-message session; retry ${attempt}/${CURSOR_EMPTY_TURN_MAX_RETRIES} with tail-only frame`);
           workingMessages = tailOnlyCursorMessages(originalMessages);
@@ -921,7 +928,6 @@ export class CursorExecutor extends BaseExecutor {
       let content = "";
       let reasoning = "";
       let agentError = null;
-      let agentAuth = false;
       const toolCalls = [];
       let finishReason = "stop";
       await runWithRetry((event) => {
@@ -935,16 +941,13 @@ export class CursorExecutor extends BaseExecutor {
           });
           finishReason = "tool_calls";
         }
-        else if (event.type === "error") {
-          agentError = event.value;
-          agentAuth = !!event.auth;
-        }
+        else if (event.type === "error") agentError = event;
         else if (event.type === "done" && event.finishReason) finishReason = event.finishReason;
       });
       if (agentError) {
         return {
-          response: new Response(JSON.stringify({ error: { message: agentError, type: "api_error" } }), {
-            status: agentAuth ? HTTP_STATUS.UNAUTHORIZED : HTTP_STATUS.BAD_REQUEST,
+          response: new Response(JSON.stringify({ error: { message: agentError.value, type: "api_error" } }), {
+            status: agentError.status ?? HTTP_STATUS.BAD_REQUEST,
             headers: { "Content-Type": "application/json" },
           }),
           url,
@@ -1002,7 +1005,9 @@ export class CursorExecutor extends BaseExecutor {
             // An SSE error frame, not a content delta: a protocol failure must not
             // be rendered to the user as the assistant's reply, and downstream
             // usage tracking must not record the turn as a success.
-            controller.enqueue(encoder.encode(sseChunk({ error: { message: event.value, type: "api_error" } })));
+            controller.enqueue(encoder.encode(sseChunk({
+              error: { message: event.value, type: "api_error", status: event.status },
+            })));
             controller.enqueue(encoder.encode(SSE_DONE));
             controller.close();
           } else if (event.type === "done") {
@@ -1142,9 +1147,6 @@ export class CursorExecutor extends BaseExecutor {
             debugLog(
               `[CURSOR BUFFER] Error frame (hasContent=${hasContent}): ${text.slice(0, 500)}`
             );
-            if (hasContent) {
-              break;
-            }
             return createErrorResponse(JSON.parse(text));
           }
         } catch {}
@@ -1152,27 +1154,6 @@ export class CursorExecutor extends BaseExecutor {
 
       const result = extractTextFromResponse(new Uint8Array(payload));
       debugLog(`[CURSOR DECODED] Frame ${frameCount}:`, result);
-
-      if (result.error) {
-        const hasContent = totalContent || toolCallsMap.size > 0;
-        debugLog(`[CURSOR BUFFER] Decoded error (hasContent=${hasContent}): ${result.error}`);
-        if (hasContent) {
-          break;
-        }
-        return new Response(
-          JSON.stringify({
-            error: {
-              message: result.error,
-              type: "rate_limit_error",
-              code: "rate_limited"
-            }
-          }),
-          {
-            status: HTTP_STATUS.RATE_LIMITED,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      }
 
       if (result.toolCall) {
         const tc = result.toolCall;
@@ -1298,37 +1279,18 @@ export class CursorExecutor extends BaseExecutor {
             debugLog(
               `[CURSOR BUFFER SSE] Error frame (hasContent=${hasContent}): ${text.slice(0, 500)}`
             );
+            const jsonError = JSON.parse(text);
             if (hasContent) {
-              break;
+              chunks.push(sseChunk({ error: reportedError(jsonError) }), SSE_DONE);
+              return new Response(chunks.join(""), { headers: SSE_HEADERS });
             }
-            return createErrorResponse(JSON.parse(text));
+            return createErrorResponse(jsonError);
           }
         } catch {}
       }
 
       const result = extractTextFromResponse(new Uint8Array(payload));
       debugLog(`[CURSOR DECODED SSE] Frame ${frameCount}:`, result);
-
-      if (result.error) {
-        const hasContent = chunks.length > 0 || totalContent || toolCallsMap.size > 0;
-        debugLog(`[CURSOR BUFFER SSE] Decoded error (hasContent=${hasContent}): ${result.error}`);
-        if (hasContent) {
-          break;
-        }
-        return new Response(
-          JSON.stringify({
-            error: {
-              message: result.error,
-              type: "rate_limit_error",
-              code: "rate_limited"
-            }
-          }),
-          {
-            status: HTTP_STATUS.RATE_LIMITED,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      }
 
       if (result.toolCall) {
         const tc = result.toolCall;

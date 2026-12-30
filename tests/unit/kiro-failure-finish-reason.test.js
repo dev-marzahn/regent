@@ -98,33 +98,33 @@ async function readAll(stream) {
 beforeEach(() => fetchMock.mockReset());
 afterEach(() => vi.useRealTimers());
 
-describe("Kiro fail() exits carry a finish_reason", () => {
-  it("emits error + finish_reason error + [DONE] on truncated frame at EOF", async () => {
+describe("Kiro fail() exits send an error without a finish", () => {
+  it("emits error + [DONE] on truncated frame at EOF", async () => {
     const cut = () => response([frame("assistantResponseEvent", { content: "x" }).slice(0, -3)]);
     fetchMock.mockResolvedValueOnce(cut()).mockResolvedValueOnce(cut());
     const p = parse(await (await execute()).response.text());
     expect(p.error).toBeTruthy();
-    expect(p.finish).toEqual(["error"]);
+    expect(p.finish).toEqual([]);
     expect(p.doneLast).toBe(true);
   });
 
-  it("empty stream at EOF emits error + finish_reason error + [DONE]", async () => {
+  it("empty stream at EOF emits error + [DONE]", async () => {
     fetchMock.mockResolvedValue(response([]));
     const p = parse(await (await execute()).response.text());
     expect(p.error).toBeTruthy();
-    expect(p.finish).toEqual(["error"]);
+    expect(p.finish).toEqual([]);
     expect(p.doneLast).toBe(true);
   });
 
-  it("missing response body emits finish_reason error and [DONE]", async () => {
+  it("missing response body emits error + [DONE]", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, body: null, headers: new Headers() });
     const p = parse(await (await execute()).response.text());
-    expect(p.finish).toEqual(["error"]);
+    expect(p.finish).toEqual([]);
     expect(p.doneLast).toBe(true);
   });
 
   it.each([["cancelled"], ["content_filtered"], ["something_unknown"]])(
-    "stop reason %s emits error + finish_reason error + [DONE]",
+    "stop reason %s emits error + [DONE]",
     async (stopReason) => {
       fetchMock.mockResolvedValue(
         response([
@@ -134,15 +134,15 @@ describe("Kiro fail() exits carry a finish_reason", () => {
       );
       const p = parse(await (await execute()).response.text());
       expect(p.error).toBeTruthy();
-      expect(p.finish).toEqual(["error"]);
+      expect(p.finish).toEqual([]);
       expect(p.doneLast).toBe(true);
     },
   );
 
-  it("model_context_window_exceeded with zero output emits finish_reason error and [DONE]", async () => {
+  it("model_context_window_exceeded with zero output emits error + [DONE]", async () => {
     fetchMock.mockResolvedValue(response([frame("metadataEvent", { stopReason: "model_context_window_exceeded" })]));
     const p = parse(await (await execute()).response.text());
-    expect(p.finish).toEqual(["error"]);
+    expect(p.finish).toEqual([]);
     expect(p.doneLast).toBe(true);
   });
 

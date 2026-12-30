@@ -6,11 +6,6 @@ import { holdsAnswer } from "./replyAnswer.js";
 import { isResponsesFailure } from "./responsesStreamHelpers.js";
 import { hasChoicePayload } from "./streamHelpers.js";
 
-const FORMATS_WITH_ERRORS_HANDLED_BY_EXECUTOR = new Set([
-  FORMATS.KIRO,
-  FORMATS.CURSOR,
-  FORMATS.COMMANDCODE,
-]);
 const UNEXPLAINED_FAILURE = { message: DEFAULT_ERROR_MESSAGES[HTTP_STATUS.BAD_GATEWAY] };
 
 const unwrapped = (body) =>
@@ -30,7 +25,6 @@ export function onlyErrorIn(body) {
 }
 
 export function errorInStreamEvent(event, format) {
-  if (FORMATS_WITH_ERRORS_HANDLED_BY_EXECUTOR.has(format)) return undefined;
   const error = errorIn(event);
   if (format !== FORMATS.OPENAI_RESPONSES) return error;
   return isResponsesFailure(event.type, event) ? (error ?? UNEXPLAINED_FAILURE) : undefined;

@@ -28,7 +28,10 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
-import { redactorFor } from "../utils/maskSecrets.cjs";
+import { sseChunk } from "../utils/sse.js";
+import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
+import { errorIn } from "../utils/errorInReply.js";
+import { redactReplyErrors } from "../utils/redactReply.js";
 import { FETCH_CONNECT_TIMEOUT_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
 import {
   QODER_CHAT_SIG_PATH,
@@ -231,6 +234,19 @@ function sleep(ms, signal) {
     };
     signal?.addEventListener?.("abort", onAbort, { once: true });
   });
+}
+
+function jsonIn(inner) {
+  try {
+    return JSON.parse(inner);
+  } catch {
+    return null;
+  }
+}
+
+function messageIn(inner) {
+  const message = jsonIn(inner)?.message;
+  return message && typeof message === "string" ? message : inner;
 }
 
 function truncate(s, n) {
@@ -454,9 +470,6 @@ async function peekFirstQoderFrame(reader, decoder) {
  *
  * Each upstream line looks like:
  *   data: {"statusCodeValue":200,"body":"{\"choices\":[{\"delta\":{...}}]}"}
- * The inner body is an OpenAI streaming chunk (or "[DONE]"). We unwrap it
- * and re-emit as `data: <inner>\n\n`. First-frame errors become HTTP errors;
- * errors after streaming starts retain the synthetic chunk + [DONE] path.
  *
  * Critical: Qoder's SSE often keeps the socket open after the terminal
  * [DONE]/error frame (agent keepalive). Non-streaming clients drain via
@@ -467,34 +480,9 @@ async function peekFirstQoderFrame(reader, decoder) {
  * later `choices: []` frame. Downstream OpenAI/Claude clients only read
  * usage from the finish chunk, so we coalesce those two frames (see
  * createQoderSseCoalescer) before forwarding.
- *
- * Peek the first frame for errors before committing to HTTP 200. Preserve
- * upstream error statuses so chatCore can handle failures instead of recording
- * error text as a successful completion. Billing blocks retain the existing
- * 403 mapping for quota/account fallback.
  */
-async function wrapQoderSSE(response, model, redact) {
-  if (!response.ok || !response.body) return response;
-
-  const decoder = new TextDecoder();
-  const reader = response.body.getReader();
-
-  // Detect errors before returning a successful streaming response.
-  const peek = await peekFirstQoderFrame(reader, decoder);
-  if (peek.isError) {
-    await reader.cancel().catch(() => {});
-    const status = peek.isBilling
-      ? HTTP_STATUS.FORBIDDEN
-      : Number.isInteger(peek.statusVal) && peek.statusVal >= HTTP_STATUS.BAD_REQUEST && peek.statusVal <= 599
-        ? peek.statusVal : HTTP_STATUS.BAD_GATEWAY;
-    return new Response(
-      JSON.stringify({ error: { message: redact(peek.message), code: peek.statusVal } }),
-      { status, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  // Normal flow: re-process every byte the peek consumed, then continue.
-  let buffer = peek.consumed || "";
+function wrapQoderSSE(response, { reader, decoder, peek }, { model, redact, signal }) {
+  let buffer = peek.consumed;
   const upstreamDrained = peek.upstreamDone === true;
   const encoder = new TextEncoder();
   let doneEmitted = false;
@@ -502,6 +490,11 @@ async function wrapQoderSSE(response, model, redact) {
 
   const syncDone = () => {
     if (coalescer.doneEmitted) doneEmitted = true;
+  };
+
+  const endWith = (controller, chunk) => {
+    controller.enqueue(encoder.encode(`${sseChunk(chunk)}${SSE_DONE}`));
+    doneEmitted = true;
   };
 
   // Process one already-extracted SSE line (no trailing newline).
@@ -535,7 +528,7 @@ async function wrapQoderSSE(response, model, redact) {
         // parseSSEToOpenAIResponse understands chunk.error and turns it into a
         // non-200 result so chat.js locks the model and falls back. Streaming
         // clients receive a real SSE error instead of "[qoder error ...]" text.
-        const errObj = JSON.stringify({
+        endWith(controller, {
           error: {
             message: reported || `qoder billing block (${statusVal})`,
             code: "qoder_billing_block",
@@ -543,27 +536,26 @@ async function wrapQoderSSE(response, model, redact) {
             type: "quota_error",
           },
         });
-        controller.enqueue(encoder.encode(`data: ${errObj}\n\n`));
-        controller.enqueue(encoder.encode(SSE_DONE));
-        doneEmitted = true;
         return;
       }
-      const msg = reported || `upstream status ${statusVal}`;
-      const errChunk = JSON.stringify({
-        id: `qoder-error-${Date.now()}`,
-        object: "chat.completion.chunk",
-        created: Math.floor(Date.now() / 1000),
-        model,
-        choices: [{ index: 0, delta: { content: `\n[qoder error ${statusVal}: ${truncate(msg, 200)}]` }, finish_reason: "stop" }],
-      });
-      controller.enqueue(encoder.encode(`data: ${errChunk}\n\n`));
-      controller.enqueue(encoder.encode(SSE_DONE));
-      doneEmitted = true;
+      const message = redact(messageIn(inner)) || `upstream status ${statusVal}`;
+      endWith(controller, { error: { message, status: statusVal } });
       return;
     }
     if (!inner) return;
+    const chunk = jsonIn(inner);
+    if (errorIn(chunk)) {
+      endWith(controller, redactReplyErrors(chunk, redact));
+      return;
+    }
     coalescer.handleInner(inner, controller);
     syncDone();
+  };
+
+  const processUnfinishedLine = (controller) => {
+    const line = buffer + decoder.decode();
+    buffer = "";
+    processLine(line, controller);
   };
 
   const stream = new ReadableStream({
@@ -583,23 +575,12 @@ async function wrapQoderSSE(response, model, redact) {
             return;
           }
         }
-        if (upstreamDrained) {
-          // Peek hit end-of-stream: flush any trailing partial line.
-          buffer += decoder.decode();
-          if (buffer.length > 0) {
-            processLine(buffer, controller);
-            buffer = "";
-          }
-        }
+        if (upstreamDrained) processUnfinishedLine(controller);
 
         while (!doneEmitted && !upstreamDrained) {
           const { done, value } = await reader.read();
           if (done) {
-            buffer += decoder.decode();
-            if (buffer.length > 0) {
-              processLine(buffer, controller);
-              buffer = "";
-            }
+            processUnfinishedLine(controller);
             break;
           }
 
@@ -617,8 +598,17 @@ async function wrapQoderSSE(response, model, redact) {
             }
           }
         }
-      } catch {
-        // fall through to terminal [DONE] + close
+      } catch (err) {
+        if (signal?.aborted) {
+          controller.error(redactError(err, redact));
+          return;
+        }
+        try {
+          processUnfinishedLine(controller);
+        } catch (lineError) {
+          console.error(`[QODER] malformed last line: ${redact(lineError.message)}`);
+        }
+        if (!doneEmitted) endWith(controller, { error: { message: redact(err.message || String(err)) } });
       } finally {
         if (!doneEmitted) {
           try {
@@ -754,6 +744,7 @@ export class QoderExecutor extends BaseExecutor {
     };
 
     const label = `${this.provider}/${qoderKey}`;
+    const redact = redactorFor(rawToken, credentials);
 
     /**
      * One signed attempt. COSY signs the body, so every replay needs a fresh
@@ -888,23 +879,17 @@ export class QoderExecutor extends BaseExecutor {
         return { response: sent.response, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 
-      // Peek the first frame without consuming the stream: a queued model
-      // announces itself there, and wrapQoderSSE would read the body to
-      // completion — which loses the ability to hand the same response back
-      // when it turns out to be a normal completion.
       const reader = sent.response.body.getReader();
       const decoder = new TextDecoder();
-      const peek = await peekFirstQoderFrame(reader, decoder);
+      const peek = await peekFirstQoderFrame(reader, decoder).catch((err) => {
+        throw redactError(err, redact);
+      });
 
       const queueInfo = peek.isError
         ? parseQoderQueueInfo(peek.message || "")
         : null;
 
       if (!queueInfo) {
-        // Not a queue signal. A first-frame error is a genuine failure (billing
-        // block, upstream error) — surface it so chatCore can fall back. A
-        // successful peek means we consumed the head of a real completion, so
-        // replay to get an intact stream.
         if (peek.isError) {
           await reader.cancel().catch(() => {});
           const status = peek.isBilling ? HTTP_STATUS.FORBIDDEN
@@ -912,7 +897,7 @@ export class QoderExecutor extends BaseExecutor {
               ? peek.statusVal : HTTP_STATUS.BAD_GATEWAY;
           return {
             response: new Response(
-              JSON.stringify({ error: { message: peek.message || "qoder upstream error", code: peek.statusVal } }),
+              JSON.stringify({ error: { message: redact(peek.message) || "qoder upstream error", code: peek.statusVal } }),
               { status, headers: { "Content-Type": "application/json" } },
             ),
             url: sent.url,
@@ -920,55 +905,7 @@ export class QoderExecutor extends BaseExecutor {
             transformedBody: sent.transformedBody,
           };
         }
-        // Clean stream. The peek consumed the head, so hand the already-read
-        // bytes back instead of re-sending — one upstream call per attempt.
-        const reconstructed = new Response(
-          new ReadableStream({
-            start(controller) {
-              // The consumer may close or cancel before we finish pumping (it
-              // stops at the terminal frame), so every controller call has to
-              // be guarded — close() twice throws ERR_INVALID_STATE.
-              let closed = false;
-              const finish = () => {
-                if (closed) return;
-                closed = true;
-                try { controller.close(); } catch { /* already closed */ }
-              };
-              const push = (chunk) => {
-                if (closed) return false;
-                try {
-                  controller.enqueue(chunk);
-                  return true;
-                } catch {
-                  closed = true;
-                  return false;
-                }
-              };
-
-              const enc = new TextEncoder();
-              if (peek.consumed && !push(enc.encode(peek.consumed))) return;
-              if (peek.upstreamDone) {
-                finish();
-                return;
-              }
-              // Forward the remainder untouched.
-              const pump = () => {
-                if (closed) return;
-                reader.read().then(({ done, value }) => {
-                  if (done) { finish(); return; }
-                  if (!push(value)) return;
-                  pump();
-                }).catch(() => finish());
-              };
-              pump();
-            },
-            cancel() {
-              return reader.cancel().catch(() => {});
-            },
-          }),
-          { status: sent.response.status, statusText: sent.response.statusText, headers: sent.response.headers },
-        );
-        const wrapped = await wrapQoderSSE(reconstructed, label, redactorFor(rawToken, credentials));
+        const wrapped = wrapQoderSSE(sent.response, { reader, decoder, peek }, { model: label, redact, signal });
         return { response: wrapped, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 
@@ -1059,7 +996,6 @@ export default QoderExecutor;
 // should import QoderExecutor and use its public methods.
 export const __test__ = {
   normalizeMessages,
-  wrapQoderSSE,
   buildQoderRequestBody,
   isBillingBlock,
 };

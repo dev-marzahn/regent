@@ -1,4 +1,6 @@
 import zlib from "zlib";
+import { httpStatusOfRpcCode } from "../config/rpcStatus.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { isDpopPrivateJwk, randomJti, signDpopProof } from "./dpop.js";
 import { proxyAwareFetch } from "./proxyFetch.js";
 
@@ -70,10 +72,9 @@ export function cursorConnectTrailerError(payload) {
   if (!err || typeof err !== "object") return null;
   const debug = err.details?.[0]?.debug || {};
   const code = debug.error || err.code || "";
-  const detail = debug.details?.detail || debug.details?.title || "";
-  const message = [code, detail].filter((part) => part && part !== "Error").join(": ")
-    || (err.message && err.message !== "Error" ? err.message : "")
-    || code;
+  const detail = debug.details?.detail || debug.details?.title || err.message;
+  const message = [code, detail].filter((part) => part && part !== "Error").join(": ") || code;
   if (!message) return null;
-  return { message, auth: code === "ERROR_NOT_LOGGED_IN" || err.code === "unauthenticated" };
+  const status = code === "ERROR_NOT_LOGGED_IN" ? HTTP_STATUS.UNAUTHORIZED : httpStatusOfRpcCode(err.code);
+  return { message, status: status ?? HTTP_STATUS.BAD_GATEWAY };
 }
