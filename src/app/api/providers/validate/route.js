@@ -14,8 +14,8 @@ import {
   getNousApiKeyValidationError,
   isNousApiKeyAccepted,
 } from "open-sse/services/nous.js";
-import { decryptionRefusal } from "@/lib/encryptedEndpoint";
-import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
+import { decryptionRefusal, sendDecryptably } from "@/lib/encryptedEndpoint";
+import { checkCustomAnthropicKey, sendOnlyIfValid } from "open-sse/utils/customAnthropicKeyCheck.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
@@ -117,6 +117,19 @@ export async function POST(request) {
     try {
       const node = await getProviderNodeById(provider);
       const nodeCredentials = { apiKey, providerSpecificData: node };
+
+      if (isAnthropicCompatibleProvider(provider)) {
+        if (!node) {
+          return NextResponse.json({ error: "Anthropic Compatible node not found" }, { status: 404 });
+        }
+        const send = sendOnlyIfValid((url, options) =>
+          fetch(url, { ...options, signal: AbortSignal.timeout(60000) })
+        );
+        return NextResponse.json(
+          await checkCustomAnthropicKey(provider, nodeCredentials, node.defaultModel, sendDecryptably(send, nodeCredentials))
+        );
+      }
+
       if (node?.encryptionPublicKey) {
         const refusal = await decryptionRefusal(provider, nodeCredentials, fetch);
         if (refusal) return NextResponse.json({ valid: false, error: refusal.error });
@@ -162,41 +175,6 @@ export async function POST(request) {
         });
         // 401/403 = bad key; anything else (including 400 "model not found") means key works
         isValid = embedRes.status !== 401 && embedRes.status !== 403;
-        return NextResponse.json({
-          valid: isValid,
-          error: isValid ? null : "Invalid API key",
-        });
-      }
-
-      if (isAnthropicCompatibleProvider(provider)) {
-        if (!node) {
-          return NextResponse.json({ error: "Anthropic Compatible node not found" }, { status: 404 });
-        }
-
-        let normalizedBase = node.baseUrl?.trim().replace(/\/$/, "") || "";
-        if (normalizedBase.endsWith("/messages")) {
-          normalizedBase = normalizedBase.slice(0, -9); // remove /messages
-        }
-
-        const messagesUrl = `${normalizedBase}/v1/messages`;
-        const model = node.defaultModel || "claude-3-haiku-20240307";
-
-        const res = await postToNode(messagesUrl, {
-          method: "POST",
-          headers: {
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-            ...customAnthropicCheckHeaders(provider, nodeCredentials),
-          },
-          body: JSON.stringify({
-            model,
-            max_tokens: 1,
-            messages: [{ role: "user", content: "test" }],
-          }),
-        });
-
-        // 400/529 still confirms key accepted; only 401/403 = bad key
-        isValid = res.status !== 401 && res.status !== 403;
         return NextResponse.json({
           valid: isValid,
           error: isValid ? null : "Invalid API key",

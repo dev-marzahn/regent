@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { Button, Badge, Input, Select } from "@/shared/components";
+import { Button, Input, Select } from "@/shared/components";
+import { KeyCheckResult } from "@/shared/components/KeyCheckResult";
+import { useKeyCheck } from "@/shared/hooks/useKeyCheck";
 import { Dialog } from "@/ui/Dialog";
 import { LinkBelow } from "@/ui/LinkBelow";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
@@ -61,8 +63,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     sessionToken: "",
   });
   const [region, setRegion] = useState(defaultRegion);
-  const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null);
+  const { keyCheck, validating, checkKey } = useKeyCheck(formData.apiKey);
   const [saving, setSaving] = useState(false);
   const [cliDetecting, setCliDetecting] = useState(false);
   const [cliDetectError, setCliDetectError] = useState(null);
@@ -143,22 +144,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     return !!formData.apiKey;
   };
 
-  const handleValidate = async () => {
-    setValidating(true);
-    try {
-      const res = await fetch("/api/providers/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, apiKey: formData.apiKey, providerSpecificData: buildProviderSpecificData() }),
-      });
-      const data = await res.json();
-      setValidationResult(data.valid ? "success" : "failed");
-    } catch {
-      setValidationResult("failed");
-    } finally {
-      setValidating(false);
-    }
-  };
+  const handleValidate = () =>
+    checkKey({ provider, apiKey: formData.apiKey, providerSpecificData: buildProviderSpecificData() });
 
   const handleSubmit = async () => {
     if (!provider) return;
@@ -171,23 +158,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
     setSaving(true);
     try {
-      let isValid = false;
-      try {
-        setValidating(true);
-        setValidationResult(null);
-        const res = await fetch("/api/providers/validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, apiKey: formData.apiKey, providerSpecificData: buildProviderSpecificData() }),
-        });
-        const data = await res.json();
-        isValid = !!data.valid;
-        setValidationResult(isValid ? "success" : "failed");
-      } catch {
-        setValidationResult("failed");
-      } finally {
-        setValidating(false);
-      }
+      const isValid = await handleValidate();
 
       await onSave({
         name: formData.name || (isOllamaLocal ? "Ollama Local" : ""),
@@ -370,6 +341,12 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             )}
           </p>
         )}
+        {isOllamaLocal && (
+          <p className="text-xs text-text-muted">
+            Leave blank to use <code>http://localhost:11434</code>. For remote Ollama, enter the full host URL (e.g. <code>http://192.168.1.10:11434</code>).
+          </p>
+        )}
+        <KeyCheckResult provider={provider} keyCheck={keyCheck} />
         {providerRegions && (
           <Select
             label="Region"
@@ -385,16 +362,6 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             onChange={(e) => setFormData({ ...formData, defaultModel: e.target.value })}
             placeholder={isAnthropic ? "claude-3-5-sonnet-latest" : "gpt-4o-mini"}
           />
-        )}
-        {isOllamaLocal && (
-          <p className="text-xs text-text-muted">
-            Leave blank to use <code>http://localhost:11434</code>. For remote Ollama, enter the full host URL (e.g. <code>http://192.168.1.10:11434</code>).
-          </p>
-        )}
-        {validationResult && (
-          <Badge variant={validationResult === "success" ? "success" : "error"}>
-            {validationResult === "success" ? "Valid" : "Invalid"}
-          </Badge>
         )}
         {error && (
           <p className="text-xs text-red-500 break-words">{error}</p>

@@ -1,5 +1,7 @@
 import { getExecutor } from "open-sse/executors/index.js";
 import { getEmbeddingAdapter } from "open-sse/handlers/embeddingProviders/index.js";
+import { isKeyRefusal, isServerError } from "open-sse/utils/replyStatus.js";
+import { isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
 import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import {
@@ -31,9 +33,7 @@ function requestTarget(provider, credentials) {
   return { url, headers: executor.buildHeaders(credentials, false, url) };
 }
 
-async function unencryptedRefusal(reply) {
-  if (reply.status === 401 || reply.status === 403) return { error: "API key unauthorized" };
-  if (reply.status >= 500) return { error: "Server error - try again later" };
+async function decryptionFailure(reply) {
   const body = await reply.json().catch(() => null);
   if (body?.error?.code === "request_not_decryptable") {
     return {
@@ -46,21 +46,43 @@ async function unencryptedRefusal(reply) {
   };
 }
 
+async function unencryptedRefusal(reply) {
+  if (isKeyRefusal(reply.status)) return { error: "API key unauthorized" };
+  if (isServerError(reply.status)) return { error: "Server error - try again later" };
+  return decryptionFailure(reply);
+}
+
+async function sendSealed(send, credentials, url, options) {
+  let received;
+  const sendAndKeepReply = async (...request) => {
+    received = await send(...request);
+    return received;
+  };
+  const reply = await sealedFetch(sendAndKeepReply, credentials)(url, options);
+  return { reply, wasEncrypted: reply !== received };
+}
+
+export function sendDecryptably(send, credentials) {
+  return async (url, options) => {
+    const { reply, wasEncrypted } = await sendSealed(send, credentials, url, options);
+    const isFromService = wasEncrypted || !isSealedEndpoint(credentials);
+    if (isFromService || isKeyRefusal(reply.status) || isServerError(reply.status)) {
+      return { reply, isFromService };
+    }
+    throw new SealedTransportError((await decryptionFailure(reply)).error);
+  };
+}
+
 export async function decryptionRefusal(provider, credentials, send) {
   const { url, headers } = requestTarget(provider, credentials);
-  let reply;
-  const sendAndKeepReply = async (...request) => {
-    reply = await send(...request);
-    return reply;
-  };
   try {
-    const opened = await sealedFetch(sendAndKeepReply, credentials)(url, {
+    const { reply, wasEncrypted } = await sendSealed(send, credentials, url, {
       method: "POST",
       headers,
       body: "{}",
     });
-    if (opened === reply) return unencryptedRefusal(reply);
-    await opened.body?.cancel();
+    if (!wasEncrypted) return unencryptedRefusal(reply);
+    await reply.body?.cancel();
     return null;
   } catch (error) {
     if (error instanceof UnencryptedReplyError) {

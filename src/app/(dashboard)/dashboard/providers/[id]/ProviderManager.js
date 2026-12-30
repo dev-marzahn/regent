@@ -643,6 +643,7 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
         }
 
         const connection = connections[index];
+        const knownErrorAt = connection.lastErrorAt ?? "";
         setOneByOneCurrentConnectionId(connection.id);
         setOneByOneResults((prev) => ({
           ...prev,
@@ -665,16 +666,14 @@ export default function ProviderManager({ providerId, embedded = false, liveVers
             [connection.id]: {
               state: valid ? "success" : "failed",
               error: valid ? null : (data.error || null),
+              supersedesErrorsUntil: data.testedAt ?? knownErrorAt,
             },
           }));
-        } catch (error) {
+        } catch {
           failed += 1;
           setOneByOneResults((prev) => ({
             ...prev,
-            [connection.id]: {
-              state: "failed",
-              error: error.message || "Test failed",
-            },
+            [connection.id]: { state: "failed", error: null, supersedesErrorsUntil: knownErrorAt },
           }));
         }
 
