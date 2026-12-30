@@ -101,8 +101,9 @@ These functions need no subscription token: Regent also calls them for requests 
 **A passed-through request** takes three calls:
 
 1. `asksForOneHourClaudeCache(request)` on the client's request, before any change to it. It says whether the client asks for the 1-hour cache on its messages. Only Kotlin callers have it; Regent has its own copy in JavaScript.
-2. `cleanClaudeMessages(request, provider, knownSignatures)`:
-   - It removes thinking that Claude didn't sign, calls to another provider's server tools with their results, and empty text and messages. For a provider other than `claude` and `anthropic`, it also removes `thinking` blocks without text that Claude did sign.
+2. `cleanClaudeMessages(request, provider, knownSignatures, reachesAnthropic)`:
+   - It removes thinking that Claude didn't sign, calls to another provider's server tools with their results, and empty text and messages.
+   - It keeps a `thinking` block without text only if Claude signed it, and only for `claude`, for `anthropic`, or with `reachesAnthropic` set to `true`. Pass `true` for a custom Anthropic provider (`anthropic-compatible-*`) at Anthropic's own address, `https://api.anthropic.com`. The default is `false`.
    - It keeps `system` messages only for the `claude` provider, on a model that takes them (`MODEL_TAKING_SYSTEM_MESSAGES` in `ClaudeMessages.kt`), in a request with a system prompt, at least one tool and a user message before the first `system` one. Otherwise it turns them into user text.
    - For Haiku models before version 5, or with no version in their id, it turns `adaptive` thinking into `enabled` and removes `output_config.effort`.
 3. `markClaudeCache(request, asksForOneHour)`, after your own changes to the system prompt, tools and messages: a later change to them can make the cache miss.
@@ -114,7 +115,7 @@ These functions need no subscription token: Regent also calls them for requests 
 - **For `claude`,** it removes thinking that Claude didn't sign and puts [kept thinking](#kept-thinking) back.
 - **For any other provider,** it removes `redacted_thinking` that Claude didn't sign and `thinking` blocks without text, and gives the remaining `thinking` blocks a placeholder signature. It also removes `custom` tools without a top-level `name` and tools with a `type` other than `custom` or `function`; a tool without a `type` stays.
 
-**Both kinds:** if `thinking` is `enabled`, an assistant message with a tool call but no thinking gets a placeholder block, in a translated request only while the last message is the user's. `cleanClaudeMessages` adds none where the only thinking was a block without text that Claude signed, even if it removes that block. If the clean-up removed the user message at the end, a user message `Continue.` takes its place.
+**Both kinds:** if `thinking` is `enabled`, an assistant message that has a tool call but no thinking after the clean-up gets a placeholder block, also when the clean-up removed its thinking. In a translated request, this happens only while the last message is the user's. If the clean-up removed the user message at the end, a user message `Continue.` takes its place.
 
 **Cache marks.** The last block of a `system` list and the last tool without `defer_loading: true` get a 1-hour mark. `prepareTranslatedClaudeRequest` first turns a `system` string that isn't blank into a list of one block, so it gets the mark too; `markClaudeCache` leaves a string as it is, without a mark. In the messages, the last assistant message gets a 5-minute mark, and so does the last message if it holds tool results or the client set `cache_control` on the request itself. If no assistant message can take a mark, `markClaudeCache` marks the last message that can.
 
@@ -324,7 +325,7 @@ vp test run tests/unit/kotlin-providers.test.js tests/unit/claude-code-golden.te
 | `tools-*` | `ClaudeToolsTest` | Every case. |
 | `signature` | `ClaudeSignatureTest` | Every case. `sign-*`: the signed request. `finalize-*`: the request after parameter clean-up, identity and signature. With an API key, only the clean-up runs; for a third-party gateway, only the billing header is removed. |
 | `identity` | `ClaudeIdentityTest` | Every case. `identify-*`: the identity prompt and the user id. `cloak-*`: the billing header and the user id of a translated request. |
-| `messages` | `ClaudeMessagesTest`, `ClaudeParametersTest` | Every case. `passthrough-*`: the cleaned messages with their cache marks. `translated-*`: the prepared request and the thinking put back. `parameters-*`: the cleaned parameters, in `ClaudeParametersTest`. |
+| `messages` | `ClaudeMessagesTest`, `ClaudeParametersTest` | Every case. `passthrough-*`: the cleaned messages with their cache marks. Its `input` can have a `baseUrl`, the address of a custom Anthropic provider. For Anthropic's own, write `https://api.anthropic.com/v1`, the only spelling the Kotlin test recognises. Without a `baseUrl`, a custom provider's case stands for another address than Anthropic's. `translated-*`: the prepared request and the thinking put back. `parameters-*`: the cleaned parameters, in `ClaudeParametersTest`. |
 | `profile-request` | `ClaudeProfileTest` | Every case. |
 | `headers` | `ClaudeHeadersTest` | Every case. For `claude` with a subscription token: all headers, in order. With an API key or for a custom Anthropic provider: only the headers the library builds. |
 | `cli-version` | `ClaudeCliVersionTest` | Every case: the version put into the headers. |
