@@ -32,7 +32,10 @@ import {
 import { withCustomToolsAsChatFunctions } from "../utils/customTools.js";
 import { recordRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { redactorFor } from "../utils/maskSecrets.cjs";
-import { redactReplyErrors } from "../utils/redactReply.js";
+import { chatChunksUntilError } from "../utils/convertedStreamErrors.js";
+import { SSE_DONE } from "../utils/sseConstants.js";
+import { parseSSELine } from "../utils/streamHelpers.js";
+import { withOneResponsesFailure } from "../utils/oneResponsesFailure.js";
 
 // Wire values for the `provider` field of POST /completions. These are NOT
 // display names: cloud.zed.dev matches them exactly, and an unrecognized value
@@ -85,12 +88,16 @@ function buildProviderRequest(provider, model, body, stream, credentials, asksFo
   return { ...(body || {}), model, stream: stream !== false };
 }
 
+const STREAM_FORMAT = {
+  [ZED_PROVIDER.anthropic]: FORMATS.CLAUDE,
+  [ZED_PROVIDER.google]: FORMATS.GEMINI,
+  [ZED_PROVIDER.openai]: FORMATS.OPENAI_RESPONSES,
+  [ZED_PROVIDER.xai]: FORMATS.OPENAI,
+};
+
 function initProviderState(provider, model) {
-  if (provider === ZED_PROVIDER.anthropic) return initState(FORMATS.CLAUDE);
-  if (provider === ZED_PROVIDER.google) return initState(FORMATS.GEMINI);
-  if (provider === ZED_PROVIDER.openai) return initState(FORMATS.OPENAI_RESPONSES);
-  const state = initState(FORMATS.OPENAI);
-  state.model = model;
+  const state = initState(STREAM_FORMAT[provider]);
+  if (provider === ZED_PROVIDER.xai) state.model = model;
   return state;
 }
 
@@ -101,26 +108,7 @@ function convertProviderEvent(provider, event, state) {
   return event;
 }
 
-function createErrorChunk(model, message) {
-  return {
-    id: `chatcmpl-zed-error-${Date.now()}`,
-    object: "chat.completion.chunk",
-    created: Math.floor(Date.now() / 1000),
-    model,
-    choices: [
-      { index: 0, delta: { content: `[Zed error] ${message}` }, finish_reason: "stop" },
-    ],
-  };
-}
-
-function enqueueSseObject(controller, encoder, chunk) {
-  if (!chunk) return;
-  const items = Array.isArray(chunk) ? chunk : [chunk];
-  for (const item of items) {
-    if (!item) continue;
-    controller.enqueue(encoder.encode(`data: ${JSON.stringify(item)}\n\n`));
-  }
-}
+const sseOf = (event) => `data: ${JSON.stringify(event)}\n\n`;
 
 function unwrapZedLine(line) {
   let text = line.replace(/\r$/, "").trim();
@@ -152,68 +140,67 @@ function normalizeStatus(status) {
   return null;
 }
 
+function providerSseOf(line) {
+  const payload = unwrapZedLine(line);
+  if (payload?.done) return SSE_DONE;
+  if (payload?.event) return sseOf(payload.event);
+  const status = normalizeStatus(payload?.status);
+  if (status?.type === "stream_ended") return SSE_DONE;
+  const failed = status?.failed || (status?.type === "failed" && status);
+  if (!failed) return "";
+  const message = String(failed.message || failed.error || failed.code || "request failed");
+  return sseOf({ type: "error", error: { message, code: failed.code } });
+}
+
+function convertedLines(convertLine, ending = () => "") {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let unfinishedLine = "";
+  const send = (controller, text) => {
+    if (text) controller.enqueue(encoder.encode(text));
+  };
+
+  return new TransformStream({
+    transform(chunk, controller) {
+      const lines = (unfinishedLine + decoder.decode(chunk, { stream: true })).split("\n");
+      unfinishedLine = lines.pop();
+      send(controller, lines.map(convertLine).join(""));
+    },
+    flush(controller) {
+      send(controller, convertLine(unfinishedLine + decoder.decode()) + ending());
+    },
+  });
+}
+
 function wrapZedCompletionStream(response, provider, model, redact) {
   if (!response.ok || !response.body) return response;
 
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
   const state = initProviderState(provider, model);
-  let buffer = "";
+  const providerEvents = chatChunksUntilError({
+    format: STREAM_FORMAT[provider],
+    redact,
+    convert: (event) => convertProviderEvent(provider, event, state),
+  });
   let done = false;
 
-  const finish = (controller) => {
-    if (done) return;
-    const finalChunk = convertProviderEvent(provider, null, state);
-    enqueueSseObject(controller, encoder, finalChunk);
-    controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+  const finish = () => {
+    if (done || providerEvents.hasFailed()) return "";
     done = true;
+    const finalChunks = [convertProviderEvent(provider, null, state) ?? []].flat();
+    return finalChunks.map(sseOf).join("") + SSE_DONE;
   };
 
-  const processLine = (line, controller) => {
-    if (done) return;
-    const payload = unwrapZedLine(line);
-    if (!payload) return;
-    if (payload.done) {
-      finish(controller);
-      return;
-    }
-    if (payload.status) {
-      const status = normalizeStatus(payload.status);
-      if (status?.type === "failed" || status?.failed) {
-        const failed = status.failed || status;
-        const message = String(failed.message || failed.error || failed.code || "request failed");
-        enqueueSseObject(controller, encoder, createErrorChunk(model, redact(message)));
-        finish(controller);
-      } else if (status?.type === "stream_ended" || status === "stream_ended") {
-        finish(controller);
-      }
-      return;
-    }
-    const converted = convertProviderEvent(provider, redactReplyErrors(payload.event, redact), state);
-    enqueueSseObject(controller, encoder, converted);
+  const chatSseOf = (line) => {
+    if (done) return "";
+    const event = parseSSELine(line);
+    if (event?.done === true) return finish();
+    return providerEvents.chunksFor(event).map(sseOf).join("");
   };
 
-  const transformed = response.body.pipeThrough(
-    new TransformStream({
-      transform(chunk, controller) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let nl;
-        while ((nl = buffer.indexOf("\n")) !== -1) {
-          const line = buffer.slice(0, nl);
-          buffer = buffer.slice(nl + 1);
-          processLine(line, controller);
-        }
-      },
-      flush(controller) {
-        buffer += decoder.decode();
-        if (buffer) {
-          processLine(buffer, controller);
-          buffer = "";
-        }
-        finish(controller);
-      },
-    }),
-  );
+  const events = response.body.pipeThrough(convertedLines(providerSseOf));
+  const eventsWithOneFailure =
+    provider === ZED_PROVIDER.openai ? withOneResponsesFailure(events) : events;
+  const transformed = eventsWithOneFailure.pipeThrough(convertedLines(chatSseOf, finish));
 
   return new Response(transformed, {
     status: response.status,

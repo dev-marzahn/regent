@@ -28,7 +28,10 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
+import { sseChunk } from "../utils/sse.js";
 import { redactorFor } from "../utils/maskSecrets.cjs";
+import { errorIn } from "../utils/errorInReply.js";
+import { redactReplyErrors } from "../utils/redactReply.js";
 import { FETCH_CONNECT_TIMEOUT_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
 import {
   QODER_CHAT_SIG_PATH,
@@ -231,6 +234,19 @@ function sleep(ms, signal) {
     };
     signal?.addEventListener?.("abort", onAbort, { once: true });
   });
+}
+
+function jsonIn(inner) {
+  try {
+    return JSON.parse(inner);
+  } catch {
+    return null;
+  }
+}
+
+function messageIn(inner) {
+  const message = jsonIn(inner)?.message;
+  return message && typeof message === "string" ? message : inner;
 }
 
 function truncate(s, n) {
@@ -454,9 +470,6 @@ async function peekFirstQoderFrame(reader, decoder) {
  *
  * Each upstream line looks like:
  *   data: {"statusCodeValue":200,"body":"{\"choices\":[{\"delta\":{...}}]}"}
- * The inner body is an OpenAI streaming chunk (or "[DONE]"). We unwrap it
- * and re-emit as `data: <inner>\n\n`. First-frame errors become HTTP errors;
- * errors after streaming starts retain the synthetic chunk + [DONE] path.
  *
  * Critical: Qoder's SSE often keeps the socket open after the terminal
  * [DONE]/error frame (agent keepalive). Non-streaming clients drain via
@@ -504,6 +517,11 @@ async function wrapQoderSSE(response, model, redact) {
     if (coalescer.doneEmitted) doneEmitted = true;
   };
 
+  const endWith = (controller, chunk) => {
+    controller.enqueue(encoder.encode(`${sseChunk(chunk)}${SSE_DONE}`));
+    doneEmitted = true;
+  };
+
   // Process one already-extracted SSE line (no trailing newline).
   const processLine = (line, controller) => {
     const trimmed = line.replace(/\r$/, "").trim();
@@ -535,7 +553,7 @@ async function wrapQoderSSE(response, model, redact) {
         // parseSSEToOpenAIResponse understands chunk.error and turns it into a
         // non-200 result so chat.js locks the model and falls back. Streaming
         // clients receive a real SSE error instead of "[qoder error ...]" text.
-        const errObj = JSON.stringify({
+        endWith(controller, {
           error: {
             message: reported || `qoder billing block (${statusVal})`,
             code: "qoder_billing_block",
@@ -543,25 +561,18 @@ async function wrapQoderSSE(response, model, redact) {
             type: "quota_error",
           },
         });
-        controller.enqueue(encoder.encode(`data: ${errObj}\n\n`));
-        controller.enqueue(encoder.encode(SSE_DONE));
-        doneEmitted = true;
         return;
       }
-      const msg = reported || `upstream status ${statusVal}`;
-      const errChunk = JSON.stringify({
-        id: `qoder-error-${Date.now()}`,
-        object: "chat.completion.chunk",
-        created: Math.floor(Date.now() / 1000),
-        model,
-        choices: [{ index: 0, delta: { content: `\n[qoder error ${statusVal}: ${truncate(msg, 200)}]` }, finish_reason: "stop" }],
-      });
-      controller.enqueue(encoder.encode(`data: ${errChunk}\n\n`));
-      controller.enqueue(encoder.encode(SSE_DONE));
-      doneEmitted = true;
+      const message = redact(messageIn(inner)) || `upstream status ${statusVal}`;
+      endWith(controller, { error: { message, status: statusVal } });
       return;
     }
     if (!inner) return;
+    const chunk = jsonIn(inner);
+    if (errorIn(chunk)) {
+      endWith(controller, redactReplyErrors(chunk, redact));
+      return;
+    }
     coalescer.handleInner(inner, controller);
     syncDone();
   };
@@ -754,6 +765,7 @@ export class QoderExecutor extends BaseExecutor {
     };
 
     const label = `${this.provider}/${qoderKey}`;
+    const redact = redactorFor(rawToken, credentials);
 
     /**
      * One signed attempt. COSY signs the body, so every replay needs a fresh
@@ -912,7 +924,7 @@ export class QoderExecutor extends BaseExecutor {
               ? peek.statusVal : HTTP_STATUS.BAD_GATEWAY;
           return {
             response: new Response(
-              JSON.stringify({ error: { message: peek.message || "qoder upstream error", code: peek.statusVal } }),
+              JSON.stringify({ error: { message: redact(peek.message) || "qoder upstream error", code: peek.statusVal } }),
               { status, headers: { "Content-Type": "application/json" } },
             ),
             url: sent.url,
@@ -968,7 +980,7 @@ export class QoderExecutor extends BaseExecutor {
           }),
           { status: sent.response.status, statusText: sent.response.statusText, headers: sent.response.headers },
         );
-        const wrapped = await wrapQoderSSE(reconstructed, label, redactorFor(rawToken, credentials));
+        const wrapped = await wrapQoderSSE(reconstructed, label, redact);
         return { response: wrapped, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 

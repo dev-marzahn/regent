@@ -1,9 +1,9 @@
-import { RESPONSES_SECOND_FAILURE_WAIT_MS } from "../../config/runtimeConfig.js";
-import { FORMATS } from "../../translator/formats.js";
-import { isFullyExplained, mergeFailures, reportedError } from "../../utils/responsesFailure.js";
-import { isResponsesFailure, RESPONSES_ERROR_EVENT } from "../../utils/responsesStreamHelpers.js";
-import { formatSSE } from "../../utils/streamHelpers.js";
+import { RESPONSES_SECOND_FAILURE_WAIT_MS } from "../config/runtimeConfig.js";
+import { FORMATS } from "../translator/formats.js";
 import { eventInLine } from "./eventLine.js";
+import { isFullyExplained, mergeFailures, reportedError } from "./responsesFailure.js";
+import { isResponsesFailure, RESPONSES_ERROR_EVENT } from "./responsesStreamHelpers.js";
+import { formatSSE } from "./streamHelpers.js";
 
 const END = { done: true };
 

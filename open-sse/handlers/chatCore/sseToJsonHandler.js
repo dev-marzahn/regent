@@ -17,7 +17,7 @@ import { appendRequestLog } from "@/lib/usageDb.js";
 import { claudeReplyFromSSE } from "./claudeReplyFromSSE.js";
 import { clientReadsImages } from "./clientEndpoint.js";
 import { chatReplyForClient, chatReplyFromResponses } from "./clientReply.js";
-import { eventInLine } from "./eventLine.js";
+import { eventInLine } from "../../utils/eventLine.js";
 import { errorIn } from "../../utils/errorInReply.js";
 import { parseResponsesFailure, upstreamErrorMessage, upstreamErrorStatus } from "../../utils/providerError.js";
 import { RESPONSES_STATUS } from "../../translator/schema/index.js";
