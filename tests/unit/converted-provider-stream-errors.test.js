@@ -9,6 +9,7 @@ import {
   vi,
 } from "vite-plus/test";
 import * as db from "@/lib/db/index.js";
+import { STREAM_STALL_TIMEOUT_MS } from "../../open-sse/config/runtimeConfig.js";
 import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const providerFetch = vi.fn();
@@ -98,6 +99,14 @@ function streamThen(text, afterText) {
 const brokenStream = (text, message) =>
   streamThen(text, (controller) => controller.error(new Error(message)));
 const openStream = (text) => streamThen(text, () => new Promise(() => {}));
+const silentUntilAborted = (text, signal) =>
+  streamThen(
+    text,
+    () =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      }),
+  );
 
 const COPILOT_CLAUDE = {
   model: "github/claude",
@@ -236,6 +245,7 @@ const CASES = [
     "Qoder's error in a chunk",
     reporting(QODER, (message) => qoderFrame(JSON.stringify({ error: { message } }))),
   ],
+  ["Qoder's broken connection", breaking(QODER)],
 ];
 
 const json = (body, status) => Response.json(body, { status });
@@ -262,12 +272,15 @@ const COMPLETION_ENDPOINTS = [
 
 let completions = [];
 
-async function answerAsProvider(url) {
+async function answerAsProvider(url, { signal } = {}) {
   const address = String(url);
   const fake = FAKE_ENDPOINTS.find(([endpoint]) => address.includes(endpoint));
   if (fake) return fake[1]();
   const isCompletion = COMPLETION_ENDPOINTS.some((endpoint) => address.includes(endpoint));
-  if (isCompletion && completions.length > 0) return completions.shift();
+  if (isCompletion && completions.length > 0) {
+    const completion = completions.shift();
+    return typeof completion === "function" ? completion(signal) : completion;
+  }
   throw new Error(`Unexpected request to ${address}`);
 }
 
@@ -394,6 +407,41 @@ describe.each([
   });
 });
 
+describe.each([
+  ["Grok Web", GROK_WEB],
+  ["Perplexity Web", PERPLEXITY_WEB],
+  ["Qoder", QODER],
+])("%s going silent in the middle of a reply", (_provider, provider) => {
+  it.each(CLIENTS)("gives a %s client one stall error", async (_client, ask) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    completions = [(signal) => silentUntilAborted(provider.opening + provider.text, signal)];
+
+    const reply = streamFor(ask, provider);
+    await vi.advanceTimersByTimeAsync(2 * STREAM_STALL_TIMEOUT_MS);
+    const text = await reply;
+
+    expect(text).toContain(ANSWER);
+    expect(messagesOf(errorsIn(jsonObjectsIn(text)))).toEqual(["stream stall timeout"]);
+    expect(text).not.toMatch(ENDS_NORMALLY);
+  });
+});
+
+describe.each([
+  ["breaks", (text) => brokenStream(text, "connection reset")],
+  ["breaks without a newline", (text) => brokenStream(text.trimEnd(), "connection reset")],
+  ["stays open", openStream],
+])("a Qoder connection that %s after the last event", (_ending, streamOf) => {
+  it.each(CLIENTS)("gives a %s client a finished reply", async (_client, ask) => {
+    completions = [streamOf(QODER.opening + QODER.text + QODER.end)];
+
+    const text = await streamFor(ask, QODER);
+
+    expect(text).toContain(ANSWER);
+    expect(text).toMatch(ENDS_NORMALLY);
+    expect(errorsIn(jsonObjectsIn(text))).toEqual([]);
+  });
+});
+
 it.each(CLIENTS)(
   "the answer in the same Qoder chunk as an error reaches a %s client before it",
   async (_client, ask) => {
@@ -471,13 +519,19 @@ it.each([
   expect(errorsIn(events)).toMatchObject([{ code: 400, message: "too long" }]);
 });
 
-it("the exchanged token stays out of an error in Qoder's first event", async () => {
-  completions = [stream(qoderFrame(LEAKING, 500))];
+describe.each([
+  ["an error in Qoder's first event", () => stream(qoderFrame(LEAKING, 500))],
+  ["a connection that breaks before Qoder's first event", () => brokenStream("", LEAKING)],
+])("%s", (_failure, failedStream) => {
+  it.each(CLIENTS)("fails a %s client's request without a secret", async (_client, ask) => {
+    completions = [failedStream()];
 
-  const response = await askAsChat(modelWithoutCooldown(QODER), true);
-  const body = await response.text();
+    const response = await ask(modelWithoutCooldown(QODER), true);
+    const body = await response.text();
 
-  expect(response.ok).toBe(false);
-  expect(body).toContain(REDACTED);
-  expect(body).not.toContain(EXCHANGED_TOKEN);
+    expect(response.ok).toBe(false);
+    expect(body).toContain(REDACTED);
+    expect(body).not.toContain(STORED_SECRET);
+    expect(body).not.toContain(EXCHANGED_TOKEN);
+  });
 });

@@ -2,7 +2,7 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
-import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 
 const PPLX_SSE_ENDPOINT = PROVIDERS["perplexity-web"].baseUrl;
 const PPLX_API_VERSION = "2.18";
@@ -309,6 +309,7 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
           if (chunk.backendUuid) respBackendUuid = chunk.backendUuid;
           if (chunk.error) {
             controller.enqueue(encoder.encode(sseChunk({ error: redact({ message: chunk.error, code: chunk.code }) })));
+            controller.close();
             return;
           }
           if (chunk.thinking) {
@@ -340,10 +341,10 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
 
         sessionStore(history, currentMsg, cleanResponse(fullAnswer), respBackendUuid);
       } catch (err) {
+        if (signal?.aborted) throw redactError(err, redact);
         controller.enqueue(encoder.encode(sseChunk({ error: { message: redact(err.message || String(err)) } })));
-      } finally {
-        controller.close();
       }
+      controller.close();
     },
   });
 }

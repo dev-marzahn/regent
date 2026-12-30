@@ -3,7 +3,7 @@ import { ACCEPT_ENCODING } from "../utils/zstdCompat.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
-import { redactorFor } from "../utils/maskSecrets.cjs";
+import { redactError, redactorFor } from "../utils/maskSecrets.cjs";
 
 const GROK_CHAT_API = PROVIDERS["grok-web"].baseUrl;
 const GROK_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
@@ -152,6 +152,7 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
 
           if (chunk.error) {
             controller.enqueue(encoder.encode(sseChunk({ error: redact({ message: chunk.error, code: chunk.code }) })));
+            controller.close();
             return;
           }
           if (chunk.thinking) {
@@ -176,10 +177,10 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
         })));
         controller.enqueue(encoder.encode(SSE_DONE));
       } catch (err) {
+        if (signal?.aborted) throw redactError(err, redact);
         controller.enqueue(encoder.encode(sseChunk({ error: { message: redact(err.message || String(err)) } })));
-      } finally {
-        controller.close();
       }
+      controller.close();
     },
   });
 }
