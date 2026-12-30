@@ -3,7 +3,9 @@ import { translateRequest } from "../translator/index.js";
 import { AntigravityInlineDataError } from "../translator/errors.js";
 import { applyThinking, extractThinking, stripThinkingSuffix } from "../translator/concerns/thinkingUnified.js";
 import { FORMATS } from "../translator/formats.js";
-import { applyCacheLifetime, normalizeClaudePassthrough, settlePassthroughCache } from "../translator/formats/claude.js";
+import { markClaudeCache } from "@regent/providers";
+import { applyCacheLifetime } from "../translator/formats/claude.js";
+import { cleanPassedThroughRequest } from "../utils/claudePassthrough.js";
 import { asksForOneHourOnMessages, withOwnMessages } from "../translator/formats/claudeCacheMarkers.js";
 import { createStreamController } from "../utils/streamHandler.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
@@ -240,7 +242,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
       }
     }
     // Normalize newer Cowork/CC beta shapes (adaptive thinking, mid-conversation system) the API rejects
-    if (clientTool === "claude") normalizeClaudePassthrough(translatedBody, translatedBody.model, provider);
+    if (clientTool === "claude") translatedBody = cleanPassedThroughRequest(translatedBody, provider);
   } else {
     try {
       translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool, apiKeyId);
@@ -390,7 +392,7 @@ export async function handleChatCore({ traceAttempt = null, body, modelInfo, cre
 
   // Pin cache breakpoints to the final body — every saver above can reshape
   // system/tools/messages, and a stale anchor costs a full prefix rewrite.
-  if (passthrough && clientTool === "claude") settlePassthroughCache(translatedBody, asksForOneHour);
+  if (passthrough && clientTool === "claude") translatedBody = markClaudeCache(translatedBody, asksForOneHour);
   else if (finalFormat === FORMATS.CLAUDE) applyCacheLifetime(translatedBody, asksForOneHour);
 
   const executor = getExecutor(provider);
