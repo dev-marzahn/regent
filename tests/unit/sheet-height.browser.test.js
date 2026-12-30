@@ -8,17 +8,22 @@ const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { Dialog } from "${ROOT}/src/ui/Dialog.tsx";
   import { Field, Input } from "${ROOT}/src/ui/Field.tsx";
+  import { ResultNote } from "${ROOT}/src/ui/SettingRow.tsx";
+  import { useEndInView } from "${ROOT}/src/ui/useEndInView.ts";
 
   function Demo() {
     const [open, setOpen] = useState(true);
     const [lines, setLines] = useState(4);
     const [error, setError] = useState();
+    const [result, setResult] = useState(null);
+    const bodyRef = useEndInView(result?.text ?? null);
     window.showLines = setLines;
+    window.showResult = (text) => setResult(text && { tone: "danger", text });
     window.closeSheet = () => setOpen(false);
     const save = <button onClick={() => setError("Enter a name")}>Save</button>;
     const addLines = () => setLines((count) => count + 4);
     return (
-      <Dialog open={open} onClose={() => {}} title="Rename" footer={save}>
+      <Dialog open={open} onClose={() => {}} title="Rename" footer={save} bodyProps={{ ref: bodyRef }}>
         <input
           aria-label="Lines"
           onChange={(e) => setLines(Number(e.target.value))}
@@ -27,6 +32,7 @@ const HARNESS = `
         <input aria-label="Time" type="time" defaultValue="09:30" onChange={addLines} />
         <Field label="Name" error={error}><Input /></Field>
         {Array.from({ length: lines }, (_, line) => <p key={line}>Line {line}</p>)}
+        <ResultNote result={result} />
       </Dialog>
     );
   }
@@ -47,10 +53,14 @@ afterAll(async () => {
   await ui?.close();
 });
 
-async function openSheet({ viewport = PHONE, reducedMotion = "no-preference" } = {}) {
+async function openSheet({
+  viewport = PHONE,
+  reducedMotion = "no-preference",
+  heightMotion = "60s",
+} = {}) {
   const page = await ui.openPage('<div id="root"></div>', {
     contextOptions: { viewport, reducedMotion },
-    extraCss: ":root { --motion-spatial-default-duration: 60s; }",
+    extraCss: `:root { --motion-spatial-default-duration: ${heightMotion}; }`,
   });
   await page.addScriptTag({ content: harness });
   await page.getByRole("dialog").waitFor();
@@ -150,6 +160,44 @@ describe("A sheet's height in Chromium", { tags: ["kind/ui", "feature/ui"] }, ()
     expect(before.top - (await sheet(page)).top).toBeCloseTo(support.height, 0);
   });
 
+  describe.each([
+    ["a sheet", PHONE],
+    ["a centred dialog", { width: 1440, height: 900 }],
+  ])("with a note in %s", (_, viewport) => {
+    const showResult = (page, text) => page.evaluate((next) => window.showResult(next), text);
+    const noteStyle = (page) =>
+      page.locator(".cf-note").evaluate((note) => {
+        const { display, opacity } = getComputedStyle(note);
+        return { display, opacity };
+      });
+
+    it("closes it in full each time", async () => {
+      const page = await openSheet({ viewport, heightMotion: "300ms" });
+      const { top } = await sheet(page);
+      for (const text of ["Couldn't save", "Couldn't save again"]) {
+        await showResult(page, text);
+        await expect.poll(() => noteStyle(page)).toEqual({ display: "flex", opacity: "1" });
+        await showResult(page, null);
+        await expect.poll(() => noteStyle(page)).toEqual({ display: "none", opacity: "0" });
+        await expect.poll(async () => (await sheet(page)).top).toBeCloseTo(top, 0);
+      }
+    });
+
+    it("opens it in full when it comes back while closing", async () => {
+      const page = await openSheet({ viewport });
+      await showResult(page, "Couldn't save");
+      await expect.poll(() => noteStyle(page)).toEqual({ display: "flex", opacity: "1" });
+      await finishMotions(page);
+      const { top } = await sheet(page);
+      await showResult(page, null);
+      await expect.poll(() => noteStyle(page)).toEqual({ display: "flex", opacity: "0" });
+      await showResult(page, "Couldn't save");
+      await expect.poll(() => noteStyle(page)).toEqual({ display: "flex", opacity: "1" });
+      await finishMotions(page);
+      expect((await sheet(page)).top).toBeCloseTo(top, 0);
+    });
+  });
+
   it("starts no motion for a time field, and moves for Enter after typing", async () => {
     const page = await openSheet();
     const before = await sheet(page);
@@ -192,5 +240,52 @@ describe("A sheet's height in Chromium", { tags: ["kind/ui", "feature/ui"] }, ()
       .poll(() => page.locator("[data-dialog-body]").evaluate((body) => body.scrollTop))
       .toBeGreaterThan(0);
     expect(await motionsAt(page, 0)).toBe(0);
+  });
+});
+
+describe("An error arriving at a dialog's end", { tags: ["kind/ui", "feature/ui"] }, () => {
+  const body = (page) => page.locator("[data-dialog-body]");
+  const spaceBelow = (page) =>
+    body(page).evaluate((view) => view.scrollHeight - view.clientHeight - view.scrollTop);
+  const scrollWithoutMotion = (page) =>
+    page.evaluate(() => {
+      Element.prototype.scrollTo = function ({ top }) {
+        this.scrollTop = top;
+      };
+    });
+  const scrolledTo = (page) => body(page).evaluate((view) => view.scrollTop);
+  const jumpToTop = (page) =>
+    body(page).evaluate((view) => {
+      view.scrollTop = 0;
+    });
+
+  async function openWithErrorArriving() {
+    const page = await openSheet();
+    await scrollWithoutMotion(page);
+    await show(page, 80);
+    await body(page).hover();
+    await page.evaluate(() => window.showResult("Couldn't save"));
+    await expect.poll(() => spaceBelow(page)).toBeLessThan(2);
+    return page;
+  }
+
+  it("stays in view until it has arrived", async () => {
+    const page = await openWithErrorArriving();
+    await finishMotions(page);
+    await nextPaint(page);
+    expect(await spaceBelow(page)).toBeLessThan(2);
+  });
+
+  it.each([
+    ["the wheel", (page) => page.mouse.wheel(0, -5000)],
+    ["a press", (page) => page.mouse.down().then(() => jumpToTop(page))],
+    ["a key", (page) => page.keyboard.press("PageUp").then(() => jumpToTop(page))],
+  ])("leaves the dialog where the reader scrolls it with %s", async (_, scrollToTop) => {
+    const page = await openWithErrorArriving();
+    await scrollToTop(page);
+    await expect.poll(() => scrolledTo(page)).toBe(0);
+    await finishMotions(page);
+    await nextPaint(page);
+    expect(await scrolledTo(page)).toBe(0);
   });
 });

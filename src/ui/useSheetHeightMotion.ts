@@ -3,8 +3,13 @@ import { isFromMd } from "./breakpoints";
 import { canMove, changeHeight, supportsMotion } from "./contentMotion";
 import { TEXT_ENTRY } from "./useOverlay";
 
+const FADING_PROPERTIES = new Set(["display", "opacity"]);
+const isFade = (motion: Animation) =>
+  motion instanceof CSSTransition && FADING_PROPERTIES.has(motion.transitionProperty);
+
 function heightOnceStill(panel: HTMLElement) {
   const underWay = panel.getAnimations({ subtree: true }).flatMap((motion) => {
+    if (isFade(motion)) return [];
     const end = Number(motion.effect?.getComputedTiming().endTime);
     return Number.isFinite(end) ? [{ motion, end, now: motion.currentTime }] : [];
   });

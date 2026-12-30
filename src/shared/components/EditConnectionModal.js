@@ -18,6 +18,7 @@ import {
 } from "./OpenDesignControlKeyField";
 import { KeyCheckResult } from "./KeyCheckResult";
 import { useKeyCheck } from "@/shared/hooks/useKeyCheck";
+import { ResultNote, useEndInView } from "@/ui";
 import {
   PROVIDER_ROUTING_FIELD,
   PROVIDER_ROUTING_LIST_KEYS,
@@ -60,7 +61,7 @@ function routingFromForm(form) {
   return Object.keys(routing).length ? routing : null;
 }
 
-export default function EditConnectionModal({ isOpen, connection, proxyPools, onSave, onClose }) {
+export default function EditConnectionModal({ connection, proxyPools, onSave, onClose }) {
   const [formData, setFormData] = useState({
     name: "",
     priority: 1,
@@ -83,6 +84,9 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const [saving, setSaving] = useState(false);
   const [tls, setTls] = useState({ enabled: false, browser: "chrome", os: "macos" });
   const [routing, setRouting] = useState(EMPTY_ROUTING);
+  const [saveError, setSaveError] = useState(null);
+  const bodyRef = useEndInView(saveError);
+  const dropSaveError = () => setSaveError(null);
 
   useEffect(() => {
     if (connection) {
@@ -126,7 +130,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       setTestResult(null);
       forgetKeyCheck();
     }
-  }, [connection, isOpen, forgetKeyCheck]);
+  }, [connection, forgetKeyCheck]);
 
   const isOAuth = connection?.authType === "oauth";
   const isAzure = connection?.provider === "azure";
@@ -191,6 +195,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const handleSubmit = async () => {
     if (!connection || hasRoutingError) return;
     setSaving(true);
+    dropSaveError();
     try {
       const updates = {
         name: formData.name,
@@ -230,7 +235,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       
       updates.tlsImpersonation = tls.enabled ? { browser: tls.browser, os: tls.os } : null;
       if (supportsRouting) updates[PROVIDER_ROUTING_FIELD] = routingFromForm(routing);
-      await onSave(updates);
+      setSaveError(await onSave(updates));
     } finally {
       setSaving(false);
     }
@@ -239,8 +244,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   if (!connection) return null;
 
   return (
-    <Dialog open={isOpen} title="Edit Connection" onClose={onClose}>
-      <div className="flex flex-col gap-4">
+    <Dialog open identity="edit-connection" title="Edit Connection" onClose={onClose} bodyProps={{ ref: bodyRef }}>
+      <div className="flex flex-col gap-4" onChange={dropSaveError}>
         <Input
           label="Name"
           value={formData.name}
@@ -415,7 +420,10 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
             />
             <Toggle
               checked={routing.allowFallbacks}
-              onChange={(allowFallbacks) => setRouting({ ...routing, allowFallbacks })}
+              onChange={(allowFallbacks) => {
+                setRouting({ ...routing, allowFallbacks });
+                dropSaveError();
+              }}
               label="Fall back to other providers"
               description="When off, a request fails instead of moving to a provider outside the list above."
             />
@@ -425,7 +433,10 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
           <Toggle
             checked={tls.enabled}
-            onChange={(enabled) => setTls({ ...tls, enabled })}
+            onChange={(enabled) => {
+              setTls({ ...tls, enabled });
+              dropSaveError();
+            }}
             label="Browser TLS fingerprint"
             description="Send this account's requests with a browser's TLS/HTTP2 fingerprint instead of Node's. Can break the provider's terms and get the account banned. Uses normal TLS if the optional wreq-js module isn't installed."
           />
@@ -460,6 +471,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           </div>
         )}
 
+        <ResultNote result={saveError ? { tone: "danger", text: saveError } : null} className="wrap-anywhere" />
+
         <div className="mt-2 flex justify-end gap-2">
           <Button onClick={onClose} variant="secondary">Cancel</Button>
           <Button onClick={handleSubmit} disabled={saving || hasRoutingError}>{saving ? "Saving..." : "Save"}</Button>
@@ -470,7 +483,6 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
 }
 
 EditConnectionModal.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
   connection: PropTypes.shape({
     id: PropTypes.string,
     name: PropTypes.string,

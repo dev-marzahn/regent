@@ -107,8 +107,9 @@ export function errorTag(c: Connection): string {
   if (t === "upstream_unavailable") return "5XX";
   if (t === "network_error") return "NET";
 
-  const code = Number(c.errorCode);
-  if (Number.isFinite(code) && code >= 400) return String(code);
+  const connectionTestFailedLast = c.testStatus === "error";
+  const chatStatus = Number(c.errorCode);
+  if (!connectionTestFailedLast && chatStatus >= 400) return String(chatStatus);
 
   const fromMessage = getErrorCode(c.lastError ?? "") as string | null;
   if (fromMessage === "401" || fromMessage === "403") return "AUTH";

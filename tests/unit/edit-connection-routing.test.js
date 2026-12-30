@@ -45,7 +45,7 @@ async function click(el) {
 async function openDialog(connection) {
   const onSave = vi.fn(async () => {});
   await act(async () =>
-    root.render(h(EditConnectionModal, { isOpen: true, connection, proxyPools: [], onSave, onClose: () => {} })),
+    root.render(h(EditConnectionModal, { connection, proxyPools: [], onSave, onClose: () => {} })),
   );
   return onSave;
 }

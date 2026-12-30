@@ -76,7 +76,6 @@ async function openEditDialog(connection) {
   await act(async () =>
     root.render(
       h(EditConnectionModal, {
-        isOpen: true,
         connection,
         proxyPools: [],
         onSave,

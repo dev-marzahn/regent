@@ -42,6 +42,49 @@ describe("providers status derivation", () => {
   });
 });
 
+describe("the tag of a failed connection test", () => {
+  const tagOf = (lastError) => find(buildProviders([conn({ testStatus: "error", errorCode: 429, lastError })], []), "claude").stats.errorCode;
+
+  it.each([
+    "fetch failed: https://gw.example:443/v1",
+    "fetch failed: https://gw.example/500/v1",
+    "Cannot POST /500/v1",
+    "Cannot reach gw.example/500/v1",
+    "connect ECONNREFUSED 10.0.0.5:443",
+    "connect ECONNREFUSED ::1:443",
+    "connect ECONNREFUSED [::1]:443",
+    "Connect Timeout Error (attempted address: gateway:443, timeout: 10000ms)",
+    "Connect Timeout Error (attempted address: claude-code:443, timeout: 8000ms)",
+    "Ollama not reachable at opencode:443",
+    "Failed to connect to gw.example port 443 after 3 ms",
+    "HTTPSConnectionPool(host='api.example', port=443): Max retries exceeded",
+    '{"host":"gw.example","port":443}',
+    "getaddrinfo ENOTFOUND gw-500.example",
+    "getaddrinfo ENOTFOUND 500.example",
+  ])("shows no number from the address in %j", (message) => {
+    expect(tagOf(message)).toBe("ERR");
+  });
+
+  it.each([
+    ["429 rate limit reached", "429"],
+    ["API returned 503", "503"],
+    ["API returned 503.", "503"],
+    ["Key not checked: 404 from https://gw.example:443/v1/messages", "404"],
+    ["https://gw.example:443/v1 answered 502", "502"],
+    ["connect to 10.0.0.5:443 failed (504)", "504"],
+    ["HTTP/1.1 503 Service Unavailable", "503"],
+    ["status:429", "429"],
+    ["status_code:429", "429"],
+    ["statusCode:429", "429"],
+    ["transport: 503", "503"],
+    ['{"error":{"type":"a/b","code":529}}', "529"],
+    ["Invalid API key", "AUTH"],
+    ["API returned 401", "AUTH"],
+  ])("shows the status in %j", (message, tag) => {
+    expect(tagOf(message)).toBe(tag);
+  });
+});
+
 describe("provider model cooldowns", () => {
   it("merges active per-model locks across accounts and ignores expired ones", async () => {
     const { cooldownsOf } = await import("@/app/(dashboard)/dashboard/providers/model.ts");
