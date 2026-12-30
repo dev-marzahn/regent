@@ -50,7 +50,7 @@ function statusOf(api: CombosApi, c: Combo): Status {
 export function CombosWorkbench() {
   const api = useCombos();
   const params = useSearchParams();
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo, closeDeleted } = useWorkbenchHistory(DETAIL_PARAMS);
   const [sel, setSel] = useOptimistic(params.get("combo"));
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -223,7 +223,7 @@ export function CombosWorkbench() {
             key={current.id}
             combo={current}
             api={api}
-            onBack={() => select(null)}
+            onDeleted={() => closeDeleted("combo", current.name)}
             onRename={() => setNaming({ mode: "rename", combo: current })}
           />
         ) : (

@@ -155,7 +155,7 @@ function Workbench({
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const unlessDeleted = (id: string | null) => (id && deletedIds.includes(id) ? null : id);
   const combos = combosApi.combos && withoutDeleted(combosApi.combos, deletedIds);
-  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
+  const { goTo, closeDeleted } = useWorkbenchHistory(DETAIL_PARAMS);
   const pathname = usePathname();
   const params = useSearchParams();
   const selCombo = unlessDeleted(comboInAddress);
@@ -202,9 +202,9 @@ function Workbench({
       ),
     [navigate, kind.id],
   );
-  const leaveDeleted = (id: string) => {
+  const leaveDeleted = (detailParam: "provider" | "combo", id: string) => {
     setDeletedIds((ids) => [...ids, id]);
-    selectItem(null);
+    closeDeleted(detailParam, id);
   };
 
   // Old /media-providers/combo/[id] links only know the combo: take its kind from the combo.
@@ -430,7 +430,7 @@ function Workbench({
               connections={connections}
               onChanged={() => void refreshCombos()}
               onDeleted={() => {
-                leaveDeleted(combo.id);
+                leaveDeleted("combo", combo.id);
                 void refreshCombos();
               }}
             />
@@ -446,7 +446,7 @@ function Workbench({
               onSwitchKind={(k) => navigate({ kind: k })}
               onEdited={() => void refresh()}
               onDeleted={() => {
-                leaveDeleted(current.id);
+                leaveDeleted("provider", current.id);
                 void refresh();
               }}
             />
