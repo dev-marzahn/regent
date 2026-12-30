@@ -1,7 +1,9 @@
 import { FORMATS } from "../translator/formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, COMMANDCODE_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
 import { HEADROOM_TOOL_OUTPUT_MAX_DEPTH } from "./constants.js";
+import { withFailuresByCallId } from "./failedToolResult.js";
 import { geminiContents } from "./geminiToolTexts.js";
+import { whyAnswerIsRefused } from "./headroomAnswer.js";
 import {
   openaiResponsesToOpenAIRequest,
   openaiToOpenAIResponsesRequest,
@@ -395,6 +397,15 @@ async function callCompress(url, messages, model, timeoutMs, compressUserMessage
   return data;
 }
 
+async function callCompressForReplacement(url, messages, model, timeoutMs, compressUserMessages, diagnostics) {
+  const data = await callCompress(url, messages, model, timeoutMs, compressUserMessages, diagnostics);
+  if (!data) return null;
+  const refusal = whyAnswerIsRefused(messages, data.messages);
+  if (!refusal) return data;
+  setDiagnostic(diagnostics, refusal);
+  return null;
+}
+
 // Compress request body via Headroom proxy. Fail-open: returns null on any error.
 // /v1/compress only understands OpenAI shape, so Claude bodies are translated
 // to OpenAI, compressed, then translated back using 9Router's own translators.
@@ -456,7 +467,7 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
         setDiagnostic(diagnostics, "openai-responses request did not translate to messages[]");
         return null;
       }
-      const data = await callCompress(url, oai.messages, model, timeoutMs, compressUserMessages, diagnostics || {});
+      const data = await callCompressForReplacement(url, oai.messages, model, timeoutMs, compressUserMessages, diagnostics || {});
       if (!data) return null;
       // input: undefined so the translator rebuilds input from the compressed
       // messages instead of returning the original input unchanged.
@@ -509,9 +520,9 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       setDiagnostic(diagnostics, `unsupported ${format || "unknown"} request shape`);
       return null;
     }
-    const data = await callCompress(url, body[key], model, timeoutMs, compressUserMessages, diagnostics || {});
+    const data = await callCompressForReplacement(url, body[key], model, timeoutMs, compressUserMessages, diagnostics || {});
     if (!data) return null;
-    body[key] = data.messages;
+    body[key] = withFailuresByCallId(body[key], data.messages);
     if (diagnostics) diagnostics.after = captureSizeSnapshot(body);
     return data;
   } catch (error) {
