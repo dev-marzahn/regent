@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useOptimistic, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   AddButton,
   Button,
@@ -23,6 +23,7 @@ import {
   WorkbenchList,
   WorkbenchOverviewRow,
   useListKeyboard,
+  useWorkbenchHistory,
   type Status,
 } from "@/ui";
 import { LoadFailed } from "../../LoadFailed";
@@ -33,6 +34,7 @@ import { VisionAdapter } from "./VisionAdapter";
 const VALID_NAME = /^[a-zA-Z0-9_.-]+$/;
 const VISION = "__vision";
 const PATH = "/dashboard/combos";
+const DETAIL_PARAMS = ["combo", "view"];
 type Scope = "all" | "attention";
 
 const down = (api: CombosApi, m: string) =>
@@ -48,7 +50,7 @@ function statusOf(api: CombosApi, c: Combo): Status {
 export function CombosWorkbench() {
   const api = useCombos();
   const params = useSearchParams();
-  const router = useRouter();
+  const goTo = useWorkbenchHistory(DETAIL_PARAMS);
   const [sel, setSel] = useOptimistic(params.get("combo"));
   const searchRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -60,9 +62,9 @@ export function CombosWorkbench() {
   const select = (id: string | null) =>
     startTransition(() => {
       setSel(id);
-      router.replace(id ? `${PATH}?combo=${encodeURIComponent(id)}` : PATH, { scroll: false });
+      goTo(id ? `${PATH}?combo=${encodeURIComponent(id)}` : PATH);
     });
-  const openOverview = () => router.replace(`${PATH}?view=overview`, { scroll: false });
+  const openOverview = () => goTo(`${PATH}?view=overview`);
 
   const listLoading = !api.combos;
   const all = api.combos ?? [];

@@ -2,6 +2,8 @@ import type { Span } from "./ResetTimeline";
 
 export type Sel = { kind: "provider" | "account"; id: string } | null;
 
+export const DETAIL_PARAMS = ["provider", "account", "view"];
+
 export const RANGE_TO_SPAN: Record<string, Span> = { "6h": 6, "24h": 24, "7d": 168 };
 export const SPAN_TO_RANGE: Record<Span, string> = { 6: "6h", 24: "24h", 168: "7d" };
 

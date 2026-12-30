@@ -56,9 +56,10 @@ function Quota({ search, firstAccounts }) {
     showAccounts = setAccounts;
     goTo = (next) => setParams(new URLSearchParams(next));
   }, []);
-  const [router] = useState(() => ({
-    replace: (href) => setParams(new URLSearchParams(href.split("?")[1])),
-  }));
+  const [router] = useState(() => {
+    const go = (href) => setParams(new URLSearchParams(href.split("?")[1]));
+    return { push: go, replace: go };
+  });
   return h(
     AppRouterContext.Provider,
     { value: router },

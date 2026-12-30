@@ -62,6 +62,7 @@ export { Dialog, ConfirmDialog } from "./Dialog";
 export { StandingPanel } from "./StandingPanel";
 export { WorkbenchList, WorkbenchDetail, WorkbenchOverviewRow } from "./Workbench";
 export { useListKeyboard, type ListKeyboardOptions } from "./useListKeyboard";
+export { useWorkbenchHistory } from "./useWorkbenchHistory";
 export { CodeBlock } from "./CodeBlock";
 export { ModelPicker } from "./ModelPicker";
 export { pushRecent, type PickerGroup, type PickerModel } from "./modelPickerLogic";
