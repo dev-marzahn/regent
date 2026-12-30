@@ -10,9 +10,9 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
-import { claudeSessionIdIn } from "@regent/providers";
+import { claudeSessionIdIn, isClaudeSubscriptionToken } from "@regent/providers";
 import { ensureClaudeAccountId } from "../utils/claudeAccountId.js";
-import { finalizeClaudeRequest, isClaudeOAuthToken, isOfficialAnthropicBase, needsClaudeIdentity } from "../utils/claudeCodeRequest.js";
+import { finalizeClaudeRequest, isClaudeOAuthToken, isOfficialAnthropicBase, needsClaudeIdentity, reachesAnthropicItself } from "../utils/claudeCodeRequest.js";
 import { applyClaudeRequestHeaders } from "../utils/claudeRequestHeaders.js";
 import { PROVIDER_ROUTING_FIELD, applyProviderRouting } from "../config/providerRouting.js";
 import { anchorOpenAICache, matchesModelPrefix } from "../translator/formats/openai.js";
@@ -129,7 +129,7 @@ export class DefaultExecutor extends BaseExecutor {
   // Gemini 4 long decode: a gemini-format request asking for more than one hop's output
   // re-sends the same body with the top-level continuationToken until the model finishes.
   async execute(args) {
-    if (needsClaudeIdentity(this.provider, this.config.format, args.credentials)) {
+    if (needsClaudeIdentity(this.provider, args.credentials)) {
       await ensureClaudeAccountId(args.credentials, args.proxyOptions, args.log);
     }
     if (!args.directFetch && this.usesClaudeCodeWire(args)) {
@@ -184,7 +184,6 @@ export class DefaultExecutor extends BaseExecutor {
     return finalizeClaudeRequest(
       injectReasoningContent({ provider: this.provider, model, body: transformed }),
       this.provider,
-      this.config.format,
       credentials
     );
   }
@@ -267,9 +266,10 @@ export class DefaultExecutor extends BaseExecutor {
   }
 
   // Fallback descriptor for providers without an explicit entry in AUTH_DESCRIPTORS.
-  resolveAuthDescriptor() {
+  resolveAuthDescriptor(credentials) {
     if (this.provider?.startsWith?.("anthropic-compatible-")) {
-      return { apiKey: { header: "x-api-key", scheme: "raw" }, oauth: { header: "Authorization", scheme: "bearer" }, anthropicVersion: true };
+      const subscriptionTokenAsKey = isClaudeSubscriptionToken(credentials.apiKey) && reachesAnthropicItself(this.provider, credentials);
+      return { apiKey: subscriptionTokenAsKey ? BEARER : XAPIKEY, oauth: BEARER, anthropicVersion: true };
     }
     if (this.config?.format === "claude") {
       return { ...XAPIKEY, anthropicVersion: true };
@@ -280,7 +280,7 @@ export class DefaultExecutor extends BaseExecutor {
   buildHeaders(credentials, stream = true, url, model, body = null) {
     const rt = credentials?.runtimeTransport;
     const headers = { "Content-Type": "application/json", ...(rt ? rt.headers : this.config.headers) };
-    const desc = rt?.auth || AUTH_DESCRIPTORS[this.provider] || this.resolveAuthDescriptor();
+    const desc = rt?.auth || AUTH_DESCRIPTORS[this.provider] || this.resolveAuthDescriptor(credentials);
     // Hooks run BEFORE auth so dynamic overlays can't clobber the token.
     for (const hook of desc.hooks || []) HEADER_HOOKS[hook]?.(headers, credentials);
     applyAuth(headers, desc, credentials);
@@ -309,9 +309,7 @@ export class DefaultExecutor extends BaseExecutor {
 
     // Strip first-party Claude Code identity headers for non-Anthropic anthropic-compatible upstreams
     if (this.provider?.startsWith?.("anthropic-compatible-")) {
-      const baseUrl = credentials?.runtimeTransport?.baseUrl || credentials?.providerSpecificData?.baseUrl || "";
-      const isOfficialAnthropic = isOfficialAnthropicBase(baseUrl);
-      if (!isOfficialAnthropic) {
+      if (!reachesAnthropicItself(this.provider, credentials)) {
         // Some third-party Anthropic-compatible gateways require Bearer auth in
         // addition to x-api-key. Send both (x-api-key already set above) so
         // gateways that read either header succeed.

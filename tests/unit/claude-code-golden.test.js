@@ -113,7 +113,7 @@ const SIGNATURE_STEPS = {
     expectModelCapabilities(input, body);
     await adoptCliVersion(input.cliVersion);
     const credentials = await signedInCredentials(input, body);
-    return JSON.stringify(finalizeClaudeRequest(body, input.provider, "claude", credentials));
+    return JSON.stringify(finalizeClaudeRequest(body, input.provider, credentials));
   },
 };
 
