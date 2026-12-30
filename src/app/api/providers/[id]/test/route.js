@@ -16,6 +16,7 @@ export async function POST(request, { params }) {
       error: result.error,
       refreshed: result.refreshed || false,
       unsupported: !!result.unsupported,
+      testedAt: result.testedAt,
     });
   } catch (error) {
     console.log("Error testing connection:", error);

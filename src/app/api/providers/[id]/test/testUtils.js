@@ -14,11 +14,10 @@ import { probeBedrockCredentials } from "open-sse/executors/bedrock.js";
 import { resolveOllamaLocalHost, PROVIDERS } from "open-sse/config/providers.js";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
-import { customAnthropicCheckHeaders } from "open-sse/utils/customAnthropicKey.js";
+import { checkCustomAnthropicKey, KEY_NOT_CHECKED_PROXY_FAILED, sendOnlyIfValid } from "open-sse/utils/customAnthropicKeyCheck.js";
 import { logWithoutSecrets } from "open-sse/utils/logWithoutSecrets.js";
-import { decryptionRefusal } from "@/lib/encryptedEndpoint";
+import { decryptionRefusal, sendDecryptably } from "@/lib/encryptedEndpoint";
 import { errorToSave, isSealedEndpoint } from "open-sse/utils/sealedEndpoint.js";
-import { sealedFetch } from "open-sse/utils/sealedFetch.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 import { CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { AWS_REGION_PATTERN } from "open-sse/config/awsConstants.js";
@@ -603,34 +602,12 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
   }
 
   if (isAnthropicCompatibleProvider(connection.provider)) {
-    let modelsBase = connection.providerSpecificData?.baseUrl;
-    if (!modelsBase) return { valid: false, error: "Missing base URL" };
-    try {
-      const refusal = await accountDecryptionRefusal(connection, effectiveProxy);
-      if (refusal) return { valid: false, error: refusal.error };
-      modelsBase = modelsBase.replace(/\/$/, "");
-      if (modelsBase.endsWith("/messages")) modelsBase = modelsBase.slice(0, -9);
-      const messagesUrl = `${modelsBase}/v1/messages`;
-      const model = connection.defaultModel || "claude-3-haiku-20240307";
-      const res = await sealedFetch(fetchWithConnectionProxy, connection)(messagesUrl, {
-        method: "POST",
-        headers: {
-          "anthropic-version": "2023-06-01",
-          "content-type": "application/json",
-          ...customAnthropicCheckHeaders(connection.provider, connection),
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1,
-          messages: [{ role: "user", content: "test" }],
-        }),
-      }, effectiveProxy);
-      // 400/529 still confirms key accepted; only 401/403 = bad key
-      const valid = res.status !== 401 && res.status !== 403;
-      return { valid, error: valid ? null : "Invalid API key or base URL" };
-    } catch (err) {
-      return { valid: false, error: err.message };
-    }
+    const sendViaProxy = (url, options) => fetchWithConnectionProxy(url, options, effectiveProxy);
+    const canSendUrlWithPassword = Boolean(effectiveProxy?.vercelRelayUrl);
+    const send = canSendUrlWithPassword ? sendViaProxy : sendOnlyIfValid(sendViaProxy);
+    return checkCustomAnthropicKey(
+      connection.provider, connection, connection.defaultModel, sendDecryptably(send, connection)
+    );
   }
 
   // AWS-signed providers (Bedrock): without this every Test ends in the switch's default,
@@ -1040,7 +1017,9 @@ export async function testSingleConnection(id) {
   if (effectiveProxy.connectionProxyEnabled && effectiveProxy.connectionProxyUrl && !effectiveProxy.vercelRelayUrl) {
     const proxyResult = await testProxyUrl({ proxyUrl: effectiveProxy.connectionProxyUrl });
     if (!proxyResult.ok) {
-      const proxyError = proxyResult.error || `Proxy test failed with status ${proxyResult.status}`;
+      const proxyError = isAnthropicCompatibleProvider(connection.provider)
+        ? KEY_NOT_CHECKED_PROXY_FAILED
+        : proxyResult.error || `Proxy test failed with status ${proxyResult.status}`;
       await updateProviderConnection(id, {
         testStatus: "error",
         lastError: proxyError,

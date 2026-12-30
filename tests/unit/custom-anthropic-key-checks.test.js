@@ -54,10 +54,10 @@ const requestAllModels = () => listAllModels(new Request("http://localhost/api/v
 const CHECKS = [
   [
     "the key check",
-    ["/v1/v1/messages"],
+    ["/v1/messages"],
     (_, apiKey) => answerOf(checkKey(post({ provider: PROVIDER, apiKey }))),
   ],
-  ["the connection test", ["/v1/v1/messages"], () => testSingleConnection("lab")],
+  ["the connection test", ["/v1/messages"], () => testSingleConnection("lab")],
   [
     "the model list",
     ["/v1/models"],

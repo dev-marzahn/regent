@@ -174,14 +174,9 @@ export default function ConnectionRow({ checkbox, connection, proxyPools, isOAut
     return "default";
   };
 
-  const getOneByOneLabel = () => {
-    if (!oneByOneStatus) return null;
-    if (oneByOneStatus.state === "queued") return "queued";
-    if (oneByOneStatus.state === "testing") return "testing";
-    if (oneByOneStatus.state === "success") return "success";
-    if (oneByOneStatus.state === "failed") return oneByOneStatus.error ? `failed: ${oneByOneStatus.error}` : "failed";
-    return null;
-  };
+  const savedError = connection.isActive === false ? null : connection.lastError;
+  const savedErrorIsNewer = !!savedError && connection.lastErrorAt > oneByOneStatus?.supersedesErrorsUntil;
+  const shownError = oneByOneStatus?.state === "failed" && !savedErrorIsNewer ? oneByOneStatus.error : savedError;
 
   const rowStatus = oneByOneStatus?.state === "testing"
     ? "pending"
@@ -192,7 +187,6 @@ export default function ConnectionRow({ checkbox, connection, proxyPools, isOAut
       : ["error", "expired", "unavailable"].includes(effectiveStatus)
         ? "error"
         : "pending";
-  const oneByOneLabel = getOneByOneLabel();
   const oneByOneTone = { success: "success", error: "danger", primary: "accent" }[getOneByOneVariant()] || "neutral";
   const hasProxyPools = (proxyPools || []).length > 0;
 
@@ -226,10 +220,10 @@ export default function ConnectionRow({ checkbox, connection, proxyPools, isOAut
             </Tag>
           )}
           {isCooldown && connection.isActive !== false && <CooldownTimer until={modelLockUntil} />}
-          {oneByOneLabel && <Tag tone={oneByOneTone}>{oneByOneLabel}</Tag>}
-          {connection.lastError && connection.isActive !== false && (
-            <span className="min-w-0 max-w-full truncate text-danger-text sm:max-w-[320px]" title={connection.lastError}>
-              {connection.lastError}
+          {oneByOneStatus && <Tag tone={oneByOneTone}>{oneByOneStatus.state}</Tag>}
+          {shownError && (
+            <span className="min-w-0 max-w-full truncate text-danger-text sm:max-w-[320px]" title={shownError}>
+              {shownError}
             </span>
           )}
         </div>
@@ -293,6 +287,7 @@ ConnectionRow.propTypes = {
     testStatus: PropTypes.string,
     isActive: PropTypes.bool,
     lastError: PropTypes.string,
+    lastErrorAt: PropTypes.string,
     priority: PropTypes.number,
     globalPriority: PropTypes.number,
   }).isRequired,
@@ -315,6 +310,7 @@ ConnectionRow.propTypes = {
   oneByOneStatus: PropTypes.shape({
     state: PropTypes.string,
     error: PropTypes.string,
+    supersedesErrorsUntil: PropTypes.string,
   }),
   autoPing: PropTypes.shape({
     isActive: PropTypes.bool,
