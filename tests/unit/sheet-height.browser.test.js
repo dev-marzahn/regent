@@ -262,8 +262,8 @@ describe("An error arriving at a dialog's end", { tags: ["kind/ui", "feature/ui"
   async function openWithErrorArriving() {
     const page = await openSheet();
     await scrollWithoutMotion(page);
-    await show(page, 80);
     await body(page).hover();
+    await show(page, 80);
     await page.evaluate(() => window.showResult("Couldn't save"));
     await expect.poll(() => spaceBelow(page)).toBeLessThan(2);
     return page;
