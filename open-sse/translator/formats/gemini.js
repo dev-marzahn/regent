@@ -1,5 +1,7 @@
 // Gemini helper functions for translator
 
+import { attachmentAsText, chatPartsFrom, imageAddress, isAttachment, isImagePart } from "../concerns/attachmentParts.js";
+import { parseDataUri } from "../concerns/image.js";
 import { safeParseJSON } from "../concerns/json.js";
 import { DEFAULT_IMAGE_MIME, OPENAI_BLOCK } from "../schema/index.js";
 import { isGemini4Model } from "../../providers/capabilities.js";
@@ -24,6 +26,16 @@ function remoteImageMimeType(url) {
   return DEFAULT_IMAGE_MIME;
 }
 
+function geminiPartFromAttachment(part) {
+  const address = isImagePart(part) ? imageAddress(part) : part.file?.file_data;
+  const inline = parseDataUri(address);
+  if (inline) return { inlineData: { mime_type: inline.mimeType, data: inline.base64 } };
+  if (isImagePart(part)) {
+    return { fileData: { fileUri: address, mimeType: remoteImageMimeType(address) } };
+  }
+  return { text: attachmentAsText(part) };
+}
+
 // Convert OpenAI content to Gemini parts
 export function convertOpenAIContentToParts(content) {
   const parts = [];
@@ -31,32 +43,18 @@ export function convertOpenAIContentToParts(content) {
   if (typeof content === "string") {
     parts.push({ text: content });
   } else if (Array.isArray(content)) {
-    for (const item of content) {
-      if (item.type === OPENAI_BLOCK.TEXT) {
+    for (const item of content.flatMap(chatPartsFrom)) {
+      if (item?.type === OPENAI_BLOCK.TEXT) {
         parts.push({ text: item.text });
-      } else if (item.type === OPENAI_BLOCK.IMAGE_URL && item.image_url?.url?.startsWith("data:")) {
-        const url = item.image_url.url;
-        const commaIndex = url.indexOf(",");
-        if (commaIndex !== -1) {
-          const mimePart = url.substring(5, commaIndex); // skip "data:"
-          const data = url.substring(commaIndex + 1);
-          const mimeType = mimePart.split(";")[0];
-
-          parts.push({
-            inlineData: { mime_type: mimeType, data: data }
-          });
-        }
-      } else if (item.type === OPENAI_BLOCK.IMAGE_URL && item.image_url?.url && (item.image_url.url.startsWith("http://") || item.image_url.url.startsWith("https://"))) {
-        parts.push({
-          fileData: { fileUri: item.image_url.url, mimeType: remoteImageMimeType(item.image_url.url) }
-        });
-      } else if (item.type === OPENAI_BLOCK.INPUT_AUDIO && item.input_audio?.data) {
+      } else if (isAttachment(item)) {
+        parts.push(geminiPartFromAttachment(item));
+      } else if (item?.type === OPENAI_BLOCK.INPUT_AUDIO && item.input_audio?.data) {
         const format = item.input_audio.format || "wav";
         const mimeType = format === "mp3" ? "audio/mpeg" : `audio/${format}`;
         parts.push({
           inlineData: { mime_type: mimeType, data: item.input_audio.data }
         });
-      } else if (item.type === OPENAI_BLOCK.AUDIO_URL && item.audio_url?.url?.startsWith("data:")) {
+      } else if (item?.type === OPENAI_BLOCK.AUDIO_URL && item.audio_url?.url?.startsWith("data:")) {
         const url = item.audio_url.url;
         const commaIndex = url.indexOf(",");
         if (commaIndex !== -1) {
@@ -66,14 +64,6 @@ export function convertOpenAIContentToParts(content) {
           parts.push({
             inlineData: { mime_type: mimeType, data: data }
           });
-        }
-      } else if (item.type === OPENAI_BLOCK.FILE && item.file?.file_data?.startsWith("data:")) {
-        const url = item.file.file_data;
-        const commaIndex = url.indexOf(",");
-        if (commaIndex !== -1) {
-          const mimeType = url.substring(5, commaIndex).split(";")[0];
-          const data = url.substring(commaIndex + 1);
-          parts.push({ inlineData: { mime_type: mimeType, data: data } });
         }
       }
     }

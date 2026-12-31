@@ -69,7 +69,10 @@ describe("dashboardSession", () => {
     delete process.env.AUTH_COOKIE_SECURE;
   });
 
+  afterEach(() => vi.useRealTimers());
+
   it("round-trips a signed token and carries claims", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const token = await session.createDashboardAuthToken({ sub: "alice" });
     expect(await session.verifyDashboardAuthToken(token)).toBe(true);
     const payload = await session.getDashboardAuthSession(token);

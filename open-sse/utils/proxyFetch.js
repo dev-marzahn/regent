@@ -335,6 +335,11 @@ function buildConnectOptions(insecure, curve) {
   return { ...EYEBALLS_CONNECT, ...tlsOptions(insecure, curve) };
 }
 
+const SINGLE_USE_KEEPALIVE = {
+  keepAliveTimeout: FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+  keepAliveMaxTimeout: FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+};
+
 function evictOldest(cacheMap) {
   if (cacheMap.size >= MEMORY_CONFIG.proxyDispatchersMaxSize) {
     cacheMap.delete(cacheMap.keys().next().value);
@@ -370,15 +375,19 @@ export function getDirectDispatcher(insecure = false, curve = null) {
  * No-keep-alive retry dispatcher (`keepAliveTimeout: 1ms`) — guarantees a fresh
  * TCP/TLS connection after a poisoned pooled socket or a connect timeout.
  */
-export function getFreshRetryDispatcher(insecure = false, curve = null) {
-  const key = `fresh::${insecure ? "insecure" : "secure"}::${curve || "default"}`;
-  return getOrCreateDirectAgent(
-    key,
-    insecure,
-    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
-    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
-    curve
-  );
+export async function getFreshRetryDispatcher(insecure = false, curve = null) {
+  const { Agent } = await import("undici");
+  return new Agent({ connect: buildConnectOptions(insecure, curve), ...SINGLE_USE_KEEPALIVE });
+}
+
+async function createProxyAgent(uri, insecure, curve, keepAlive) {
+  const { ProxyAgent } = await import("undici");
+  return new ProxyAgent({
+    uri,
+    connect: EYEBALLS_CONNECT,
+    requestTls: tlsOptions(insecure, curve),
+    ...keepAlive,
+  });
 }
 
 /**
@@ -391,25 +400,16 @@ async function getDispatcher(proxyUrl, insecure = false, forceFreshSocket = fals
   if (!normalized) {
     return forceFreshSocket ? getFreshRetryDispatcher(insecure, curve) : getDirectDispatcher(insecure, curve);
   }
+  if (forceFreshSocket) return createProxyAgent(normalized, insecure, curve, SINGLE_USE_KEEPALIVE);
 
-  const { keepAliveTimeout, keepAliveMaxTimeout } = forceFreshSocket
-    ? { keepAliveTimeout: FRESH_RETRY_KEEPALIVE_TIMEOUT_MS, keepAliveMaxTimeout: FRESH_RETRY_KEEPALIVE_TIMEOUT_MS }
-    : resolveKeepAliveTimeouts();
+  const { keepAliveTimeout, keepAliveMaxTimeout } = resolveKeepAliveTimeouts();
   const key = `${normalized}::${insecure ? "insecure" : "secure"}::${curve || "default"}::${keepAliveTimeout}::${keepAliveMaxTimeout}`;
   if (!proxyDispatchers.has(key)) {
     // Evict oldest entry if max size reached
     if (proxyDispatchers.size >= MEMORY_CONFIG.proxyDispatchersMaxSize) {
       proxyDispatchers.delete(proxyDispatchers.keys().next().value);
     }
-    const { ProxyAgent } = await import("undici");
-    const dispatcher = new ProxyAgent({
-      uri: normalized,
-      connect: EYEBALLS_CONNECT,
-      requestTls: tlsOptions(insecure, curve),
-      keepAliveTimeout,
-      keepAliveMaxTimeout,
-    });
-    proxyDispatchers.set(key, dispatcher);
+    proxyDispatchers.set(key, await createProxyAgent(normalized, insecure, curve, { keepAliveTimeout, keepAliveMaxTimeout }));
   }
 
   return proxyDispatchers.get(key);
@@ -419,7 +419,7 @@ function isBodyReplaySafe(body) {
   return !(body && typeof body.getReader === "function" && body.locked);
 }
 
-async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null, forceFreshSocket = false, allowStaleSocketReplay = true) {
+async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null, forceFreshSocket = false) {
   if (impersonation) {
     const impersonated = await wreqFetch(typeof url === "string" ? url : url.toString(), options, impersonation, proxyUrl);
     if (impersonated) return impersonated;
@@ -447,8 +447,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
     }
 
     if (
-      allowStaleSocketReplay
-      && !forceFreshSocket
+      !forceFreshSocket
       && !options.directFetch
       && !options.signal?.aborted
       && isBodyReplaySafe(options.body)
@@ -456,7 +455,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
       && isStaleSocketError(err)
     ) {
       dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying on fresh socket: ${address}`);
-      return await fetchWithTlsFallback(url, options, proxyUrl, null, true, false);
+      return await fetchWithTlsFallback(url, options, proxyUrl, null, true);
     }
     throw err;
   }
@@ -465,7 +464,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, impersonation = null
 /**
  * Create HTTPS request with manual socket connection (bypass DNS)
  */
-async function createBypassRequest(parsedUrl, realIP, options) {
+async function createBypassRequest(parsedUrl, realIP, options, forceFreshSocket) {
   const httpsModule = await import("https");
   const netModule = await import("net");
   // CJS modules expose exports via .default in ESM dynamic import context
@@ -478,6 +477,7 @@ async function createBypassRequest(parsedUrl, realIP, options) {
     socket.connect(HTTPS_PORT, realIP, () => {
       const reqOptions = {
         socket,
+        ...(forceFreshSocket ? { agent: false } : {}),
         // SNI + cert hostname are validated against the hostname the caller
         // asked for, not the IP we connected to. This keeps the DNS-bypass
         // (avoiding /etc/hosts MITM) while still rejecting on-path attackers
@@ -531,11 +531,13 @@ const TUNNEL_REFUSED = /Proxy response \(\d+\) !== 200 when HTTP Tunneling/;
 
 export function isProxyConnectStageError(err) {
   for (let e = err, depth = 0; e && depth < 6; e = e.cause, depth++) {
-    if (CONNECT_STAGE_CODES.has(e.code)) return true;
+    if (CONNECT_STAGE_CODES.has(e.code) || [e, ...(e.errors ?? [])].some((failure) => failure.syscall === "connect")) return true;
     if (TUNNEL_REFUSED.test(String(e.message || ""))) return true;
   }
   return false;
 }
+
+const failedBeforeSending = (err) => err.neverSent ?? (isProxyConnectStageError(err) || isTlsCertError(err));
 
 // A request refused because of the connection's proxy. The message is generic
 // (it reaches API clients); the details stay in the server log.
@@ -552,6 +554,7 @@ function proxyUnavailable(detail, proxyOptions, cause = null) {
     : "";
   const err = new Error(reason ? `Upstream proxy unavailable: ${reason}` : "Upstream proxy unavailable");
   err.code = PROXY_UNAVAILABLE;
+  err.neverSent = !cause || failedBeforeSending(cause);
   try { proxyOptions?.onProxyUnavailable?.(err); } catch { /* observer only */ }
   return err;
 }
@@ -573,13 +576,27 @@ function refuseDirectFallback(proxyError, options, proxyOptions) {
 }
 
 export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
+  const route = proxyOptions || getScopedProxyOptions();
+  return route?.onBrokenAfterSending ? fetchWholeAnswer(url, options, route) : fetchThroughRoute(url, options, route);
+}
+
+async function fetchWholeAnswer(url, options, proxyOptions) {
+  try {
+    const response = await fetchThroughRoute(url, options, proxyOptions);
+    const { status, statusText, headers } = response;
+    return new Response((await response.text()) || null, { status, statusText, headers });
+  } catch (error) {
+    if (!failedBeforeSending(error)) proxyOptions.onBrokenAfterSending({ ...options, url });
+    throw error;
+  }
+}
+
+async function fetchThroughRoute(url, options, proxyOptions) {
   // A caller that brings its own dispatcher (the SSRF guard's IP-pinned agent
   // for client image URLs) chose the transport: never swap it for a scope,
   // connection or global (HTTPS_PROXY) proxy, which would resolve the name
   // itself and skip the IP check the pin enforces.
   if (options?.dispatcher) return rawFetch(url, options);
-  // No explicit options: use the connection scope, if any (proxyScope.js).
-  if (!proxyOptions) proxyOptions = getScopedProxyOptions();
   // Keep the spoofed Claude Code version current (new models require a minimum CLI version).
   // Refresh in the background: the request uses the version already known, so an
   // unreachable npm registry can never add latency to the chat path. The lookup (a
@@ -587,12 +604,14 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   // minus the per-request transport tweaks and the connection's proxy-failure observer.
   if (hasClaudeCliHeader(options?.headers)) {
     const lookupProxyOptions = proxyOptions
-      ? { ...proxyOptions, tlsImpersonation: null, forceFreshSocket: false, onProxyUnavailable: undefined }
+      ? { ...proxyOptions, tlsImpersonation: null, forceFreshSocket: false, onProxyUnavailable: undefined, onBrokenAfterSending: undefined }
       : null;
     void refreshClaudeCliVersion((lookupUrl, lookupOptions) => proxyAwareFetch(lookupUrl, lookupOptions, lookupProxyOptions));
     options = { ...options, headers: withCurrentClaudeCliVersion(options.headers) };
   }
   const targetUrl = typeof url === "string" ? url : url.toString();
+
+  const forceFreshSocket = proxyOptions?.forceFreshSocket === true || options?.forceFreshSocket === true;
 
   // Vercel relay: forward request via relay headers
   const vercelRelayUrl = normalizeString(proxyOptions?.vercelRelayUrl);
@@ -606,7 +625,8 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       "x-relay-target": `${parsed.protocol}//${parsed.host}`,
       "x-relay-path": `${parsed.pathname}${parsed.search}`,
     };
-    return await rawFetch(vercelRelayUrl, { ...options, headers: relayHeaders });
+    const dispatcher = forceFreshSocket ? await getFreshRetryDispatcher() : undefined;
+    return await rawFetch(vercelRelayUrl, { ...options, headers: relayHeaders, dispatcher });
   }
 
   const connectionProxyUrl = resolveConnectionProxyUrl(targetUrl, proxyOptions);
@@ -614,7 +634,6 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   const proxyUrl = connectionProxyUrl || envProxyUrl;
   // Opt-in browser TLS/HTTP2 fingerprint (wreq-js); null → native fetch.
   const impersonation = proxyOptions?.tlsImpersonation || null;
-  const forceFreshSocket = proxyOptions?.forceFreshSocket === true || options?.forceFreshSocket === true;
 
   // Protocol adapters that own their transport (wreq-js TLS impersonation)
   // cannot use an undici dispatcher: they must drive the proxy themselves.
@@ -639,14 +658,12 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
     }
   }
 
-  const allowStaleSocketReplay = proxyOptions?.directFallback !== "connect-only";
-
   // MITM DNS bypass: for known MITM-intercepted hosts, resolve real IP to avoid DNS spoof
   if (shouldBypassMitmDns(targetUrl)) {
     if (proxyUrl) {
       // Proxy resolves DNS externally (not affected by /etc/hosts) — use proxy directly
       try {
-        return await fetchWithTlsFallback(url, options, proxyUrl, impersonation, forceFreshSocket, allowStaleSocketReplay);
+        return await fetchWithTlsFallback(url, options, proxyUrl, impersonation, forceFreshSocket);
       } catch (proxyError) {
         refuseDirectFallback(proxyError, options, proxyOptions);
         console.warn(`[ProxyFetch] Proxy failed, falling back to direct bypass: ${proxyError.message}`);
@@ -656,21 +673,22 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
     try {
       const parsedUrl = new URL(targetUrl);
       const realIP = await resolveRealIP(parsedUrl.hostname);
-      if (realIP) return await createBypassRequest(parsedUrl, realIP, options);
+      if (realIP) return await createBypassRequest(parsedUrl, realIP, options, forceFreshSocket);
     } catch (error) {
+      if (proxyOptions?.directFallback === "connect-only" && !failedBeforeSending(error)) throw error;
       console.warn(`[ProxyFetch] MITM bypass failed: ${error.message}`);
     }
   }
 
   if (proxyUrl) {
     try {
-      return await fetchWithTlsFallback(url, options, proxyUrl, impersonation, forceFreshSocket, allowStaleSocketReplay);
+      return await fetchWithTlsFallback(url, options, proxyUrl, impersonation, forceFreshSocket);
     } catch (proxyError) {
       // strictProxy: fail hard instead of falling back to direct (and refresh
       // requests only fall back when nothing can have been sent).
       refuseDirectFallback(proxyError, options, proxyOptions);
       console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${proxyError.message}`);
-      return fetchWithTlsFallback(url, options, null, impersonation, forceFreshSocket, allowStaleSocketReplay);
+      return fetchWithTlsFallback(url, options, null, impersonation, forceFreshSocket);
     }
   }
 

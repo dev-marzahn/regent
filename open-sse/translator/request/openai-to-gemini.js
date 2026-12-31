@@ -24,6 +24,9 @@ import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.j
 import { isGemini4Model } from "../../providers/capabilities.js";
 import { isClaudeModel } from "../concerns/claudeModel.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
+import { attachmentAsText, chatPartsFrom, chatText, inlineImage, isFilePart } from "../concerns/attachmentParts.js";
+import { jsonWithoutBase64 } from "../concerns/partText.js";
+import { withAttachmentsBehindResults } from "../concerns/toolResultAttachments.js";
 
 // Sanitize function names for Gemini API.
 // Gemini requires: starts with [a-zA-Z_], followed by [a-zA-Z0-9_.:\-], max 64 chars.
@@ -91,7 +94,8 @@ function createToolCallIdUniquifier() {
 }
 
 // Core: Convert OpenAI request to Gemini format (base for all variants)
-function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG_SIGNATURE, sessionId = null) {
+function openaiToGeminiBase(model, clientBody, stream, signature = DEFAULT_THINKING_AG_SIGNATURE, sessionId = null) {
+  const body = { ...clientBody, messages: withAttachmentsBehindResults(clientBody.messages) };
   const result = {
     model: model,
     contents: [],
@@ -422,6 +426,11 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
         for (const block of msg.content) {
           if (block.type === CLAUDE_BLOCK.TEXT) {
             parts.push({ text: block.text });
+          } else if (block.type === CLAUDE_BLOCK.IMAGE) {
+            const inline = inlineImage(block);
+            parts.push(inline
+              ? { inlineData: { mimeType: inline.mimeType, data: inline.base64 } }
+              : { text: attachmentAsText(block) });
           } else if (block.type === CLAUDE_BLOCK.TOOL_USE) {
             const cachedSig = block.id ? getGeminiThoughtSignatureSync(block.id, credentials?._clientSessionId, model) : null;
             const callSig = cachedSig || (!firstToolUseSeen ? signature : undefined);
@@ -442,7 +451,7 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
           } else if (block.type === CLAUDE_BLOCK.TOOL_RESULT) {
             let content = block.content;
             if (Array.isArray(content)) {
-              content = content.map(c => c.type === CLAUDE_BLOCK.TEXT ? c.text : JSON.stringify(c)).join("\n");
+              content = content.map(c => c.type === CLAUDE_BLOCK.TEXT ? c.text : jsonWithoutBase64(c)).join("\n");
             }
             const calledToolName = calledToolNames.get(block.tool_use_id);
             parts.push({
@@ -508,10 +517,21 @@ function wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials = nu
   return envelope;
 }
 
+const withFilesAsText = (message) =>
+  Array.isArray(message?.content)
+    ? {
+        ...message,
+        content: message.content
+          .flatMap(chatPartsFrom)
+          .map((part) => (isFilePart(part) ? chatText(attachmentAsText(part)) : part)),
+      }
+    : message;
+
 // OpenAI -> Antigravity (Sandbox Cloud Code with wrapper)
 export function openaiToAntigravityRequest(model, body, stream, credentials = null) {
   if (isClaudeModel(model)) {
-    const claudeRequest = openaiToClaudeRequestForAntigravity(model, body, stream);
+    const messages = withAttachmentsBehindResults(body.messages)?.map(withFilesAsText);
+    const claudeRequest = openaiToClaudeRequestForAntigravity(model, { ...body, messages }, stream);
     return withClientToolNames(wrapInCloudCodeEnvelopeForClaude(model, claudeRequest, credentials), body);
   }
 

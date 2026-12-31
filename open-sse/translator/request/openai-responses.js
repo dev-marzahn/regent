@@ -15,7 +15,9 @@ import {
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, REASONING_SUMMARY } from "../schema/index.js";
 import { customToolArguments, customToolFunction, customToolSentAsChatFunction, responsesCustomCall, responsesCustomTool, responsesToolChoice, shortenToolNames } from "../../utils/customTools.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
-import { chatImageFrom, chatResultFromToolOutput } from "../concerns/toolResultAttachments.js";
+import { chatResultFromToolOutput } from "../concerns/toolResultAttachments.js";
+import { chatPartsFrom, holdsAttachment, imageAddress } from "../concerns/attachmentParts.js";
+import { jsonWithoutBase64 } from "../concerns/partText.js";
 
 /**
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
@@ -82,15 +84,7 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
       }
       flushAttachments();
 
-      // Convert content: input_text → text, output_text → text, input_image → image_url
-      const content = Array.isArray(item.content)
-        ? item.content.map(c => {
-          if (c.type === RESPONSES_ITEM.INPUT_TEXT) return { type: OPENAI_BLOCK.TEXT, text: c.text };
-          if (c.type === RESPONSES_ITEM.OUTPUT_TEXT) return { type: OPENAI_BLOCK.TEXT, text: c.text };
-          if (c.type === RESPONSES_ITEM.INPUT_IMAGE) return chatImageFrom(c);
-          return c;
-        })
-        : item.content;
+      const content = Array.isArray(item.content) ? item.content.flatMap(chatPartsFrom) : item.content;
       const msg = { role: item.role, content };
       // Attach buffered reasoning to assistant turn (required by xiaomi-mimo + store=false continuity)
       if (item.role === ROLE.ASSISTANT) attachPendingReasoning(msg);
@@ -283,6 +277,27 @@ function buildReasoningInputItem(msg) {
   return item;
 }
 
+function responsesPartFromChat(part, textType) {
+  if (part.type === OPENAI_BLOCK.TEXT) return { type: textType, text: part.text };
+  if (part.type === OPENAI_BLOCK.IMAGE_URL) {
+    return { type: RESPONSES_ITEM.INPUT_IMAGE, image_url: imageAddress(part), detail: part.image_url?.detail || "auto" };
+  }
+  if (part.type === OPENAI_BLOCK.FILE) return { type: RESPONSES_ITEM.INPUT_FILE, ...part.file };
+  const text = part.text || part.content || part;
+  return { type: textType, text: typeof text === "string" ? text : jsonWithoutBase64(text) };
+}
+
+function responsesPartsFrom(content, textType) {
+  return content.flatMap((part) => {
+    if (part?.type === RESPONSES_ITEM.INPUT_IMAGE || part?.type === RESPONSES_ITEM.INPUT_FILE) return part;
+    return chatPartsFrom(part).map(chatPart => responsesPartFromChat(chatPart, textType));
+  });
+}
+
+function responsesOutputFrom(content) {
+  return coerceResponsesOutput(holdsAttachment(content) ? responsesPartsFrom(content, RESPONSES_ITEM.INPUT_TEXT) : content);
+}
+
 /**
  * Convert OpenAI Chat Completions to OpenAI Responses API format
  */
@@ -336,21 +351,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials,
       const content = typeof msg.content === "string"
         ? [{ type: contentType, text: msg.content }]
         : Array.isArray(msg.content)
-          ? msg.content.map(c => {
-            if (c.type === OPENAI_BLOCK.TEXT) return { type: contentType, text: c.text };
-            // Convert Chat Completions image_url → Responses API input_image
-            // Responses API expects: { type: "input_image", image_url: "<url string>" }
-            // Chat Completions sends: { type: "image_url", image_url: { url: "...", detail: "..." } }
-            if (c.type === OPENAI_BLOCK.IMAGE_URL) {
-              const url = typeof c.image_url === "string" ? c.image_url : c.image_url?.url;
-              return { type: RESPONSES_ITEM.INPUT_IMAGE, image_url: url, detail: c.image_url?.detail || "auto" };
-            }
-            if (c.type === RESPONSES_ITEM.INPUT_IMAGE) return c;
-            if (c.type === OPENAI_BLOCK.FILE && c.file) return { type: RESPONSES_ITEM.INPUT_FILE, ...c.file };
-            // Serialize any unknown type (tool_use, tool_result, thinking, etc.) as text
-            const text = c.text || c.content || JSON.stringify(c);
-            return { type: contentType, text: typeof text === "string" ? text : JSON.stringify(text) };
-          })
+          ? responsesPartsFrom(msg.content, contentType)
           : [];
 
       // Only push a message block if content is non-empty.
@@ -383,13 +384,12 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials,
       }
     }
 
-    // Convert tool results - output must be a string for Responses API
     if (msg.role === ROLE.TOOL) {
       const answersCustomCall = sentCallTypes.get(msg.tool_call_id) === RESPONSES_ITEM.CUSTOM_TOOL_CALL;
       result.input.push(withFailureOf(msg, {
         type: answersCustomCall ? RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT : RESPONSES_ITEM.FUNCTION_CALL_OUTPUT,
         call_id: clampResponsesCallId(msg.tool_call_id),
-        output: coerceResponsesOutput(msg.content)
+        output: responsesOutputFrom(msg.content)
       }));
     }
   }

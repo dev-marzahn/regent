@@ -5,7 +5,7 @@ import { getProviderConnectionById, updateProviderConnection } from "@/lib/local
 import { consumeCodexRateLimitResetCredit, getCodexRateLimitResetCredits } from "open-sse/services/usage.js";
 import { buildClearAttributableModelLocksUpdate } from "open-sse/services/accountFallback.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
-import { proxyOptionsFromConfig, PROXY_UNAVAILABLE } from "open-sse/utils/proxyScope.js";
+import { asOneRequest, proxyOptionsFromConfig, PROXY_UNAVAILABLE } from "open-sse/utils/proxyScope.js";
 import { refreshAndUpdateCredentials } from "@/lib/connectionCredentials.js";
 
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
@@ -90,7 +90,7 @@ async function refreshCodexConnection(connection, proxyOptions) {
   }
 }
 
-export async function GET(_request, { params }) {
+export const GET = asOneRequest(async (_request, { params }) => {
   let connection;
   try {
     const { connectionId } = await params;
@@ -121,9 +121,9 @@ export async function GET(_request, { params }) {
     console.warn(`[Codex Reset Credits] ${provider}: ${error.message}`);
     return Response.json({ error: error.message }, { status: 500 });
   }
-}
+});
 
-export async function POST(request, { params }) {
+export const POST = asOneRequest(async (request, { params }) => {
   let connection;
   try {
     const { connectionId } = await params;
@@ -166,4 +166,4 @@ export async function POST(request, { params }) {
     console.warn(`[Codex Reset Credits] ${provider}: ${error.message}`);
     return Response.json({ error: error.message }, { status: 500 });
   }
-}
+});

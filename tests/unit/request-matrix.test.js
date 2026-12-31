@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -229,7 +229,12 @@ afterAll(async () => {
   else process.env.DATA_DIR = originalDataDir;
 });
 
+const MIDDLE_OF_A_BUDGET_PERIOD = new Date("2026-11-15T12:00:00Z");
+
+afterEach(() => vi.useRealTimers());
+
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: MIDDLE_OF_A_BUDGET_PERIOD });
   // Undo the cooldown a 503 puts on an account, so cells stay independent.
   for (const id of connectionIds)
     await db.updateProviderConnection(id, { [`modelLock_${MODEL}`]: null, modelLock___all: null, testStatus: "active", lastError: null, errorCode: null, backoffLevel: 0 });

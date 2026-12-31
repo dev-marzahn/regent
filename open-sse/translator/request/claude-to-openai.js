@@ -2,11 +2,12 @@ import { withoutClaudeBillingLines } from "@regent/providers";
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
-import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
-import { attachedToResult } from "../concerns/toolResultAttachments.js";
+import { chatPartsFrom } from "../concerns/attachmentParts.js";
+import { chatResultFromParts } from "../concerns/toolResultAttachments.js";
+import { jsonWithoutBase64 } from "../concerns/partText.js";
 import { withFailureOf } from "../../rtk/failedToolResult.js";
 
 function toOpenAIFunctionTool(tool, opts) {
@@ -175,6 +176,12 @@ function systemReminderText(content) {
   return `<instructions>\n${text}\n</instructions>`;
 }
 
+function chatResultFromClaude({ tool_use_id, content }) {
+  if (Array.isArray(content)) return chatResultFromParts(tool_use_id, content);
+  const text = typeof content === "string" ? content : content ? jsonWithoutBase64(content) : "";
+  return { content: text, attachments: [] };
+}
+
 // Convert single Claude message - returns single message or array of messages
 function convertClaudeMessage(msg, opts = {}) {
   // Some clients send content as a single block object; normalize to the
@@ -204,7 +211,7 @@ function convertClaudeMessage(msg, opts = {}) {
     const toolResults = [];
 
     for (const block of msg.content) {
-      switch (block.type) {
+      switch (block?.type) {
         case CLAUDE_BLOCK.TEXT:
           parts.push({ type: OPENAI_BLOCK.TEXT, text: block.text,
             ...(opts.preserveCacheControl && block.cache_control ? { cache_control: block.cache_control } : {}),
@@ -212,14 +219,8 @@ function convertClaudeMessage(msg, opts = {}) {
           break;
 
         case CLAUDE_BLOCK.IMAGE:
-          if (block.source?.type === "base64") {
-            parts.push({
-              type: OPENAI_BLOCK.IMAGE_URL,
-              image_url: {
-                url: encodeDataUri(block.source.media_type, block.source.data)
-              }
-            });
-          }
+        case CLAUDE_BLOCK.DOCUMENT:
+          parts.push(...chatPartsFrom(block));
           break;
 
         case CLAUDE_BLOCK.TOOL_USE:
@@ -234,32 +235,13 @@ function convertClaudeMessage(msg, opts = {}) {
           break;
 
         case CLAUDE_BLOCK.TOOL_RESULT: {
-          let resultContent = "";
-          const resultImages = [];
-          if (typeof block.content === "string") {
-            resultContent = block.content;
-          } else if (Array.isArray(block.content)) {
-            for (const c of block.content) {
-              if (c?.type === CLAUDE_BLOCK.IMAGE && c.source?.type === "base64") {
-                resultImages.push({
-                  type: OPENAI_BLOCK.IMAGE_URL,
-                  image_url: { url: encodeDataUri(c.source.media_type, c.source.data) }
-                });
-              }
-            }
-            const textOnly = block.content.filter(c => c?.type === CLAUDE_BLOCK.TEXT);
-            resultContent = textOnly.map(c => c.text).join("\n")
-              || (resultImages.length ? "" : JSON.stringify(block.content));
-          } else if (block.content) {
-            resultContent = JSON.stringify(block.content);
-          }
-
+          const { content, attachments } = chatResultFromClaude(block);
           toolResults.push(withFailureOf(block, {
             role: ROLE.TOOL,
             tool_call_id: block.tool_use_id,
-            content: resultContent
+            content
           }));
-          parts.push(...attachedToResult("Image", block.tool_use_id, resultImages));
+          parts.push(...attachments);
           break;
         }
       }

@@ -23,7 +23,7 @@ import {
   refreshChatgptToken,
   classifyOAuthRefreshError,
 } from "./tokenRefresh/providers.js";
-import { runWithProxyOptions, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
+import { sendRefreshOnce, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
 import { retryDelay } from "../utils/retryDelay.js";
 import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";
 import { logWithoutSecrets, runWithoutLeakingSecrets } from "../utils/logWithoutSecrets.js";
@@ -188,7 +188,7 @@ export async function getAccessToken(provider, credentials, log, proxyOptions = 
     log?.warn?.("TOKEN_REFRESH", `No valid refresh token available for provider: ${provider}`);
     return null;
   }
-  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () =>
+  return sendRefreshOnce(credentials, log, refreshProxyOptions(proxyOptions), () =>
     runWithoutLeakingSecrets(log, [credentials], (safeLog) => _getAccessTokenInternal(provider, credentials, safeLog)));
 }
 
@@ -207,7 +207,7 @@ async function _getAccessTokenInternal(provider, credentials, log) {
 export async function refreshTokenByProvider(provider, credentials, log, proxyOptions = null) {
   if (!credentials.refreshToken) return null;
   const handler = REFRESH_HANDLERS[provider];
-  return runWithProxyOptions(refreshProxyOptions(proxyOptions), () =>
+  return sendRefreshOnce(credentials, log, refreshProxyOptions(proxyOptions), () =>
     runWithoutLeakingSecrets(log, [credentials], (safeLog) => (handler
       ? handler(credentials, safeLog)
       : refreshAccessToken(provider, credentials.refreshToken, credentials, safeLog))));

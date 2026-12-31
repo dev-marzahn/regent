@@ -9,18 +9,17 @@
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
+import { attachmentAsText } from "../concerns/attachmentParts.js";
 import { DEFAULT_MIN_TOKENS } from "../../config/runtimeConfig.js";
 
 function extractContent(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
-    return content
-      .filter(part => {
-        if (!part || typeof part !== "object") return false;
-        return part.type === OPENAI_BLOCK.TEXT && typeof part.text === "string";
-      })
-      .map(part => part.text || "")
+    const text = content
+      .filter(part => part?.type === OPENAI_BLOCK.TEXT && typeof part.text === "string")
+      .map(part => part.text)
       .join("");
+    return [text, ...content.map(attachmentAsText)].filter(Boolean).join("\n");
   }
   return "";
 }
@@ -120,7 +119,9 @@ function convertMessages(messages) {
             const toolName = toolMeta?.name || "tool";
             const toolContent = extractContent(block.content);
             parts.push(buildToolResultBlock(toolName, toolCallId, toolContent));
+            continue;
           }
+          parts.push(attachmentAsText(block));
         }
         const joined = parts.filter(Boolean).join("\n");
         if (joined) result.push({ role: ROLE.USER, content: joined });

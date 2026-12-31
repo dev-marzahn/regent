@@ -43,6 +43,29 @@ describe("stripUnsupportedModalities", () => {
     expect(body.messages[0].content.some((b) => b.type === "file")).toBe(false);
   });
 
+  describe("a chat client's document block, for a model without pdf", () => {
+    const document = { type: "document", source: { type: "base64", media_type: "application/pdf", data: "x" } };
+    const sentTo = (targetFormat) => {
+      const body = { messages: [
+        { role: "user", content: [document] },
+        { role: "tool", tool_call_id: "call_1", content: [document] },
+      ] };
+      stripUnsupportedModalities(body, FORMATS.OPENAI, NO_PDF, targetFormat);
+      return body.messages.map((msg) => msg.content);
+    };
+
+    it("is a note for a provider in Claude's format, in a message and in a tool result", () => {
+      expect(sentTo(FORMATS.CLAUDE)).toEqual([
+        [{ type: "text", text: "[Previous file omitted from context.]" }],
+        [{ type: "text", text: "[file omitted: model has no document support]" }],
+      ]);
+    });
+
+    it("stays as sent for an OpenAI-compatible provider", () => {
+      expect(sentTo(FORMATS.OPENAI)).toEqual([[document], [document]]);
+    });
+  });
+
   it("openai: keeps image when vision:true", () => {
     const body = { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "x" } }] }] };
     stripUnsupportedModalities(body, FORMATS.OPENAI, NO_AUDIO);

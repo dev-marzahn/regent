@@ -36,7 +36,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     });
   });
 
-  it("creates distinct shared direct and fresh-retry dispatchers", async () => {
+  it("shares the direct dispatcher and makes a new one for each fresh request", async () => {
     const {
       getDirectDispatcher,
       getFreshRetryDispatcher,
@@ -51,9 +51,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
 
     expect(direct1).not.toBeNull();
     expect(direct1).toBe(direct2);
-    expect(fresh1).not.toBeNull();
-    expect(fresh1).toBe(fresh2);
-    expect(fresh1).not.toBe(direct1);
+    expect(new Set([direct1, fresh1, fresh2]).size).toBe(3);
   });
 
   it("classifies only provable dead-socket errors and excludes aborts/DNS/TLS/bare fetch failed", async () => {
@@ -90,7 +88,6 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     const {
       proxyAwareFetch,
       getDirectDispatcher,
-      getFreshRetryDispatcher,
       resetDirectDispatchersForTests,
     } = await import("../../open-sse/utils/proxyFetch.js");
     resetDirectDispatchersForTests();
@@ -105,10 +102,10 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     const directDispatcher = await getDirectDispatcher(false);
-    const freshDispatcher = await getFreshRetryDispatcher(false);
 
     expect(fetchMock.mock.calls[0][1].dispatcher).toBe(directDispatcher);
-    expect(fetchMock.mock.calls[1][1].dispatcher).toBe(freshDispatcher);
+    expect(fetchMock.mock.calls[1][1].dispatcher).toBeInstanceOf((await import("undici")).Agent);
+    expect(fetchMock.mock.calls[1][1].dispatcher).not.toBe(directDispatcher);
     expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: "Bearer nvapi-test" });
   });
 
@@ -206,7 +203,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
       return { ...actual, fetch: fetchMock };
     });
 
-    const { proxyAwareFetch, getFreshRetryDispatcher, resetDirectDispatchersForTests } = await import("../../open-sse/utils/proxyFetch.js");
+    const { proxyAwareFetch, getDirectDispatcher, resetDirectDispatchersForTests } = await import("../../open-sse/utils/proxyFetch.js");
     resetDirectDispatchersForTests();
 
     await proxyAwareFetch(
@@ -215,9 +212,9 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
       { forceFreshSocket: true }
     );
 
-    const freshDispatcher = await getFreshRetryDispatcher(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][1].dispatcher).toBe(freshDispatcher);
+    expect(fetchMock.mock.calls[0][1].dispatcher).toBeInstanceOf((await import("undici")).Agent);
+    expect(fetchMock.mock.calls[0][1].dispatcher).not.toBe(await getDirectDispatcher(false));
   });
 
   it("reuses a proxy tunnel but bypasses it for a fresh request", async () => {

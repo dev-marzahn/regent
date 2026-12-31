@@ -5,7 +5,7 @@ import { getProviderConnectionById } from "@/lib/localDb";
 import { getUsageForProvider } from "open-sse/services/usage.js";
 import { refreshAndUpdateCredentials } from "@/lib/connectionCredentials.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
-import { proxyOptionsFromConfig, PROXY_UNAVAILABLE } from "open-sse/utils/proxyScope.js";
+import { asOneRequest, proxyOptionsFromConfig, PROXY_UNAVAILABLE } from "open-sse/utils/proxyScope.js";
 
 // Usage handlers wrap errors in their own message, so match the text as well.
 function isProxyUnavailable(error) {
@@ -33,7 +33,7 @@ function isAuthExpiredMessage(usage) {
 /**
  * GET /api/usage/[connectionId] - Get usage data for a specific connection
  */
-export async function GET(request, { params }) {
+export const GET = asOneRequest(async (request, { params }) => {
   let connection;
   try {
     const { connectionId } = await params;
@@ -114,4 +114,4 @@ export async function GET(request, { params }) {
     if (isProxyUnavailable(error)) return proxyUnavailableResponse();
     return Response.json({ error: error.message }, { status: 500 });
   }
-}
+});

@@ -93,13 +93,69 @@ export function refreshProxyOptions(proxyOptions, onProxyUnavailable = null) {
   // No explicit options: refresh through the active scope (e.g. a handler
   // core's), but still connect-only, so no call site can replay a refresh.
   const base = proxyOptions || getScopedProxyOptions();
-  if (!base) return null;
   return {
     ...base,
     tlsImpersonation: null,
     directFallback: "connect-only",
+    forceFreshSocket: true,
     ...(onProxyUnavailable ? { onProxyUnavailable } : {}),
   };
+}
+
+const BROKEN_REFRESH_PAUSE_MS = 10_000;
+const LONGEST_REQUEST_MS = 24 * 60 * 60 * 1000;
+const BROKEN_REFRESHES_KEY = Symbol.for("regent.brokenRefreshes");
+const brokenRefreshes = (globalThis[BROKEN_REFRESHES_KEY] ||= {
+  brokenAt: new Map(),
+  requestStart: new AsyncLocalStorage(),
+});
+
+export function asOneRequest(handle) {
+  return (...args) => brokenRefreshes.requestStart.run(Date.now(), handle, ...args);
+}
+
+function rememberBrokenRefresh(refreshToken) {
+  const { brokenAt } = brokenRefreshes;
+  const now = Date.now();
+  for (const [token, time] of brokenAt) {
+    if (now - time > LONGEST_REQUEST_MS) brokenAt.delete(token);
+  }
+  brokenAt.set(refreshToken, now);
+}
+
+function isHeldBack(refreshToken) {
+  const { brokenAt, requestStart } = brokenRefreshes;
+  if (!brokenAt.has(refreshToken)) return false;
+  const time = brokenAt.get(refreshToken);
+  const brokeDuringThisRequest = time >= (requestStart.getStore() ?? Infinity);
+  return brokeDuringThisRequest || Date.now() - time < BROKEN_REFRESH_PAUSE_MS;
+}
+
+function carriesToken({ url, headers, body }, token) {
+  const sent = [url, ...new Headers(headers).values(), body].join("\n");
+  const inJson = JSON.stringify(token).slice(1, -1);
+  const inForm = new URLSearchParams({ token }).toString().slice("token=".length);
+  return [token, inJson, inForm].some((encoded) => sent.includes(encoded));
+}
+
+export async function sendRefreshOnce(credentials, log, refreshOptions, refresh) {
+  const { refreshToken } = credentials;
+  if (!refreshToken) return runWithProxyOptions(refreshOptions, () => refresh(refreshOptions));
+
+  if (isHeldBack(refreshToken)) {
+    log?.warn?.(
+      "TOKEN_REFRESH",
+      "Refresh not sent: the connection broke after this refresh token was last sent",
+    );
+    return null;
+  }
+  const options = {
+    ...refreshOptions,
+    onBrokenAfterSending: (request) => {
+      if (carriesToken(request, refreshToken)) rememberBrokenRefresh(refreshToken);
+    },
+  };
+  return runWithProxyOptions(options, () => refresh(options));
 }
 
 /**
@@ -111,10 +167,10 @@ export function refreshProxyOptions(proxyOptions, onProxyUnavailable = null) {
  */
 export async function refreshCredentialsWithProxy(executor, credentials, log, proxyOptions = null) {
   let proxyError = null;
-  const options = refreshProxyOptions(proxyOptions, (err) => {
+  const refreshOptions = refreshProxyOptions(proxyOptions, (err) => {
     proxyError ||= err;
   });
-  const result = await runWithProxyOptions(options, () =>
+  const result = await sendRefreshOnce(credentials, log, refreshOptions, (options) =>
     runWithoutLeakingSecrets(log, [credentials, executor.config], (safeLog) =>
       executor.refreshCredentials(credentials, safeLog, options),
     ),

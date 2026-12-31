@@ -34,7 +34,7 @@ import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
-import { runWithProxyOptions, proxyOptionsFromCredentials } from "open-sse/utils/proxyScope.js";
+import { asOneRequest, runWithProxyOptions, proxyOptionsFromCredentials } from "open-sse/utils/proxyScope.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { pickRegentHeaders } from "open-sse/handlers/chatCore/requestDetail.js";
 import { PIPELINE_HEADER, LEGACY_PIPELINE_HEADER, hasKeyAttachments, selectPipelines } from "@/lib/request-pipelines/config.js";
@@ -61,7 +61,7 @@ function getClaudeCompactModel({ headers, endpoint }, body) {
  * Supports: OpenAI, Claude, Gemini, OpenAI Responses API formats
  * Format detection and translation handled by translator
  */
-export async function handleChat(request, clientRawRequest = null) {
+export const handleChat = asOneRequest(async (request, clientRawRequest = null) => {
   // Routing trace for the Usage inspector: metadata only, bounded, fail-open.
   let endpoint = null;
   try { endpoint = new URL(request.url).pathname; } catch { /* no url */ }
@@ -69,7 +69,7 @@ export async function handleChat(request, clientRawRequest = null) {
   const response = await runWithTrace(trace, () => handleChatTraced(request, clientRawRequest));
   finishTrace(trace, { status: response?.status, stream: isEventStream(response) });
   return response;
-}
+});
 
 function isEventStream(response) {
   try { return (response?.headers?.get?.("content-type") || "").includes("text/event-stream"); } catch { return undefined; }

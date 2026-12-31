@@ -10,6 +10,7 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
+import { RESPONSES_ITEM } from "../translator/schema/index.js";
 import { onlyErrorIn } from "../utils/errorInReply.js";
 import { retryDelay } from "../utils/retryDelay.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish } from "./emptyFailover.js";
@@ -211,6 +212,13 @@ export function detectRequiredCapabilities(body) {
 
   // search: temporarily disabled in auto-switch (feature not wired yet).
 
+  return required;
+}
+
+function capabilitiesForStepOrder(body) {
+  const required = detectRequiredCapabilities(body);
+  const toolOutputParts = trailingUserItems(body?.input).flatMap((item) => (Array.isArray(item?.output) ? item.output : []));
+  if (toolOutputParts.some((part) => part?.type === RESPONSES_ITEM.INPUT_IMAGE)) required.add("vision");
   return required;
 }
 
@@ -458,7 +466,7 @@ export async function handleComboChat({
 
   // Auto-switch: float models that satisfy the request's required capabilities to the front.
   if (autoSwitch) {
-    const required = detectRequiredCapabilities(body);
+    const required = capabilitiesForStepOrder(body);
     if (required.size > 0) {
       const reordered = reorderByCapabilities(rotatedModels, required);
       if (reordered[0] !== rotatedModels[0]) {

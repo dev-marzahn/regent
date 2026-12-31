@@ -12,10 +12,12 @@
  */
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
-import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
+import { ROLE, OPENAI_BLOCK } from "../schema/index.js";
 import { COMMAND_CODE_WORKING_DIR, toCommandCodeSessionUuid } from "../../shared/commandCodeHeaders.js";
 import { DEFAULT_MAX_TOKENS } from "../../config/runtimeConfig.js";
-import { parseDataUri, encodeDataUri } from "../concerns/image.js";
+import { encodeDataUri } from "../concerns/image.js";
+import { attachmentAsText, chatPartsFrom, inlineImage } from "../concerns/attachmentParts.js";
+import { withAttachmentsBehindResults } from "../concerns/toolResultAttachments.js";
 
 function flattenText(content) {
   if (content == null) return "";
@@ -32,44 +34,15 @@ function flattenText(content) {
 }
 
 function toNativeImageBlock(part) {
-  if (!part || typeof part !== "object") return null;
-
-  if (part.type === OPENAI_BLOCK.IMAGE_URL) {
-    const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
-    const parsed = parseDataUri(url);
-    if (!parsed) return null;
-    return {
-      type: OPENAI_BLOCK.IMAGE,
-      image: encodeDataUri(parsed.mimeType, parsed.base64),
-      mimeType: parsed.mimeType,
-      mediaType: parsed.mimeType,
-    };
-  }
-
-  if (part.type === OPENAI_BLOCK.IMAGE || part.type === CLAUDE_BLOCK.IMAGE) {
-    if (typeof part.image === "string" && part.image.startsWith("data:")) {
-      const parsed = parseDataUri(part.image);
-      const mime = part.mimeType || parsed?.mimeType || "image/png";
-      return {
-        type: OPENAI_BLOCK.IMAGE,
-        image: part.image,
-        mimeType: mime,
-        mediaType: mime,
-      };
-    }
-    const source = part.source;
-    if (source?.type === "base64" && typeof source.data === "string") {
-      const mime = source.media_type || "image/png";
-      return {
-        type: OPENAI_BLOCK.IMAGE,
-        image: encodeDataUri(mime, source.data),
-        mimeType: mime,
-        mediaType: mime,
-      };
-    }
-  }
-
-  return null;
+  const inline = inlineImage(part);
+  if (!inline) return null;
+  const { mimeType, base64 } = inline;
+  return {
+    type: OPENAI_BLOCK.IMAGE,
+    image: encodeDataUri(mimeType, base64),
+    mimeType,
+    mediaType: mimeType,
+  };
 }
 
 function toContentBlocks(content) {
@@ -77,7 +50,7 @@ function toContentBlocks(content) {
   if (typeof content === "string") return [{ type: OPENAI_BLOCK.TEXT, text: content }];
   if (Array.isArray(content)) {
     const blocks = [];
-    for (const part of content) {
+    for (const part of content.flatMap(chatPartsFrom)) {
       if (typeof part === "string") {
         blocks.push({ type: OPENAI_BLOCK.TEXT, text: part });
       } else if (part && typeof part === "object") {
@@ -85,9 +58,10 @@ function toContentBlocks(content) {
           blocks.push({ type: OPENAI_BLOCK.TEXT, text: part.text });
         } else {
           const image = toNativeImageBlock(part);
+          const text = part.text ?? attachmentAsText(part);
           if (image) blocks.push(image);
-          else if (typeof part.text === "string") {
-            blocks.push({ type: OPENAI_BLOCK.TEXT, text: part.text });
+          else if (typeof text === "string") {
+            blocks.push({ type: OPENAI_BLOCK.TEXT, text });
           }
         }
       }
@@ -131,7 +105,7 @@ function convertMessages(messages = []) {
     }
   }
 
-  for (const m of messages) {
+  for (const m of withAttachmentsBehindResults(messages)) {
     if (!m) continue;
     const role = m.role;
 

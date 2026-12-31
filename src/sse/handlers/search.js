@@ -17,6 +17,7 @@ import { getKeyAccessContext, enforceKeyAccessProvider } from "../services/keyAc
 import { enforceBudget } from "@/sse/services/budget.js";
 import { comboStrategyOf } from "../services/comboStrategy.js";
 import { resolveWebProvider } from "../services/webProvider.js";
+import { asOneRequest } from "open-sse/utils/proxyScope.js";
 
 /**
  * Handle web search request for the SSE/Next.js server.
@@ -24,7 +25,7 @@ import { resolveWebProvider } from "../services/webProvider.js";
  *
  * @param {Request} request
  */
-export async function handleSearch(request) {
+export const handleSearch = asOneRequest(async (request) => {
   let body;
   try {
     body = await request.json();
@@ -106,7 +107,7 @@ export async function handleSearch(request) {
   }
 
   return handleSingleProviderSearch(body, providerInput, provider);
-}
+});
 
 async function handleSingleProviderSearch(body, providerInput, resolvedProvider) {
   const query = body.query;
