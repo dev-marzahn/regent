@@ -7,7 +7,7 @@ import {
   OPENAI_COMPATIBLE_PREFIX,
 } from "@/shared/constants/providers";
 import { useEndpointCheck } from "@/shared/hooks/useEndpointCheck";
-import { PUBLIC_KEY_HINT, PUBLIC_KEY_LABEL, usePublicKey } from "@/shared/hooks/usePublicKey";
+import { PUBLIC_KEY_HINT, PUBLIC_KEY_LABEL } from "@/shared/hooks/usePublicKey";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import type { ProviderNode } from "@/shared/utils/providerNode";
 import { saveProviderNode } from "@/shared/utils/saveProviderNode";
@@ -71,9 +71,11 @@ export function CustomEndpointForm({
   const [startupWaitSeconds, setStartupWaitSeconds] = useState(0);
   const [apiKey, setApiKey] = useState("");
   const [isCreating, setIsCreating] = useState(false);
-  const publicKey = usePublicKey();
-  const { check, isChecking, result: checkResult } = useEndpointCheck(publicKey);
+  const { publicKey, check, clear, isChecking, result: checkResult } = useEndpointCheck();
   const isBusy = isCreating || isChecking;
+  const forgetAnthropicCheck = () => {
+    if (!isOpenAI) clear();
+  };
 
   const effectivePrefix = prefixTouched ? prefix : slug(name);
   const type = isOpenAI ? "openai-compatible" : "anthropic-compatible";
@@ -173,7 +175,10 @@ export function CustomEndpointForm({
           <Input
             mono
             value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
+            onChange={(e) => {
+              setBaseUrl(e.target.value);
+              forgetAnthropicCheck();
+            }}
             placeholder={isOpenAI ? "https://llm.example.com/v1" : "https://proxy.example.com/v1"}
             type="url"
             required
@@ -206,6 +211,7 @@ export function CustomEndpointForm({
         </Field>
         <Field
           label="API key"
+          className="wrap-anywhere"
           hint="Optional. You can add more keys after creating the endpoint."
           error={
             checkResult && !checkResult.valid && !checkResult.keyProblem
@@ -217,7 +223,10 @@ export function CustomEndpointForm({
             type="password"
             autoComplete="off"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              forgetAnthropicCheck();
+            }}
             placeholder="sk-…"
           />
         </Field>

@@ -545,6 +545,7 @@
   "ID:": "ID:",
   "IDC Start URL": "IDC Start URL",
   "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead.": "หาก provider ไม่มี /models endpoint ให้ป้อน model ID เพื่อตรวจสอบผ่าน chat/completions แทน",
+  "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model.": "หากบริการไม่มีรายการโมเดลที่ /models ปุ่มตรวจสอบจะส่งข้อความทดสอบสั้น ๆ ไปที่ /messages แทน ป้อนโมเดลที่บริการมี หรือเว้นว่างไว้เพื่อทดสอบด้วยโมเดล Claude",
   "Image Generation": "สร้างรูปภาพ",
   "Image to Text": "รูปภาพเป็นข้อความ",
   "Import": "นำเข้า",

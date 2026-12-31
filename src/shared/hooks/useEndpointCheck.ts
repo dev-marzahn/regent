@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import type { KeyProblem, PublicKeySetting } from "./usePublicKey";
+import { useCallback, useRef, useState } from "react";
+import { usePublicKey, type KeyProblem } from "./usePublicKey";
 
 interface Endpoint {
   type: string;
@@ -32,29 +32,30 @@ async function requestCheck(
   }
 }
 
-export function useEndpointCheck(publicKey: PublicKeySetting) {
+export function useEndpointCheck() {
   const [isChecking, setIsChecking] = useState(false);
-  const [checked, setChecked] = useState<{ key: string; result: CheckResult } | null>(null);
-  const clear = useCallback(() => setChecked(null), []);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const running = useRef<Endpoint | null>(null);
+  const clear = useCallback(() => {
+    running.current = null;
+    setIsChecking(false);
+    setResult(null);
+  }, []);
+  const publicKey = usePublicKey(clear);
 
   const check = async (endpoint: Endpoint) => {
     clear();
     if (publicKey.refuse()) return;
-    const { key } = publicKey;
+    running.current = endpoint;
     setIsChecking(true);
-    const result = await requestCheck({ ...endpoint, encryptionPublicKey: key });
+    const answer = await requestCheck({ ...endpoint, encryptionPublicKey: publicKey.key });
+    if (running.current !== endpoint) return;
     setIsChecking(false);
-    setChecked({ key, result });
-    if (result.keyProblem) publicKey.showProblem(result.keyProblem);
+    setResult(answer);
+    if (answer.keyProblem) publicKey.showProblem(answer.keyProblem);
   };
 
-  const isForCurrentKey = checked?.key === publicKey.key;
-  const lostItsExplanation = Boolean(checked?.result.keyProblem) && !publicKey.error;
+  const lostItsExplanation = Boolean(result?.keyProblem) && !publicKey.error;
 
-  return {
-    check,
-    clear,
-    isChecking,
-    result: checked && isForCurrentKey && !lostItsExplanation ? checked.result : null,
-  };
+  return { publicKey, check, clear, isChecking, result: lostItsExplanation ? null : result };
 }

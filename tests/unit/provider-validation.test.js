@@ -3,7 +3,6 @@
  *
  * Tests cover:
  *  - OpenAI-compatible validation via /models
- *  - Anthropic-compatible validation via /models
  *  - Fallback to /chat/completions when modelId provided
  *  - Error message handling
  */
@@ -80,45 +79,6 @@ describe("Provider Validation API", () => {
 
       expect(res.ok).toBe(false);
       // Expected error: "/models unavailable - provide model ID for chat validation"
-    });
-  });
-
-  describe("Anthropic Compatible", () => {
-    it("should normalize URL by removing /messages suffix", () => {
-      const normalizeUrl = (url) => {
-        let normalized = url.trim().replace(/\/$/, "");
-        if (normalized.endsWith("/messages")) {
-          normalized = normalized.slice(0, -9);
-        }
-        return normalized;
-      };
-
-      expect(normalizeUrl("https://api.anthropic.com/v1/messages")).toBe("https://api.anthropic.com/v1");
-      expect(normalizeUrl("https://api.anthropic.com/v1/messages/")).toBe("https://api.anthropic.com/v1");
-      expect(normalizeUrl("https://api.anthropic.com/v1")).toBe("https://api.anthropic.com/v1");
-    });
-
-    it("should send correct headers for Anthropic API", async () => {
-      global.fetch = vi.fn().mockResolvedValue({ ok: true });
-
-      const baseUrl = "https://api.anthropic.com/v1";
-      const apiKey = "test-key";
-
-      await fetch(`${baseUrl}/models`, {
-        method: "GET",
-        headers: {
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-          Authorization: `Bearer ${apiKey}`,
-        },
-      });
-
-      expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-        headers: expect.objectContaining({
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-        }),
-      }));
     });
   });
 

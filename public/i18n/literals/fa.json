@@ -545,6 +545,7 @@
   "ID:": "شناسه:",
   "IDC Start URL": "آدرس شروع IDC",
   "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead.": "اگر ارائه‌دهنده نقطه پایانی /models را ندارد، یک شناسه مدل را برای اعتبارسنجی از طریق chat/completions وارد کنید.",
+  "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model.": "اگر سرویس مدل‌های خود را در /models فهرست نکند، بررسی به‌جای آن یک پیام آزمایشی کوتاه به /messages می‌فرستد. مدلی را که سرویس دارد وارد کنید، یا این قسمت را خالی بگذارید تا با یک مدل Claude آزمایش شود.",
   "Image Generation": "تولید تصویر",
   "Image to Text": "تصویر به متن",
   "Import": "وارد کردن",

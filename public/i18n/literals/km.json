@@ -546,6 +546,7 @@
   "ID:": "ID៖",
   "IDC Start URL": "IDC Start URL",
   "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead.": "ប្រសិនបើអ្នកផ្តល់សេវាមិនមាន Endpoint /models សូមបញ្ចូល ID ម៉ូដែល ដើម្បីផ្ទៀងផ្ទាត់តាម chat/completions ជំនួសវិញ។",
+  "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model.": "ប្រសិនបើសេវាមិនរាយបញ្ជីម៉ូដែលនៅ /models ទេ ការពិនិត្យនឹងផ្ញើសារសាកល្បងខ្លីមួយទៅ /messages ជំនួសវិញ។ បញ្ចូលម៉ូដែលដែលសេវាមាន ឬទុកវាឱ្យទទេ ដើម្បីសាកល្បងជាមួយម៉ូដែល Claude។",
   "Image Generation": "ការបង្កើតរូបភាព",
   "Image to Text": "រូបភាពទៅអត្ថបទ",
   "Import": "នាំចូល",

@@ -335,12 +335,15 @@ describe.each(Object.keys(NODE_TYPES))("an endpoint's page (%s)", (kind) => {
   });
 });
 
-it.each(["OpenAI-compatible", "Anthropic-compatible"])(
-  "Check in the edit dialog uses the key and the API format (%s)",
-  async (kind) => {
+it.each([
+  ["OpenAI-compatible", "Invalid"],
+  ["Anthropic-compatible", "Failed"],
+])(
+  "Check in the edit dialog of %s uses the key and the API format, and shows %s",
+  async (kind, badge) => {
     await openEditDialog(kind, KEY);
     await type(field("API Key (for Check)"), "invented");
-    answer = () => Response.json({ valid: false, keyProblem: "unencrypted" });
+    answer = () => Response.json({ valid: false, error: "server text", keyProblem: "unencrypted" });
     await click(button("Check"));
 
     const apiType = kind === "OpenAI-compatible" ? "chat" : undefined;
@@ -348,6 +351,80 @@ it.each(["OpenAI-compatible", "Anthropic-compatible"])(
     expect(sent[0].body).toMatchObject({ encryptionPublicKey: KEY });
     expect(sent[0].body.apiType).toBe(apiType);
     expect(shown()).toContain("The server's answer wasn't encrypted.");
-    expect(shown()).toContain("Invalid");
+    expect(shown()).toContain(badge);
+    expect(shown()).not.toContain("server text");
   },
 );
+
+describe.each([
+  ["the create form", CREATE_FORMS["Anthropic-compatible"], "Test first", "API key"],
+  [
+    "the edit dialog",
+    async () => {
+      await openEditDialog("Anthropic-compatible");
+      await type(field("API Key (for Check)"), "invented");
+    },
+    "Check",
+    "API Key (for Check)",
+  ],
+])("the check of an Anthropic endpoint in %s", (_, open, check, apiKeyLabel) => {
+  const error = "Key not checked: 404 from https://box.example/v1/messages. Check the base URL.";
+  const failed = () => Response.json({ valid: false, error });
+
+  it("says why the key wasn't passed until the next check", async () => {
+    await open();
+    answer = failed;
+    await click(button(check));
+    expect(shown()).toContain(error);
+
+    answer = () => Response.json({ valid: true });
+    await click(button(check));
+    expect(shown()).toMatch(PASSED);
+    expect(shown()).not.toContain(error);
+  });
+
+  it.each([
+    [apiKeyLabel, "invented-other"],
+    ["Base URL", "https://other.example/v1"],
+    ["Public key", KEY],
+  ])("forgets its result when %s is edited", async (label, edited) => {
+    await open();
+    const before = field(label).value;
+    answer = failed;
+    await click(button(check));
+    await type(field("Name"), "Renamed");
+    expect(shown()).toContain(error);
+
+    await type(field(label), edited);
+    await type(field(label), before);
+    expect(shown()).not.toMatch(/Failed|Key not checked/);
+  });
+
+  it.each([
+    [apiKeyLabel, "invented-other"],
+    ["Base URL", "https://other.example/v1"],
+    ["Public key", OTHER_KEY],
+  ])("ignores an answer that comes after %s was edited", async (label, edited) => {
+    await open();
+    await type(keyField(), KEY);
+    const { promise, resolve } = Promise.withResolvers();
+    answer = () => promise;
+    await click(button(check));
+    await type(field(label), edited);
+    expect(button(check).disabled).toBe(false);
+
+    await act(async () =>
+      resolve(Response.json({ valid: false, error, keyProblem: "undecryptable" })),
+    );
+    expect(shown()).not.toMatch(/Failed|Key not checked/);
+    expect(shown()).not.toContain(UNDECRYPTABLE);
+  });
+});
+
+it("the check of an OpenAI endpoint keeps its result when the API key is edited", async () => {
+  const { check } = await CREATE_FORMS["OpenAI-compatible"]();
+  answer = () => Response.json({ valid: false, error: "API key unauthorized" });
+  await click(button(check));
+  await type(field("API key"), "invented-other");
+  expect(shown()).toContain("API key unauthorized");
+});

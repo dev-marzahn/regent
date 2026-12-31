@@ -546,6 +546,7 @@
   "ID:": "ID：",
   "IDC Start URL": "IDC 起始 URL",
   "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead.": "如果提供商不支持 /models 端点，请输入模型 ID 通过 chat/completions 进行验证。",
+  "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model.": "如果该服务未在 /models 列出模型，检查会改为向 /messages 发送一条简短的测试消息。请输入该服务提供的模型，或留空以使用 Claude 模型测试。",
   "Image Generation": "图像生成",
   "Image to Text": "图像转文本",
   "Import": "导入",

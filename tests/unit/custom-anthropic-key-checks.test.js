@@ -70,7 +70,7 @@ const CHECKS = [
   ],
   [
     "the check in the endpoint form",
-    ["/v1/models", "/v1/chat/completions"],
+    ["/v1/models", "/v1/messages"],
     (baseUrl, apiKey) =>
       answerOf(
         checkForm(post({ type: "anthropic-compatible", baseUrl, apiKey, modelId: "claude" })),

@@ -545,6 +545,7 @@
   "ID:": "ID:",
   "IDC Start URL": "URL Mulai IDC",
   "If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead.": "Jika penyedia kekurangan titik akhir /models, masukkan ID model untuk memvalidasi melalui chat/completions sebagai gantinya.",
+  "If the service doesn't list its models at /models, Check sends a short test message to /messages instead. Enter a model the service has, or leave this empty to test with a Claude model.": "Jika layanan tidak mencantumkan modelnya di /models, Periksa mengirim pesan uji singkat ke /messages sebagai gantinya. Masukkan model yang dimiliki layanan, atau kosongkan untuk menguji dengan model Claude.",
   "Image Generation": "Pembuatan Gambar",
   "Image to Text": "Gambar ke Teks",
   "Import": "Impor",
