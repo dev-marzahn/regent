@@ -107,19 +107,18 @@ export async function getModelInfoCore(modelStr, aliasesOrGetter) {
       ? await aliasesOrGetter()
       : aliasesOrGetter;
 
-  // Resolve alias
-  const resolved =
-    resolveModelAliasFromMap(parsed.model, aliases) ||
-    resolveModelAliasFromMap(parsed.model, BUILTIN_MODEL_ALIASES);
-  if (resolved) {
-    return resolved;
-  }
+  return resolveModelAliasFromMap(parsed.model, aliases) || builtinRouteOf(modelStr);
+}
 
-  // Fallback: infer provider from model name prefix
-  return {
-    provider: inferProviderFromModelName(parsed.model),
-    model: parsed.model,
-  };
+export function builtinRouteOf(modelStr) {
+  const { provider, model, isAlias } = parseModel(modelStr);
+  if (!isAlias) return { provider, model };
+  return (
+    resolveModelAliasFromMap(model, BUILTIN_MODEL_ALIASES) || {
+      provider: inferProviderFromModelName(model),
+      model,
+    }
+  );
 }
 
 // Config-driven prefix → provider inference (first match wins, fallback "openai").

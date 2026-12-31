@@ -8,7 +8,7 @@ import { classifyClaudeError } from "../utils/claudeErrors.js";
 import { unavailableResponse } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
-import { parseModel } from "./model.js";
+import { builtinRouteOf, parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { RESPONSES_ITEM } from "../translator/schema/index.js";
 import { onlyErrorIn } from "../utils/errorInReply.js";
@@ -98,9 +98,7 @@ export function reorderByCapabilities(models, required) {
   const soft = [...required].filter((c) => !HARD_CAPS.has(c));
 
   const tierOf = (m) => {
-    const slash = typeof m === "string" ? m.indexOf("/") : -1;
-    const provider = slash > 0 ? m.slice(0, slash) : "";
-    const model = slash > 0 ? m.slice(slash + 1) : m;
+    const { provider, model } = builtinRouteOf(m);
     const caps = getCapabilitiesForModel(provider, model);
     if (!hard.every((c) => caps[c] === true)) return 2;
     return soft.every((c) => caps[c] === true) ? 0 : 1;

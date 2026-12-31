@@ -12,7 +12,7 @@
 //     node:fs because the dashboard bundles it into the browser too.
 //   • visionPatterns.js — name-based vision detection, last resort so a model
 //     nobody has catalogued yet still accepts images.
-// Modalities only ever turn a capability ON. Limits from the catalog overlay
+// Limits from the catalog overlay
 // the canonical exact entry (step 2) so a gateway-specific models.dev delta
 // (Copilot's 32k Claude output, etc.) actually publishes. Step 1 still
 // short-circuits: a hand-written PROVIDER_CAPABILITIES truncation is the
@@ -34,6 +34,7 @@
 // model spec); set `search` from vendor docs (Claude 4.x+, GPT-5.x/4o, Gemini
 // 2.0+, Grok, Perplexity). Verify with: curl -s https://models.dev/api.json
 
+import { documentedPdfInput } from "./geminiFiles.js";
 import { matchPattern } from "./pricing.js";
 import { looksLikeVisionModel } from "./visionPatterns.js";
 
@@ -577,7 +578,7 @@ export const PATTERN_CAPABILITIES = [
   // Gemini 4 Hydrogen: text/image/video/audio/PDF in, 1M unified window, 64K per request
   // (models/gemini-4-hydrogen: inputTokenLimit 1048576, outputTokenLimit 65536). Levels in thinkingLevels.js.
   // longDecode: a max_tokens above 64K runs CONTINUATION hops up to 1M (utils/geminiLongDecode.js).
-  { pattern: "*gemini-4-hydrogen*", caps: { vision: true, pdf: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536, longDecode: true } },
+  { pattern: "*gemini-4-hydrogen*", caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536, longDecode: true } },
   // Gemini 4 (Carbon/Argon): no "minimal" tier (400) and no thinkingBudget — LOW/MEDIUM/HIGH only, cannot disable.
   { pattern: "*gemini-4*",      caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 } },
   { pattern: "*gemini-3.8*",    caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 } },
@@ -861,6 +862,8 @@ function refine(base, catalogProvider, model, provider) {
     }
   }
 
+  Object.assign(result, documentedPdfInput(provider, model));
+
   const declared = getCustomCapsSource()?.getDeclaredCaps(provider, model);
   if (declared) {
     for (const key of Object.keys(declared)) {
@@ -934,11 +937,8 @@ export function getCapabilitiesForModel(provider, model, catalogProvider = provi
   }
 
   // 1. Provider-specific override
-  if (provider) {
-    const providerCaps = PROVIDER_CAPABILITIES[provider];
-    if (providerCaps?.[model]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[model] };
-    if (providerCaps?.[baseModel]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[baseModel] };
-  }
+  const providerCaps = PROVIDER_CAPABILITIES[provider]?.[model] ?? PROVIDER_CAPABILITIES[provider]?.[baseModel];
+  if (providerCaps) return { ...DEFAULT_CAPABILITIES, ...providerCaps, ...documentedPdfInput(provider, model) };
 
   // 2. Canonical exact, then catalog overlay so provider-scoped models.dev
   //    deltas still apply. Step 1 above still short-circuits.

@@ -2,6 +2,8 @@ import { parseDataUri } from "./image.js";
 
 const TEXT_MIME_RE = /^(text\/|application\/(json|xml|javascript|x-yaml|yaml|x-sh|csv|x-ndjson|sql|toml))|\+(json|xml)$/;
 
+export const isTextType = (mime) => TEXT_MIME_RE.test(mime);
+
 // Inline text for an OpenAI file part, or null when it isn't a text file
 // (PDFs/binaries are left to each target's own document handling).
 export function fileTextPart(part) {
@@ -12,7 +14,7 @@ export function fileTextPart(part) {
   const isAddress = !parsed && data.includes(":");
   if (isAddress) return null;
   const mime = parsed?.mimeType || "";
-  if (mime && !TEXT_MIME_RE.test(mime)) return null;
+  if (mime && !isTextType(mime)) return null;
   let text;
   try {
     text = Buffer.from(parsed ? parsed.base64 : data, "base64").toString("utf8");
