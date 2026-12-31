@@ -6,6 +6,7 @@ import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { safeParseJSON } from "../concerns/json.js";
 import { isAttachment } from "../concerns/attachmentParts.js";
 import { claudeBlocksFromAttachment, claudeToolResultContent } from "../concerns/claudeAttachments.js";
+import { sendsCallsAsBlocks, withTextBeforeCalls } from "../concerns/toolBlocks.js";
 import { extractTextContent } from "../formats/gemini.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
@@ -290,7 +291,7 @@ function getContentBlocksFromMessage(msg, toolNameMap = new Map()) {
     }
   }
 
-  return blocks;
+  return sendsCallsAsBlocks(msg) ? withTextBeforeCalls(blocks) : blocks;
 }
 
 // Convert OpenAI tool choice to Claude format.

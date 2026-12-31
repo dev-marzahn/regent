@@ -1,5 +1,6 @@
 // OpenAI helper functions for translator
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, VALID_OPENAI_CONTENT_TYPES, VALID_OPENAI_MESSAGE_TYPES } from "../schema/index.js";
+import { chatCallFrom, messageWithCalls, withResultsBehindCallBlocks } from "../concerns/toolBlocks.js";
 import { chatFunctionForCustomTool, chatToolChoice, isCustomToolWithoutSchema } from "../../utils/customTools.js";
 
 // Re-export valid-type lists (moved to schema/blocks.js) to keep existing importers working.
@@ -116,7 +117,7 @@ export function filterToOpenAIFormat(body, opts = {}) {
     return keepCache && cache_control ? { ...rest, cache_control } : rest;
   }
 
-  body.messages = body.messages.map(msg => {
+  body.messages = withResultsBehindCallBlocks(body.messages, opts).map(msg => {
     // Normalize developer role to system (many providers don't support developer)
     if (msg.role === ROLE.DEVELOPER) msg = { ...msg, role: ROLE.SYSTEM };
 
@@ -132,6 +133,7 @@ export function filterToOpenAIFormat(body, opts = {}) {
     // Handle array content
     if (Array.isArray(msg.content)) {
       const filteredContent = [];
+      const toolCalls = [];
 
       for (const block of msg.content) {
         // Skip thinking blocks
@@ -141,14 +143,17 @@ export function filterToOpenAIFormat(body, opts = {}) {
         if (VALID_OPENAI_CONTENT_TYPES.includes(block.type)) {
           filteredContent.push(stripBlock(block));
         } else if (block.type === CLAUDE_BLOCK.TOOL_USE) {
-          // Convert tool_use to tool_calls format (handled separately)
-          continue;
+          toolCalls.push(chatCallFrom(block));
         } else if (block.type === CLAUDE_BLOCK.TOOL_RESULT) {
           // Keep tool_result but clean it
           filteredContent.push(stripBlock(block));
         }
       }
       
+      if (msg.role === ROLE.ASSISTANT && toolCalls.length > 0) {
+        return messageWithCalls(msg, filteredContent, toolCalls, opts);
+      }
+
       // If all content was filtered, add empty text
       if (filteredContent.length === 0) {
         filteredContent.push({ type: OPENAI_BLOCK.TEXT, text: "" });

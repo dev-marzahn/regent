@@ -3,6 +3,8 @@
 // media with a short text placeholder so messages never become empty.
 import { FORMATS } from "../formats.js";
 import { CLAUDE_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
+import { chatPartsFrom } from "./attachmentParts.js";
+import { idsOfCallBlocks } from "./toolBlocks.js";
 
 // Placeholder text inserted where a media block was removed.
 // Current turn: explain the active model can't read what the user just sent.
@@ -47,7 +49,8 @@ function capForClaudeBlock(block) {
 
 // Filter an array of content blocks; drop unsupported, inject one placeholder per kind.
 // isLast = block belongs to the current user turn (picks the explanatory placeholder).
-function filterBlocks(blocks, capOf, caps, removed, isLast) {
+function filterBlocks(blocks, capOf, caps, isLast) {
+  const removed = new Set();
   const out = [];
   for (const block of blocks) {
     const cap = capOf(block);
@@ -61,10 +64,10 @@ function filterBlocks(blocks, capOf, caps, removed, isLast) {
 // OpenAI / OpenAI-compatible chat messages[].content[].
 function stripOpenAI(body, caps, targetFormat) {
   if (!Array.isArray(body.messages)) return;
-  const capForBlock =
-    targetFormat === FORMATS.CLAUDE
-      ? (block) => capForOpenAIBlock(block) ?? capForClaudeBlock(block)
-      : capForOpenAIBlock;
+  const convertedCalls = targetFormat === FORMATS.OPENAI ? idsOfCallBlocks(body.messages) : new Set();
+  const answersConvertedCall = (block) =>
+    block?.type === CLAUDE_BLOCK.TOOL_RESULT && convertedCalls.has(block.tool_use_id);
+  const claudeTakesNoDocuments = targetFormat === FORMATS.CLAUDE && caps.pdf === false;
   const last = body.messages.length - 1;
   body.messages.forEach((msg, i) => {
     if (caps.vision === false) {
@@ -81,25 +84,36 @@ function stripOpenAI(body, caps, targetFormat) {
       }
     }
     if (!Array.isArray(msg.content)) return;
-    const removed = new Set();
-    msg.content = filterBlocks(msg.content, capForBlock, caps, removed, i === last);
+    const readable = (blocks) => filterBlocks(blocks, capForOpenAIBlock, caps, i === last);
+    const readableInChatParts = (blocks) => readable(blocks.flatMap(documentInChatParts));
+    if (msg.content.some(answersConvertedCall)) {
+      msg.content = withReadableResults(readableInChatParts(msg.content), readableInChatParts);
+    } else {
+      msg.content = claudeTakesNoDocuments ? readableInChatParts(msg.content) : readable(msg.content);
+    }
   });
 }
+
+const documentInChatParts = (block) =>
+  block?.type === CLAUDE_BLOCK.DOCUMENT ? chatPartsFrom(block) : block;
+
+const withReadableResults = (blocks, readable) =>
+  blocks.map((block) =>
+    block?.type === CLAUDE_BLOCK.TOOL_RESULT && Array.isArray(block.content)
+      ? { ...block, content: readable(block.content) }
+      : block,
+  );
 
 // Claude messages[].content[].
 function stripClaude(body, caps, targetFormat) {
   if (!Array.isArray(body.messages)) return;
   const last = body.messages.length - 1;
-  const readable = (blocks, isLast) => filterBlocks(blocks, capForClaudeBlock, caps, new Set(), isLast);
   body.messages.forEach((msg, i) => {
     if (!Array.isArray(msg.content)) return;
-    msg.content = readable(msg.content, i === last);
+    const readable = (blocks) => filterBlocks(blocks, capForClaudeBlock, caps, i === last);
+    msg.content = readable(msg.content);
     if (targetFormat === FORMATS.CLAUDE) return;
-    msg.content = msg.content.map((block) =>
-      block?.type === CLAUDE_BLOCK.TOOL_RESULT && Array.isArray(block.content)
-        ? { ...block, content: readable(block.content, i === last) }
-        : block,
-    );
+    msg.content = withReadableResults(msg.content, readable);
   });
 }
 

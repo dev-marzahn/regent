@@ -8,7 +8,7 @@ import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import { chatPartsFrom } from "../concerns/attachmentParts.js";
 import { chatResultFromParts } from "../concerns/toolResultAttachments.js";
 import { jsonWithoutBase64 } from "../concerns/partText.js";
-import { withFailureOf } from "../../rtk/failedToolResult.js";
+import { chatCallFrom, messageWithCalls, toolMessageFrom } from "../concerns/toolBlocks.js";
 
 function toOpenAIFunctionTool(tool, opts) {
   const fn = {
@@ -224,23 +224,12 @@ function convertClaudeMessage(msg, opts = {}) {
           break;
 
         case CLAUDE_BLOCK.TOOL_USE:
-          toolCalls.push({
-            id: block.id,
-            type: OPENAI_BLOCK.FUNCTION,
-            function: {
-              name: block.name,
-              arguments: JSON.stringify(block.input || {})
-            }
-          });
+          toolCalls.push(chatCallFrom(block));
           break;
 
         case CLAUDE_BLOCK.TOOL_RESULT: {
           const { content, attachments } = chatResultFromClaude(block);
-          toolResults.push(withFailureOf(block, {
-            role: ROLE.TOOL,
-            tool_call_id: block.tool_use_id,
-            content
-          }));
+          toolResults.push(toolMessageFrom(block, content));
           parts.push(...attachments);
           break;
         }
@@ -257,12 +246,7 @@ function convertClaudeMessage(msg, opts = {}) {
 
     // If has tool calls, return assistant message with tool_calls
     if (toolCalls.length > 0) {
-      const result = { role: ROLE.ASSISTANT };
-      if (parts.length > 0) {
-        result.content = collapseTextParts(parts, opts);
-      }
-      result.tool_calls = toolCalls;
-      return result;
+      return messageWithCalls({ role: ROLE.ASSISTANT }, parts, toolCalls, opts);
     }
 
     // Return content
