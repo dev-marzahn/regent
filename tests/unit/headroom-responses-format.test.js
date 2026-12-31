@@ -52,6 +52,29 @@ describe("compressWithHeadroom openai-responses format (#1998)", () => {
     expect(typeof body.input[0].content).not.toBe("string");
   });
 
+  it("keeps the conversation when Headroom's answer is empty", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ messages: [] })),
+    );
+    const body = {
+      input: [
+        { type: "message", role: "user", content: [{ type: "input_text", text: "Build it" }] },
+      ],
+    };
+    const sent = structuredClone(body);
+
+    const data = await compressWithHeadroom(body, {
+      enabled: true,
+      url: "http://headroom.test",
+      model: "gpt-5",
+      format: "openai-responses",
+    });
+
+    expect(data).toBeNull();
+    expect(body).toEqual(sent);
+  });
+
   it("never collapses Responses tool/reasoning history into a message (#2132)", async () => {
     vi.stubGlobal(
       "fetch",
