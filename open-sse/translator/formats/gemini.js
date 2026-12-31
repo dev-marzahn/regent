@@ -1,6 +1,7 @@
 // Gemini helper functions for translator
 
 import { attachmentAsText, chatPartsFrom, imageAddress, isAttachment, isImagePart } from "../concerns/attachmentParts.js";
+import { fileTextPart } from "../concerns/file.js";
 import { parseDataUri } from "../concerns/image.js";
 import { safeParseJSON } from "../concerns/json.js";
 import { DEFAULT_IMAGE_MIME, OPENAI_BLOCK } from "../schema/index.js";
@@ -29,7 +30,7 @@ function remoteImageMimeType(url) {
 function geminiPartFromAttachment(part) {
   const address = isImagePart(part) ? imageAddress(part) : part.file?.file_data;
   const inline = parseDataUri(address);
-  if (inline) return { inlineData: { mime_type: inline.mimeType, data: inline.base64 } };
+  if (inline && fileTextPart(part) === null) return { inlineData: { mime_type: inline.mimeType, data: inline.base64 } };
   if (isImagePart(part)) {
     return { fileData: { fileUri: address, mimeType: remoteImageMimeType(address) } };
   }

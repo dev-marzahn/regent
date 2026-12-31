@@ -9,6 +9,7 @@ import {
 } from "@/shared/constants/providers";
 import { getProviderConnections, getCombos, getCustomModels, getModelAliases } from "@/lib/localDb";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
+import { builtinRouteOf } from "open-sse/services/model.js";
 import { resolveKiroModels } from "open-sse/services/kiroModels.js";
 import { resolveKimchiModels } from "open-sse/services/kimchiModels.js";
 import { resolveQoderModels, routableQoderModels } from "open-sse/services/qoderModels.js";
@@ -65,14 +66,11 @@ const ALIAS_TO_PROVIDER_ID = {
 };
 
 function comboSeatCapabilities(seat) {
-  const slash = seat.indexOf("/");
-  if (slash <= 0) return null;
-  const alias = seat.slice(0, slash);
-  const model = seat
-    .slice(slash + 1)
-    .replace(/\([^()]+\)\s*$/, "")
-    .trim();
-  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
+  const { provider, model } = builtinRouteOf(seat);
+  return getCapabilitiesForModel(
+    ALIAS_TO_PROVIDER_ID[provider] || provider,
+    model.replace(/\([^()]+\)\s*$/, "").trim(),
+  );
 }
 
 const resolveOpencodeFreeModels = createOpencodeFreeModelsResolver();
@@ -327,7 +325,7 @@ function comboSeatLimits(combo, combosByName, visiting = new Set()) {
           continue;
         }
       }
-      const caps = comboSeatCapabilities(seat) || getCapabilitiesForModel(null, seat);
+      const caps = comboSeatCapabilities(seat);
       if (Number.isFinite(caps?.contextWindow)) {
         contextWindow = Math.min(contextWindow, caps.contextWindow);
       }
@@ -450,7 +448,7 @@ export async function buildModelsList(kindFilter, options = {}) {
           id: `${alias}/${model.id}`,
           object: "model",
           owned_by: alias,
-          capabilities: getCapabilitiesForModel(alias, model.id),
+          capabilities: getCapabilitiesForModel(providerId, model.id),
         });
       }
     }

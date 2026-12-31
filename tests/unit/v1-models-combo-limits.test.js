@@ -47,6 +47,19 @@ const UI_ALIAS_SEATS = [
   ["ds", "deepseek", "deepseek-chat"],
 ];
 
+describe("/v1/models PDF input without connections", () => {
+  it.each([
+    ["a provider's model listed by alias", "gc/gemini-2.5-pro"],
+    ["a combo of a Gemini model named without its provider", "documents"],
+  ])("is listed for %s", async (_model, id) => {
+    db.getProviderConnections.mockResolvedValue([]);
+    db.getCombos.mockResolvedValue([{ name: "documents", models: ["gemini-4-hydrogen"] }]);
+    const models = await buildModelsList(["llm"]);
+
+    expect(models.find((model) => model.id === id)?.capabilities.pdf).toBe(true);
+  });
+});
+
 describe("/v1/models combo limits", () => {
   it("uses the catalog gateway prefix for custom connection models", async () => {
     const modelId = "glm-5-3-flash";

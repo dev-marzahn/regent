@@ -255,11 +255,15 @@ A tool message in the chat format takes only text. `openaiResponsesToOpenAIReque
 
 **What the model can't read:** before the translation, `stripUnsupportedModalities` in `translator/concerns/modality.js` replaces images for a model without `vision` in `providers/capabilities.js`, and files for one without `pdf`, with the note a user's attachment gets. For a provider in the Responses format, it replaces only the images in a tool output, and everything else in the output goes out as sent. In a Claude client's request, it also replaces them inside tool results, unless the provider takes Claude's format. It replaces a chat client's `document` block only for a provider in Claude's format. Native passthrough skips this step.
 
+**PDFs and other files for Gemini models:** `providers/geminiFiles.js` lists, per provider, the Gemini models documented to read a PDF. For a Gemini model, `getCapabilitiesForModel` takes `pdf` from this list, not from a pattern or the synced catalog; only PDF input the user declared for a custom model also counts. For a listed model, `withReadableFiles` in `translator/concerns/readableFiles.js` then replaces each file in a chat, Claude or Responses client's request that is neither text nor of a type in `geminiFiles.js` with [a note](#attachments-a-format-cant-take). Office and OpenDocument files reach only Gemini 4 Hydrogen, on `gemini` and `vertex`.
+
+If a file for one of these listed models comes without a type or as `application/octet-stream`, `fileTypeOf` in `translator/concerns/fileType.js` finds the type from its content and the extension of its name or link, and an inline file goes out with that type. A web link with neither counts as a PDF. Any other file whose type stays unknown becomes the note.
+
 ## Attachments a format can't take
 
 An image or file in a chat, Claude or Responses client's request reaches the provider, or the model reads that it was left out. In `translator/concerns/attachmentParts.js`, `chatPartsFrom` turns an attachment in any of the three formats into chat parts, also when a chat client sends a Claude `image` or `document` block. The same file writes the text that replaces one:
 
-- **Text file:** its content, between `<file name="…">` and `</file>`. Gemini's format takes the file itself if it has a base64 data URI.
+- **Text file:** its content, between `<file name="…">` and `</file>`.
 - **Any other image or file the format can't take:** the note `leftOutNote` makes, such as `[File "report.pdf" left out: it can't be passed on to this provider.]`. It never holds the attachment's address or base64. A message with nothing else still goes out, with the note as its text.
 
 Ollama, Kiro, CommandCode and Claude models on Antigravity take inline images but no files. Cursor takes neither.
