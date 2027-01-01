@@ -11,7 +11,6 @@ private val IDENTITY_MARKERS = listOf("You are Claude Code", "Claude Agent SDK")
 
 private const val SESSION_PREFIX = "claude:"
 private val UUID = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
-private val NO_FIELDS = JsonObject(emptyMap())
 
 public fun isClaudeSubscriptionToken(token: String): Boolean = SUBSCRIPTION_TOKEN_MARKER in token
 

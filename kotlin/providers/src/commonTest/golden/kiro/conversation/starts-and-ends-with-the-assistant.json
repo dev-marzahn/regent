@@ -1,0 +1,91 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "assistantResponseMessage": {
+          "content": "Hello."
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Read it.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Reading.",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "read_file",
+              "input": {
+                "path": "a"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "continue",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Hello."
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Read it.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Reading.\n\n[Tool call: read_file({\"path\":\"a\"})]"
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "continue",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

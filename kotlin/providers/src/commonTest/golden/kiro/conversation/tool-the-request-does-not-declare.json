@@ -1,0 +1,141 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Two calls.",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "removed_tool",
+              "input": {
+                "a": [
+                  1,
+                  null
+                ]
+              }
+            },
+            {
+              "toolUseId": "t2",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "t3"
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "one"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "t2",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "t3",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "three"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Two calls.\n\n[Tool call: removed_tool({\"a\":[1,null]})]\n\n[Tool call: unknown({})]",
+          "toolUses": [
+            {
+              "toolUseId": "t2",
+              "name": "read_file",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.\n\n[Tool result: one]\n\n[Tool result: three]",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "t2",
+              "status": "success",
+              "content": [
+                {
+                  "text": "two"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

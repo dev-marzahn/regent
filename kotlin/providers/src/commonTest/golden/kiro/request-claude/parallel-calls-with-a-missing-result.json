@@ -1,0 +1,198 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "model": "kiro/claude-sonnet-4.5",
+      "max_tokens": 1024,
+      "system": "Answer briefly.",
+      "tools": [
+        {
+          "name": "mcp.weather/get now",
+          "description": "Runs mcp.weather/get now.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "read_file",
+          "description": "Runs read_file.",
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "What is the weather here?"
+            },
+            {
+              "type": "image",
+              "source": {
+                "type": "base64",
+                "media_type": "image/png",
+                "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Checking."
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "mcp.weather/get now",
+              "input": {
+                "city": "Köln"
+              }
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_2",
+              "name": "read_file",
+              "input": {
+                "path": "map.txt"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_1",
+              "content": "18°C"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "Tool results provided.",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR",
+            "userInputMessageContext": {
+              "toolResults": [
+                {
+                  "toolUseId": "toolu_1",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "18°C"
+                    }
+                  ]
+                }
+              ],
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "mcp_weather_get_now",
+                    "description": "Runs mcp.weather/get now.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {
+                          "city": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "city"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "toolSpecification": {
+                    "name": "read_file",
+                    "description": "Runs read_file.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "Answer briefly.\n\nWhat is the weather here?",
+              "modelId": "claude-sonnet-4.5",
+              "images": [
+                {
+                  "format": "png",
+                  "source": {
+                    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "Checking.\n\n[Tool call: read_file({\"path\":\"map.txt\"})]",
+              "toolUses": [
+                {
+                  "toolUseId": "toolu_1",
+                  "name": "mcp_weather_get_now",
+                  "input": {
+                    "city": "Köln"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "inferenceConfig": {
+        "maxTokens": 1024
+      }
+    },
+    "originalNames": {
+      "mcp_weather_get_now": "mcp.weather/get now"
+    }
+  }
+}

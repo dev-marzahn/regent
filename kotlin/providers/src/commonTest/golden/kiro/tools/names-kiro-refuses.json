@@ -1,0 +1,198 @@
+{
+  "input": {
+    "tools": [
+      {
+        "name": "mcp__files__read",
+        "description": "Runs mcp__files__read.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "mcp files.read/all",
+        "description": "Runs mcp files.read/all.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "  spaced  ",
+        "description": "Runs   spaced  .",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "__trimmed__",
+        "description": "Runs __trimmed__.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "größe",
+        "description": "Runs größe.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "fuchs🦊",
+        "description": "Runs fuchs🦊.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "🦊",
+        "description": "Runs 🦊.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "123",
+        "description": "Runs 123.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "ok-name_1",
+        "description": "Runs ok-name_1.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "mcp__files__read",
+          "description": "Runs mcp__files__read.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "mcp_files_read_all",
+          "description": "Runs mcp files.read/all.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "spaced",
+          "description": "Runs   spaced  .",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "trimmed",
+          "description": "Runs __trimmed__.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "gr__e",
+          "description": "Runs größe.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "fuchs",
+          "description": "Runs fuchs🦊.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "tool_7",
+          "description": "Runs 🦊.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "123",
+          "description": "Runs 123.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "ok-name_1",
+          "description": "Runs ok-name_1.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {
+      "mcp_files_read_all": "mcp files.read/all",
+      "spaced": "  spaced  ",
+      "trimmed": "__trimmed__",
+      "gr__e": "größe",
+      "fuchs": "fuchs🦊",
+      "tool_7": "🦊"
+    }
+  }
+}

@@ -1,0 +1,344 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "run",
+        "description": "Runs run.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "",
+          "toolUses": [
+            {
+              "toolUseId": "json-object",
+              "name": "run",
+              "input": " {\"path\":\"a\",\"2\":1,\"1\":2} "
+            },
+            {
+              "toolUseId": "json-list",
+              "name": "run",
+              "input": "[1,2]"
+            },
+            {
+              "toolUseId": "json-number",
+              "name": "run",
+              "input": "5"
+            },
+            {
+              "toolUseId": "cut-off",
+              "name": "run",
+              "input": "{\"path\":\"a"
+            },
+            {
+              "toolUseId": "python",
+              "name": "run",
+              "input": "{\"force\": True}"
+            },
+            {
+              "toolUseId": "no-number",
+              "name": "run",
+              "input": "{\"count\": NaN}"
+            },
+            {
+              "toolUseId": "leading-zero",
+              "name": "run",
+              "input": "{\"count\": 01}"
+            },
+            {
+              "toolUseId": "raw-line-break",
+              "name": "run",
+              "input": "{\"text\": \"a\nb\"}"
+            },
+            {
+              "toolUseId": "escaped-line-break",
+              "name": "run",
+              "input": "{\"text\": \"a\\n\\\"b\\\"\"}"
+            },
+            {
+              "toolUseId": "list",
+              "name": "run",
+              "input": [
+                1,
+                {
+                  "a": 2
+                }
+              ]
+            },
+            {
+              "toolUseId": "number",
+              "name": "run",
+              "input": 7
+            },
+            {
+              "toolUseId": "empty-text",
+              "name": "run",
+              "input": ""
+            },
+            {
+              "toolUseId": "none",
+              "name": "run",
+              "input": null
+            },
+            {
+              "toolUseId": "missing",
+              "name": "run"
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "json-object",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of json-object"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "json-list",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of json-list"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "json-number",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of json-number"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "cut-off",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of cut-off"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "python",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of python"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "no-number",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of no-number"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "leading-zero",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of leading-zero"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "raw-line-break",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of raw-line-break"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "escaped-line-break",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of escaped-line-break"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "list",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of list"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "number",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of number"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "empty-text",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of empty-text"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "none",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of none"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "missing",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "result of missing"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "...\n\n[Tool call: run([1,2])]\n\n[Tool call: run(5)]\n\n[Tool call: run({\"path\":\"a)]\n\n[Tool call: run({\"force\": True})]\n\n[Tool call: run({\"count\": NaN})]\n\n[Tool call: run({\"count\": 01})]\n\n[Tool call: run({\"text\": \"a\nb\"})]\n\n[Tool call: run([1,{\"a\":2}])]\n\n[Tool call: run(7)]\n\n[Tool call: run({})]",
+          "toolUses": [
+            {
+              "toolUseId": "json-object",
+              "name": "run",
+              "input": {
+                "1": 2,
+                "2": 1,
+                "path": "a"
+              }
+            },
+            {
+              "toolUseId": "escaped-line-break",
+              "name": "run",
+              "input": {
+                "text": "a\n\"b\""
+              }
+            },
+            {
+              "toolUseId": "none",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "missing",
+              "name": "run",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.\n\n[Tool result: result of json-list]\n\n[Tool result: result of json-number]\n\n[Tool result: result of cut-off]\n\n[Tool result: result of python]\n\n[Tool result: result of no-number]\n\n[Tool result: result of leading-zero]\n\n[Tool result: result of raw-line-break]\n\n[Tool result: result of list]\n\n[Tool result: result of number]\n\n[Tool result: result of empty-text]",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "json-object",
+              "status": "success",
+              "content": [
+                {
+                  "text": "result of json-object"
+                }
+              ]
+            },
+            {
+              "toolUseId": "escaped-line-break",
+              "status": "success",
+              "content": [
+                {
+                  "text": "result of escaped-line-break"
+                }
+              ]
+            },
+            {
+              "toolUseId": "none",
+              "status": "success",
+              "content": [
+                {
+                  "text": "result of none"
+                }
+              ]
+            },
+            {
+              "toolUseId": "missing",
+              "status": "success",
+              "content": [
+                {
+                  "text": "result of missing"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "run",
+                "description": "Runs run.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

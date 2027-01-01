@@ -1,0 +1,163 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "mcp.files/read file",
+        "description": "Runs mcp.files/read file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "mcp_files_read_file",
+        "description": "Runs mcp_files_read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "mcp.files/read file",
+              "input": {}
+            },
+            {
+              "toolUseId": "t2",
+              "name": "mcp_files_read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "t3",
+              "name": "mcp.files/read file",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "one"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "t2",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "...\n\n[Tool call: mcp_files_read_file({})]",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "mcp_files_read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "t2",
+              "name": "mcp_files_read_file_2",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "t1",
+              "status": "success",
+              "content": [
+                {
+                  "text": "one"
+                }
+              ]
+            },
+            {
+              "toolUseId": "t2",
+              "status": "success",
+              "content": [
+                {
+                  "text": "two"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "mcp_files_read_file",
+                "description": "Runs mcp.files/read file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            },
+            {
+              "toolSpecification": {
+                "name": "mcp_files_read_file_2",
+                "description": "Runs mcp_files_read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

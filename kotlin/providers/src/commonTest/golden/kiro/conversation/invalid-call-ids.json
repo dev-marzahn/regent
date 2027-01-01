@@ -1,0 +1,220 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "",
+          "toolUses": [
+            {
+              "toolUseId": "call:1/ü",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "::",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+              "name": "read_file",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "call:1/ü",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "one"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "::",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              },
+              {
+                "status": "success",
+                "content": [
+                  {
+                    "text": "three"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "four"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "five"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "...",
+          "toolUses": [
+            {
+              "toolUseId": "call1",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "call_msg1_tc1_read_file",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "call_msg1_tc2_read_file",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "name": "read_file",
+              "input": {}
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_2",
+              "name": "read_file",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "call1",
+              "status": "success",
+              "content": [
+                {
+                  "text": "one"
+                }
+              ]
+            },
+            {
+              "toolUseId": "call_msg1_tc1_read_file",
+              "status": "success",
+              "content": [
+                {
+                  "text": "two"
+                }
+              ]
+            },
+            {
+              "toolUseId": "call_msg1_tc2_read_file",
+              "status": "success",
+              "content": [
+                {
+                  "text": "three"
+                }
+              ]
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "status": "success",
+              "content": [
+                {
+                  "text": "four"
+                }
+              ]
+            },
+            {
+              "toolUseId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_2",
+              "status": "success",
+              "content": [
+                {
+                  "text": "five"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

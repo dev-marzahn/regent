@@ -1,0 +1,138 @@
+{
+  "input": {
+    "tools": [
+      {
+        "name": "get.item",
+        "description": "Runs get.item.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get_item",
+        "description": "Runs get_item.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get item",
+        "description": "Runs get item.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get_item_2",
+        "description": "Runs get_item_2.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get/item",
+        "description": "Runs get/item.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "_",
+        "description": "Runs _.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "get_item",
+          "description": "Runs get.item.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "get_item_2",
+          "description": "Runs get_item.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "get_item_3",
+          "description": "Runs get item.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "get_item_2_2",
+          "description": "Runs get_item_2.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "get_item_4",
+          "description": "Runs get/item.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "tool_6",
+          "description": "Runs _.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {
+      "get_item": "get.item",
+      "get_item_2": "get_item",
+      "get_item_3": "get item",
+      "get_item_2_2": "get_item_2",
+      "get_item_4": "get/item",
+      "tool_6": "_"
+    }
+  }
+}

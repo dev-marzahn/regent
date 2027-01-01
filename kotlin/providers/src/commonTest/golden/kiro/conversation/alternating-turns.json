@@ -1,0 +1,138 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Read a.txt",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Reading.",
+          "toolUses": [
+            {
+              "toolUseId": "toolu_1",
+              "name": "read_file",
+              "input": {
+                "path": "a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Tool results provided.",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "toolu_1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "alpha"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "It says alpha."
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Thanks.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Read a.txt",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Reading.",
+          "toolUses": [
+            {
+              "toolUseId": "toolu_1",
+              "name": "read_file",
+              "input": {
+                "path": "a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Tool results provided.",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "toolu_1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "alpha"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "It says alpha."
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Thanks.",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

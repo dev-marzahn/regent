@@ -1,0 +1,133 @@
+{
+  "input": {
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "list_files",
+          "description": "Runs list_files.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "dir": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "dir"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "name": "flat",
+        "parameters": {
+          "properties": {
+            "a": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      {
+        "function": {
+          "name": null,
+          "description": null
+        },
+        "name": "outer",
+        "description": "Outer.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "read_file",
+          "description": "Runs read_file.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "list_files",
+          "description": "Runs list_files.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {
+                "dir": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "dir"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "flat",
+          "description": "Tool: flat",
+          "inputSchema": {
+            "json": {
+              "properties": {
+                "a": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "outer",
+          "description": "Outer.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {}
+  }
+}

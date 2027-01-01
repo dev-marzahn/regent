@@ -1,0 +1,243 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "run",
+        "description": "Runs run.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t2",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t3",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t4",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t5",
+              "name": "run",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t1",
+                "status": "success",
+                "content": "plain"
+              },
+              {
+                "toolUseId": "t2",
+                "status": "error",
+                "content": [
+                  {
+                    "text": "grüße 🦊 \ud83d"
+                  },
+                  "bare",
+                  {
+                    "json": {
+                      "b": 1,
+                      "a": [
+                        true,
+                        null
+                      ]
+                    }
+                  },
+                  null
+                ]
+              },
+              {
+                "toolUseId": "t3",
+                "status": "cancelled",
+                "content": []
+              },
+              {
+                "toolUseId": "t4",
+                "content": {
+                  "stdout": "x",
+                  "code": 0
+                }
+              },
+              {
+                "toolUseId": "t5"
+              },
+              {
+                "toolUseId": "t6",
+                "status": "error",
+                "content": [
+                  {
+                    "text": ""
+                  },
+                  {
+                    "text": "kept"
+                  },
+                  {
+                    "json": {
+                      "c": 1.5
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Go.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "...",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t2",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t3",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t4",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "toolUseId": "t5",
+              "name": "run",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.\n\n[Tool result (error): kept\n{\"json\":{\"c\":1.5}}]",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "t1",
+              "status": "success",
+              "content": [
+                {
+                  "text": "plain"
+                }
+              ]
+            },
+            {
+              "toolUseId": "t2",
+              "status": "error",
+              "content": [
+                {
+                  "text": "grüße 🦊 \ud83d"
+                },
+                {
+                  "text": "bare"
+                },
+                {
+                  "text": "{\"json\":{\"b\":1,\"a\":[true,null]}}"
+                },
+                {
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "toolUseId": "t3",
+              "status": "success",
+              "content": [
+                {
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "toolUseId": "t4",
+              "status": "success",
+              "content": [
+                {
+                  "text": "{\"stdout\":\"x\",\"code\":0}"
+                }
+              ]
+            },
+            {
+              "toolUseId": "t5",
+              "status": "success",
+              "content": [
+                {
+                  "text": ""
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "run",
+                "description": "Runs run.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

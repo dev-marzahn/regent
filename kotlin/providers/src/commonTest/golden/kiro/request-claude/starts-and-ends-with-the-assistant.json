@@ -1,0 +1,101 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "tools": [
+        {
+          "name": "read_file",
+          "description": "Runs read_file.",
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      ],
+      "messages": [
+        {
+          "role": "assistant",
+          "content": "Hello."
+        },
+        {
+          "role": "user",
+          "content": "One."
+        },
+        {
+          "role": "user",
+          "content": "Two."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "read_file",
+              "input": {}
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "One.\n\nTwo.",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR",
+            "userInputMessageContext": {
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "read_file",
+                    "description": "Runs read_file.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "continue",
+              "modelId": "claude-sonnet-4.5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "Hello.\n\n...\n\n[Tool call: read_file({})]"
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "inferenceConfig": {
+        "maxTokens": 32000
+      }
+    },
+    "originalNames": {}
+  }
+}
