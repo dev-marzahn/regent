@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/ui
 // @vitest-environment happy-dom
 import { act, createElement as h, useEffect } from "react";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";

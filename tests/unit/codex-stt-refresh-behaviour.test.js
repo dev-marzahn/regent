@@ -42,6 +42,10 @@ vi.mock("@/sse/services/auth.js", () => ({
 vi.mock("open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: (url, options) => options.directFetch(url, options),
 }));
+vi.mock("open-sse/handlers/codexSttAudio.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  convertAudio: async () => new Blob(["converted audio"]),
+}));
 vi.mock("@/sse/services/model.js", () => ({
   getModelInfo: async () => ({ provider: "codex", model: "transcribe" }),
 }));

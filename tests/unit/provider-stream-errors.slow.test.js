@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/translator
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { settleRequestBackgroundWork } from "./helpers/requestBackgroundWork.js";
 

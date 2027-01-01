@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/ui
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { flushSync } from "react-dom";

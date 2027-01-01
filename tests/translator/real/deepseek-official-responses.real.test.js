@@ -13,7 +13,6 @@
 //   RUN_REAL=1 npx vitest run --config tests/vitest.config.js tests/translator/real/deepseek-official-responses.real.test.js
 import { describe, it, expect } from "vite-plus/test";
 import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
-import { openaiResponsesToOpenAIRequest } from "../../../open-sse/translator/request/openai-responses.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";
 const PROVIDER = "deepseek";
@@ -109,33 +108,6 @@ describe.skipIf(!RUN_REAL)("DIRECT: DeepSeek official /responses endpoint", { ta
     expect(hasCreated).toBe(true);
     expect(hasCompleted).toBe(true);
   }, TIMEOUT_MS);
-});
-
-// ---- UNIT half: what the responses→chat translator does with reasoning ----
-describe("UNIT: responses→chat translator reasoning handling", () => {
-  it("attaches reasoning item text as reasoning_content on the assistant message", () => {
-    const body = {
-      input: [
-        TURN1_USER,
-        { type: "reasoning", id: "rs_1", content: [{ type: "reasoning_text", text: "17 + 26 = 43" }] },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "43" }] },
-        TURN2_USER,
-      ],
-    };
-    const result = openaiResponsesToOpenAIRequest(MODEL, body, false, null);
-    const assistant = result.messages.find((m) => m.role === "assistant");
-    expect(assistant.reasoning_content).toContain("43");
-    expect(result.messages.length).toBe(3);
-  });
-
-  it("leaves assistant messages bare when no reasoning item is present", () => {
-    const body = {
-      input: [TURN1_USER, { type: "message", role: "assistant", content: [{ type: "output_text", text: "43" }] }, TURN2_USER],
-    };
-    const result = openaiResponsesToOpenAIRequest(MODEL, body, false, null);
-    const assistant = result.messages.find((m) => m.role === "assistant");
-    expect(assistant.reasoning_content).toBeUndefined();
-  });
 });
 
 // ---- 9ROUTER half: handleChatCore with responses sourceFormat ----

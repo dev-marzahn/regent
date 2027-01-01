@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig, transformWithOxc } from "vite-plus";
 import { testedOutsideTheImportGraph } from "./tests/setup/testedOutsideTheImportGraph.js";
 import { testHomeEnv } from "./tests/setup/testHomeEnv.js";
+import { testsSharingAWorker } from "./tests/setup/testsSharingAWorker.js";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -31,6 +32,9 @@ const playwrightBrowsersPath = realPlaywrightBrowsersPath();
 for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) {
   delete process.env[k];
 }
+
+const HEAVY_FILES = "**/*.{browser,slow}.test.js";
+const OPT_IN_FILES = "**/*.{real,live,e2e}.test.js";
 
 const kotlinLibraryDir = r("./kotlin/providers/build/dist/js/productionLibrary");
 
@@ -73,13 +77,34 @@ export default defineConfig({
     setupFiles: ["tests/setup/homePerTestFile.js"],
     environment: "node",
     globals: true,
-    include: ["**/*.test.js"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "fast",
+          include: ["**/*.test.js"],
+          exclude: [HEAVY_FILES, OPT_IN_FILES, ...testsSharingAWorker],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "fast-shared-worker",
+          include: testsSharingAWorker,
+          exclude: [HEAVY_FILES, OPT_IN_FILES],
+          isolate: false,
+        },
+      },
+      { extends: true, test: { name: "heavy", include: [HEAVY_FILES] } },
+      { extends: true, test: { name: "opt-in", include: [OPT_IN_FILES] } },
+    ],
     forceRerunTriggers: [...configDefaults.forceRerunTriggers, ...testedOutsideTheImportGraph],
     strictTags: true,
     testTimeout: 20_000,
     hookTimeout: 30_000,
     tags: [
       { name: "kind/docker", description: "Tests requiring Docker or Docker Compose" },
+      { name: "kind/ffmpeg", description: "Tests requiring a real ffmpeg" },
       { name: "kind/e2e", description: "End-to-end tests requiring a live running server" },
       {
         name: "kind/live",
@@ -87,7 +112,8 @@ export default defineConfig({
       },
       {
         name: "kind/slow",
-        description: "Suites taking over 5s per file or spawning git/npm repeatedly",
+        description:
+          "Files taking over 5s, spawning git/npm repeatedly or among the slowest of the fast tier, and tests over the slow-test limit",
       },
       { name: "kind/ui", description: "Heavy UI or browser-driven tests" },
       { name: "kind/screenshot", description: "Screenshot capture or visual regression tests" },
@@ -97,6 +123,7 @@ export default defineConfig({
       { name: "feature/proxy", description: "Proxy and TLS transport" },
       { name: "feature/pxpipe", description: "Pxpipe integration" },
       { name: "feature/rtk", description: "RTK token saver" },
+      { name: "feature/tooling", description: "Build, packaging and CI scripts" },
       { name: "feature/translator", description: "Request/response format translation" },
       { name: "feature/ui", description: "Dashboard design system and controls" },
     ],

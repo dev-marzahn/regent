@@ -17,6 +17,7 @@ const PASSING = {
   pinnedBun: "1.0.0",
   ffmpeg: "6.1.1",
   commandStatus: 0,
+  gradleStatus: 0,
   coverageBaseline: 50,
 };
 const FAILING = {
@@ -24,10 +25,11 @@ const FAILING = {
   pinnedBun: "2.0.0",
   ffmpeg: "5.1.0",
   commandStatus: 1,
+  gradleStatus: 1,
   coverageBaseline: 90,
 };
 
-function repoWithAnUncoveredChange(checks) {
+function repoWithAnUncoveredChange(checks, alsoChanged) {
   const { cwd, write, executable, commitAll } = createScratchRepo();
   const exit = `exit ${checks.commandStatus}`;
 
@@ -35,7 +37,7 @@ function repoWithAnUncoveredChange(checks) {
   write("package.json", JSON.stringify({ packageManager: `bun@${checks.pinnedBun}` }));
   executable("bin/bun", `[ "$1" != --version ] || echo 1.0.0\n${exit}`);
   executable("bin/ffmpeg", `echo ffmpeg version ${checks.ffmpeg}`);
-  executable("kotlin/gradlew", exit);
+  executable("kotlin/gradlew", `exit ${checks.gradleStatus}`);
   executable("scripts/ci/lint-changed.sh", exit);
   for (const script of COVERAGE_SCRIPTS)
     copyFileSync(join(ROOT, "scripts/ci", script), join(cwd, "scripts/ci", script));
@@ -47,6 +49,7 @@ function repoWithAnUncoveredChange(checks) {
 
   commitAll("base");
   write("src/a.js", "export const a = 1;\n");
+  if (alsoChanged) write(alsoChanged, "changed");
   commitAll("change");
   return { cwd, write };
 }
@@ -57,8 +60,9 @@ function check({
   checks = PASSING,
   workflow = "check.yml",
   baseSha = "HEAD~1",
+  alsoChanged,
 }) {
-  const { cwd, write } = repoWithAnUncoveredChange(checks);
+  const { cwd, write } = repoWithAnUncoveredChange(checks, alsoChanged);
   write("event.json", JSON.stringify(event));
   const { status, stdout, stderr } = spawnSync("bash", [CHECK], {
     cwd,
@@ -91,17 +95,23 @@ describe("the pull request check", () => {
       refused: [
         "Node version",
         "Bun version",
-        "ffmpeg version",
-        "Kotlin tests",
         "Typecheck",
-        "Lint of changed files",
         "Design lint",
         "Design tokens",
-        "Production build",
+        "Lint of changed files",
         "Changed-line coverage",
-        "Overall coverage",
       ],
     });
+  });
+
+  it.each([
+    ["runs", "a Kotlin source", "kotlin/providers/src/Catalog.kt", ["Kotlin tests"]],
+    ["leaves out", "only the Kotlin docs", "kotlin/README.md", []],
+  ])("%s the Kotlin tests when the change has %s", (_does, _what, alsoChanged, refused) => {
+    const onlyGradleFails = { ...PASSING, gradleStatus: 1 };
+    expect(
+      check({ eventName: "merge_group", checks: onlyGradleFails, alsoChanged }).refused,
+    ).toEqual(refused);
   });
 
   it("says which version a forgotten Node bump expects, and where to set it", () => {
@@ -149,11 +159,11 @@ describe("the nightly check", () => {
       refused: [
         "Node version",
         "Bun version",
-        "ffmpeg version",
         "Kotlin tests",
         "Typecheck",
         "Design lint",
         "Design tokens",
+        "ffmpeg version",
         "Production build",
         "Overall coverage",
       ],

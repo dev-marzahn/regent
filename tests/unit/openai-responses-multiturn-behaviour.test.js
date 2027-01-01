@@ -80,6 +80,39 @@ describe("openai and responses multi-turn reasoning", () => {
     expect(assistant.encrypted_content).toBe("enc_xyz");
   });
 
+  it("attaches the text of a reasoning item to the assistant message on responses to openai", () => {
+    const body = {
+      input: [
+        { type: "message", role: "user", content: [{ type: "input_text", text: "17+26?" }] },
+        {
+          type: "reasoning",
+          id: "rs_1",
+          content: [{ type: "reasoning_text", text: "17 + 26 = 43" }],
+        },
+        { type: "message", role: "assistant", content: [{ type: "output_text", text: "43" }] },
+        { type: "message", role: "user", content: [{ type: "input_text", text: "Again?" }] },
+      ],
+    };
+
+    const { messages } = openaiResponsesToOpenAIRequest("deepseek-reasoner", body, false, null);
+    expect(messages).toHaveLength(3);
+    expect(messages.find((m) => m.role === "assistant").reasoning_content).toContain("43");
+  });
+
+  it("adds no reasoning_content without a reasoning item on responses to openai", () => {
+    const body = {
+      input: [
+        { type: "message", role: "user", content: [{ type: "input_text", text: "17+26?" }] },
+        { type: "message", role: "assistant", content: [{ type: "output_text", text: "43" }] },
+        { type: "message", role: "user", content: [{ type: "input_text", text: "Again?" }] },
+      ],
+    };
+
+    const { messages } = openaiResponsesToOpenAIRequest("deepseek-reasoner", body, false, null);
+    const assistant = messages.find((m) => m.role === "assistant");
+    expect(assistant.reasoning_content).toBeUndefined();
+  });
+
   it("round-trips encrypted_content through openai, responses, and back", () => {
     const original = {
       model: "grok-4.5",
