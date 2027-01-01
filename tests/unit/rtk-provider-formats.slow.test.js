@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/rtk
 import { EventEmitter } from "node:events";
 import {
   afterAll,

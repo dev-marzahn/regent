@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/translator
 import {
   afterAll,
   afterEach,

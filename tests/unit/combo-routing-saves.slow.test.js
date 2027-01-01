@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/ui
 // @vitest-environment happy-dom
 import fs from "node:fs";
 import os from "node:os";

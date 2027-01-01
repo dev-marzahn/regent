@@ -29,6 +29,7 @@ jobs:
           {
             "name": "Heavy tests",
             "run": "bunx playwright-core install --with-deps chromium\nbun run test:heavy --reporter=default --reporter=./scripts/ci/tier-junit-reporter.mjs --outputFile.junit=junit.xml",
+            "system-packages": ["ffmpeg"],
             "timeout-minutes": 45,
             "junit": ["junit.xml"]
           },

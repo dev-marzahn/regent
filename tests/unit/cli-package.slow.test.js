@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/tooling
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";

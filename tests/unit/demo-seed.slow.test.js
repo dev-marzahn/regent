@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/tooling
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getMetaSync, setMetaSync } from "@/lib/db/helpers/metaStore.js";

@@ -10,6 +10,11 @@ import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { transcribeCodex, codexHttpFetch } from "../../open-sse/handlers/codexStt.js";
 import { convertAudio, readBounded } from "../../open-sse/handlers/codexSttAudio.js";
 
+vi.mock("../../open-sse/handlers/codexSttAudio.js", async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, convertAudio: vi.fn(original.convertAudio) };
+});
+
 function wav(seconds = 0.02) {
   const pcm = Buffer.alloc(Math.floor(48000 * seconds) * 4);
   const b = Buffer.alloc(44 + pcm.length); b.write("RIFF"); b.writeUInt32LE(b.length - 8, 4); b.write("WAVEfmt ", 8);
@@ -36,7 +41,7 @@ function observeTempDirs(observedDirs, onCreated) {
   };
 }
 
-it("converts real stereo 48k WAV to mono24k PCM16 and removes temporary files", async () => {
+it("converts real stereo 48k WAV to mono24k PCM16 and removes temporary files", { tags: ["kind/ffmpeg", "feature/providers"] }, async () => {
   const isolatedRoot = await createTempDir("regent-codex-stt-test-");
   const observedDirs = [];
   let unrelatedDir;
@@ -63,7 +68,7 @@ it("converts real stereo 48k WAV to mono24k PCM16 and removes temporary files", 
   expect(await readdir(isolatedRoot)).toEqual([]);
   await expect(access(unrelatedDir)).resolves.toBeUndefined();
 });
-it("rejects malformed and overlong audio and cleans up", async () => {
+it("rejects malformed and overlong audio and cleans up", { tags: ["kind/ffmpeg", "feature/providers"] }, async () => {
   const isolatedRoot = await createTempDir("regent-codex-stt-test-");
   const observedMalformed = [];
   const observedOverlong = [];
@@ -86,6 +91,8 @@ it("rejects malformed and overlong audio and cleans up", async () => {
   expect(await readdir(isolatedRoot)).toEqual([]);
 });
 it("sends only the converted file and projects upstream metadata out of the response through a local relay", async () => {
+  const converted = new Blob(["converted audio"]);
+  vi.mocked(convertAudio).mockResolvedValueOnce(converted).mockResolvedValueOnce(converted);
   let observed;
   const server = createServer((req, res) => {
     const chunks = []; req.on("data", (c) => chunks.push(c));
@@ -104,7 +111,7 @@ it("sends only the converted file and projects upstream metadata out of the resp
     expect(observed.headers["x-relay-target"]).toBe("https://chatgpt.com"); expect(observed.headers["x-relay-path"]).toBe("/backend-api/transcribe");
     expect(observed.headers.authorization).toBe("Bearer test-token"); expect(observed.headers["chatgpt-account-id"]).toBe("test-account");
     const body = observed.body.toString("latin1"); expect(body.match(/Content-Disposition/g)).toHaveLength(1); expect(body).toContain('name="file"'); expect(body).not.toContain('name="model"');
-    const start = observed.body.indexOf(Buffer.from("RIFF")); expect(observed.body.readUInt32LE(start + 24)).toBe(24000);
+    expect(body).toContain("\r\n\r\nconverted audio\r\n"); expect(body).not.toContain("RIFF");
   } finally { await new Promise((r) => server.close(r)); }
 });
 it("keeps abort wired after direct response headers", async () => {
@@ -140,6 +147,7 @@ it("bounds streaming reads and cancels aborts while waiting for body chunks", as
   await expect(pending).rejects.toBeDefined();
 });
 it("reports a dead account proxy as a connection-local failure, not an account failure", async () => {
+  vi.mocked(convertAudio).mockResolvedValueOnce(new Blob(["converted audio"]));
   // Strict proxy on a port nothing listens on: refused before anything is sent.
   const result = await transcribeCodex({ formData: form(), credentials, proxyOptions: { connectionProxyEnabled: true, connectionProxyUrl: "http://127.0.0.1:1", strictProxy: true } });
   expect(result.status).toBe(503);

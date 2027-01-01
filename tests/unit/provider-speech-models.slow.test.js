@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/ui
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vite-plus/test";
 import { takesSpeechModels } from "@/app/(dashboard)/dashboard/providers/[id]/speechModels";

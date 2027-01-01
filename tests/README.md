@@ -71,6 +71,14 @@ Separate several pages or states with commas. An unknown state name is ignored, 
   ```js
   const css = sourceOf(import.meta.glob("../../src/app/globals.css", { query: "?raw" }));
   ```
+- Each test file runs in a worker process of its own, except the files listed in `setup/testsSharingAWorker.js`. Those share workers, which saves the start of one for each file, but globals, environment variables and the state of imported modules carry over to the next file. Only list a file that leaves all of these as it found them: no mocked or reset modules, no fake clock, no replaced global such as `Date.now`, no database, and no call that changes an imported module, such as `setCatalogSource()`. If a listed file starts to do one of these, take it off the list. After adding a file, run the list in one worker in several random orders:
+  ```bash
+  for seed in 1 2 3; do
+    vp test run --project fast-shared-worker --maxWorkers=1 --sequence.shuffle.files --sequence.shuffle.tests --sequence.seed=$seed || break
+  done
+  ```
+- The coverage of changed lines counts only fast tests. If a [tagged](../CLAUDE.md#ci-tiers-and-test-tagging) test is the only one that runs your changed lines, add a fast one for them.
+- PR CI prints a test's console output only if the test fails.
 - `unread-files` in `.github/workflows/check.yml` lists the Markdown no test reads. If a test starts reading one of those files, even through `sourceFiles.js`, change the list so it no longer matches that file. Otherwise a change that breaks the test can pass as [flaky](#flaky-tests).
 
 ### Flaky tests
@@ -87,4 +95,4 @@ In the nightly, every failed fast test counts, also one whose file has an open `
 
 A fast test may take 2 s. The local check times each test over that again by itself, up to three times, and fails if it never passes within 2 s. PR CI doesn't apply the limit.
 
-Make a test over the limit faster: use a fake clock instead of waiting, or a smaller fixture. If it has to be slow, [tag it](../CLAUDE.md#ci-tiers-and-test-tagging) `kind/slow` plus a `feature/*` tag; it then runs in the nightly instead of on PRs. A test reported as not passing when run alone usually depends on another test in its file: make it independent.
+Make a test over the limit faster: use a fake clock instead of waiting, or a smaller fixture. If it has to be slow, [tag it](../CLAUDE.md#ci-tiers-and-test-tagging) `kind/slow` plus a `feature/*` tag; it then runs in the nightly's heavy tests instead of on PRs. A test reported as not passing when run alone usually depends on another test in its file: make it independent.

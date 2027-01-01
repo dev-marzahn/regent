@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/translator
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const providerFetch = vi.fn();

@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/tooling
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

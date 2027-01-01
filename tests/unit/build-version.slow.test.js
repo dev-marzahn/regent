@@ -1,3 +1,5 @@
+// @module-tag kind/slow
+// @module-tag feature/tooling
 import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { resolveBuildInfo } from "../../src/lib/buildVersion.js";
