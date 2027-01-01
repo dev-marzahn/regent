@@ -1,60 +1,23 @@
-import { CLAUDE_CONFIG } from "../constants/oauth.js";
+import { claudeAuthorizeUrl, claudeTokenExchangeRequest, claudeTokensIn } from "@regent/providers";
+import { sendClaudeTokenRequest } from "open-sse/services/claudeTokens.js";
 
 const claude = {
-  config: CLAUDE_CONFIG,
+  config: {},
   flowType: "authorization_code_pkce",
-  buildAuthUrl: (config, redirectUri, state, codeChallenge) => {
-    const params = new URLSearchParams({
-      code: "true",
-      client_id: config.clientId,
-      response_type: "code",
-      redirect_uri: redirectUri,
-      scope: config.scopes.join(" "),
-      code_challenge: codeChallenge,
-      code_challenge_method: config.codeChallengeMethod,
-      state: state,
-    });
-    return `${config.authorizeUrl}?${params.toString()}`;
+  buildAuthUrl: (_config, redirectUri, state, codeChallenge) =>
+    claudeAuthorizeUrl(redirectUri, state, codeChallenge),
+  exchangeToken: async (_config, code, redirectUri, codeVerifier, state) => {
+    const response = await sendClaudeTokenRequest(
+      claudeTokenExchangeRequest(code, redirectUri, codeVerifier, state),
+    );
+    if (!response.ok) throw new Error(`Token exchange failed: ${await response.text()}`);
+    return response.json();
   },
-  exchangeToken: async (config, code, redirectUri, codeVerifier, state) => {
-    // Parse code - may contain state after #
-    let authCode = code;
-    let codeState = "";
-    if (authCode.includes("#")) {
-      const parts = authCode.split("#");
-      authCode = parts[0];
-      codeState = parts[1] || "";
-    }
-
-    const response = await fetch(config.tokenUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        code: authCode,
-        state: codeState || state,
-        grant_type: "authorization_code",
-        client_id: config.clientId,
-        redirect_uri: redirectUri,
-        code_verifier: codeVerifier,
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Token exchange failed: ${error}`);
-    }
-
-    return await response.json();
+  mapTokens: (reply) => {
+    const tokens = claudeTokensIn(reply);
+    if (!tokens) throw new Error("Token exchange failed: the reply is not a JSON object");
+    return tokens;
   },
-  mapTokens: (tokens) => ({
-    accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token,
-    expiresIn: tokens.expires_in,
-    scope: tokens.scope,
-  }),
 };
 
 export default claude;

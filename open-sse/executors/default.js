@@ -7,6 +7,7 @@ import { OAUTH_ENDPOINTS, buildKimiHeaders, NOUS_ATTRIBUTION } from "../config/a
 import { buildClineHeaders } from "../shared/clineAuth.js";
 import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { refreshClaudeTokens } from "../services/claudeTokens.js";
 import { refreshOpencodeToken } from "../services/tokenRefresh/providers.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
@@ -106,10 +107,8 @@ const REFRESH_GRANTS = Object.fromEntries(
     .filter(([, o]) => o.refresh)
     .map(([id, o]) => {
       const tokenUrl = o.tokenUrl;
-      const encoding = o.refresh.encoding;
       const extraParams = o.refresh.scope ? { scope: o.refresh.scope } : {};
       return [id, {
-        encoding,
         url: () => tokenUrl,
         params: (ex) => id === "gemini"
           ? { client_id: ex.config.clientId, client_secret: ex.config.clientSecret, ...extraParams }
@@ -352,16 +351,14 @@ export class DefaultExecutor extends BaseExecutor {
   refreshFromGrant(credentials, proxyOptions) {
     const grant = REFRESH_GRANTS[this.provider];
     const params = { grant_type: "refresh_token", refresh_token: credentials.refreshToken, ...grant.params(this) };
-    return grant.encoding === "json"
-      ? this.refreshWithJSON(grant.url(), params, proxyOptions)
-      : this.refreshWithForm(grant.url(), params, proxyOptions);
+    return this.refreshWithForm(grant.url(), params, proxyOptions);
   }
 
   async refreshCredentials(credentials, log, proxyOptions = null) {
     if (!credentials.refreshToken) return null;
 
     const refreshers = {
-      claude: () => this.refreshFromGrant(credentials, proxyOptions),
+      claude: () => refreshClaudeTokens(credentials.refreshToken, proxyOptions),
       codex: () => this.refreshFromGrant(credentials, proxyOptions),
       iflow: () => this.refreshIflow(credentials.refreshToken, proxyOptions),
       gemini: () => this.refreshFromGrant(credentials, proxyOptions),
@@ -386,17 +383,6 @@ export class DefaultExecutor extends BaseExecutor {
       log?.error?.("TOKEN", `${this.provider} refresh error: ${error.message}`);
       return null;
     }
-  }
-
-  async refreshWithJSON(url, body, proxyOptions = null) {
-    const response = await proxyAwareFetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify(body)
-    }, proxyOptions);
-    if (!response.ok) return null;
-    const tokens = await response.json();
-    return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || body.refresh_token, expiresIn: tokens.expires_in };
   }
 
   async refreshWithForm(url, params, proxyOptions = null) {

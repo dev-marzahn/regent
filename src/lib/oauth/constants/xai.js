@@ -36,7 +36,7 @@ export const XAI_REFRESH_LEAD_SECONDS = 5 * 60;
 export const XAI_USER_AGENT = "grok-cli/9router";
 
 /**
- * Aggregated config object — mirrors the shape of CLAUDE_CONFIG/CODEX_CONFIG in oauth.js.
+ * Aggregated config object — mirrors the shape of CODEX_CONFIG in oauth.js.
  * Includes both the discovery-derived defaults and the static fallbacks used when
  * discovery is unavailable. Discovery results override authorizeUrl/tokenUrl at runtime.
  */

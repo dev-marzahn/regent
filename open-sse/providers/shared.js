@@ -133,7 +133,6 @@ export const OPENCODE_CONSOLE_OAUTH = {
   deviceCodeUrl: "https://opencode.ai/console/auth/device/code",
   tokenUrl: "https://opencode.ai/console/auth/device/token",
   refreshUrl: "https://opencode.ai/console/auth/device/token",
-  refresh: { encoding: "json" },
   refreshLeadMs: 5 * 60 * 1000,
   userAgent: "opencode/1.18.31"
 };

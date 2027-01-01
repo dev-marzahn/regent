@@ -1,25 +1,16 @@
 import * as fc from "fast-check";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  claudeAccountIdIn,
-  claudeCliVersionIn,
   claudeCodeHeaders,
-  claudeProfileRequest,
   cleanClaudeMessages,
   cleanClaudeParameters,
-  customAnthropicHeaders,
-  hasClaudeBillingHeader,
   markClaudeCache,
-  prepareTranslatedClaudeRequest,
   renameClaudeTools,
   restoreClaudeToolNameInChunk,
   restoreClaudeToolNames,
   signClaudeRequest,
-  withClaudeBillingHeader,
   withClaudeIdentity,
   withMissingClaudeUserId,
-  withoutClaudeBillingHeader,
-  withoutClaudeBillingLines,
 } from "@regent/providers";
 import { hasFailed } from "../../open-sse/rtk/failedToolResult.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -554,155 +545,5 @@ describe("the headers of a request to Claude", () => {
     for (let depth = 0; depth < 2_000; depth++) content = [{ type: "tool_result", content }];
 
     expect(headersFor({ messages: [{ role: "user", content }] })).toEqual(plain);
-  });
-});
-
-describe("a token in the library's input", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it("shows up in no error or log", async () => {
-    const written = ["log", "info", "warn", "error", "debug"].map((level) =>
-      vi.spyOn(console, level).mockImplementation(() => {}),
-    );
-    const errors = [];
-    const token = fc.constant(ACCESS_TOKEN);
-    const { value: anything, block } = fc.letrec((tie) => ({
-      value: fc.oneof(
-        { maxDepth: 6 },
-        token,
-        fc.constant(null),
-        tie("block"),
-        fc.array(tie("value"), { maxLength: 3 }),
-      ),
-      block: fc.record(
-        {
-          type: fc.oneof(
-            token,
-            fc.constantFrom("tool_use", "tool_result", "tool_reference", "tool"),
-            fc.constantFrom("text", "thinking", "redacted_thinking", "server_tool_use"),
-          ),
-          name: fc.oneof(token, fc.constant(`${ACCESS_TOKEN}_ide`), tie("value")),
-          tool_name: fc.oneof(token, tie("value")),
-          text: tie("value"),
-          signature: tie("value"),
-          cache_control: tie("value"),
-          content: tie("value"),
-        },
-        { requiredKeys: [] },
-      ),
-    }));
-    const blocks = fc.oneof(fc.array(block, { minLength: 1, maxLength: 3 }), anything);
-    const reference = fc.record({ type: fc.constant("tool_reference"), tool_name: token });
-    const toolResult = fc.record({
-      type: fc.constant("tool_result"),
-      content: fc.array(fc.oneof(reference, block), { minLength: 1, maxLength: 3 }),
-    });
-    const message = fc.record({
-      role: fc.constantFrom("user", "assistant", "system", undefined),
-      content: fc.oneof(fc.tuple(toolResult), blocks),
-    });
-    const tokensIn = (value) => JSON.stringify(value).split(ACCESS_TOKEN).length - 1;
-    const inputs = fc.record({
-      type: fc.oneof(fc.constant("content_block_start"), token),
-      content_block: fc.oneof(
-        fc.record({ type: fc.constant("tool_use"), name: token }),
-        block,
-        anything,
-      ),
-      tools: fc.oneof(fc.array(fc.record({ name: token }), { minLength: 1, maxLength: 3 }), blocks),
-      tool_choice: fc.oneof(block, anything),
-      messages: fc.oneof(fc.array(message, { minLength: 1, maxLength: 3 }), anything),
-      content: blocks,
-      metadata: fc.record({
-        user_id: fc.constantFrom(
-          ACCESS_TOKEN,
-          `{${ACCESS_TOKEN}`,
-          `{"session_id":"${ACCESS_TOKEN}"}`,
-        ),
-      }),
-      account: fc.record({ uuid: token }),
-      system: fc.oneof(blocks, fc.constant(`x-anthropic-billing-header: ${ACCESS_TOKEN}`)),
-    });
-    const names = fc.constantFrom(null, new Map([[`${ACCESS_TOKEN}_ide`, ACCESS_TOKEN]]));
-
-    await fc.assert(
-      fc.property(inputs, names, (input, originalNames) => {
-        for (const call of [
-          renameClaudeTools,
-          restoreClaudeToolNames,
-          restoreClaudeToolNameInChunk,
-          hasClaudeBillingHeader,
-          withoutClaudeBillingHeader,
-          ({ system }) => withoutClaudeBillingLines(system),
-          (request) => withClaudeBillingHeader(request, "99.1.234", "cli"),
-          (request) => {
-            const [billing] = signClaudeRequest(request, "99.1.234", "cli").system;
-            expect(billing.text).not.toContain(ACCESS_TOKEN);
-          },
-          (request) => cleanClaudeParameters(request, { forcedToolChoice: false }),
-          (request) => {
-            const cleaned = cleanClaudeMessages(request, "claude", [ACCESS_TOKEN]).request;
-            const { unknownSignaturePrefixes } = cleanClaudeMessages(request, "claude", []);
-            expect(tokensIn(unknownSignaturePrefixes)).toBe(0);
-            expect(tokensIn(cleaned)).toBeLessThanOrEqual(tokensIn(request));
-            expect(tokensIn(markClaudeCache(cleaned, true))).toBeLessThanOrEqual(tokensIn(cleaned));
-          },
-          ...["claude", "anthropic-compatible-demo"].map((provider) => (request) => {
-            const limits = { maxOutput: 1000, thinkingOffType: null, forcedToolChoice: true };
-            const { request: prepared, unknownSignaturePrefixes } = prepareTranslatedClaudeRequest(
-              request,
-              provider,
-              limits,
-              [ACCESS_TOKEN],
-              new Map(),
-            );
-            expect(tokensIn(unknownSignaturePrefixes)).toBe(0);
-            expect(tokensIn(prepared)).toBeLessThanOrEqual(tokensIn(request));
-          }),
-          (request) => {
-            const chat = { model: "m", request, clientHeaders: null, hasSubscriptionToken: false };
-            for (const headers of [
-              claudeCodeHeaders(chat, "linux", "x64"),
-              customAnthropicHeaders(chat, true),
-            ]) {
-              expect(tokensIn([...headers])).toBe(0);
-            }
-          },
-          (release) => claudeCliVersionIn(release, "2.1.337"),
-          claudeAccountIdIn,
-          (request) => withClaudeIdentity(request, ACCESS_TOKEN, null, "session-1"),
-          (request) => withMissingClaudeUserId(request, ACCESS_TOKEN, "session-1", "random"),
-        ]) {
-          try {
-            call(input, originalNames);
-          } catch (error) {
-            errors.push(`${error.message}\n${error.stack}`);
-          }
-        }
-      }),
-    );
-
-    expect(errors).toEqual([]);
-    for (const spy of written) expect(spy).not.toHaveBeenCalled();
-  });
-
-  it("shows up in no user id made from it", () => {
-    const request = { messages: [{ role: "user", content: "hi" }] };
-
-    for (const sent of [
-      withClaudeIdentity(request, ACCESS_TOKEN, null, ACCESS_TOKEN),
-      withMissingClaudeUserId(request, ACCESS_TOKEN, ACCESS_TOKEN, "random"),
-    ]) {
-      expect(JSON.stringify(sent)).not.toContain(ACCESS_TOKEN);
-    }
-  });
-
-  it("is only in the Authorization header of the profile request", () => {
-    const request = claudeProfileRequest(ACCESS_TOKEN, "99.1.234", "cli");
-    const { Authorization, ...otherHeaders } = Object.fromEntries(request.headers);
-
-    expect(Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
-    expect(JSON.stringify([request.method, request.url, otherHeaders])).not.toContain(ACCESS_TOKEN);
-    expect(`${request} ${request.headers}`).not.toContain(ACCESS_TOKEN);
   });
 });

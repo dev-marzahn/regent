@@ -1,11 +1,3 @@
-/**
- * Generic OAuth2 token refresh — config-driven profiles.
- *
- * Verifies refreshAccessToken() handles the 4 foldable providers
- * (iflow, github, kimi, claude) via a REFRESH_PROFILES table,
- * while preserving the legacy generic path for unknown providers.
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 
 // proxyFetch sends through the undici package's fetch, not the global one: route
@@ -75,9 +67,9 @@ describe("refreshAccessToken — config-driven profiles", () => {
 
   it("claude: JSON body, client_id only (no client_secret)", async () => {
     const fm = mockFetchOnce({ access_token: "cl-acc", refresh_token: "cl-rot", expires_in: 3600 });
-    const { refreshAccessToken } = await import("open-sse/services/tokenRefresh/providers.js");
+    const { refreshTokenByProvider } = await import("open-sse/services/tokenRefresh.js");
 
-    await refreshAccessToken("claude", "cl-old", {}, console);
+    await refreshTokenByProvider("claude", { refreshToken: "cl-old" }, console);
 
     const [, init] = fm.mock.calls[0];
     expect(init.headers["Content-Type"]).toBe("application/json");

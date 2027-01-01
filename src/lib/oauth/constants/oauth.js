@@ -18,9 +18,6 @@ function getOAuthPlatformEnum() {
   return 0;
 }
 
-// Claude OAuth Configuration (Authorization Code Flow with PKCE)
-export const CLAUDE_CONFIG = { ...PROVIDER_OAUTH["claude"] };
-
 // Codex (OpenAI) OAuth Configuration (Authorization Code Flow with PKCE)
 export const CODEX_CONFIG = { ...PROVIDER_OAUTH["codex"] };
 

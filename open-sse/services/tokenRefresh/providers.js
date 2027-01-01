@@ -37,12 +37,6 @@ export async function refreshXaiToken(refreshToken, log) {
 // Per-provider refresh variants for the generic path. Keys not listed fall back
 // to the default form-encoded OAuth2 refresh with client_id + client_secret.
 const REFRESH_PROFILES = {
-  claude: {
-    bodyFormat: "json",
-    includeClientSecret: false,
-    url: () => OAUTH_ENDPOINTS.anthropic.token,
-    dedupKey: "claude",
-  },
   iflow: {
     url: () => OAUTH_ENDPOINTS.iflow.token,
     dedupKey: "iflow",
@@ -69,20 +63,14 @@ function resolveRefreshUrl(provider, config, profile) {
 }
 
 function buildRefreshBody(profile, config, refreshToken) {
-  const fmt = profile?.bodyFormat === "json" ? "json" : "form";
-  const includeSecret = profile?.includeClientSecret === undefined
-    ? true
-    : typeof profile.includeClientSecret === "function"
-      ? profile.includeClientSecret(config)
-      : profile.includeClientSecret;
+  const includeSecret = profile.includeClientSecret ? profile.includeClientSecret(config) : true;
   const payload = {
     grant_type: "refresh_token",
     refresh_token: refreshToken,
     client_id: config.clientId,
   };
   if (includeSecret && config.clientSecret) payload.client_secret = config.clientSecret;
-  if (fmt === "json") return { format: "json", body: JSON.stringify(payload) };
-  return { format: "form", body: new URLSearchParams(payload) };
+  return new URLSearchParams(payload);
 }
 
 export async function refreshAccessToken(provider, refreshToken, credentials, log) {
@@ -104,9 +92,9 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
 
   return dedupRefresh(dedupKey, refreshToken, async (log) => {
   try {
-    const { format: bodyFormat, body } = buildRefreshBody(profile, config, refreshToken);
+    const body = buildRefreshBody(profile, config, refreshToken);
     const headers = {
-      "Content-Type": bodyFormat === "json" ? "application/json" : "application/x-www-form-urlencoded",
+      "Content-Type": "application/x-www-form-urlencoded",
       Accept: "application/json",
       ...(profile.extraHeaders ? (profile.extraHeaders(credentials, config) || {}) : {}),
     };
@@ -195,11 +183,6 @@ export async function refreshClineToken(refreshToken, log) {
       return null;
     }
   }, log);
-}
-
-// Claude OAuth: JSON body, client_id only. Delegate to refreshAccessToken("claude", ...).
-export async function refreshClaudeOAuthToken(refreshToken, log) {
-  return refreshAccessToken("claude", refreshToken, {}, log);
 }
 
 export async function refreshGoogleToken(refreshToken, clientId, clientSecret, log) {

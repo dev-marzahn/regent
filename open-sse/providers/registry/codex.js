@@ -120,7 +120,6 @@ export default {
     // reuse of a rotated token revokes the whole OpenAI session (account logout).
     refreshLeadMs: 600000,
     refresh: {
-      encoding: "form",
       scope: "openid profile email offline_access",
     },
     maxRefreshAgeMs: 691200000,

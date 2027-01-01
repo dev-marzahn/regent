@@ -39,9 +39,7 @@ export default {
   // come from transport via the gemini branch of REFRESH_GRANTS in executors/default.js.
   oauth: {
     tokenUrl: "https://oauth2.googleapis.com/token",
-    refresh: {
-      encoding: "form",
-    },
+    refresh: {},
   },
   models: [
     { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
