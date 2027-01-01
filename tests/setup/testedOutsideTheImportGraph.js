@@ -10,6 +10,7 @@ const requiredByTests = [
 
 const runByTestsAsProcesses = [
   "**/scripts/build-kotlin.mjs",
+  "**/scripts/kotlin-library/**",
   "**/scripts/purge-plaintext-backups.mjs",
   "**/scripts/rotate-credentials-key.mjs",
   "**/scripts/ci/check-changed.sh",

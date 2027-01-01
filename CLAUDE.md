@@ -110,7 +110,7 @@ New code reads and writes the database through `@/lib/db/index.js` (`src/lib/loc
 
 ## Releasing
 
-A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release and the image tags. It needs no version bump or other commit, before or after.
+A release is a nightly that people have already run, [promoted](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#promoting-a-nightly) with one run by hand. The run gives the nightly's image the release version without rebuilding it, builds and signs the [Kotlin library](kotlin/README.md#using-the-published-library) from the nightly's commit, waits for [approval](#approving-a-release), then publishes the git tag, the GitHub release, the image tags and the library. It needs no version bump or other commit, before or after.
 
 1. **Pick the nightly.** This lists the commits of the green nightlies that still have an image to release, newest first:
    ```bash
@@ -138,11 +138,21 @@ A release is a nightly that people have already run, [promoted](https://github.c
    docker run --rm --pull always --entrypoint printenv ghcr.io/dev-marzahn/regent:<x.y.z> APP_VERSION APP_CHANNEL
    ```
    Repeat it with each of the tags `<x.y>`, `<x>` and `latest` that [should be on this release](docs/UPDATES.md#docker-image-tags).
+
+   Then check the library, a few minutes after the run because GitHub Pages deploys it on its own. From the repo root, this prints `Good signature`:
+   ```bash
+   version=<x.y.z>
+   pom=https://dev-marzahn.github.io/regent/maven/dev/marzahn/regent/providers/$version/providers-$version.pom
+   folder=$(mktemp -d)
+   curl --fail --silent --show-error --output "$folder/pom" "$pom" --output "$folder/pom.asc" "$pom.asc" &&
+     gpg --homedir "$folder" --quiet --import keys/regent-release.asc &&
+     gpg --homedir "$folder" --verify "$folder/pom.asc" "$folder/pom"
+   ```
 5. **Add the upgrade notes.** Append `## Upgrade notes` to the generated notes. List the manual steps operators must take, or write "none". Pass the **full body** to `gh release edit v<x.y.z> --notes-file <file>` for this and any later edits. [Upgrading](docs/UPDATES.md#upgrading) directs operators there. That finishes the release.
 
 ### Approving a release
 
-The job `Publish the release` runs in the GitHub environment `release` and waits until a required reviewer of that environment approves it. Until then there is no git tag, GitHub release or image tag. The release's image is already in the registry, only under its digest.
+The job `Publish the release` runs in the GitHub environment `release` and waits until a required reviewer of that environment approves it. Until then there is no git tag, GitHub release or image tag. The release's image is already in the registry, only under its digest, and the signed library is only the run's artifact `signed-library`.
 
 Before you approve, read the release notes in the run's summary, under `Prepare the release`. Check that they list the changes you mean to release. If a warning above them says that they list no commit, follow [When the notes list no commit](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#when-the-notes-list-no-commit). Then choose **Review deployments** on the run's page, select `release`, and choose **Approve and deploy** or **Reject**. The conventions describe [the review](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#the-review-before-a-release) and what to do [after a rejected or expired one](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#when-a-release-is-rejected-or-expires).
 
@@ -151,6 +161,30 @@ Before you approve, read the release notes in the run's summary, under `Prepare 
 If you rerun a failed `Publish the release`, it waits for approval again, even if you approved it before.
 
 The conventions list each message and what to do about it: for the jobs `check`, `images` and `release` under [When a promotion is refused](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#when-a-promotion-is-refused), for `image-tags` under [When an image run fails](https://github.com/dev-marzahn/conventions/blob/109.0.0/docs/workflows.md#when-an-image-run-fails).
+
+#### When the library fails
+
+- **`library`** fails before the approval, and nothing is published. What to do depends on the message:
+  - A missing secret, a wrong password or GitHub Pages: correct it as in [the setup](#setting-up-the-librarys-signature-and-address). If you didn't change `keys/regent-release.asc`, re-running the failed jobs is enough.
+  - A missing or wrong public key, or a key with a subkey for signing: correct it as in the setup and merge `keys/regent-release.asc` to `master`. Then [run the workflow](#releasing) again on `master` with the same version and nightly. A re-run isn't enough, because it uses the key file of the old run's commit.
+  - The library doesn't build at the nightly's commit: merge a fix to `master` and release a later nightly.
+- **`publish-library`** fails after the release is out. The release and its images stay as they are. Re-run the failed jobs. The job `Publish the library` pushes nothing when it fails. If it says that the version is already published, the library is on the branch `gh-pages` and only the deployment can be missing: start it with `gh api --method POST repos/dev-marzahn/regent/pages/builds`.
+
+If a re-run can't help, because the fix is a change to `master` or GitHub no longer allows re-running the run, publish the library of the existing release by itself:
+
+```bash
+gh workflow run library.yml --ref master -f version=<x.y.z>
+```
+
+It builds the library from the release's tag, signs and publishes it with the scripts on `master`, and asks for no approval. It works for a release whose `kotlin/providers/build.gradle.kts` has a `publishing` block. A published version is never changed or removed: correct it with a new release.
+
+### Setting up the library's signature and address
+
+Needed once, and again only to replace the key. It takes an admin of the repo.
+
+1. **The key.** Create a PGP key with a password and without subkeys: `gpg --quick-gen-key "Regent releases" rsa4096 sign never` asks for the password. Apps trust the primary key, so a release stops if a subkey signs. Commit only its public half as `keys/regent-release.asc` (`gpg --armor --export <fingerprint>`). Apps check the library with that file, so after replacing the key they need the new one.
+2. **The secrets.** Create the GitHub environment `library-signing`, without reviewers and with `master` as its only deployment branch. Give it two secrets: `PGP_SIGNING_KEY`, the private key as `gpg --armor --export-secret-keys <fingerprint>` prints it, and `PGP_SIGNING_PASSWORD`. Don't store them as repository secrets, which every workflow can read.
+3. **The address.** In a checkout of [conventions](https://github.com/dev-marzahn/conventions), run `.github/release-this-repo/enable-pages.sh dev-marzahn/regent`. It creates the branch `gh-pages` if it is missing, and makes GitHub Pages deploy from it.
 
 ### Correcting a released image
 
