@@ -20,6 +20,8 @@ internal fun jsonObjectOf(value: Any): JsonObject =
 
 internal fun jsonViewOf(value: Any): JsonObject = JsonObject(FieldsView(value))
 
+internal fun jsonElementViewOf(value: Any?): JsonElement = jsonElementOf(value, ::jsonViewOf, ::jsonListViewOf)
+
 private class FieldsView(private val source: Any) : AbstractMap<String, JsonElement>() {
   override val entries: Set<Map.Entry<String, JsonElement>> by lazy {
     val fields = LinkedHashMap<String, JsonElement>()

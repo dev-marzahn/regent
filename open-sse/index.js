@@ -45,7 +45,6 @@ export {
 export {
   TOKEN_EXPIRY_BUFFER_MS,
   refreshAccessToken,
-  refreshClaudeOAuthToken,
   refreshGoogleToken,
   refreshCodexToken,
   refreshIflowToken,

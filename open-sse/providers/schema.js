@@ -33,7 +33,7 @@ import { DEFAULT_RETRY_CONFIG, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtim
  *   injected from `oauth` automatically (single source); declare them in `oauth`, not here.
  *
  * OAuthConfig: { clientId, authorizeUrl, tokenUrl, deviceCodeUrl, refreshUrl, scope|scopes, redirectUri,
- *   callbackPath, fixedPort, codeChallengeMethod, extraParams, refresh:{encoding,scope}, refreshLeadMs,
+ *   callbackPath, fixedPort, codeChallengeMethod, extraParams, refresh:{scope}, refreshLeadMs,
  *   userInfoUrl }.
  *
  * MediaConfig: { serviceKinds:[...], ttsConfig, sttConfig, embeddingConfig, imageConfig,

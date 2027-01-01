@@ -5,6 +5,7 @@ package dev.marzahn.regent.providers
 import kotlin.js.collections.JsReadonlyMap
 import kotlin.js.collections.toMap
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -98,7 +99,19 @@ public class JsClaudeHttpRequest(
   public val method: String,
   public val url: String,
   public val headers: JsReadonlyMap<String, String>,
-)
+  private val readBody: () -> String?,
+) {
+  public fun body(): String? = readBody()
+}
+
+@JsExport
+@JsName("ClaudeTokens")
+public external interface JsClaudeTokens {
+  public val accessToken: String?
+  public val refreshToken: String?
+  public val expiresIn: Double?
+  public val scope: String?
+}
 
 @JsExport
 @JsName("ClaudeChat")
@@ -321,7 +334,46 @@ public fun claudeJsProfileRequest(accessToken: String?, cliVersion: String, entr
 
 private fun ClaudeHttpRequest.toJs(): JsClaudeHttpRequest {
   val headers = buildMap { forEachHeader { name, value -> put(name, value) } }
-  return JsClaudeHttpRequest(method, url, headers.asJsReadonlyMapView())
+  return JsClaudeHttpRequest(method, url, headers.asJsReadonlyMapView(), readBody = { body() })
+}
+
+@JsExport
+@JsName("claudeAuthorizeUrl")
+public fun claudeJsAuthorizeUrl(redirectUri: String, state: String, codeChallenge: String): String =
+  claudeAuthorizeUrl(redirectUri, state, codeChallenge)
+
+@JsExport
+@JsName("claudeTokenExchangeRequest")
+public fun claudeJsTokenExchangeRequest(
+  pastedCode: String,
+  redirectUri: String,
+  codeVerifier: String,
+  state: String?,
+): JsClaudeHttpRequest = claudeTokenExchangeRequest(pastedCode, redirectUri, codeVerifier, state).toJs()
+
+@JsExport
+@JsName("claudeTokenRefreshRequest")
+public fun claudeJsTokenRefreshRequest(refreshToken: String): JsClaudeHttpRequest =
+  claudeTokenRefreshRequest(refreshToken).toJs()
+
+@JsExport
+@JsName("claudeTokensIn")
+public fun claudeTokensInJs(reply: Any?): JsClaudeTokens? = claudeTokensIn(jsonElementViewOf(reply))?.toJs()
+
+@JsExport
+@JsName("refreshedClaudeTokensIn")
+public fun refreshedClaudeTokensInJs(reply: Any?, refreshToken: String): JsClaudeTokens =
+  refreshedClaudeTokensIn(jsonElementViewOf(reply), refreshToken).toJs()
+
+private fun ClaudeTokens.toJs(): JsClaudeTokens {
+  val fields =
+    mapOf(
+      "accessToken" to JsonPrimitive(accessToken),
+      "refreshToken" to JsonPrimitive(refreshToken),
+      "expiresIn" to JsonPrimitive(expiresIn),
+      "scope" to JsonPrimitive(scope),
+    )
+  return JsonObject(fields.filterValues { it != JsonNull }).toJs().unsafeCast<JsClaudeTokens>()
 }
 
 @JsExport

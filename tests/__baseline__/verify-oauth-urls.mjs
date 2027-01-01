@@ -13,7 +13,6 @@ const snapPath = join(here, "oauth-urls-baseline.json");
 const resolved = {
   oauthEndpoints: OAUTH_ENDPOINTS,
   tokenUrls: {
-    claude: PROVIDERS.claude?.tokenUrl,
     codex: PROVIDERS.codex?.tokenUrl,
     iflow: PROVIDERS.iflow?.tokenUrl,
     kiro: PROVIDERS.kiro?.tokenUrl,
@@ -35,7 +34,6 @@ const resolved = {
     "grok-cli": PROVIDERS["grok-cli"]?.tokenUrl,
   },
   clientIds: {
-    claude: PROVIDERS.claude?.clientId,
     codex: PROVIDERS.codex?.clientId,
     iflow: PROVIDERS.iflow?.clientId,
     kimi: PROVIDERS.kimi?.clientId,

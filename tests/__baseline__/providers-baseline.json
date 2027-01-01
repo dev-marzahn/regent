@@ -136,9 +136,7 @@
       "settingsUrl": "https://api.anthropic.com/v1/settings",
       "profileUrl": "https://api.anthropic.com/api/oauth/profile",
       "resetUrl": "https://api.anthropic.com/api/organizations/{org_id}/reset_rate_limits"
-    },
-    "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    "tokenUrl": "https://api.anthropic.com/v1/oauth/token"
+    }
   },
   "cline": {
     "baseUrl": "https://api.cline.bot/api/v1/chat/completions",

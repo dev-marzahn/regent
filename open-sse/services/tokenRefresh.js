@@ -5,7 +5,6 @@ import {
   refreshAccessToken,
   refreshKimiToken,
   refreshClineToken,
-  refreshClaudeOAuthToken,
   refreshGoogleToken,
   refreshCodexToken,
   refreshKiroToken,
@@ -23,6 +22,7 @@ import {
   refreshChatgptToken,
   classifyOAuthRefreshError,
 } from "./tokenRefresh/providers.js";
+import { refreshClaudeOAuthToken } from "./claudeTokens.js";
 import { sendRefreshOnce, refreshProxyOptions, PROXY_UNAVAILABLE } from "../utils/proxyScope.js";
 import { retryDelay } from "../utils/retryDelay.js";
 import { refreshGoogleAiPlanToken } from "./googleAiPlanAuth.js";

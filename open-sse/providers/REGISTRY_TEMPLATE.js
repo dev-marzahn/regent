@@ -69,7 +69,7 @@ export default {
   //   codeChallengeMethod: "S256",
   //   redirectUri: "http://127.0.0.1:1455/auth/callback", fixedPort: 1455, callbackPath: "/auth/callback",
   //   extraParams: { foo: "bar" },
-  //   refresh: { encoding: "form", scope: "openid offline_access" }, // "form" | "json".
+  //   refresh: { scope: "openid offline_access" },
   //   refreshLeadMs: 300000,
   //   userInfoUrl: "https://example.com/userinfo",
   // },
