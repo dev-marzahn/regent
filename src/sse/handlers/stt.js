@@ -39,11 +39,9 @@ async function codexSlotFor(apiKey) {
   }
 }
 
-/**
- * One usage row per successful transcription, against the calling key, so request-limit
- * budgets and customer charges count it. Transcription reports no tokens. Never throws.
- */
-function recordSttUsage({ provider, model, requestedModel, connectionId, apiKey, apiKeyId }) {
+const NO_REPORTED_USAGE = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+
+function recordSttUsage({ provider, model, requestedModel, connectionId, apiKey, apiKeyId, usage }) {
   saveRequestUsage({
     provider,
     model,
@@ -52,7 +50,7 @@ function recordSttUsage({ provider, model, requestedModel, connectionId, apiKey,
     apiKey: apiKey || undefined,
     apiKeyId: apiKeyId || undefined,
     endpoint: STT_ENDPOINT,
-    tokens: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+    tokens: usage ?? NO_REPORTED_USAGE,
     status: "success",
   }).catch(() => {});
 }
@@ -125,7 +123,7 @@ export const handleStt = asOneRequest(async (request) => {
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
     const result = await handleSttCore({ provider, model, formData, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport });
     if (result.success) {
-      recordSttUsage({ provider, model, requestedModel: modelStr, apiKey, apiKeyId });
+      recordSttUsage({ provider, model, requestedModel: modelStr, apiKey, apiKeyId, usage: result.usage });
       return result.response;
     }
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "STT failed");
@@ -188,7 +186,7 @@ async function transcribeWithAccounts({ request, provider, model, modelStr, form
       }
       if (result.success) {
         if (isCodex) await clearAccountError(credentials.connectionId, credentials, model);
-        recordSttUsage({ provider, model, requestedModel: modelStr, connectionId: credentials.connectionId, apiKey, apiKeyId });
+        recordSttUsage({ provider, model, requestedModel: modelStr, connectionId: credentials.connectionId, apiKey, apiKeyId, usage: result.usage });
         return result.response;
       }
     } catch {

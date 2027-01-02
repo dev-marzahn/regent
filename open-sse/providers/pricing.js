@@ -82,6 +82,8 @@ export const MODEL_PRICING = {
   "gpt-4-turbo":                  { input: 10.00, output: 30.00, cached: 5.00,  reasoning: 45.00,  cache_creation: 10.00 },
   "gpt-4o":                       { input: 2.50,  output: 10.00, cached: 1.25,  reasoning: 15.00,  cache_creation: 2.50  },
   "gpt-4o-mini":                  { input: 0.15,  output: 0.60,  cached: 0.075, reasoning: 0.90,   cache_creation: 0.15  },
+  "gpt-4o-transcribe":            { input: 2.50,  output: 10.00, audio_input: 6.00 },
+  "gpt-4o-mini-transcribe":       { input: 1.25,  output: 5.00,  audio_input: 3.00 },
   "gpt-4.1":                      { input: 2.50,  output: 10.00, cached: 1.25,  reasoning: 15.00,  cache_creation: 2.50  },
   "gpt-5":                        { input: 1.25,  output: 10.00, cached: 0.625, reasoning: 10.00,  cache_creation: 1.25  },
   "gpt-5-mini":                   { input: 0.25,  output: 2.00,  cached: 0.125, reasoning: 2.00,   cache_creation: 0.25  },
@@ -138,7 +140,7 @@ export const MODEL_PRICING = {
   "gemini-3-flash":               { input: 0.50,  output: 3.00,  cached: 0.03,  reasoning: 4.50,   cache_creation: 0.50  },
   "gemini-2.5-pro":               { input: 2.00,  output: 12.00, cached: 0.25,  reasoning: 18.00,  cache_creation: 2.00  },
   "gemini-2.5-flash":             { input: 0.30,  output: 2.50,  cached: 0.03,  reasoning: 3.75,   cache_creation: 0.30  },
-  "gemini-2.5-flash-lite":        { input: 0.15,  output: 1.25,  cached: 0.015, reasoning: 1.875,  cache_creation: 0.15  },
+  "gemini-2.5-flash-lite":        { input: 0.15,  output: 1.25,  cached: 0.015, reasoning: 1.875,  cache_creation: 0.15, audio_input: 0.30 },
 
   // === Qwen ===
   "qwen3-coder-plus":             { input: 1.00,  output: 4.00,  cached: 0.50,  reasoning: 6.00,   cache_creation: 1.00  },
@@ -517,7 +519,9 @@ export function calculateCostFromTokens(tokens, pricing) {
     ? { ...pricing, ...longContext }
     : pricing;
 
-  cost += nonCachedInput * (rates.input / 1000000);
+  const audioInput = Math.min(nonCachedInput, tokens.audio_input_tokens || 0);
+  cost += (nonCachedInput - audioInput) * (rates.input / 1000000);
+  cost += audioInput * ((rates.audio_input ?? rates.input) / 1000000);
 
   if (cachedTokens > 0) {
     cost += cachedTokens * ((rates.cached ?? rates.input) / 1000000);
