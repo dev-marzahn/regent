@@ -302,7 +302,19 @@ async function transcribeOpenAICompatible(cfg, file, model, token, formData) {
   if (!res.ok) return upstreamError(res);
   const ct = res.headers.get("content-type") || "application/json";
   const txt = await res.text();
-  return { success: true, response: new Response(txt, { status: 200, headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*" } }) };
+  const body = cfg.billingUsageFields ? withoutUsageFields(txt, cfg.billingUsageFields) : txt;
+  return { success: true, response: new Response(body, { status: 200, headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*" } }) };
+}
+
+function withoutUsageFields(body, fields) {
+  const answer = parseJson(body);
+  if (!answer?.usage) return body;
+  const usage = Object.fromEntries(Object.entries(answer.usage).filter(([field]) => !fields.includes(field)));
+  return JSON.stringify({ ...answer, usage });
+}
+
+function parseJson(text) {
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 function jsonResponse(obj) {
