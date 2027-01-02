@@ -352,6 +352,83 @@ It returns `history`, `currentMessage` and [`problems`](#problems). What it repa
 | `orphan:0` | The first turn has tool results. |
 | `current` | The last turn has no text. |
 
+## Using the published library
+
+Each Regent release publishes the library as `dev.marzahn.regent:providers:<x.y.z>`, under the release's version without the `v`. It has a JVM variant, for Java 17 or newer, and a JavaScript one. Gradle picks the one a target needs.
+
+### Adding it to an app
+
+In `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+  repositories {
+    maven("https://dev-marzahn.github.io/regent/maven") {
+      content { includeGroup("dev.marzahn.regent") }
+    }
+    mavenCentral()
+  }
+}
+```
+
+In the module's `build.gradle.kts`, with the version of a [release](https://github.com/dev-marzahn/regent/releases):
+
+```kotlin
+dependencies {
+  implementation("dev.marzahn.regent:providers:<x.y.z>")
+}
+```
+
+### Checking its signature
+
+Every published JAR, klib, POM and module file has a PGP signature beside it, in a file with `.asc` added to its name. To have Gradle check them:
+
+1. Copy [`keys/regent-release.asc`](../keys/regent-release.asc) to `gradle/verification-keyring.keys` in the app.
+2. Print the key's fingerprint, the long value in the first line that starts with `fpr`:
+
+   ```bash
+   gpg --show-keys --with-colons gradle/verification-keyring.keys
+   ```
+
+3. Create `gradle/verification-metadata.xml` with that fingerprint:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                          xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+      <configuration>
+         <verify-metadata>true</verify-metadata>
+         <verify-signatures>true</verify-signatures>
+         <key-servers enabled="false"/>
+         <trusted-artifacts>
+            <trust group="^(?!dev\.marzahn\.regent$).*$" regex="true"/>
+         </trusted-artifacts>
+         <trusted-keys>
+            <trusted-key id="<fingerprint>" group="dev.marzahn.regent"/>
+         </trusted-keys>
+      </configuration>
+   </verification-metadata>
+   ```
+
+A changed or unsigned file of the library then fails the build with `Dependency verification failed`. A new version of the library needs no change to either file.
+
+This `<trusted-artifacts>` rule leaves every other dependency unchecked. If the app already verifies its dependencies, leave that rule out: append the key to the app's keyring, set `<verify-signatures>` to `true` and add only the `<trusted-key>`.
+
+### Falling back to JitPack
+
+If GitHub Pages is down, [JitPack](https://jitpack.io) builds the same version from the release's tag. Replace the address in `settings.gradle.kts` with `https://jitpack.io` and keep the version as it is, without a `v`. JitPack serves no signatures, so a build that checks them also needs `--dependency-verification=off`, which turns the check off for every dependency. Go back to the first address when Pages is up again.
+
+### Publishing it
+
+A release publishes the library by itself: [Releasing](../CLAUDE.md#releasing) says how to check it and what to do when it fails. To see what a release would publish, from `kotlin/`:
+
+```bash
+./gradlew :providers:publishAllPublicationsToStagingRepository -Pversion=999.0.0
+```
+
+It writes the unsigned files to `providers/build/maven/` and sends nothing. `jitpack.yml` in the repo root is JitPack's build.
+
 ## Layout
 
 The Gradle build has one module, `providers`. Under `providers/src/`:

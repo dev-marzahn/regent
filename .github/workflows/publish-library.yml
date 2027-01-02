@@ -1,0 +1,50 @@
+name: Publish the signed Kotlin library
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The full SHA of the commit the library was built from
+        type: string
+        required: true
+      version:
+        description: The version of the library and its release, X.Y.Z without a v
+        type: string
+        required: true
+permissions: {}
+jobs:
+  publish:
+    name: Publish the library
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: gh-pages
+          path: gh-pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-library
+          path: ${{ runner.temp }}/library
+      - name: Add the library to the branch gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: node scripts/kotlin-library/publish.mjs "$RUNNER_TEMP/library" "$VERSION" "$COMMIT" gh-pages
+  deploy:
+    name: Deploy the library to GitHub Pages
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+    steps:
+      - name: Ask GitHub Pages to build, which a push from a workflow doesn't
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST --silent "repos/$GITHUB_REPOSITORY/pages/builds"

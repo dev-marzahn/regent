@@ -6,7 +6,10 @@ import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
   alias(libs.plugins.kotlin.serialization)
+  `maven-publish`
 }
+
+group = "dev.marzahn.regent"
 
 plugins.withType<NodeJsPlugin> {
   the<NodeJsEnvSpec>().download = false
@@ -69,6 +72,32 @@ kotlin {
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)
+    }
+  }
+}
+
+publishing {
+  repositories {
+    maven {
+      name = "staging"
+      url = uri(layout.buildDirectory.dir("maven"))
+    }
+  }
+  publications.withType<MavenPublication>().configureEach {
+    pom {
+      name = "Regent providers"
+      description = "How Regent talks to AI providers: a catalog of them, and Claude Code's requests and sign-in."
+      url = "https://github.com/dev-marzahn/regent"
+      licenses {
+        license {
+          name = "MIT"
+          url = "https://github.com/dev-marzahn/regent/blob/master/LICENSE"
+        }
+      }
+      scm {
+        url = "https://github.com/dev-marzahn/regent"
+        connection = "scm:git:https://github.com/dev-marzahn/regent.git"
+      }
     }
   }
 }

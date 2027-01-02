@@ -1,0 +1,49 @@
+name: Publish the library of a release
+run-name: Library of ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version of an existing release, X.Y.Z
+        type: string
+        required: true
+permissions: {}
+jobs:
+  tag:
+    name: Find the release's commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z, without a v"; exit 1; }
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v$VERSION" --jq .sha)
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+  sign:
+    needs: tag
+    permissions:
+      contents: read
+      pages: read
+    uses: ./.github/workflows/sign-library.yml
+    with:
+      commit: ${{ needs.tag.outputs.commit }}
+      version: ${{ inputs.version }}
+    secrets:
+      PGP_SIGNING_KEY: ${{ secrets.PGP_SIGNING_KEY }}
+      PGP_SIGNING_PASSWORD: ${{ secrets.PGP_SIGNING_PASSWORD }}
+  publish:
+    needs: [tag, sign]
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/publish-library.yml
+    with:
+      commit: ${{ needs.tag.outputs.commit }}
+      version: ${{ inputs.version }}
