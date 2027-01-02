@@ -13,7 +13,7 @@ export const CATALOG_FILE = path.join(DATA_DIR, "model-catalog.json");
 // Trimmed upstream catalog, read by the add-models skill (not by the router).
 export const CATALOG_RAW_FILE = path.join(DATA_DIR, "model-catalog-raw.json");
 
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 
 const EMPTY = { models: {}, providers: {}, prices: {} };
 let cache = EMPTY;

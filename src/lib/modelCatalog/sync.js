@@ -78,6 +78,7 @@ export function toPricing(cost, options = {}) {
   const oneHourMultiplier = options.oneHourCacheMultiplier;
   const rates = (c) => {
     const r = { input: c.input, output: c.output, reasoning: c.reasoning ?? c.output };
+    if (Number.isFinite(c.input_audio)) r.audio_input = c.input_audio;
     if (Number.isFinite(c.cache_read)) r.cached = c.cache_read;
     if (Number.isFinite(c.cache_write)) r.cache_creation = c.cache_write;
     if (Number.isFinite(c.cache_write_1h)) {

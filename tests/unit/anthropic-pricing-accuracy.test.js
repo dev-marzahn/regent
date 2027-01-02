@@ -157,6 +157,14 @@ describe("prices synced from models.dev", () => {
     expect(toPricing(undefined)).toBeNull();
   });
 
+  it("keeps the audio price, which applies only to the audio tokens of a prompt", () => {
+    const pricing = toPricing({ input: 0.1, output: 0.4, input_audio: 0.3 });
+    expect(pricing).toEqual({ input: 0.1, output: 0.4, reasoning: 0.4, audio_input: 0.3 });
+    const tokens = { prompt_tokens: 100, completion_tokens: 0, audio_input_tokens: 90 };
+    expect(calculateCostFromTokens(tokens, pricing)).toBeCloseTo((90 * 0.3 + 10 * 0.1) / M, 12);
+    expect(calculateCostFromTokens(tokens, { input: 0.1, output: 0.4 })).toBeCloseTo(100 * 0.1 / M, 12);
+  });
+
   it("keeps exact pricing for :free and paid variants independent of catalog order", () => {
     const freeFirst = {
       openrouter: {

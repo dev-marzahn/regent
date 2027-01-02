@@ -6,6 +6,7 @@ import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { runCoreInProxyScope } from "../utils/proxyScope.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { geminiTranscriptionUsage, openaiTranscriptionUsage } from "./sttUsage.js";
 
 // Next.js polyfills globalThis.FormData with a Web API implementation that lacks
 // internal undici symbols. When passed to fetch(), undici cannot serialize it as
@@ -185,7 +186,7 @@ async function transcribeGemini(cfg, file, model, token, formData) {
   if (!res.ok) return upstreamError(res);
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("") || "";
-  return jsonResponse({ text });
+  return { ...jsonResponse({ text }), usage: geminiTranscriptionUsage(data) };
 }
 
 // ElevenLabs Scribe: multipart POST /v1/speech-to-text (xi-api-key).
@@ -302,13 +303,16 @@ async function transcribeOpenAICompatible(cfg, file, model, token, formData) {
   if (!res.ok) return upstreamError(res);
   const ct = res.headers.get("content-type") || "application/json";
   const txt = await res.text();
-  const body = cfg.billingUsageFields ? withoutUsageFields(txt, cfg.billingUsageFields) : txt;
-  return { success: true, response: new Response(body, { status: 200, headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*" } }) };
+  const answer = parseJson(txt);
+  const body = cfg.billingUsageFields && answer?.usage ? withoutUsageFields(answer, cfg.billingUsageFields) : txt;
+  return {
+    success: true,
+    usage: openaiTranscriptionUsage(answer?.usage),
+    response: new Response(body, { status: 200, headers: { "Content-Type": ct, "Access-Control-Allow-Origin": "*" } }),
+  };
 }
 
-function withoutUsageFields(body, fields) {
-  const answer = parseJson(body);
-  if (!answer?.usage) return body;
+function withoutUsageFields(answer, fields) {
   const usage = Object.fromEntries(Object.entries(answer.usage).filter(([field]) => !fields.includes(field)));
   return JSON.stringify({ ...answer, usage });
 }

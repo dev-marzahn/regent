@@ -138,7 +138,7 @@ Protect the whole data folder. These entries can appear on first run or as you u
 | `apiKeys` | client API keys, their model access and limits |
 | `combos` | combos and their steps |
 | `kv` | small scoped maps: `modelAliases`, `customModels`, `mitmAlias`, `pricing`, `disabledModels` |
-| `usageHistory`, `usageDaily` | usage rows per request, and daily totals. A row's `tokens` JSON also holds `web_search_requests`, the number of web searches a reply in Claude's format reported, if any. The README says [which ones add to the cost](../README.md#keys-pricing-and-budgets) |
+| `usageHistory`, `usageDaily` | usage rows per request, and daily totals. A row's `tokens` JSON also holds `web_search_requests`, the number of web searches a reply in Claude's format reported, if any. The README says [which ones add to the cost](../README.md#keys-pricing-and-budgets). For a transcription it holds what the provider reported: `seconds`, the length of the audio, and `audio_input_tokens`, the part of the prompt tokens that is audio |
 | `requestDetails` | the bounded request log |
 | `requestTraces` | routing traces, metadata only |
 | `budgets`, `budgetAlerts` | spend budgets and the alerts sent |
