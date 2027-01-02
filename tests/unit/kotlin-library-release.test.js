@@ -115,6 +115,7 @@ it("signing stops and says what to do when the key is missing", () => {
 
   expect(status).toBe(1);
   expect(output).toContain("is missing from the GitHub environment library-signing. Follow");
+  expect(output).toContain("If you didn't change keys/regent-release.asc, re-run the failed jobs.");
 });
 
 describe("the check of GitHub Pages", () => {
