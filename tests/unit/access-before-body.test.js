@@ -437,6 +437,41 @@ it("large requests are served with one warning in all while the access check is 
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("large request"));
 });
 
+describe.each([
+  ["an h2c", UPGRADE],
+  ["an ordinary", { Connection: "close" }],
+])("%s request with a small body", (_transport, transport) => {
+  const body = Buffer.from('{"model":"test"}');
+  const stated = requestHead({ ...transport, ...REMOTE, "Content-Length": body.length });
+  const chunked = requestHead({ ...transport, ...REMOTE, "Transfer-Encoding": "chunked" });
+
+  it.each([
+    ["after the headers", [stated, body]],
+    ["together with the headers", [Buffer.concat([stated, body])]],
+    ["without a stated length", [chunked, chunk(body), LAST_CHUNK]],
+  ])("is answered and closed when the body comes %s", async (_, wire) => {
+    const reply = await sendInPieces(wire);
+
+    expect(reply).toMatch(/^HTTP\/1\.1 200 /);
+    expect(reply).toMatch(/\r\nconnection: close\r\n/i);
+    expect(served).toHaveLength(1);
+    expect(body.equals(await served[0].body)).toBe(true);
+  });
+});
+
+it("a WebSocket upgrade still goes to the upgrade listener", async () => {
+  const upgraded = once(server, "upgrade");
+
+  const reply = await sendInPieces([
+    requestHead({ Connection: "Upgrade", Upgrade: "websocket" }, "/", "GET"),
+  ]);
+
+  const [request] = await upgraded;
+  expect(request.headers.upgrade).toBe("websocket");
+  expect(reply).toBe("");
+  expect(served).toEqual([]);
+});
+
 describe("an h2c request", () => {
   it("reaches the app with the same headers as a normal request", async () => {
     const forged = {
