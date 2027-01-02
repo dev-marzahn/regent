@@ -6,11 +6,6 @@
  * direct `claude:kiro` route in ../index.js uses; it is NOT reached through the
  * claude→openai→kiro pivot.
  *
- * After session replay it delegates to the shared Kiro conversation
- * canonicalizer. That layer enforces adjacent one-to-one tool use/results,
- * repairs partial parallel calls, and flattens compacted structured references
- * that can no longer be represented safely.
- *
  * It also handles the 9router-synthetic `-agentic` / `-thinking` suffixes and
  * the `<thinking_mode>enabled</thinking_mode>` reasoning trigger, matching
  * buildKiroPayload.
@@ -36,11 +31,11 @@ import { isAttachment, textsAndInlineImages } from "../concerns/attachmentParts.
 import { jsonWithoutBase64 } from "../concerns/partText.js";
 import { withoutToolsAnthropicRuns } from "../concerns/toolCall.js";
 import {
-  canonicalizeKiroConversation,
-  normalizeKiroToolSpecs,
-  kiroEmptyUserContent,
-  kiroImageFrom,
-} from "../concerns/kiroConversation.js";
+  describeKiroTools,
+  emptyKiroTurnText,
+  kiroImage,
+  orderKiroConversation,
+} from "@regent/providers";
 
 // Placeholder signatures other providers inject; Kiro would 400 on them, so never replay them.
 const PLACEHOLDER_SIGNATURES = new Set(Object.values(thinkingDefaults).filter(v => typeof v === "string" && v.length > 20));
@@ -64,7 +59,7 @@ function convertClaudeMessagesToKiro(messages, model) {
   const flushPending = () => {
     if (currentRole === ROLE.USER) {
       const content = pendingUserContent.join("\n\n").trim()
-        || kiroEmptyUserContent(pendingToolResults.length > 0);
+        || emptyKiroTurnText(pendingToolResults.length > 0);
       const userMsg = { userInputMessage: { content, modelId: model } };
 
       if (pendingImages.length > 0) {
@@ -105,7 +100,7 @@ function convertClaudeMessagesToKiro(messages, model) {
           } else if (isAttachment(block)) {
             const { texts, images } = textsAndInlineImages([block]);
             pendingUserContent.push(...texts);
-            pendingImages.push(...images.map(kiroImageFrom));
+            pendingImages.push(...images.map(kiroImage));
           } else if (block?.type === CLAUDE_BLOCK.TOOL_RESULT) {
             let resultContent = "";
             if (typeof block.content === "string") {
@@ -114,7 +109,7 @@ function convertClaudeMessagesToKiro(messages, model) {
               // Images a tool returned (screenshots) ride along as user images;
               // Kiro tool results are text-only.
               const { texts, images } = textsAndInlineImages(block.content);
-              pendingImages.push(...images.map(kiroImageFrom));
+              pendingImages.push(...images.map(kiroImage));
               resultContent =
                 texts.join("\n") || (images.length > 0 ? "(image attached)" : jsonWithoutBase64(block.content));
             } else if (block.content) {
@@ -249,7 +244,7 @@ export function claudeToKiroRequest(model, body, stream, credentials) {
   const additionalModelRequestFields = buildKiroAdditionalModelRequestFieldsForModel(thinkingBody, upstreamModel);
   const usesNativeGptEffort = usesKiroNativeGptEffort(thinkingBody, upstreamModel);
 
-  const { specs: toolSpecs, nameMap } = normalizeKiroToolSpecs(tools);
+  const kiroTools = describeKiroTools(tools);
   const { history, currentMessage } = convertClaudeMessagesToKiro(messages, upstreamModel);
 
   // api_key / idc / external_idp must never use the shared default ARN (belongs
@@ -299,26 +294,16 @@ export function claudeToKiroRequest(model, body, stream, credentials) {
     history,
     currentMessage,
   });
-  const canonical = canonicalizeKiroConversation({
-    history: replay.history,
-    currentMessage: replay.currentMessage,
-    modelId: upstreamModel,
-    toolSpecs,
-    nameMap,
-  });
-  // canonicalizeKiroConversation() already ran its second-chance repair (flatten
-  // every structured tool turn to text, then re-validate). A body that is STILL
-  // invalid here cannot be made shippable, and Kiro answers it with
-  // 400 {"message":"Improperly formed request.","reason":"REQUEST_BODY_INVALID"}.
-  // Fail locally instead: chatCore turns a falsy return into a 400 without
-  // spending an upstream call or a per-account cooldown. The taxonomy
-  // (role:N | pair:N | id:N | spec:N | orphan:0 | current) names the offending
-  // turn so the shape can be diagnosed from the log alone.
-  if (!canonical.valid) {
-    console.error(`[Kiro] refusing invalid conversation (claude → kiro): ${(canonical.errors || []).join(", ") || "unknown"} | turns=${(canonical.history || []).length + 1}`);
+  const { history: orderedHistory, currentMessage: orderedCurrent, problems } = orderKiroConversation(
+    [...replay.history, replay.currentMessage],
+    upstreamModel,
+    kiroTools,
+  );
+  if (problems.length > 0) {
+    console.error(`[Kiro] refusing invalid conversation (claude → kiro): ${problems.join(", ")} | turns=${orderedHistory.length + 1}`);
     return null;
   }
-  const replayCurrent = canonical.currentMessage.userInputMessage;
+  const replayCurrent = orderedCurrent.userInputMessage;
   const userInputMessage = {
     content: replayCurrent.content || "",
     modelId: upstreamModel,
@@ -338,7 +323,7 @@ export function claudeToKiroRequest(model, body, stream, credentials) {
       currentMessage: {
         userInputMessage,
       },
-      history: canonical.history,
+      history: orderedHistory,
     },
   };
 
@@ -362,13 +347,7 @@ export function claudeToKiroRequest(model, body, stream, credentials) {
     enumerable: false,
   });
 
-  // Kiro tool specs get sanitized names (`mcp__a__b` → `mcp_a_b`); keep the
-  // reverse map so tool calls stream back under the client's own names.
-  const restoredToolNames = new Map();
-  for (const [original, sanitized] of nameMap) {
-    if (original !== sanitized) restoredToolNames.set(sanitized, original);
-  }
-  if (restoredToolNames.size) payload._toolNameMap = restoredToolNames;
+  if (kiroTools.originalNames.size > 0) payload._toolNameMap = kiroTools.originalNames;
   return payload;
 }
 

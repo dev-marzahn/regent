@@ -21,11 +21,11 @@ import {
 import { textsAndInlineImages } from "../concerns/attachmentParts.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import {
-  canonicalizeKiroConversation,
-  normalizeKiroToolSpecs,
-  kiroEmptyUserContent,
-  kiroImageFrom,
-} from "../concerns/kiroConversation.js";
+  describeKiroTools,
+  emptyKiroTurnText,
+  kiroImage,
+  orderKiroConversation,
+} from "@regent/providers";
 import { hasFailed } from "../../rtk/failedToolResult.js";
 
 /**
@@ -56,14 +56,14 @@ function convertMessages(messages, model) {
 
   const takeTextFrom = (parts) => {
     const { texts, images } = textsAndInlineImages(parts);
-    pendingImages.push(...images.map(kiroImageFrom));
+    pendingImages.push(...images.map(kiroImage));
     return texts.join("\n");
   };
 
   const flushPending = () => {
     if (currentRole === "user") {
       const content = pendingUserContent.join("\n\n").trim()
-        || kiroEmptyUserContent(pendingToolResults.length > 0);
+        || emptyKiroTurnText(pendingToolResults.length > 0);
       const userMsg = {
         userInputMessage: {
           content: content,
@@ -304,7 +304,7 @@ export function openaiToKiroRequest(model, body, stream, credentials) {
   const additionalModelRequestFields = buildKiroAdditionalModelRequestFieldsForModel(thinkingBody, upstreamModel);
   const usesNativeGptEffort = usesKiroNativeGptEffort(thinkingBody, upstreamModel);
 
-  const { specs: toolSpecs, nameMap } = normalizeKiroToolSpecs(tools);
+  const kiroTools = describeKiroTools(tools);
   const { history, currentMessage } = convertMessages(messages, upstreamModel);
 
   // API-key (headless) auth uses a raw CodeWhisperer credential whose profile is
@@ -358,26 +358,16 @@ export function openaiToKiroRequest(model, body, stream, credentials) {
     history,
     currentMessage,
   });
-  const canonical = canonicalizeKiroConversation({
-    history: replay.history,
-    currentMessage: replay.currentMessage,
-    modelId: upstreamModel,
-    toolSpecs,
-    nameMap,
-  });
-  // canonicalizeKiroConversation() already ran its second-chance repair (flatten
-  // every structured tool turn to text, then re-validate). A body that is STILL
-  // invalid here cannot be made shippable, and Kiro answers it with
-  // 400 {"message":"Improperly formed request.","reason":"REQUEST_BODY_INVALID"}.
-  // Fail locally instead: chatCore turns a falsy return into a 400 without
-  // spending an upstream call or a per-account cooldown. The taxonomy
-  // (role:N | pair:N | id:N | spec:N | orphan:0 | current) names the offending
-  // turn so the shape can be diagnosed from the log alone.
-  if (!canonical.valid) {
-    console.error(`[Kiro] refusing invalid conversation (openai → kiro): ${(canonical.errors || []).join(", ") || "unknown"} | turns=${(canonical.history || []).length + 1}`);
+  const { history: orderedHistory, currentMessage: orderedCurrent, problems } = orderKiroConversation(
+    [...replay.history, replay.currentMessage],
+    upstreamModel,
+    kiroTools,
+  );
+  if (problems.length > 0) {
+    console.error(`[Kiro] refusing invalid conversation (openai → kiro): ${problems.join(", ")} | turns=${orderedHistory.length + 1}`);
     return null;
   }
-  const replayCurrent = canonical.currentMessage.userInputMessage;
+  const replayCurrent = orderedCurrent.userInputMessage;
 
   const payload = {
     conversationState: {
@@ -396,7 +386,7 @@ export function openaiToKiroRequest(model, body, stream, credentials) {
           })
         }
       },
-      history: canonical.history
+      history: orderedHistory
     },
   };
 
@@ -422,13 +412,7 @@ export function openaiToKiroRequest(model, body, stream, credentials) {
     enumerable: false
   });
 
-  // Kiro tool specs get sanitized names (`mcp__a__b` → `mcp_a_b`); keep the
-  // reverse map so tool calls stream back under the client's own names.
-  const restoredToolNames = new Map();
-  for (const [original, sanitized] of nameMap) {
-    if (original !== sanitized) restoredToolNames.set(sanitized, original);
-  }
-  if (restoredToolNames.size) payload._toolNameMap = restoredToolNames;
+  if (kiroTools.originalNames.size > 0) payload._toolNameMap = kiroTools.originalNames;
   return payload;
 }
 

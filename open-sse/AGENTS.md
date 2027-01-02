@@ -146,6 +146,20 @@ The library [builds the npm request, reads the version from the reply and puts i
 - **Version without a pin:** `CLAUDE_CLI_VERSION` in `providers/shared.js` until a lookup succeeds, and never an older one. A failed lookup keeps the last known version. The version is only in memory.
 - **For a new model:** [which file to change](../kotlin/README.md#when-a-new-model-needs-a-flag-or-a-version).
 
+## Kiro requests
+
+`translator/request/claude-to-kiro.js` and `openai-to-kiro.js` build the whole request. Claude clients reach the first one directly, every other client the second one.
+
+1. The translator turns the client's messages into Kiro's turns, and `describeKiroTools` in the [Kotlin library](../kotlin/README.md#kiro-conversations) describes the tools. `openai-to-kiro.js` also writes each `system` message into the user turn at its place, between `<instructions>` tags.
+2. `applyKiroSessionReplay` in `utils/kiroSessionReplay.js` adds system text and the current time:
+   - **First user turn:** the system text and then the time go before the turn's own text. From `claude-to-kiro.js`, the system text is Regent's thinking and `-agentic` instructions, if the request needs them, and then the client's system prompt. From `openai-to-kiro.js`, it is only Regent's instructions. If the first user turn in the history comes after a reply or has tool results, the added text gets a user turn of its own before the history.
+   - **Later requests of the session:** the first turn is kept in memory with its added text and sent unchanged, so that Kiro's cache matches. It is built again if the model, this system text or the time setting changes, or if a request has no history.
+   - **Current turn:** if it isn't the first user turn, the time of the request goes before its text.
+   - **Time setting:** with the client header `x-regent-kiro-time: off`, no time is added to either turn.
+3. `orderKiroConversation` in the library repairs the turns. If it still finds [problems](../kotlin/README.md#problems), the translator logs them and returns `null`, and `handlers/chatCore.js` answers with HTTP 400 without calling Kiro.
+
+Golden fixtures of both translators are in [`golden/kiro/`](../kotlin/README.md#golden-fixtures).
+
 ## Renamed and custom tools
 
 Some providers refuse certain tool names or the `custom` tool type, so Regent changes those tools in the request. The reply handlers undo only the changes that were recorded: the name first, then the kind, because they look up custom tools by the client's names.

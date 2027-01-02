@@ -1,0 +1,236 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "list_files",
+        "description": "Runs list_files.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "First.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "QUJD"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Third.",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "REVG"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "One.",
+          "reasoningContent": {
+            "reasoningText": {
+              "text": "Hm.",
+              "signature": "invented-signature-1"
+            }
+          },
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "read_file",
+              "input": {
+                "path": "a"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Two.",
+          "reasoningContent": {
+            "redactedContent": "aW52ZW50ZWQ="
+          },
+          "toolUses": [
+            {
+              "toolUseId": "t2",
+              "name": "list_files",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "A result.",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "alpha"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Another.",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t2",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "a\nb"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "First.\n\nThird.",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "QUJD"
+              }
+            },
+            {
+              "format": "png",
+              "source": {
+                "bytes": "REVG"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "One.\n\nTwo.",
+          "reasoningContent": {
+            "reasoningText": {
+              "text": "Hm.",
+              "signature": "invented-signature-1"
+            }
+          },
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "read_file",
+              "input": {
+                "path": "a"
+              }
+            },
+            {
+              "toolUseId": "t2",
+              "name": "list_files",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "A result.\n\nAnother.",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "t1",
+              "status": "success",
+              "content": [
+                {
+                  "text": "alpha"
+                }
+              ]
+            },
+            {
+              "toolUseId": "t2",
+              "status": "success",
+              "content": [
+                {
+                  "text": "a\nb"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            },
+            {
+              "toolSpecification": {
+                "name": "list_files",
+                "description": "Runs list_files.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

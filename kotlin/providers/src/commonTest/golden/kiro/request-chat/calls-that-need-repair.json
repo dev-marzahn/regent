@@ -1,0 +1,232 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "run",
+            "description": "Runs run.",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      ],
+      "messages": [
+        {
+          "role": "assistant",
+          "content": "Hello."
+        },
+        {
+          "role": "user",
+          "content": "Go."
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call:1",
+              "type": "function",
+              "function": {
+                "name": "run",
+                "arguments": "{\"a\":1}"
+              }
+            },
+            {
+              "id": "call:1",
+              "type": "function",
+              "function": {
+                "name": "run",
+                "arguments": "{\"a\":2}"
+              }
+            },
+            {
+              "id": "call_3",
+              "type": "function",
+              "function": {
+                "name": "run",
+                "arguments": "[1]"
+              }
+            },
+            {
+              "id": "call_4",
+              "type": "function",
+              "function": {
+                "name": "run",
+                "arguments": "{cut"
+              }
+            },
+            {
+              "id": "call_5",
+              "type": "function",
+              "function": {
+                "name": "gone",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call:1",
+          "content": "one"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call:1",
+          "content": "two"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_3",
+          "content": "three",
+          "is_error": true
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_4",
+          "content": [
+            {
+              "type": "text",
+              "text": "four"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_5",
+          "content": "five"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_6",
+          "content": "six"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "Tool results provided.\n\n[Tool result (error): three]\n\n[Tool result: five]\n\n[Tool result: six]",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR",
+            "userInputMessageContext": {
+              "toolResults": [
+                {
+                  "toolUseId": "call1",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "one"
+                    }
+                  ]
+                },
+                {
+                  "toolUseId": "call1_2",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "two"
+                    }
+                  ]
+                },
+                {
+                  "toolUseId": "call_4",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "four"
+                    }
+                  ]
+                }
+              ],
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "run",
+                    "description": "Runs run.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "continue",
+              "modelId": "claude-sonnet-4.5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "Hello."
+            }
+          },
+          {
+            "userInputMessage": {
+              "content": "Go.",
+              "modelId": "claude-sonnet-4.5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "...\n\n[Tool call: run([1])]\n\n[Tool call: gone({})]",
+              "toolUses": [
+                {
+                  "toolUseId": "call1",
+                  "name": "run",
+                  "input": {
+                    "a": 1
+                  }
+                },
+                {
+                  "toolUseId": "call1_2",
+                  "name": "run",
+                  "input": {
+                    "a": 2
+                  }
+                },
+                {
+                  "toolUseId": "call_4",
+                  "name": "run",
+                  "input": {}
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "inferenceConfig": {
+        "maxTokens": 32000
+      }
+    },
+    "originalNames": {}
+  }
+}

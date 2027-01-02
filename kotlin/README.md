@@ -2,11 +2,12 @@
 
 Regent's provider logic in Kotlin Multiplatform, for the JVM and JavaScript. Regent's server runs the JavaScript build and imports it as `@regent/providers`.
 
-The library has three parts:
+The library has these parts:
 
 - **[Provider catalog](#provider-catalog):** the address, headers and models of Claude Code and of the providers that chat with only an API key. It is for Kotlin callers: the JavaScript build doesn't export it, and Regent reads its own registry.
 - **[Claude Code requests](#claude-code-requests):** the messages, cache marks, tool names, parameters, identity, signature and headers of a request sent to Claude with a subscription token, and the lookups of its account id and of Claude Code's CLI version.
 - **[Claude Code sign-in](#claude-code-sign-in):** the address of the sign-in page, the requests that exchange its code for tokens and refresh them, and the tokens in the replies.
+- **[Kiro conversations](#kiro-conversations):** the tools and turns of a request to Kiro, in the form and order Kiro accepts.
 
 ## Provider catalog
 
@@ -286,6 +287,71 @@ The library builds the sign-in page's address and each request, and reads each r
 4. Store both tokens and the expiry time before you use them. If there is no `accessToken`, keep what you had.
 5. If the refresh token itself is refused, ask the user to sign in again.
 
+## Kiro conversations
+
+Kiro refuses a conversation whose turns don't alternate, or whose tool calls and results don't match. The library repairs such a conversation and describes its tools:
+
+```kotlin
+val tools = describeKiroTools(clientTools)
+val conversation = orderKiroConversation(turns, modelId, tools)
+if (conversation.problems.isNotEmpty()) return refuse(conversation.problems)
+val conversationState = buildJsonObject {
+  put("history", JsonArray(conversation.history))
+  put("currentMessage", conversation.currentMessage)
+}
+```
+
+The caller adds the other fields of the request, such as the conversation id. Kiro takes no separate system prompt: put it at the start of the first user turn's text before you order the turns. Where Regent's translators put system texts and the current time: [Kiro requests](../open-sse/AGENTS.md#kiro-requests).
+
+### Tools
+
+`describeKiroTools` takes the client's tools as JSON, in the format of Chat Completions (`function` with `name`, `description` and `parameters`) or of Claude (`name`, `description` and `input_schema`). It returns a `KiroTools`:
+
+- **`specifications`:** the tools as Kiro takes them. `orderKiroConversation` puts them into the current message.
+- **`originalNames`:** for each tool it renamed, the name sent and the client's own. Kiro calls a tool by the name sent, so put the client's name back into the reply.
+
+What it changes:
+
+- **Name:** every character other than `A-Z a-z 0-9 _ -` becomes `_`, and each `_` at the start or end is removed. A name has at most 64 characters. If two tools would get the same name, the later one ends in `_2`, `_3` and so on. A name with nothing left becomes `tool_` and the tool's position.
+- **Description:** it is cut to 10,237 characters. A tool without one gets `Tool: ` and its name.
+- **Schema:** `additionalProperties` and empty `required` lists are removed at every level. The top level always gets `type: "object"` and `properties`, and its `required` keeps only names that are in `properties`.
+- **Left out:** a tool without a name, and a tool with the same name as an earlier one.
+
+### Turns
+
+`orderKiroConversation` takes the turns from the oldest to the one to answer, the model id and the described tools. Each turn is a JSON object with one of two fields:
+
+| Field | Holds |
+|---|---|
+| `userInputMessage` | `content` (text), `images` and, in `userInputMessageContext`, `toolResults`. Make each image with `kiroImage(mimeType, base64)`. A tool result has the `toolUseId` of its call, a `status` (`success` or `error`) and `content`, a list of objects with a `text`. It holds only text, so put an image from a tool into the turn's `images`. |
+| `assistantResponseMessage` | `content` (text) and `toolUses`, each with a `toolUseId`, the client's `name` for the tool and the `input`. A reply with kept thinking also has `reasoningContent`: either `reasoningText`, an object with the `text` and its `signature`, or `redactedContent`. The library passes it on unchanged. |
+
+A turn with neither field, or with both, is left out. An empty list gives one user turn with the text `continue`.
+
+It returns `history`, `currentMessage` and [`problems`](#problems). What it repairs:
+
+- **Turns of the same role in a row** become one, with their texts, images, tool calls and tool results together. Other fields come from the first of these turns only, so the `reasoningContent` of a later reply is dropped.
+- **A conversation that starts or ends with a reply** gets a user turn with the text `continue` before or after it.
+- **A turn without text** gets one: `Tool results provided.` for a user turn with tool results, `continue` for any other user turn, and `...` for a reply. `emptyKiroTurnText` returns the first two.
+- **A tool call** stays a call only if its result is in the next user turn, its tool is among the described ones, and its input is an object, the JSON text of an object, or missing. Otherwise the call, and its result if there is one, become text in their turns, such as `[Tool call: read_file({"path":"a.txt"})]` and `[Tool result: not found]`.
+- **A tool result without its call** in the reply before it becomes text too, also in the first turn.
+- **Call ids** keep only the characters allowed in tool names, and at most 64 of them. A repeated id gets `_2`, `_3` and so on, and an id with nothing left is replaced. The result gets the same id as its call.
+- **Tool names** in calls become the names sent to Kiro.
+- **A user turn without a `modelId`** gets the one passed in.
+
+### Problems
+
+`problems` names what Kiro would still refuse after the repairs, and is empty for a conversation you can send. Don't send one with problems: Regent answers the client with HTTP 400. A number is the turn's position, from 0:
+
+| Problem | Meaning |
+|---|---|
+| `role:<n>` | The turn has the wrong role for its position. |
+| `pair:<n>` | The reply's tool calls don't match the results in the turn after it. |
+| `id:<n>` | A tool call has no id, or the id of an earlier call. |
+| `spec:<n>` | A tool call names a tool that isn't described. |
+| `orphan:0` | The first turn has tool results. |
+| `current` | The last turn has no text. |
+
 ## Using the published library
 
 Each Regent release publishes the library as `dev.marzahn.regent:providers:<x.y.z>`, under the release's version without the `v`. It has a JVM variant, for Java 17 or newer, and a JavaScript one. Gradle picks the one a target needs.
@@ -369,9 +435,9 @@ The Gradle build has one module, `providers`. Under `providers/src/`:
 
 | Path | Holds |
 |---|---|
-| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeMessages.kt` cleans up a passed-through request. `ClaudeTranslated.kt` prepares a translated one, with its messages in `ClaudeTranslatedMessages.kt` and kept thinking in `ClaudeKeptThinking.kt`. `ClaudeThinkingSignature.kt` recognises Claude's signatures and holds the placeholder. `ClaudeCache.kt` decides where the cache marks go, `ClaudeCacheMarkers.kt` finds, sets and removes them, and `ClaudeBlocks.kt` has helpers for content blocks. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `ClaudeChatRequest.kt` puts the address and headers of a chat request together, `ClaudeHeaders.kt` builds the headers that depend on the request or the computer, and `ClaudeBeta.kt` picks the beta flags. `ClaudeChat.kt` recognises a request from Claude Code itself. `ClaudeCliVersion.kt` builds the npm request, reads its reply and puts the version into headers. `ClaudeSignIn.kt` builds the sign-in page's address and the token requests, and reads the tokens from their replies. `ClaudeHttpRequest.kt` is the type of the requests a caller sends. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
-| `jsMain/` | What Regent imports: `Exports.kt` declares the exported functions and their types, `JsJson.kt` converts between JavaScript objects and Kotlin's `JsonObject`. SHA-256 comes from Node. In `Json.js.kt`, `toJsonText()` uses `JSON.stringify`, and `parsedJsonObject`, which reads the JSON text in a user id, uses `JSON.parse`. |
-| `jvmMain/` | SHA-256 from the JDK. In `Json.jvm.kt`, `toJsonText()` writes what `JSON.stringify` would, and `parsedJsonObject` parses with `kotlinx.serialization`. |
+| `commonMain/` | The logic, for every target. `ProviderCatalog.kt` declares the catalog and its types; the build turns `resources/provider-catalog.json` into Kotlin code, so reading the catalog needs no file access. `ClaudeMessages.kt` cleans up a passed-through request. `ClaudeTranslated.kt` prepares a translated one, with its messages in `ClaudeTranslatedMessages.kt` and kept thinking in `ClaudeKeptThinking.kt`. `ClaudeThinkingSignature.kt` recognises Claude's signatures and holds the placeholder. `ClaudeCache.kt` decides where the cache marks go, `ClaudeCacheMarkers.kt` finds, sets and removes them, and `ClaudeBlocks.kt` has helpers for content blocks. `ClaudeTools.kt` renames the tools. `ClaudeParameters.kt` cleans up the parameters. `ClaudeIdentity.kt` adds the identity prompt and the user id, and recognises a subscription token. `ClaudeProfile.kt` builds the account profile request and reads the account id from its reply. `ClaudeSignature.kt` signs the request, and adds, finds or removes a billing header; its xxHash64 is in `Hashes.kt`. `ClaudeChatRequest.kt` puts the address and headers of a chat request together, `ClaudeHeaders.kt` builds the headers that depend on the request or the computer, and `ClaudeBeta.kt` picks the beta flags. `ClaudeChat.kt` recognises a request from Claude Code itself. `ClaudeCliVersion.kt` builds the npm request, reads its reply and puts the version into headers. `ClaudeSignIn.kt` builds the sign-in page's address and the token requests, and reads the tokens from their replies. `ClaudeHttpRequest.kt` is the type of the requests a caller sends. `KiroTools.kt` describes the tools for Kiro, and `KiroNames.kt` makes tool names and call ids that Kiro accepts and that differ from each other. `KiroTurns.kt` merges and fills the turns. `KiroConversation.kt` pairs tool calls with their results and finds the problems. `Json.kt` and `JavaScriptValues.kt` hold the JSON helpers and JavaScript's rules for whitespace and empty values. |
+| `jsMain/` | What Regent imports: `Exports.kt` and, for Kiro, `KiroExports.kt` declare the exported functions and their types, `JsJson.kt` converts between JavaScript values and Kotlin's `JsonElement`. SHA-256 comes from Node. In `Json.js.kt`, `toJsonText()` uses `JSON.stringify`, and `parsedJsonObject`, which reads the JSON text in a user id or in the input of a tool call, uses `JSON.parse`. |
+| `jvmMain/` | SHA-256 from the JDK. In `Json.jvm.kt`, `toJsonText()` writes what `JSON.stringify` would, and `parsedJsonObject` parses with `kotlinx.serialization`, but refuses literals such as `NaN` and raw control characters in strings, as `JSON.parse` does. |
 | `commonTest/` | The tests and the [golden fixtures](#golden-fixtures). |
 | `jvmTest/`, `jsTest/` | How each target reads the fixture files. |
 
@@ -414,7 +480,7 @@ Vitest covers the built library from the repo root:
 
 ```bash
 bun run kotlin:build
-vp test run tests/unit/kotlin-providers.test.js tests/unit/kotlin-providers-secrets.test.js tests/unit/claude-code-golden.test.js
+vp test run tests/unit/kotlin-providers.test.js tests/unit/kotlin-providers-secrets.test.js tests/unit/claude-code-golden.test.js tests/unit/kiro-golden.test.js
 ```
 
 `kotlin-providers-secrets.test.js` checks that no function exported to JavaScript leaks a token, a sign-in code or a code verifier. It fails for an export without an entry in `CALLS`. For functions only Kotlin has, and for the text of each class, `ClaudeSignInTest` has the same check: add one you create there.
@@ -435,10 +501,18 @@ vp test run tests/unit/kotlin-providers.test.js tests/unit/kotlin-providers-secr
 | `sign-in` | `ClaudeSignInTest` | Every case: the code challenge and the sign-in page's address. |
 | `token-exchange`, `token-refresh` | `ClaudeSignInTest` | Every case: the request and, for a reply with HTTP 200, its tokens. The outcome of a refusal and the text of an error are checked only in Vitest, because the caller decides them. |
 
+`golden/kiro/<part>/<case>.json` holds the same for requests to Kiro, and `tests/unit/kiro-golden.test.js` runs every part:
+
+| Part | Kotlin test | What it checks |
+|---|---|---|
+| `conversation` | `KiroConversationTest` | Every case: the ordered turns and their problems. |
+| `tools` | `KiroConversationTest` | Every case: the specifications and the renamed tools. |
+| `request-claude`, `request-chat` | None | The whole request Regent builds from a Claude or a Chat Completions request, and the renamed tools. Only Vitest runs them, because Regent's translators build the rest of the request. |
+
 To add a case to a part:
 
 1. Create `<part>/<case>.json` with only an `input` object. Take its fields from another case of that part. Use invented tokens and ids: the repo is public.
-2. From the repo root, let the current code fill in `expected`:
+2. From the repo root, let the current code fill in `expected`. For a case in `golden/kiro/`, name `kiro-golden.test.js` instead:
 
    ```bash
    bun run kotlin:build
@@ -446,6 +520,6 @@ To add a case to a part:
    ```
 
 3. Read the diff. `-u` accepts whatever the code does, for every fixture: check the new `expected` by hand, and check that no other fixture changed.
-4. For a part in the table above, run the [Kotlin tests](#test) too.
+4. For a part with a Kotlin test, run the [Kotlin tests](#test) too.
 
-After a deliberate change to the output, repeat steps 2 to 4. A new part also needs an entry in `PARTS` in `claude-code-golden.test.js`.
+After a deliberate change to the output, repeat steps 2 to 4. A new part also needs an entry in `PARTS` in the Vitest file that runs its folder.

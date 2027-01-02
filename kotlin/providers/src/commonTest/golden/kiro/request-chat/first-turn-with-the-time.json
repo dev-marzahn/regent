@@ -1,0 +1,54 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "now": "2027-01-01T12:00:00.000Z",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "on"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "max_completion_tokens": 256,
+      "temperature": 0.5,
+      "top_p": 0.9,
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be kind."
+        },
+        {
+          "role": "user",
+          "content": "Grüße 🦊"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "[Context: Current time is 2027-01-01T12:00:00.000Z]\n\n<instructions>\nBe kind.\n</instructions>\n\nGrüße 🦊",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR"
+          }
+        },
+        "history": []
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "inferenceConfig": {
+        "maxTokens": 256,
+        "temperature": 0.5,
+        "topP": 0.9
+      }
+    },
+    "originalNames": {}
+  }
+}

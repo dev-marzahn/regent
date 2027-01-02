@@ -1,0 +1,111 @@
+{
+  "input": {
+    "tools": [
+      {
+        "name": "none",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "empty",
+        "description": "",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "null",
+        "description": null,
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "number",
+        "description": 42,
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": " odd name ",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "none",
+          "description": "Tool: none",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "empty",
+          "description": "Tool: empty",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "null",
+          "description": "Tool: null",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "number",
+          "description": "42",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "odd_name",
+          "description": "Tool:  odd name ",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {
+      "odd_name": " odd name "
+    }
+  }
+}

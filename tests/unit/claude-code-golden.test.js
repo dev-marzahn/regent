@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { host, send } = vi.hoisted(() => {
@@ -49,11 +47,8 @@ import {
   signClaudeRequest,
   withClaudeIdentity,
 } from "@regent/providers";
+import { expectGoldenOutput, goldenFiles } from "./helpers/goldenFixtures.js";
 
-const GOLDEN_DIR = join(
-  import.meta.dirname,
-  "../../kotlin/providers/src/commonTest/golden/claude-code",
-);
 const ANOTHER_ADDRESS = "https://gateway.example/v1";
 const LONGER_THAN_ANY_CACHE_MS = 24 * 60 * 60 * 1000;
 let fixtureTime = Date.now();
@@ -255,10 +250,7 @@ describe.each(Object.keys(PARTS))("Claude Code golden fixtures: %s", (part) => {
     vi.unstubAllGlobals();
   });
 
-  it.each(readdirSync(join(GOLDEN_DIR, part)))("%s", async (file) => {
-    const path = join(GOLDEN_DIR, part, file);
-    const { input } = JSON.parse(readFileSync(path, "utf8"));
-    const expected = await PARTS[part](input);
-    await expect(`${JSON.stringify({ input, expected }, null, 2)}\n`).toMatchFileSnapshot(path);
-  });
+  it.each(goldenFiles(`claude-code/${part}`))("%s", (file) =>
+    expectGoldenOutput(`claude-code/${part}`, file, PARTS[part]),
+  );
 });

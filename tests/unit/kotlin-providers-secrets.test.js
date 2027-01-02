@@ -32,7 +32,50 @@ function preparedFor(request, provider, secret) {
   return library.prepareTranslatedClaudeRequest(request, provider, limits, [secret], new Map());
 }
 
+const describedOnce = (tools) =>
+  library.describeKiroTools([tools].flat().map((tool) => ({ description: "Reads", ...tool })));
+
+const kiroTurnsOf = (request) => [
+  { userInputMessage: { content: asJson(request.access_token) } },
+  {
+    assistantResponseMessage: {
+      content: asJson(request.refresh_token),
+      toolUses: [
+        { toolUseId: "kept", name: "Read", input: { value: request.content } },
+        { toolUseId: "asText", name: asJson(request.system), input: request.metadata },
+      ],
+    },
+  },
+  {
+    userInputMessage: {
+      content: asJson(request.scope),
+      userInputMessageContext: {
+        toolResults: [
+          { toolUseId: "kept", content: request.messages },
+          { toolUseId: "asText", content: [request.account] },
+        ],
+      },
+    },
+  },
+];
+
 const CALLS = {
+  KiroConversation: ({ content }) => ({
+    echoed: [new library.KiroConversation([], content, [])],
+  }),
+  KiroTools: ({ tools }) => ({ echoed: [[...describedOnce(tools).originalNames.values()]] }),
+  describeKiroTools: ({ tools }) => ({ echoed: [describedOnce(tools).specifications] }),
+  emptyKiroTurnText: () => ({ hidden: [true, false].map(library.emptyKiroTurnText) }),
+  kiroImage: ({ content }) => ({
+    echoed: [library.kiroImage({ mimeType: "image/png", base64: asJson(content) })],
+  }),
+  orderKiroConversation(request) {
+    const tools = library.describeKiroTools([{ name: "Read" }]);
+    const ordered = library.orderKiroConversation(kiroTurnsOf(request), "claude-opus-5-5", tools);
+    const { history, currentMessage, problems } = ordered;
+    expect(asJson(history)).toContain('"toolUseId":"kept"');
+    return { echoed: [[history, currentMessage]], hidden: [problems] };
+  },
   ClaudeHttpRequest: (_, { secret }) => ({
     hidden: [new library.ClaudeHttpRequest("POST", REDIRECT, new Map(), () => secret)],
   }),

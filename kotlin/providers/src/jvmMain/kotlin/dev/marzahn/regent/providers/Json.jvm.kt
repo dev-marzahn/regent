@@ -17,15 +17,36 @@ private const val DIGITS_FOR_ANY_DOUBLE = 17
 private val NEAREST_FIRST = listOf(RoundingMode.HALF_EVEN, RoundingMode.DOWN, RoundingMode.UP)
 private val POINT_POSITIONS_WITHOUT_EXPONENT = -5..21
 internal val LONE_SURROGATE: Regex = Regex("\\p{Cs}")
+private val VALID_LITERAL = Regex("true|false|null|-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
-public actual fun JsonObject.toJsonText(): String = buildString { appendJson(this@toJsonText) }
+public actual fun JsonElement.toJsonText(): String = buildString { appendJson(this@toJsonText) }
 
 internal actual fun parsedJsonObject(text: String): JsonObject? =
   try {
-    Json.parseToJsonElement(text) as? JsonObject
+    (Json.parseToJsonElement(text) as? JsonObject)?.takeIf {
+      it.hasOnlyValidLiterals() && !hasControlCharacterInString(text)
+    }
   } catch (_: SerializationException) {
     null
   }
+
+private fun JsonElement.hasOnlyValidLiterals(): Boolean =
+  when (this) {
+    is JsonPrimitive -> isString || VALID_LITERAL.matches(content)
+    is JsonArray -> all { it.hasOnlyValidLiterals() }
+    is JsonObject -> values.all { it.hasOnlyValidLiterals() }
+  }
+
+private fun hasControlCharacterInString(json: String): Boolean {
+  var isInString = false
+  var isEscaped = false
+  for (character in json) {
+    if (isInString && character < ' ') return true
+    if (character == '"' && !isEscaped) isInString = !isInString
+    isEscaped = character == '\\' && !isEscaped
+  }
+  return false
+}
 
 private fun StringBuilder.appendJson(json: JsonElement) {
   when (json) {

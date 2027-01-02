@@ -1,0 +1,69 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "﻿    Hallo 　\n",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": " \n\t"
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": " kept ​",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "…  "
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": " ",
+          "modelId": ""
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Hallo",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "..."
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": " kept ​",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "…"
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "continue",
+        "modelId": "claude-sonnet-4.5"
+      }
+    },
+    "problems": []
+  }
+}

@@ -131,6 +131,8 @@ class ClaudeSignInTest {
         PreparedClaudeRequest(request, listOf(kept), setOf(ACCESS_TOKEN)),
         kept,
         ClaudeThinkingMemory(setOf(ACCESS_TOKEN), mapOf(ACCESS_TOKEN to listOf(kept))),
+        KiroTools(listOf(request), mapOf(ACCESS_TOKEN to ACCESS_TOKEN)),
+        KiroConversation(listOf(request), request, listOf(ACCESS_TOKEN)),
       )
       .forEach(::assertHidden)
   }

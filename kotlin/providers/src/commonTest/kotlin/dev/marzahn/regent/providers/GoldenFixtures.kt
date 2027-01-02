@@ -13,10 +13,14 @@ import kotlinx.serialization.json.jsonPrimitive
 
 internal const val ENTRYPOINT = "cli"
 
-internal expect fun readGoldenFiles(part: String): Map<String, String>
+internal expect fun readGoldenFiles(folder: String): Map<String, String>
 
-internal fun forEachFixture(part: String, check: (input: JsonObject, expected: JsonElement) -> Unit) {
-  val files = readGoldenFiles(part)
+internal fun forEachFixture(
+  part: String,
+  provider: String = "claude-code",
+  check: (input: JsonObject, expected: JsonElement) -> Unit,
+) {
+  val files = readGoldenFiles("$provider/$part")
   assertTrue(files.isNotEmpty(), "no fixtures in $part")
   for ((name, text) in files) {
     val fixture = Json.parseToJsonElement(text).jsonObject

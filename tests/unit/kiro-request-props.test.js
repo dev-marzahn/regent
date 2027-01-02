@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import * as fc from "fast-check";
-import {
-  canonicalizeKiroConversation,
-  normalizeKiroToolSpecs,
-  validateKiroConversation,
-} from "../../open-sse/translator/concerns/kiroConversation.js";
+import { describeKiroTools, orderKiroConversation } from "@regent/providers";
 import { clearKiroSessionReplayStore } from "../../open-sse/utils/kiroSessionReplay.js";
 import { clearSessionStore } from "../../open-sse/utils/sessionManager.js";
 import { claudeToKiroRequest } from "../../open-sse/translator/request/claude-to-kiro.js";
@@ -16,8 +12,7 @@ const tool = (name, schema = { type: "object", properties: {} }) => ({
   description: `Tool ${name}`,
   input_schema: schema,
 });
-const specState = (names = ["first", "second", "third"]) =>
-  normalizeKiroToolSpecs(names.map((n) => tool(n)));
+const toolsNamed = (...names) => describeKiroTools(names.map((name) => tool(name)));
 const user = (content, toolResults = []) => ({
   userInputMessage: {
     content,
@@ -37,7 +32,28 @@ const result = (toolUseId, value, status = "success") => ({
   content: [{ text: value }],
 });
 
-describe("Kiro conversation canonicalizer properties", () => {
+const callIdsIn = (turn) =>
+  (turn.assistantResponseMessage?.toolUses ?? []).map(({ toolUseId }) => toolUseId);
+const resultIdsIn = (turn) =>
+  (turn.userInputMessage?.userInputMessageContext?.toolResults ?? []).map(
+    ({ toolUseId }) => toolUseId,
+  );
+
+function expectOrdered({ history, currentMessage }, declaredNames) {
+  const turns = [...history, currentMessage];
+  const replies = turns.filter((_, index) => index % 2 === 1);
+  const users = turns.filter((_, index) => index % 2 === 0);
+  const calls = replies.flatMap((turn) => turn.assistantResponseMessage.toolUses ?? []);
+  const ids = calls.map(({ toolUseId }) => toolUseId);
+
+  expect(users.every((turn) => turn.userInputMessage)).toBe(true);
+  expect(currentMessage.userInputMessage.content).not.toBe("");
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(declaredNames).toEqual(expect.arrayContaining(calls.map(({ name }) => name)));
+  expect(users.map(resultIdsIn)).toEqual([[], ...replies.map(callIdsIn)]);
+}
+
+describe("Kiro conversation order properties", () => {
   beforeEach(() => {
     clearKiroSessionReplayStore();
     clearSessionStore();
@@ -54,7 +70,6 @@ describe("Kiro conversation canonicalizer properties", () => {
 
     await fc.assert(
       fc.property(fc.array(callArb, { minLength: 1, maxLength: 6 }), resIdArb, (calls, resIds) => {
-        const { specs, nameMap } = specState();
         const resSpecs = resIds.map((toolUseId, idx) => ({ toolUseId, value: `res_val_${idx}` }));
         const sourceHistory = [user("start"), assistant("run", calls)];
         const sourceCurrent = user(
@@ -63,25 +78,24 @@ describe("Kiro conversation canonicalizer properties", () => {
         );
         const before = JSON.stringify({ sourceHistory, sourceCurrent });
 
-        const canonical = canonicalizeKiroConversation({
-          history: sourceHistory,
-          currentMessage: sourceCurrent,
+        const ordered = orderKiroConversation(
+          [...sourceHistory, sourceCurrent],
           modelId,
-          toolSpecs: specs,
-          nameMap,
-        });
+          toolsNamed("first", "second", "third"),
+        );
 
         expect(JSON.stringify({ sourceHistory, sourceCurrent })).toBe(before);
-        expect(canonical.valid).toBe(true);
+        expect(ordered.problems).toEqual([]);
+        expectOrdered(ordered, ["first", "second", "third"]);
 
-        const keptCalls = canonical.history[1]?.assistantResponseMessage?.toolUses || [];
+        const keptCalls = ordered.history[1]?.assistantResponseMessage?.toolUses || [];
         const keptResults =
-          canonical.currentMessage.userInputMessage?.userInputMessageContext?.toolResults || [];
+          ordered.currentMessage.userInputMessage?.userInputMessageContext?.toolResults || [];
         expect(new Set(keptCalls.map((c) => c.toolUseId)).size).toBe(keptCalls.length);
         expect(keptResults.map((r) => r.toolUseId)).toEqual(keptCalls.map((c) => c.toolUseId));
 
         const keptTexts = new Set(keptResults.flatMap((r) => (r.content || []).map((c) => c.text)));
-        const flattenedContent = canonical.currentMessage.userInputMessage.content || "";
+        const flattenedContent = ordered.currentMessage.userInputMessage.content || "";
         for (const r of resSpecs) {
           expect(keptTexts.has(r.value) || flattenedContent.includes(r.value)).toBe(true);
         }
@@ -90,64 +104,65 @@ describe("Kiro conversation canonicalizer properties", () => {
   });
 
   it("flattens non-adjacent results, trailing unanswered calls, malformed inputs, and missing specs while preserving text", () => {
-    const { specs, nameMap } = specState(["first"]);
+    const tools = toolsNamed("first");
 
-    const nonAdjacent = canonicalizeKiroConversation({
-      history: [
+    const nonAdjacent = orderKiroConversation(
+      [
         user("start"),
         assistant("run", [{ toolUseId: "t1", name: "first", input: {} }]),
         user("gap"),
         assistant("later"),
+        user("late result", [result("t1", "too late")]),
       ],
-      currentMessage: user("late result", [result("t1", "too late")]),
       modelId,
-      toolSpecs: specs,
-      nameMap,
-    });
-    expect(nonAdjacent.valid).toBe(true);
+      tools,
+    );
+    expect(nonAdjacent.problems).toEqual([]);
     expect(JSON.stringify(nonAdjacent)).not.toContain('"toolUseId":"t1"');
     expect(nonAdjacent.currentMessage.userInputMessage.content).toContain("too late");
 
-    const trailingAssistant = canonicalizeKiroConversation({
-      history: [user("start")],
-      currentMessage: assistant("run", [{ toolUseId: "t1", name: "first", input: {} }]),
+    const trailingAssistant = orderKiroConversation(
+      [user("start"), assistant("run", [{ toolUseId: "t1", name: "first", input: {} }])],
       modelId,
-      toolSpecs: specs,
-      nameMap,
-    });
-    expect(trailingAssistant.valid).toBe(true);
+      tools,
+    );
+    expect(trailingAssistant.problems).toEqual([]);
     expect(trailingAssistant.currentMessage.userInputMessage.content).toBe("continue");
     expect(trailingAssistant.history[1].assistantResponseMessage.toolUses).toBeUndefined();
 
-    const malformed = canonicalizeKiroConversation({
-      history: [
+    const malformed = orderKiroConversation(
+      [
         user("start"),
         assistant("run", [
           { toolUseId: "t1", name: "first", input: "{bad json" },
           { toolUseId: "t2", name: "removed_tool", input: {} },
         ]),
+        user("continue", [result("t1", "one"), result("t2", "two")]),
       ],
-      currentMessage: user("continue", [result("t1", "one"), result("t2", "two")]),
       modelId,
-      toolSpecs: specs,
-      nameMap,
-    });
-    expect(malformed.valid).toBe(true);
+      tools,
+    );
+    expect(malformed.problems).toEqual([]);
     expect(malformed.history[1].assistantResponseMessage.toolUses).toBeUndefined();
     expect(malformed.currentMessage.userInputMessage.content).toContain("one");
     expect(malformed.currentMessage.userInputMessage.content).toContain("two");
 
-    const noSpecs = canonicalizeKiroConversation({
-      history: [user("start"), assistant("run", [{ toolUseId: "t1", name: "first", input: {} }])],
-      currentMessage: user("continue", [result("t1", "one")]),
+    const noSpecs = orderKiroConversation(
+      [
+        user("start"),
+        assistant("run", [{ toolUseId: "t1", name: "first", input: {} }]),
+        user("continue", [result("t1", "one")]),
+      ],
       modelId,
-    });
+      toolsNamed(),
+    );
+    expect(noSpecs.problems).toEqual([]);
     expect(JSON.stringify(noSpecs)).not.toContain("toolUses");
     expect(JSON.stringify(noSpecs)).not.toContain("toolResults");
   });
 
   it("normalizes tool names, bounds long descriptions, and strips unsupported schema fields", () => {
-    const { specs, nameMap } = normalizeKiroToolSpecs([
+    const { specifications, originalNames } = describeKiroTools([
       {
         name: "bad tool/name",
         description: "x".repeat(11000),
@@ -160,8 +175,9 @@ describe("Kiro conversation canonicalizer properties", () => {
         },
       },
     ]);
-    const specification = specs[0].toolSpecification;
-    expect(nameMap.get("bad tool/name")).toBe("bad_tool_name");
+    const specification = specifications[0].toolSpecification;
+    expect(specification.name).toBe("bad_tool_name");
+    expect([...originalNames]).toEqual([["bad_tool_name", "bad tool/name"]]);
     expect(specification.name.length).toBeLessThanOrEqual(64);
     expect(specification.description.length).toBeLessThanOrEqual(10240);
     expect(JSON.stringify(specification.inputSchema.json)).not.toContain("additionalProperties");
@@ -245,13 +261,7 @@ describe("Kiro conversation canonicalizer properties", () => {
     );
     for (const payload of [claudePartial, openaiPartial]) {
       const state = payload.conversationState;
-      expect(
-        validateKiroConversation(
-          state.history,
-          state.currentMessage,
-          state.currentMessage.userInputMessage.userInputMessageContext.tools,
-        ).valid,
-      ).toBe(true);
+      expectOrdered(state, ["first", "second"]);
       expect(state.history[1].assistantResponseMessage.toolUses).toHaveLength(1);
     }
 

@@ -85,7 +85,7 @@ Run the local check before you hand over a change. It leaves the other fast test
 Read these before working in their areas rather than re-deriving:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — the full system: request lifecycle, combo/account fallback, OAuth + token refresh, persistence and data model, environment variables.
 - [`open-sse/AGENTS.md`](open-sse/AGENTS.md) — the routing/translation engine: its request path, conventions, and how to add a provider, executor or translator. **Read it before editing anything under `open-sse/`.**
-- [`kotlin/README.md`](kotlin/README.md) — the Kotlin library: its provider catalog, its part in Claude Code requests, its rules, its tests and the golden fixtures of the Claude Code request pass. **Read it before editing anything under `kotlin/` or the Claude Code files `open-sse/AGENTS.md` lists.**
+- [`kotlin/README.md`](kotlin/README.md) — the Kotlin library: its provider catalog, its part in Claude Code and Kiro requests, its rules, its tests and its golden fixtures. **Read it before editing anything under `kotlin/` or the Claude Code and Kiro files `open-sse/AGENTS.md` lists.**
 
 ### Request flow for translated streaming chat
 `src/app/api/v1/*` route (Next rewrite maps `/v1/*` → `/api/v1/*` in `next.config.mjs`)

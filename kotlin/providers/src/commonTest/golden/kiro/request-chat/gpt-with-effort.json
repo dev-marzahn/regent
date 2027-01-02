@@ -1,0 +1,50 @@
+{
+  "input": {
+    "model": "gpt-5.6-sol",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "reasoning_effort": "high",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Think."
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "Think.",
+            "modelId": "gpt-5.6-sol",
+            "origin": "AI_EDITOR"
+          }
+        },
+        "history": []
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "additionalModelRequestFields": {
+        "reasoning": {
+          "effort": "high"
+        }
+      },
+      "inferenceConfig": {
+        "maxTokens": 32000
+      }
+    },
+    "originalNames": {}
+  }
+}

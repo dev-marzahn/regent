@@ -28,11 +28,6 @@
  *    cache_read_input_tokens / cache_creation_input_tokens and could neither
  *    price the turn nor size their prompt cache.
  *
- * E. Defence-in-depth only: both request translators discarded canonical.valid.
- *    canonicalizeKiroConversation() self-heals every failure mode it can detect
- *    (see the test below), so the guard is unreachable by construction today --
- *    it exists so a future validator rule cannot ship an unusable body silently.
- *
  * Kiro also answers an unusable conversation with 400 {"message":"Improperly
  * formed request.","reason":"REQUEST_BODY_INVALID"}, which cools down every
  * account that reports it. That is a property of ERROR_RULES rather than of this
@@ -47,13 +42,21 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: (...args) => fetchMock(...args)
 }));
 
+vi.mock("@/lib/usageDb.js", async () =>
+  (await import("./helpers/requestBackgroundWork.js")).usageDbWithoutStorage(),
+);
+
+vi.mock("@regent/providers", async (importOriginal) => {
+  const library = await importOriginal();
+  return { ...library, orderKiroConversation: vi.fn(library.orderKiroConversation) };
+});
+
 const { KiroExecutor } = await import("../../open-sse/executors/kiro.js");
 const { kiroToClaudeResponse, kiroToClaudeNonStreaming } = await import(
   "../../open-sse/translator/response/kiro-to-claude.js"
 );
-const { validateKiroConversation, canonicalizeKiroConversation } = await import(
-  "../../open-sse/translator/concerns/kiroConversation.js"
-);
+const { describeKiroTools, orderKiroConversation } = await import("@regent/providers");
+const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
 const encoder = new TextEncoder();
 const credentials = {
@@ -400,38 +403,59 @@ describe("D: cache tokens survive the kiro -> claude translation", () => {
   });
 });
 
-describe("E: the translator valid-guard is defence-in-depth", () => {
-  const SPECS = [{ toolSpecification: { name: "read_file", inputSchema: { json: { type: "object" } } } }];
+describe("E: a conversation Kiro refuses never leaves Regent", () => {
+  const sendAs = (sourceFormatOverride, endpoint) => {
+    const body = { messages: [{ role: "user", content: "hi" }], max_tokens: 100, stream: true };
+    return handleChatCore({
+      body,
+      sourceFormatOverride,
+      modelInfo: { provider: "kiro", model: "claude-sonnet-4.5" },
+      credentials,
+      clientRawRequest: { endpoint, body, headers: {} },
+      connectionId: "kiro-refusal"
+    });
+  };
 
-  it("validateKiroConversation names the offending turn", () => {
-    // Hand-built, NOT normalized: assistant first, then a tool call with no
-    // matching result and a name no spec declares.
-    const result = validateKiroConversation(
-      [{ assistantResponseMessage: { content: "hi", toolUses: [{ toolUseId: "t1", name: "ghost" }] } }],
-      { userInputMessage: { content: "go" } },
-      SPECS
-    );
-    expect(result.valid).toBe(false);
-    expect(result.errors).toContain("role:0");
-    expect(result.errors).toContain("pair:0");
-    expect(result.errors).toContain("spec:0");
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 400 }));
   });
 
-  it("canonicalizeKiroConversation heals that same conversation", () => {
-    // This is why the guard cannot fire today: normalizeTurns() forces
-    // user-first/user-last alternation and non-empty content, and the
-    // second-chance pass flattens every structured tool turn to text.
-    const out = canonicalizeKiroConversation({
-      history: [{ assistantResponseMessage: { content: "hi", toolUses: [{ toolUseId: "t1", name: "ghost" }] } }],
-      currentMessage: { userInputMessage: { content: "" } },
-      modelId: "claude-sonnet-4-5",
-      toolSpecs: SPECS
-    });
+  it.each([
+    ["claude", "/v1/messages"],
+    ["openai", "/v1/chat/completions"]
+  ])("answers a %s client with 400 and calls nobody", async (format, endpoint) => {
+    orderKiroConversation.mockImplementationOnce((turns) => ({
+      history: [],
+      currentMessage: turns.at(-1),
+      problems: ["pair:1", "spec:1"]
+    }));
 
-    expect(out.valid).toBe(true);
-    expect(out.errors).toEqual([]);
-    expect(out.currentMessage.userInputMessage.content).toBe("continue");
-    expect(out.history[0].userInputMessage).toBeDefined();
+    const refused = await sendAs(format, endpoint);
+
+    expect(refused).toMatchObject({ success: false, status: 400 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining(`(${format} → kiro): pair:1, spec:1`)
+    );
+
+    await sendAs(format, endpoint);
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("repairs a conversation that starts with a call nobody declared", () => {
+    const ordered = orderKiroConversation(
+      [
+        { assistantResponseMessage: { content: "hi", toolUses: [{ toolUseId: "t1", name: "ghost" }] } },
+        { userInputMessage: { content: "" } }
+      ],
+      "claude-sonnet-4-5",
+      describeKiroTools([{ name: "read_file", input_schema: { type: "object" } }])
+    );
+
+    expect(ordered.problems).toEqual([]);
+    expect(ordered.currentMessage.userInputMessage.content).toBe("continue");
+    expect(ordered.history[0].userInputMessage).toBeDefined();
   });
 });
 

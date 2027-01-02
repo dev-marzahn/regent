@@ -1,11 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import { openaiToKiroRequest } from "../../open-sse/translator/request/openai-to-kiro.js";
 import { claudeToKiroRequest } from "../../open-sse/translator/request/claude-to-kiro.js";
-import {
-  canonicalizeKiroConversation,
-  KIRO_TOOL_RESULTS_PLACEHOLDER,
-  KIRO_EMPTY_USER_PLACEHOLDER,
-} from "../../open-sse/translator/concerns/kiroConversation.js";
+import { describeKiroTools, orderKiroConversation } from "@regent/providers";
+
+const KIRO_TOOL_RESULTS_PLACEHOLDER = "Tool results provided.";
+const KIRO_EMPTY_USER_PLACEHOLDER = "continue";
 
 const TOOLS_OPENAI = [{
   type: "function",
@@ -82,32 +81,32 @@ describe("Kiro tool-result-only turns", () => {
     expect(current.content).not.toContain(KIRO_TOOL_RESULTS_PLACEHOLDER);
   });
 
-  it("canonicalize: history turn with tool results and no text uses the placeholder", () => {
-    const result = canonicalizeKiroConversation({
-      history: [
+  it("history turn with tool results and no text uses the placeholder", () => {
+    const result = orderKiroConversation(
+      [
         { userInputMessage: { content: "Weather in Jakarta?", modelId: "m" } },
         { assistantResponseMessage: { content: "", toolUses: [{ toolUseId: "t1", name: "get_weather", input: { city: "Jakarta" } }] } },
         { userInputMessage: { content: "", modelId: "m", userInputMessageContext: { toolResults: [{ toolUseId: "t1", status: "success", content: [{ text: "32C" }] }] } } },
         { assistantResponseMessage: { content: "It is 32C." } },
+        { userInputMessage: { content: "Hot or cold?", modelId: "m" } },
       ],
-      currentMessage: { userInputMessage: { content: "Hot or cold?", modelId: "m" } },
-      modelId: "m",
-      toolSpecs: [{ toolSpecification: { name: "get_weather", description: "Get weather", inputSchema: { json: { type: "object", properties: {} } } } }],
-      nameMap: new Map([["get_weather", "get_weather"]]),
-    });
+      "m",
+      describeKiroTools(TOOLS_CLAUDE),
+    );
 
-    expect(result.valid).toBe(true);
+    expect(result.problems).toEqual([]);
     expect(result.history[2].userInputMessage.content).toBe(KIRO_TOOL_RESULTS_PLACEHOLDER);
   });
 
-  it("canonicalize: an empty turn without tool results still falls back to \"continue\"", () => {
-    const result = canonicalizeKiroConversation({
-      history: [{ assistantResponseMessage: { content: "Hello" } }],
-      currentMessage: { userInputMessage: { content: "", modelId: "m" } },
-      modelId: "m",
-      toolSpecs: [],
-      nameMap: new Map(),
-    });
+  it("an empty turn without tool results still falls back to \"continue\"", () => {
+    const result = orderKiroConversation(
+      [
+        { assistantResponseMessage: { content: "Hello" } },
+        { userInputMessage: { content: "", modelId: "m" } },
+      ],
+      "m",
+      describeKiroTools([]),
+    );
 
     expect(result.history[0].userInputMessage.content).toBe(KIRO_EMPTY_USER_PLACEHOLDER);
     expect(result.currentMessage.userInputMessage.content).toBe(KIRO_EMPTY_USER_PLACEHOLDER);

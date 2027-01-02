@@ -1,0 +1,89 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "read_file",
+        "description": "Runs read_file.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "",
+          "modelId": "claude-sonnet-4.5",
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t0",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "left over"
+                  }
+                ]
+              },
+              {
+                "toolUseId": "t00",
+                "status": "error"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Hm."
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Go on.",
+          "modelId": "claude-sonnet-4.5"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Tool results provided.\n\n[Tool result: left over]\n\n[Tool result (error): ]",
+          "modelId": "claude-sonnet-4.5"
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "Hm."
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Go on.",
+        "modelId": "claude-sonnet-4.5",
+        "userInputMessageContext": {
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "read_file",
+                "description": "Runs read_file.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

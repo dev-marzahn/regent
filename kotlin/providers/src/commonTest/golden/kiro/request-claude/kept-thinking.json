@@ -1,0 +1,189 @@
+{
+  "input": {
+    "model": "claude-opus-5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "max_tokens": 4096,
+      "thinking": {
+        "type": "adaptive"
+      },
+      "output_config": {
+        "effort": "high"
+      },
+      "tools": [
+        {
+          "name": "read_file",
+          "description": "Runs read_file.",
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read it."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "I should read it.",
+              "signature": "invented-signature-1"
+            },
+            {
+              "type": "text",
+              "text": "Reading."
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "read_file",
+              "input": {
+                "path": "a"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_1",
+              "content": "alpha"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "redacted_thinking",
+              "data": "aW52ZW50ZWQ="
+            },
+            {
+              "type": "text",
+              "text": "It says alpha."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": "Again."
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "Again.",
+            "modelId": "claude-opus-5",
+            "origin": "AI_EDITOR",
+            "userInputMessageContext": {
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "read_file",
+                    "description": "Runs read_file.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "<thinking_mode>enabled</thinking_mode>\n<max_thinking_length>24576</max_thinking_length>\n\nRead it.",
+              "modelId": "claude-opus-5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "Reading.",
+              "reasoningContent": {
+                "reasoningText": {
+                  "text": "I should read it.",
+                  "signature": "invented-signature-1"
+                }
+              },
+              "toolUses": [
+                {
+                  "toolUseId": "toolu_1",
+                  "name": "read_file",
+                  "input": {
+                    "path": "a"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "userInputMessage": {
+              "content": "Tool results provided.",
+              "modelId": "claude-opus-5",
+              "userInputMessageContext": {
+                "toolResults": [
+                  {
+                    "toolUseId": "toolu_1",
+                    "status": "success",
+                    "content": [
+                      {
+                        "text": "alpha"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "It says alpha.",
+              "reasoningContent": {
+                "redactedContent": "aW52ZW50ZWQ="
+              }
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "additionalModelRequestFields": {
+        "thinking": {
+          "type": "adaptive",
+          "display": "summarized"
+        },
+        "output_config": {
+          "effort": "high"
+        }
+      },
+      "inferenceConfig": {
+        "maxTokens": 4096
+      }
+    },
+    "originalNames": {}
+  }
+}
