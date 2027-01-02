@@ -125,6 +125,16 @@ function http1RequestHead({ method, url, httpVersion, rawHeaders }) {
   return Buffer.from([...lines, "Connection: close", "", ""].join("\r\n"), "latin1");
 }
 
+function offersH2c(req) {
+  return String(req.headers.upgrade || "").toLowerCase() === "h2c";
+}
+
+function declineUpgrade(req, res) {
+  for (const name of UPGRADE_HEADERS) delete req.headers[name];
+  req.headers.connection = "close";
+  res.setHeader("Connection", "close");
+}
+
 let warnedAboutMissingCheck = false;
 
 function installedRefusalCheck() {
@@ -200,6 +210,7 @@ http.createServer = (...args) => {
   const rest = args.filter((a) => typeof a !== "function");
   if (!handler) return origCreate(...args);
   const wrapped = (req, res) => {
+    if (offersH2c(req)) declineUpgrade(req, res);
     const socketIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "";
     const xff = req.headers["x-forwarded-for"];
     const xRealIp = req.headers["x-real-ip"];
@@ -217,7 +228,8 @@ http.createServer = (...args) => {
     if (viaProxy) req.headers["x-9r-via-proxy"] = "1";
     return statesSmallBody(req) ? handler(req, res) : serveUnlessRefused(req, res, handler);
   };
-  const server = origCreate(...rest, wrapped);
+  const shouldUpgradeCallback = (req) => !offersH2c(req) && server.listenerCount("upgrade") > 0;
+  const server = origCreate({ shouldUpgradeCallback, ...rest[0] }, wrapped);
   server.once("listening", () => {
     startBackgroundTokenRefreshFromCustomServer();
   });
@@ -225,7 +237,7 @@ http.createServer = (...args) => {
   // JBR 25 sends h2c upgrades that the HTTP/1.1 server would otherwise close.
   server.emit = function (event, ...eventArgs) {
     const [req, socket, head] = eventArgs;
-    if (event !== "upgrade" || String(req.headers.upgrade || "").toLowerCase() !== "h2c") {
+    if (event !== "upgrade" || !offersH2c(req)) {
       return origEmit.call(this, event, ...eventArgs);
     }
 

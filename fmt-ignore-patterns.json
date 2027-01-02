@@ -690,6 +690,7 @@
   "!/tests/unit/responses-reasoning-summary-parts.test.js",
   "!/tests/unit/responses-stream-endings.test.js",
   "!/tests/unit/access-before-body.test.js",
+  "!/tests/unit/h2c-without-upgrade-choice.test.js",
   "!/tests/unit/anthropic-gateway-behaviour.test.js",
   "!/tests/unit/antigravity-executor-behaviour.test.js",
   "!/tests/unit/antigravity-quota-tiers.test.js",
