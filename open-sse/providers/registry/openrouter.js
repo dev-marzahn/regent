@@ -45,6 +45,8 @@ export default {
     { id: "openai/gpt-4o-mini-tts", name: "GPT-4o Mini TTS", kind: "tts" },
     { id: "openai/tts-1-hd", name: "TTS-1 HD", kind: "tts" },
     { id: "openai/tts-1", name: "TTS-1", kind: "tts" },
+    { id: "assemblyai/universal-3-6-pro", name: "AssemblyAI Universal 3.6 Pro (via OpenRouter)", params: ["language"], kind: "stt" },
+    { id: "deepgram/nova-3", name: "Deepgram Nova 3 (via OpenRouter)", params: ["language"], kind: "stt" },
     { id: "openai/dall-e-3", name: "DALL-E 3 (via OpenRouter)", params: ["size","quality","style","response_format"], kind: "image" },
     { id: "openai/gpt-image-1", name: "GPT Image 1 (via OpenRouter)", params: ["n","size","quality","response_format"], kind: "image" },
     { id: "google/imagen-3.0-generate-002", name: "Imagen 3 (via OpenRouter)", params: ["n","size"], kind: "image" },
@@ -54,7 +56,7 @@ export default {
     { id: "bytedance/seedance-2.0", name: "Seedance 2.0 (via OpenRouter)", params: ["duration","aspect_ratio","resolution"], kind: "video" },
     { id: "typesafe/jev-1.13", name: "Jev 1.13", kind: "systemone" },
   ],
-  serviceKinds: ["llm","embedding","tts","imageToText","video","systemone"],
+  serviceKinds: ["llm","embedding","tts","stt","imageToText","video","systemone"],
   // System One decision API (TypeSafe-compatible): https://openrouter.ai/docs/guides/community/typesafe-sdk
   systemoneConfig: {
     baseUrl: "https://openrouter.ai/api/v1/systemone",
@@ -64,6 +66,13 @@ export default {
     baseUrl: "https://openrouter.ai/api/v1/audio/speech",
     defaultModel: "openai/gpt-4o-mini-tts",
     headers: {"HTTP-Referer":"https://endpoint-proxy.local","X-Title":"Endpoint Proxy"},
+  },
+  sttConfig: {
+    baseUrl: "https://openrouter.ai/api/v1/audio/transcriptions",
+    authType: "apikey",
+    authHeader: "bearer",
+    format: "openai",
+    billingUsageFields: ["cost", "is_byok", "cost_details"],
   },
   embeddingConfig: {
     baseUrl: "https://openrouter.ai/api/v1/embeddings",

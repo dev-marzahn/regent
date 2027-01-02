@@ -33,7 +33,7 @@ import {
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 
-const OFFERED = ["gemini", "groq", "openai", "xai"];
+const OFFERED = ["gemini", "groq", "openai", "openrouter", "xai"];
 const NOT_ON_THE_PROVIDERS_PAGE = ["assemblyai", "deepgram", "elevenlabs", "selfhosted-stt"];
 const API_IS_SENT_NO_MODEL = ["codex"];
 const HIDDEN = ["huggingface"];

@@ -676,6 +676,7 @@
   "!/tests/unit/kotlin-library-published.slow.test.js",
   "!/tests/unit/tray-build-checksum.test.js",
   "!/tests/unit/openrouter-extra-fields.test.js",
+  "!/tests/unit/openrouter-stt.test.js",
   "!/tests/unit/key-access-openrouter-fields.test.js",
   "!/tests/unit/clientPages.test.js",
   "!/tests/unit/demo-seed.slow.test.js",
