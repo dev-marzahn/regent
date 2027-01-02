@@ -1,0 +1,161 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "builder-id"
+      }
+    },
+    "body": {
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "description": "Runs read_file.",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read it."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Reading."
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "read_file",
+              "input": {
+                "path": "a"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_1",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha"
+                },
+                {
+                  "type": "image",
+                  "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "What now?"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": "Done."
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "What now?",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR",
+            "images": [
+              {
+                "format": "png",
+                "source": {
+                  "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                }
+              }
+            ],
+            "userInputMessageContext": {
+              "toolResults": [
+                {
+                  "toolUseId": "toolu_1",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "alpha"
+                    }
+                  ]
+                }
+              ],
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "read_file",
+                    "description": "Runs read_file.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "Read it.",
+              "modelId": "claude-sonnet-4.5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "Reading.\n\nDone.",
+              "toolUses": [
+                {
+                  "toolUseId": "toolu_1",
+                  "name": "read_file",
+                  "input": {
+                    "path": "a"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
+      "inferenceConfig": {
+        "maxTokens": 32000
+      }
+    },
+    "originalNames": {}
+  }
+}

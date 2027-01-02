@@ -1,0 +1,154 @@
+{
+  "input": {
+    "modelId": "claude-sonnet-4.5",
+    "tools": [
+      {
+        "name": "screenshot",
+        "description": "Runs screenshot.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "turns": [
+      {
+        "userInputMessage": {
+          "content": "Look.",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              }
+            }
+          ]
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "screenshot",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "userInputMessage": {
+          "content": "Tool results provided.",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              }
+            },
+            {
+              "format": "png",
+              "source": {
+                "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              }
+            }
+          ],
+          "userInputMessageContext": {
+            "toolResults": [
+              {
+                "toolUseId": "t1",
+                "status": "success",
+                "content": [
+                  {
+                    "text": "(image attached)"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "history": [
+      {
+        "userInputMessage": {
+          "content": "Look.",
+          "modelId": "claude-sonnet-4.5",
+          "images": [
+            {
+              "format": "png",
+              "source": {
+                "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              }
+            }
+          ]
+        }
+      },
+      {
+        "assistantResponseMessage": {
+          "content": "...",
+          "toolUses": [
+            {
+              "toolUseId": "t1",
+              "name": "screenshot",
+              "input": {}
+            }
+          ]
+        }
+      }
+    ],
+    "currentMessage": {
+      "userInputMessage": {
+        "content": "Tool results provided.",
+        "modelId": "claude-sonnet-4.5",
+        "images": [
+          {
+            "format": "png",
+            "source": {
+              "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            }
+          },
+          {
+            "format": "png",
+            "source": {
+              "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            }
+          }
+        ],
+        "userInputMessageContext": {
+          "toolResults": [
+            {
+              "toolUseId": "t1",
+              "status": "success",
+              "content": [
+                {
+                  "text": "(image attached)"
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "toolSpecification": {
+                "name": "screenshot",
+                "description": "Runs screenshot.",
+                "inputSchema": {
+                  "json": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "problems": []
+  }
+}

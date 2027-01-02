@@ -51,8 +51,7 @@ private inline fun jsonElementOf(
     else -> objectOf(value)
   }
 
-internal fun JsonObject.toJs(): Any =
-  StackSafeConversion().run { jsObjectOf(this@toJs).also { fillAll() } }
+internal fun JsonElement.toJs(): Any? = StackSafeConversion().run { jsValueOf(this@toJs).also { fillAll() } }
 
 private class StackSafeConversion {
   private val unfilled = ArrayDeque<() -> Unit>()
@@ -75,13 +74,13 @@ private class StackSafeConversion {
     return JsonArray(items)
   }
 
-  fun jsObjectOf(json: JsonObject): Any {
+  private fun jsObjectOf(json: JsonObject): Any {
     val target: dynamic = js("({})")
     unfilled.addLast { for ((key, field) in json) setField(target, key, jsValueOf(field)) }
     return target.unsafeCast<Any>()
   }
 
-  private fun jsValueOf(json: JsonElement): Any? =
+  fun jsValueOf(json: JsonElement): Any? =
     when (json) {
       is JsonNull -> null
       is JsonPrimitive -> if (json.isString) json.content else json.booleanOrNull ?: json.double

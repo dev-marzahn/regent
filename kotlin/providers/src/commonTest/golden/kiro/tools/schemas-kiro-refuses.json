@@ -1,0 +1,262 @@
+{
+  "input": {
+    "tools": [
+      {
+        "name": "closed",
+        "description": "Runs closed.",
+        "input_schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "1": {
+              "type": "integer"
+            },
+            "2": {
+              "enum": [
+                1.5,
+                1e+21,
+                null,
+                "grün"
+              ]
+            },
+            "nested": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {},
+              "required": []
+            },
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "a"
+                ]
+              }
+            },
+            "either": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": []
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "wrong_type",
+        "description": "Runs wrong_type.",
+        "input_schema": {
+          "properties": {
+            "a": {}
+          },
+          "type": "string",
+          "required": [
+            "a",
+            "a",
+            "gone",
+            "toString",
+            5
+          ]
+        }
+      },
+      {
+        "name": "only_unknown_required",
+        "description": "Runs only_unknown_required.",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "gone"
+          ]
+        }
+      },
+      {
+        "name": "no_properties",
+        "description": "Runs no_properties.",
+        "input_schema": {
+          "type": "object",
+          "properties": null,
+          "required": "a"
+        }
+      },
+      {
+        "name": "listed_properties",
+        "description": "Runs listed_properties.",
+        "input_schema": {
+          "type": "object",
+          "properties": []
+        }
+      },
+      {
+        "name": "text",
+        "description": "Runs text.",
+        "input_schema": "not a schema"
+      },
+      {
+        "name": "listed",
+        "description": "Runs listed.",
+        "input_schema": [
+          {
+            "additionalProperties": false,
+            "a": 1
+          }
+        ]
+      },
+      {
+        "name": "missing",
+        "description": "Has no schema."
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "closed",
+          "description": "Runs closed.",
+          "inputSchema": {
+            "json": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "properties": {
+                "1": {
+                  "type": "integer"
+                },
+                "2": {
+                  "enum": [
+                    1.5,
+                    1e+21,
+                    null,
+                    "grün"
+                  ]
+                },
+                "nested": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "list": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "a"
+                    ]
+                  }
+                },
+                "either": {
+                  "anyOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "wrong_type",
+          "description": "Runs wrong_type.",
+          "inputSchema": {
+            "json": {
+              "properties": {
+                "a": {}
+              },
+              "type": "object",
+              "required": [
+                "a"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "only_unknown_required",
+          "description": "Runs only_unknown_required.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "no_properties",
+          "description": "Runs no_properties.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {},
+              "required": "a"
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "listed_properties",
+          "description": "Runs listed_properties.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "text",
+          "description": "Runs text.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "listed",
+          "description": "Runs listed.",
+          "inputSchema": {
+            "json": [
+              {
+                "a": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "missing",
+          "description": "Has no schema.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {}
+  }
+}

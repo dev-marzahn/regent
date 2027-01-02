@@ -1,0 +1,228 @@
+{
+  "input": {
+    "model": "claude-sonnet-4.5",
+    "credentials": {
+      "connectionId": "connection-1",
+      "rawHeaders": {
+        "x-session-id": "session-1",
+        "x-regent-kiro-time": "off"
+      },
+      "providerSpecificData": {
+        "authMethod": "idc",
+        "profileArn": "arn:aws:codewhisperer:us-east-1:000000000000:profile/EXAMPLE"
+      }
+    },
+    "body": {
+      "tools": [
+        {
+          "name": "screenshot",
+          "description": "Runs screenshot.",
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "run",
+          "description": "Runs run.",
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "type": "web_search_20250305",
+          "name": "web_search"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0",
+              "content": "left over"
+            },
+            {
+              "type": "text",
+              "text": "Go."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "screenshot",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_2",
+              "name": "run",
+              "input": {}
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_3",
+              "name": "web_search",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_1",
+              "content": [
+                {
+                  "type": "image",
+                  "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            },
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_2",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "exit 1"
+                },
+                {
+                  "type": "text",
+                  "text": "no such file"
+                }
+              ],
+              "is_error": true
+            },
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_3",
+              "content": "found"
+            },
+            {
+              "type": "document",
+              "title": "notes.txt",
+              "source": {
+                "type": "text",
+                "media_type": "text/plain",
+                "data": "A note."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "conversationState": {
+        "chatTriggerType": "MANUAL",
+        "conversationId": "session-1",
+        "currentMessage": {
+          "userInputMessage": {
+            "content": "<file name=\"notes.txt\">\nA note.\n</file>\n\n[Tool result: found]",
+            "modelId": "claude-sonnet-4.5",
+            "origin": "AI_EDITOR",
+            "userInputMessageContext": {
+              "toolResults": [
+                {
+                  "toolUseId": "toolu_1",
+                  "status": "success",
+                  "content": [
+                    {
+                      "text": "(image attached)"
+                    }
+                  ]
+                },
+                {
+                  "toolUseId": "toolu_2",
+                  "status": "error",
+                  "content": [
+                    {
+                      "text": "exit 1\nno such file"
+                    }
+                  ]
+                }
+              ],
+              "tools": [
+                {
+                  "toolSpecification": {
+                    "name": "screenshot",
+                    "description": "Runs screenshot.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                },
+                {
+                  "toolSpecification": {
+                    "name": "run",
+                    "description": "Runs run.",
+                    "inputSchema": {
+                      "json": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "images": [
+              {
+                "format": "png",
+                "source": {
+                  "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                }
+              }
+            ]
+          }
+        },
+        "history": [
+          {
+            "userInputMessage": {
+              "content": "Go.\n\n[Tool result: left over]",
+              "modelId": "claude-sonnet-4.5"
+            }
+          },
+          {
+            "assistantResponseMessage": {
+              "content": "...\n\n[Tool call: web_search({})]",
+              "toolUses": [
+                {
+                  "toolUseId": "toolu_1",
+                  "name": "screenshot",
+                  "input": {}
+                },
+                {
+                  "toolUseId": "toolu_2",
+                  "name": "run",
+                  "input": {}
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "profileArn": "arn:aws:codewhisperer:us-east-1:000000000000:profile/EXAMPLE",
+      "inferenceConfig": {
+        "maxTokens": 32000
+      }
+    },
+    "originalNames": {}
+  }
+}

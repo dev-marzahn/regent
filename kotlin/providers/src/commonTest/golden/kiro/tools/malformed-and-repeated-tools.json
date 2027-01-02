@@ -1,0 +1,74 @@
+{
+  "input": {
+    "tools": [
+      null,
+      "text",
+      {},
+      {
+        "name": ""
+      },
+      {
+        "name": "   "
+      },
+      {
+        "name": 5
+      },
+      [],
+      {
+        "name": "kept",
+        "description": "Runs kept.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "kept",
+        "description": "A repeated tool.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "!!",
+        "description": "Runs !!.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "expected": {
+    "specifications": [
+      {
+        "toolSpecification": {
+          "name": "kept",
+          "description": "Runs kept.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      },
+      {
+        "toolSpecification": {
+          "name": "tool_10",
+          "description": "Runs !!.",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        }
+      }
+    ],
+    "originalNames": {
+      "tool_10": "!!"
+    }
+  }
+}

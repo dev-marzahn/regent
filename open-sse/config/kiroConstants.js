@@ -23,9 +23,6 @@ export const KIRO_THINKING_SUFFIX = "-thinking";
 export const KIRO_TIME_HEADER = "x-regent-kiro-time";
 /** Pre-rename name, still honoured. */
 export const LEGACY_KIRO_TIME_HEADER = "x-9router-kiro-time";
-export const KIRO_TOOL_NAME_MAX_LENGTH = 64;
-export const KIRO_TOOL_DESCRIPTION_MAX_LENGTH = 10237;
-export const KIRO_TOOL_ID_MAX_LENGTH = 64;
 export const KIRO_CODEWHISPERER_TARGET =
   "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
 export const KIRO_ENDPOINT_FALLBACK_STATUSES = new Set([401, 403, 404]);

@@ -1,12 +1,13 @@
 package dev.marzahn.regent.providers
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-public actual fun JsonObject.toJsonText(): String = JSON.stringify(toJs())
+public actual fun JsonElement.toJsonText(): String = JSON.stringify(toJs())
 
 internal actual fun parsedJsonObject(text: String): JsonObject? =
   try {
-    jsonObjectOf(JSON.parse<Any>(text))
+    jsonElementViewOf(JSON.parse<Any?>(text)) as? JsonObject
   } catch (_: Throwable) {
     null
   }
